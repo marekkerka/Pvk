@@ -1,5 +1,5 @@
 export const USER_AGENT =
-  "pvk-cisterny/1.0 (neoficialni prehled vyluk a cisteren; https://github.com/marekkerka/pvk)";
+  "pvk-alert/1.0 (neoficialni prehled vyluk a cisteren; https://github.com/marekkerka/pvk)";
 
 export async function fetchText(url, { timeoutMs = 15000 } = {}) {
   const ctrl = new AbortController();

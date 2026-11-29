@@ -1,41 +1,65 @@
-# 💧 Teče voda? – výluky vody a cisterny v Praze
+# 💧 pvk-alert („Teče voda?“) – výpadky vody v Praze
 
-Neoficiální přehled havárií, výluk vody a cisteren s pitnou vodou v Praze.
-Zadáte svou adresu a uvidíte, jestli je na ní výluka, do kdy má trvat
-a kde je nejbližší cisterna.
+Neoficiální přehled havárií a výluk vody v Praze s upozorněním e-mailem.
+Zadáte adresu a uvidíte, jestli je na ní výpadek, do kdy má trvat
+a kde je nejbližší cisterna. Plán: rozšířit o elektřinu, plyn a další
+služby se společným modelem výpadků (viz [docs/zdroje.md](docs/zdroje.md)).
 
 > Nejde o službu Pražských vodovodů a kanalizací. Závazné jsou vždy
 > informace PVK (pvk.cz, linka 840 111 112).
+
+## Funkce
+
+- **Mapa a hledání adresy** – probíhající a plánované výluky, cisterny, stav konkrétní adresy
+- **Upozornění** – e-mailem (double opt-in, odhlášení jedním klikem) nebo přes [ntfy](https://ntfy.sh):
+  začátek výpadku, posun konce, cisterna v okolí (do 1,5 km), plánovaná výluka, obnovení dodávky
+- **SEO** – aktuální havárie vložené přímo do HTML, stránky `/oblast/<část-prahy>`, sitemap, JSON-LD
+- **Pro agenty** – `/llms.txt`, `/openapi.json`, `/api/status?adresa=…`, MCP server na `/mcp`
+- **Měření** – `Server-Timing` hlavičky, `/api/health` (latence a stáří zdrojů, počty odběrů, poslední cron)
 
 ## Odkud jsou data
 
 | Co | Zdroj | Jak |
 |---|---|---|
-| Dotčené adresy, polygony, časy výluk (probíhající i plánované) | WFS za [mapou havárií a výluk](https://mapy.veoliavoda.cz/udalosti/?branch=PVK), vrstva `ppu_pu_om` | GeoJSON, filtr `zdroj = PVK` |
-| Havárie a cisterny (náhradní zásobování) | [pvk.cz/aktuality/havarie](https://www.pvk.cz/aktuality/havarie/) a detaily `show=supply` | parsování HTML |
-| Souřadnice adres, našeptávač | WFS vrstva `c_adresa` | OGC `<Filter>` |
-
-Poznámky:
+| Dotčené adresy, polygony, časy výluk | WFS za [mapou havárií a výluk](https://mapy.veoliavoda.cz/udalosti/?branch=PVK), vrstva `ppu_pu_om` | GeoJSON, OGC filtr `zdroj = PVK` |
+| Havárie a cisterny | [pvk.cz/aktuality/havarie](https://www.pvk.cz/aktuality/havarie/) + detaily `show=supply` | parsování HTML |
+| Adresy, souřadnice, našeptávač | WFS vrstva `c_adresa` (omezeno na `*, Praha`) | OGC `<Filter>` |
 
 - WAF na mapy.veoliavoda.cz odmítá `CQL_FILTER`, standardní OGC `<Filter>` projde.
-- `hId` v odkazech PVK se mění při každém přegenerování přehledu (cca každou půlhodinu),
-  havárie se proto párují podle adresy.
-- Vrstvy `nzv_pvk` / `nzv_movo` (cisterny) ve WFS existují, ale bývají prázdné,
-  proto se cisterny berou z pvk.cz.
-- Cisterna typu „Rozvoz“ objíždí oblast; adresa je jen orientační.
+- `hId` v odkazech PVK se mění při každém přegenerování přehledu, havárie se párují podle adresy.
+- Vrstvy `nzv_pvk` / `nzv_movo` (cisterny) ve WFS bývají prázdné, cisterny se berou z pvk.cz.
 
-Data se stahují nejvýš jednou za minutu na isolate Workeru (paměťová cache),
-takže zdroje nezatěžuje počet návštěvníků.
+Zdroje se stahují nejvýš jednou za minutu na isolate (paměťová cache, do 3 min stáří
+stale-while-revalidate). Cron každé 2 minuty stahuje čerstvá data a rozesílá upozornění.
+
+## API a agenti
+
+| Endpoint | Popis |
+|---|---|
+| `GET /api/status?adresa=Bellušova 50` | teče voda?, výpadek, plánované výluky, nejbližší cisterny |
+| `GET /api/data` | všechna data (havárie, cisterny, výluky s adresami a polygony) |
+| `GET /api/search?q=…` | našeptávač pražských adres |
+| `GET /api/health` | stav a latence zdrojů, odběry, poslední cron |
+| `POST /mcp` | MCP (Streamable HTTP): `check_address`, `list_water_tankers`, `list_outages` |
+| `/llms.txt`, `/openapi.json` | strojový popis |
+
+Připojení MCP do Claude: *Nastavení → Konektory → Přidat vlastní konektor* s URL `https://<doména>/mcp`.
 
 ## Struktura
 
 ```
-src/index.js   Worker: /api/data, /api/search, statické soubory
-src/wfs.js     WFS Veolie (výluky, adresy, geokódování)
-src/pvk.js     parsování stránek PVK
-src/cache.js   paměťová cache s obsluhou souběžných požadavků
-public/        frontend (Leaflet + OpenStreetMap)
-test/          testy parserů (node --test)
+src/index.js      router, cron
+src/data.js       sloučení zdrojů, měření, cache
+src/wfs.js        WFS Veolie (výluky, adresy, geokódování)
+src/pvk.js        parsování stránek PVK
+src/notify.js     stav adresy, rozdíly → zprávy, ntfy
+src/email.js      e-maily přes Resend
+src/subscribe.js  přihlášení, potvrzení, odhlášení
+src/seo.js        SSR, /oblast/*, sitemap, robots, JSON-LD
+src/agents.js     llms.txt, OpenAPI, /api/status, MCP
+public/           frontend (Leaflet self-hosted + OpenStreetMap)
+test/             testy (node --test)
+docs/zdroje.md    průzkum dalších zdrojů (ČEZ, PRE, plyn…)
 ```
 
 ## Vývoj
@@ -43,24 +67,35 @@ test/          testy parserů (node --test)
 ```sh
 npm install
 npm test
-npm run dev      # http://localhost:8787
+npm run dev                                     # http://localhost:8787
+curl "localhost:8787/__scheduled?cron=*/2+*+*+*+*"   # ruční spuštění cronu (wrangler dev --test-scheduled)
 ```
 
 ## Nasazení na Cloudflare Workers
 
-Jednorázově v dashboardu Cloudflare:
+1. **Workers & Pages → Create → Import a repository**, vybrat `marekkerka/pvk`, deploy příkaz `npx wrangler deploy`.
+   Worker se jmenuje `pvk-alert` → `https://pvk-alert.<subdomain>.workers.dev`.
+2. KV namespace `pvk-cisterny` (binding `KV`) už existuje a je v `wrangler.jsonc`. Cron běží každé 2 minuty.
 
-1. **Workers & Pages → Create → Import a repository**
-2. Připojit GitHub a vybrat repo `marekkerka/pvk`
-3. Build command nechat prázdný, deploy command `npx wrangler deploy` (výchozí)
-4. Deploy
+### E-mailová upozornění (volitelné)
 
-Každý push do `main` se pak nasadí sám. Web poběží na
-`https://pvk-cisterny.<váš-subdomain>.workers.dev` (vlastní doménu lze přidat v nastavení Workeru).
+1. Účet na [resend.com](https://resend.com) (zdarma 3 000 e-mailů/měsíc, 100/den), ověřit odesílací doménu (DNS záznamy).
+2. V nastavení Workeru: proměnná `MAIL_FROM` = `Teče voda? <upozorneni@vase-domena.cz>`,
+   secret `RESEND_API_KEY`.
+3. Dokud nejsou nastavené, web nabízí jen ntfy.
 
-Alternativně z počítače: `npx wrangler login && npm run deploy`.
+### Měření návštěvnosti a rychlosti (volitelné)
 
-## Další kroky
+Cloudflare **Web Analytics** (bez cookies, včetně Core Web Vitals): vytvořit site, token dát do proměnné
+`CF_BEACON_TOKEN`. Logy a doby odpovědí jsou ve Workers Logs (observability je zapnutá).
 
-- [ ] Notifikace „cisterna je ve vaší ulici“ / „voda už teče“ (Cron Trigger + KV + ntfy/Web Push)
-- [ ] Plánované výluky z pvk.cz/aktuality/planovane-vyluky jako záloha k WFS
+### Výchozí měření (lokálně, Lighthouse mobil, 29. 11. 2026)
+
+| Metrika | Hodnota |
+|---|---|
+| Performance / SEO / Accessibility / Best practices | 86 / 100 / 100 / 96 |
+| TTFB (data v cache) | 20–340 ms |
+| First Contentful Paint | 1,1 s |
+| Largest Contentful Paint | 4,0 s (dlaždice OpenStreetMap) |
+| Total Blocking Time / CLS | 110 ms / 0 |
+| Stažení zdrojů (studená cache) | WFS ~1,4 s, pvk.cz ~1,6 s |

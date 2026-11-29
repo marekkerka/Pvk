@@ -1,0 +1,120 @@
+import { cached } from "./cache.js";
+import { loadEvents, geocodePvkAddress, filterCurrentEvents } from "./wfs.js";
+import { loadHavarie, PVK_HAVARIE } from "./pvk.js";
+import { mapLimit } from "./http.js";
+
+const DATA_TTL = 60 * 1000; // jak často se nejvýš ptáme zdrojů
+const DATA_STALE = 30 * 60 * 1000; // jak dlouho smíme ukazovat stará data, když zdroj nejde
+const DATA_SWR = 3 * 60 * 1000; // do 3 min stáří odpověz hned a obnov na pozadí
+const GEOCODE_TTL = 24 * 60 * 60 * 1000;
+
+async function geocodeCached(address) {
+  try {
+    const r = await cached(`geo:${address}`, GEOCODE_TTL, GEOCODE_TTL, async () => (await geocodePvkAddress(address)) ?? false);
+    return r.value || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Obalí loader měřením doby stažení (uloží se k hodnotě v cache). */
+function timed(loader) {
+  return async () => {
+    const t0 = Date.now();
+    const value = await loader();
+    return { value, loadMs: Date.now() - t0 };
+  };
+}
+
+async function loadHavarieWithCoords() {
+  const data = await loadHavarie();
+  const all = data.havarie.flatMap((h) => h.cisterny);
+  await mapLimit(all, 4, async (c) => {
+    const g = await geocodeCached(c.adresa);
+    if (g) {
+      c.lat = g.lat;
+      c.lon = g.lon;
+      c.presnaPoloha = g.exact;
+    }
+  });
+  return data;
+}
+
+/**
+ * Sloučená data pro web, API i notifikace.
+ * timing: {eventsMs, havarieMs, totalMs, eventsCached, havarieCached}
+ */
+export async function buildData({ fresh = false } = {}) {
+  const t0 = Date.now();
+  const opts = fresh ? {} : { swrMs: DATA_SWR };
+  const [eventsRes, havRes] = await Promise.allSettled([
+    cached("events", DATA_TTL, DATA_STALE, timed(loadEvents), opts),
+    cached("havarie", DATA_TTL, DATA_STALE, timed(loadHavarieWithCoords), opts),
+  ]);
+
+  const sources = {};
+  const timing = { totalMs: 0 };
+  const out = { generatedAt: new Date().toISOString(), sources, timing };
+
+  if (eventsRes.status === "fulfilled") {
+    const r = eventsRes.value;
+    out.events = filterCurrentEvents(r.value.value);
+    sources.events = {
+      ok: true,
+      fetchedAt: new Date(r.fetchedAt).toISOString(),
+      ageS: Math.round((Date.now() - r.fetchedAt) / 1000),
+      loadMs: r.value.loadMs,
+      stale: r.stale,
+      url: "https://mapy.veoliavoda.cz/udalosti/?branch=PVK",
+    };
+  } else {
+    out.events = [];
+    sources.events = { ok: false, error: String(eventsRes.reason?.message || eventsRes.reason) };
+  }
+
+  if (havRes.status === "fulfilled") {
+    const r = havRes.value;
+    out.havarie = r.value.value.havarie;
+    sources.havarie = {
+      ok: true,
+      fetchedAt: new Date(r.fetchedAt).toISOString(),
+      ageS: Math.round((Date.now() - r.fetchedAt) / 1000),
+      loadMs: r.value.loadMs,
+      stale: r.stale,
+      snapshot: r.value.value.snapshot,
+      url: PVK_HAVARIE,
+    };
+  } else {
+    out.havarie = [];
+    sources.havarie = { ok: false, error: String(havRes.reason?.message || havRes.reason), url: PVK_HAVARIE };
+  }
+
+  timing.totalMs = Date.now() - t0;
+  return out;
+}
+
+/** Hlavička Server-Timing pro měření v prohlížeči / curl. */
+export function serverTiming(data) {
+  const parts = [`total;dur=${data.timing.totalMs}`];
+  for (const [k, s] of Object.entries(data.sources)) {
+    if (!s.ok) continue;
+    // loadMs = jak dlouho trvalo poslední stažení; age = stáří dat v cache
+    parts.push(`${k};dur=${s.loadMs};desc="load"`, `${k}-age;dur=${s.ageS * 1000};desc="age"`);
+  }
+  return parts.join(", ");
+}
+
+/** Všechny cisterny jako plochý seznam. */
+export function allTankers(data) {
+  return data.havarie.flatMap((h) =>
+    h.cisterny.map((c) => ({
+      typ: c.typ,
+      adresa: String(c.adresa || "").replace(/^P\d+,\s*/, ""),
+      instalovano: !!c.instalovano,
+      potvrzeno: c.potvrzeno,
+      lat: c.lat ?? null,
+      lon: c.lon ?? null,
+      havarie: { adresa: h.adresa, castObce: h.castObce, mestskaCast: h.mestskaCast, upresneni: h.upresneni },
+    })),
+  );
+}

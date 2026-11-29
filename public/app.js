@@ -2,7 +2,7 @@
 
 const REFRESH_MS = 60_000;
 const PRAHA = [50.0755, 14.4378];
-const STORE_KEY = "pvk-cisterny:adresa";
+const STORE_KEY = "pvk-alert:adresa";
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) =>
@@ -205,7 +205,8 @@ function renderMine() {
 
   if (!state.data) {
     el.className = "card mine";
-    el.innerHTML = `<h2>${esc(h.nazev)}</h2><p class="muted">Načítám…</p>`;
+    ensureMineSkeleton(el);
+    el.querySelector(".mine-status").innerHTML = `<h2>${esc(h.nazev)}</h2><p class="muted">Načítám…</p>`;
     return;
   }
 
@@ -252,13 +253,22 @@ function renderMine() {
   }
 
   el.className = `card mine ${cls}`;
+  ensureMineSkeleton(el);
+  el.querySelector(".mine-status").innerHTML = `<h2>${esc(h.nazev)}</h2><div class="verdict">${verdict}</div>${extra}`;
+}
+
+/** Karta adresy má stálou kostru, aby se při obnově dat nepřepsal rozepsaný e-mail. */
+function ensureMineSkeleton(el) {
+  if (el.querySelector(".mine-status")) return;
   el.innerHTML = `<button class="close" title="Zapomenout adresu" aria-label="Zapomenout adresu">✕</button>
-    <h2>${esc(h.nazev)}</h2><div class="verdict">${verdict}</div>${extra}`;
+    <div class="mine-status"></div><div class="subscribe"></div>`;
   el.querySelector(".close").onclick = () => {
     state.home = null;
     saveHome(null);
+    el.innerHTML = "";
     renderAll();
   };
+  renderSubscribe();
 }
 
 function renderStatus() {
@@ -301,6 +311,140 @@ function fitHomeAndTanker() {
   return false;
 }
 
+// ---------- upozornění ----------
+const SUBS_KEY = "pvk-alert:odbery";
+let config = { email: false, ntfy: false };
+
+function loadSubs() {
+  try {
+    return JSON.parse(localStorage.getItem(SUBS_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+function saveSubs(v) {
+  try {
+    localStorage.setItem(SUBS_KEY, JSON.stringify(v));
+  } catch {
+    /* ignorovat */
+  }
+}
+
+function renderSubscribe(message = "") {
+  const box = $("#mine .subscribe");
+  if (!box || !state.home) return;
+  const sub = loadSubs()[state.home.nazev];
+  const msg = message ? `<p class="msg">${message}</p>` : "";
+
+  if (sub && sub.channel === "email") {
+    box.innerHTML = `<strong>🔔 ${sub.pending ? "Čeká na potvrzení" : "Upozornění zapnutá"}</strong>
+      <p class="note">${sub.pending ? `Klikněte na odkaz v e-mailu, který jsme poslali na ${esc(sub.email)}.` : `Zprávy chodí na ${esc(sub.email)}.`}</p>
+      <p><button class="btn secondary" data-unsub>Zrušit upozornění</button></p>${msg}`;
+    return;
+  }
+  if (sub && sub.channel === "ntfy") {
+    box.innerHTML = `<strong>🔔 Upozornění přes ntfy zapnutá</strong>
+      <p class="note">V aplikaci <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> (Android, iPhone) přidejte odběr tématu
+      <code>${esc(sub.topic)}</code> nebo otevřete <a href="https://ntfy.sh/${esc(sub.topic)}" target="_blank" rel="noopener">ntfy.sh/${esc(sub.topic)}</a>.
+      Téma nikomu neukazujte.</p>
+      <p><button class="btn secondary" data-unsub>Zrušit upozornění</button></p>${msg}`;
+    return;
+  }
+
+  const emailForm = config.email
+    ? `<form data-sub-email><label for="subEmail" class="visually-hidden">E-mail</label>
+         <input id="subEmail" type="email" required placeholder="váš@email.cz" autocomplete="email" />
+         <button class="btn" type="submit">Upozorňovat e-mailem</button></form>
+       <p class="note">Pošleme zprávu, když tu začne výpadek, změní se jeho konec, přijede cisterna nebo voda znovu poteče.
+       Odběr potvrdíte odkazem v e-mailu, odhlásit se jde jedním klikem.</p>`
+    : "";
+  const ntfyBtn = config.ntfy
+    ? `<p class="note">${config.email ? "Nebo bez e-mailu: " : ""}<button class="btn ${config.email ? "secondary" : ""}" data-sub-ntfy>Upozorňovat přes aplikaci ntfy</button></p>`
+    : "";
+  box.innerHTML = config.email || config.ntfy ? `<strong>🔔 Upozornit na výpadky na této adrese</strong>${emailForm}${ntfyBtn}${msg}` : msg;
+}
+
+async function subscribe(channel, email) {
+  const h = state.home;
+  const res = await fetch("/api/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ channel, email, nazev: h.nazev, lat: h.lat, lon: h.lon }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  if (data.alreadyActive) {
+    const subs = loadSubs();
+    subs[h.nazev] = { channel, email, pending: false };
+    saveSubs(subs);
+    return "Tahle adresa už je na tento e-mail přihlášená.";
+  }
+  const subs = loadSubs();
+  subs[h.nazev] = { id: data.id, token: data.token, channel, email, topic: data.topic, pending: Boolean(data.pending) };
+  saveSubs(subs);
+  return channel === "email" ? "📧 Poslali jsme potvrzovací e-mail." : "Hotovo – do ntfy jsme poslali první zprávu se stavem.";
+}
+
+document.addEventListener("submit", async (e) => {
+  const form = e.target.closest("[data-sub-email]");
+  if (!form) return;
+  e.preventDefault();
+  const btn = form.querySelector("button");
+  btn.disabled = true;
+  try {
+    renderSubscribe(await subscribe("email", form.querySelector("input").value.trim()));
+  } catch (err) {
+    btn.disabled = false;
+    renderSubscribe(`⚠️ ${esc(err.message)}`);
+  }
+});
+
+document.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-sub-ntfy]")) {
+    e.target.disabled = true;
+    try {
+      renderSubscribe(await subscribe("ntfy"));
+    } catch (err) {
+      renderSubscribe(`⚠️ ${esc(err.message)}`);
+    }
+  }
+  if (e.target.closest("[data-unsub]")) {
+    const subs = loadSubs();
+    const sub = subs[state.home?.nazev];
+    if (sub?.id) {
+      await fetch(`/api/subscribe?id=${encodeURIComponent(sub.id)}&token=${encodeURIComponent(sub.token)}`, { method: "DELETE" }).catch(() => {});
+    }
+    delete subs[state.home.nazev];
+    saveSubs(subs);
+    renderSubscribe(sub?.id ? "Upozornění zrušena." : "Odhlásit se můžete odkazem v kterémkoli e-mailu.");
+  }
+});
+
+/** Ověří, že uložené odběry stále platí (např. potvrzení e-mailu proběhlo jinde). */
+async function syncSubscription() {
+  const subs = loadSubs();
+  const sub = state.home && subs[state.home.nazev];
+  if (!sub?.id) return;
+  try {
+    const r = await (await fetch(`/api/subscribe?id=${encodeURIComponent(sub.id)}&token=${encodeURIComponent(sub.token)}`)).json();
+    if (!r.active) delete subs[state.home.nazev];
+    else sub.pending = !r.confirmed;
+    saveSubs(subs);
+    renderSubscribe();
+  } catch {
+    /* ignorovat */
+  }
+}
+
+fetch("/api/config")
+  .then((r) => r.json())
+  .then((c) => {
+    config = c;
+    renderSubscribe();
+    syncSubscription();
+  })
+  .catch(() => {});
+
 // ---------- data ----------
 async function refresh() {
   try {
@@ -332,6 +476,7 @@ function closeSuggest() {
 }
 
 function choose(a) {
+  $("#mine").innerHTML = "";
   state.home = { nazev: a.nazev, lat: a.lat, lon: a.lon };
   saveHome(state.home);
   input.value = a.nazev.replace(/, Praha$/, "");
@@ -397,6 +542,7 @@ $("#locate").addEventListener("click", () => {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       const { latitude: lat, longitude: lon } = pos.coords;
+      $("#mine").innerHTML = "";
       state.home = { nazev: "Moje poloha", lat, lon };
       saveHome(state.home);
       map.setView([lat, lon], 16);
@@ -430,8 +576,16 @@ if (state.home) {
   input.value = state.home.nazev.replace(/, Praha$/, "");
   map.setView([state.home.lat, state.home.lon], 16);
 }
-renderMine();
-refresh();
+if (window.__INITIAL_DATA__) {
+  // data vložená serverem do HTML – mapa a stav adresy hned bez dalšího požadavku
+  state.data = window.__INITIAL_DATA__;
+  state.fetchedAt = Date.now();
+  renderAll();
+  fitHomeAndTanker();
+} else {
+  renderMine();
+  refresh();
+}
 setInterval(refresh, REFRESH_MS);
 setInterval(renderStatus, 10_000);
 document.addEventListener("visibilitychange", () => {
