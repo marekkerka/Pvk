@@ -126,12 +126,14 @@ Pro dotaz „teče voda na adrese X?“ použij \`GET ${origin}/api/status?adres
 - [Stav adresy](${origin}/api/status?adresa=Belluso%CC%8Cova%2050): výpadek, plánované výluky a nejbližší cisterny pro jednu adresu
 - [Všechna data](${origin}/api/data): havárie (pvk.cz), cisterny se souřadnicemi, výluky s dotčenými adresami a polygony (JSON)
 - [Hledání adres](${origin}/api/search?q=Bellušova): našeptávač pražských adres se souřadnicemi
+- [Statistiky](${origin}/api/stats?dni=90): kde a kdy bývají výpadky (městské části, ulice, hodiny, dny v týdnu); \`dni\` = 7, 30, 90, 365 nebo 3650
 - [OpenAPI](${origin}/openapi.json): strojový popis API
 - [MCP server](${origin}/mcp): Model Context Protocol (Streamable HTTP), nástroje \`check_address\`, \`list_water_tankers\`, \`list_outages\`
 
 ## Stránky
 
 - [Mapa a hledání adresy](${origin}/)
+- [Statistiky výpadků](${origin}/statistiky)
 - Výpadky v části Prahy: \`${origin}/oblast/<slug>\`, např. [Stodůlky](${origin}/oblast/stodulky)
 
 ## Upozornění
@@ -177,6 +179,14 @@ export function openApi(origin) {
           summary: "Našeptávač pražských adres.",
           parameters: [{ name: "q", in: "query", required: true, schema: { type: "string", minLength: 3 } }],
           responses: { 200: { description: "Seznam adres se souřadnicemi" } },
+        },
+      },
+      "/api/stats": {
+        get: {
+          operationId: "getStats",
+          summary: "Statistiky výpadků: kde (městské části, ulice, mapa) a kdy (hodiny, dny v týdnu, po dnech).",
+          parameters: [{ name: "dni", in: "query", required: false, schema: { type: "integer", enum: [7, 30, 90, 365, 3650], default: 90 } }],
+          responses: { 200: { description: "Statistiky" } },
         },
       },
       "/api/health": {

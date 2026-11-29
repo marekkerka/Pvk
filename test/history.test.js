@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { streetOf, computeStats } from "../src/history.js";
+
+test("ulice z adresy PVK", () => {
+  assert.equal(streetOf("Dykova 1165/15"), "Dykova");
+  assert.equal(streetOf("U Homolky 124/5; naproti"), "U Homolky");
+  assert.equal(streetOf("Opočenská / Beranových"), "Opočenská");
+  assert.equal(streetOf("U Stavoservisu; Černokostelecká"), "U Stavoservisu");
+  assert.equal(streetOf("Janovská 376"), "Janovská");
+  assert.equal(streetOf("Káraný"), "Káraný");
+  assert.equal(streetOf("nábřeží Edvarda Beneše 1550/7"), "nábřeží Edvarda Beneše");
+});
+
+test("statistiky: kde a kdy", () => {
+  const row = (over) => ({ hkey: "k", adresa: "Dykova 1165/15", ulice: "Dykova", cast_obce: "Vinohrady", mestska_cast: "Praha 10", omezeni: 0, nzv: 0, max_cisteren: 0, lat: 50.07, lon: 14.45, ...over });
+  const havarie = [
+    // viděná hned při prvním běhu -> počítá se, ale ne do hodin
+    row({ first_seen: "2026-11-01T10:00:00.000Z", last_seen: "2026-11-01T12:00:00.000Z" }),
+    // 2026-11-10 07:30 UTC = 8:30 v Praze, úterý
+    row({ first_seen: "2026-11-10T07:30:00.000Z", last_seen: "2026-11-10T11:30:00.000Z", omezeni: 1, max_cisteren: 2 }),
+    row({ mestska_cast: "Praha 5", cast_obce: "Smíchov", ulice: "Kvildská", lat: 50.06, lon: 14.4, first_seen: "2026-11-12T20:00:00.000Z", last_seen: "2026-11-13T08:00:00.000Z" }),
+  ];
+  const vyluky = [
+    { event_id: "1", kind: "probiha", planovana: 0, start: "2026-11-11T14:10", first_seen: "2026-11-11T13:12:00.000Z", ulice: '["Dudkova"]' },
+    // už probíhala při prvním běhu sběru -> původ neznámý, nepočítá se
+    { event_id: "4", kind: "probiha", planovana: 0, start: "2026-10-30T08:00", first_seen: "2026-11-01T10:00:00.000Z", ulice: '["Lýskova"]' },
+    { event_id: "2", kind: "planovana", planovana: 1, start: "2026-12-01T08:00", ulice: '["Mladějovská","Dudkova"]' },
+    { event_id: "3", kind: "probiha", planovana: 0, start: "2026-09-01T08:00", ulice: "[]" }, // mimo období
+  ];
+  const s = computeStats({ havarie, vyluky, since: new Date("2026-10-20T00:00:00Z"), now: new Date("2026-11-20T00:00:00Z"), sbiraniOd: "2026-11-01T10:00:00.000Z" });
+  assert.equal(s.souhrn.havarie, 3);
+  assert.equal(s.souhrn.havarieSOmezenim, 1);
+  assert.equal(s.souhrn.havarieSCisternou, 1);
+  assert.equal(s.souhrn.neplanovaneVyluky, 1);
+  assert.equal(s.souhrn.planovaneVyluky, 1);
+  assert.equal(s.souhrn.medianTrvaniHodin, 4);
+  assert.deepEqual(s.mestskeCasti.map((r) => [r.nazev, r.havarie, r.omezeni]), [["Praha 10", 2, 1], ["Praha 5", 1, 0]]);
+  assert.equal(s.hodiny[8].havarie, 1); // 8:30 Praha
+  assert.equal(s.hodiny[21].havarie, 1); // 20:00 UTC = 21:00 Praha
+  assert.equal(s.hodiny[10].havarie + s.hodiny[11].havarie, 0); // první běh se nepočítá
+  assert.equal(s.hodiny[14].vyluky, 1);
+  assert.equal(s.dny[1].havarie, 1); // úterý
+  assert.equal(s.uliceVyluk[0].nazev, "Dudkova");
+  assert.equal(s.mapa[0].pocet, 2);
+  assert.ok(s.poDnech.length >= 19 && s.poDnech.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.datum)));
+});

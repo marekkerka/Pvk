@@ -10,6 +10,8 @@
     "run_worker_first": true
   },
   "kv_namespaces": [{ "binding": "KV", "id": "a49bbe066ec046eea7ee3aa112b59912" }],
+  // Historie výpadků (statistiky) a poslední stav dat jako záloha. Schéma: migrations/.
+  "d1_databases": [{ "binding": "DB", "database_name": "vypadlo", "database_id": "19c2f164-018c-415b-9db5-e83e1d7bead1" }],
   "triggers": { "crons": ["*/2 * * * *"] },
   // Hlavní adresa webu: canonical, sitemap, odkazy v e-mailech; *.workers.dev na ni přesměrovává (kromě /api a /mcp).
   "vars": { "CANONICAL_ORIGIN": "https://vypadlo.cz" },

@@ -18,6 +18,22 @@ async function geocodeCached(address) {
   }
 }
 
+// Záloha z D1 (poslední uložený stav), když zdroj nejde a v paměti nic není.
+let archiveLoader = null;
+/** index.js nastaví funkci, která vrátí {at, data} z D1. */
+export function setArchiveLoader(fn) {
+  archiveLoader = fn;
+}
+async function archived() {
+  if (!archiveLoader) return null;
+  try {
+    const r = await cached("archive", 60 * 1000, 60 * 1000, archiveLoader);
+    return r.value;
+  } catch {
+    return null;
+  }
+}
+
 /** Obalí loader měřením doby stažení (uloží se k hodnotě v cache). */
 function timed(loader) {
   return async () => {
@@ -61,6 +77,8 @@ export async function buildData({ fresh = false } = {}) {
   if (eventsRes.status === "fulfilled") {
     const r = eventsRes.value;
     out.events = filterCurrentEvents(r.value.value);
+    // všechny události z WFS (i starší) pro historii; v JSON odpovědích se neposílají
+    Object.defineProperty(out, "rawEvents", { value: r.value.value, enumerable: false });
     sources.events = {
       ok: true,
       fetchedAt: new Date(r.fetchedAt).toISOString(),
@@ -91,6 +109,19 @@ export async function buildData({ fresh = false } = {}) {
   } else {
     out.havarie = [];
     sources.havarie = { ok: false, error: String(havRes.reason?.message || havRes.reason), url: PVK_HAVARIE };
+  }
+
+  // zdroj nejde a v paměti nic není -> poslední uložený stav z D1
+  if (!sources.events.ok || !sources.havarie.ok) {
+    const arch = await archived();
+    if (arch?.data) {
+      const ageS = Math.round((Date.now() - Date.parse(arch.at)) / 1000);
+      for (const key of ["events", "havarie"]) {
+        if (sources[key].ok || !arch.data[key]) continue;
+        out[key] = key === "events" ? filterCurrentEvents(arch.data.events) : arch.data.havarie;
+        sources[key] = { ...(arch.data.sources?.[key] || {}), ok: true, stale: true, archived: true, fetchedAt: arch.at, ageS, error: sources[key].error };
+      }
+    }
   }
 
   timing.totalMs = Date.now() - t0;

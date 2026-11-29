@@ -593,6 +593,8 @@ if (window.__INITIAL_DATA__) {
   state.fetchedAt = Date.now() - Math.max(0, ...ages) * 1000;
   renderAll();
   fitHomeAndTanker();
+  // data ze zálohy nebo starší než minuta -> hned obnovit
+  if (Date.now() - state.fetchedAt > REFRESH_MS) refresh();
 } else {
   renderMine();
   refresh();
