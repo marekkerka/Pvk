@@ -11,17 +11,25 @@ const PLANNED_TTL = 10 * 60 * 1000; // oznámení plánovaných výluk se mění
 const OTHER_TTL = 5 * 60 * 1000; // vodárny mimo Prahu: velká data (~1,5 MB), stačí po 5 minutách
 const OTHER_ZDROJE = ZDROJE.filter((z) => z !== "PVK");
 
-/** PVK každou minutu, ostatní vodárny po 5 minutách – dohromady jeden seznam událostí. */
-async function loadAllEvents(opts) {
+/**
+ * PVK každou minutu, ostatní vodárny po 5 minutách – dohromady jeden seznam událostí.
+ * reuseOther: události ostatních vodáren z minulého stavu (cron je mezi staženími nepřepočítává –
+ * data mají ~1,5 MB a jejich zpracování je na procesor nejdražší část).
+ */
+async function loadAllEvents(opts, reuseOther = null) {
+  const otherLoad = reuseOther
+    ? Promise.resolve({ value: { value: reuseOther.events, loadMs: 0 }, fetchedAt: reuseOther.fetchedAt, stale: false })
+    : cached("events:other", OTHER_TTL, DATA_STALE, timed(() => loadEvents(OTHER_ZDROJE)), { swrMs: DATA_STALE });
   const [pvk, other] = await Promise.allSettled([
     cached("events:pvk", DATA_TTL, DATA_STALE, timed(() => loadEvents(["PVK"])), opts),
-    cached("events:other", OTHER_TTL, DATA_STALE, timed(() => loadEvents(OTHER_ZDROJE)), { swrMs: DATA_STALE }),
+    otherLoad,
   ]);
   if (pvk.status === "rejected" && other.status === "rejected") throw pvk.reason;
   const parts = [pvk, other].filter((x) => x.status === "fulfilled").map((x) => x.value);
   return {
     value: { value: parts.flatMap((p) => p.value.value), loadMs: Math.max(...parts.map((p) => p.value.loadMs)) },
     fetchedAt: Math.min(...parts.map((p) => p.fetchedAt)),
+    otherFetchedAt: other.status === "fulfilled" ? other.value.fetchedAt : null,
     stale: parts.some((p) => p.stale) || pvk.status === "rejected" || other.status === "rejected",
   };
 }
@@ -81,11 +89,11 @@ async function loadHavarieWithCoords() {
  * Sloučená data pro web, API i notifikace.
  * timing: {eventsMs, havarieMs, totalMs, eventsCached, havarieCached}
  */
-export async function buildData({ fresh = false } = {}) {
+export async function buildData({ fresh = false, reuseOther = null } = {}) {
   const t0 = Date.now();
   const opts = fresh ? {} : { swrMs: DATA_SWR };
   const [eventsRes, havRes, planRes] = await Promise.allSettled([
-    loadAllEvents(opts),
+    loadAllEvents(opts, reuseOther),
     cached("havarie", DATA_TTL, DATA_STALE, timed(loadHavarieWithCoords), opts),
     cached("planovane", PLANNED_TTL, PLANNED_STALE, timed(loadPlanned), { swrMs: PLANNED_STALE }),
   ]);
@@ -102,10 +110,11 @@ export async function buildData({ fresh = false } = {}) {
     sources.events = {
       ok: true,
       fetchedAt: new Date(r.fetchedAt).toISOString(),
+      otherFetchedAt: r.otherFetchedAt ? new Date(r.otherFetchedAt).toISOString() : null,
       ageS: Math.round((Date.now() - r.fetchedAt) / 1000),
       loadMs: r.value.loadMs,
       stale: r.stale,
-      url: "https://mapy.veoliavoda.cz/udalosti/?branch=PVK",
+      url: "https://mapy.veoliavoda.cz/udalosti/",
     };
   } else {
     out.events = [];
@@ -157,6 +166,35 @@ export async function buildData({ fresh = false } = {}) {
 
   timing.totalMs = Date.now() - t0;
   return out;
+}
+
+const SNAPSHOT_TTL = 30 * 1000; // jak dlouho držet načtený stav z D1 v paměti
+const SNAPSHOT_MAX_AGE = 15 * 60 * 1000; // starší stav = cron asi neběží, stáhneme živě
+
+/**
+ * Data pro návštěvy webu a API: poslední stav, který uložil cron do D1 (každé 2 minuty).
+ * Návštěvy tak zdroje vůbec nestahují (rychlé a levné na procesor); když stav chybí
+ * nebo je starý, stáhnou se data živě.
+ */
+export async function getData() {
+  if (archiveLoader) {
+    try {
+      const r = await cached("snapshot", SNAPSHOT_TTL, SNAPSHOT_TTL, archiveLoader);
+      const snap = r.value;
+      if (snap?.data && Date.now() - Date.parse(snap.at) < SNAPSHOT_MAX_AGE) {
+        const data = { ...snap.data, timing: { totalMs: 0, fromSnapshot: true } };
+        for (const s of Object.values(data.sources || {})) {
+          if (s.fetchedAt) s.ageS = Math.round((Date.now() - Date.parse(s.fetchedAt)) / 1000);
+        }
+        // stav uložený cronem je „živý“ – i odpovědi zálohy z buildData mají vlastní příznak archived
+        data.events = filterCurrentEvents(data.events || []);
+        return data;
+      }
+    } catch {
+      /* zkusíme živě */
+    }
+  }
+  return buildData();
 }
 
 /** Hlavička Server-Timing pro měření v prohlížeči / curl. */

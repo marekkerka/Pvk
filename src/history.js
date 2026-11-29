@@ -183,11 +183,9 @@ export async function recordHistory(db, data, now = new Date()) {
   }
 
   // --- poslední stav (záloha) – jen když jsou oba zdroje čerstvé ---
+  // web a API čtou data jen odsud, proto ho zapisujeme při každém běhu (jeden řádek)
   if (fresh(data.sources?.havarie) && fresh(data.sources?.events)) {
-    const core = JSON.stringify({ events: data.events, havarie: data.havarie });
-    const prev = await db.prepare("SELECT at, data FROM snapshot WHERE id = 1").first();
-    const prevCore = prev ? JSON.stringify((({ events, havarie }) => ({ events, havarie }))(JSON.parse(prev.data))) : null;
-    if (!prev || prevCore !== core || now - Date.parse(prev.at) >= REFRESH_MS) {
+    {
       const { timing, ...snap } = data;
       stmts.push(
         db

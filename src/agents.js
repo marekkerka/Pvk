@@ -4,7 +4,7 @@
 //   /api/status      – jeden dotaz: „teče voda na adrese X?“
 //   /mcp             – minimální MCP server (Streamable HTTP, bezstavový, JSON odpovědi)
 
-import { buildData, allTankers } from "./data.js";
+import { getData, allTankers } from "./data.js";
 import { searchAddresses, normalizeQuery } from "./wfs.js";
 import { distanceM, hitsAddress } from "./notify.js";
 import { findAddress } from "./ruian.js";
@@ -102,7 +102,7 @@ export async function handleStatus(url, env = {}) {
   const addr = await resolveAddress(q);
   if (addr && addr.pokryti === undefined) addr.pokryti = await coverageFn(env, addr);
   if (!addr) return json({ error: "Adresa nenalezena. Použijte tvar „Ulice číslo“, např. „Bellušova 50“." }, 404);
-  const data = await buildData();
+  const data = await getData();
   return json(addressStatus(addr, data));
 }
 
@@ -248,14 +248,14 @@ async function callTool(name, args, env) {
     const addr = await resolveAddress(args?.adresa);
     if (addr && addr.pokryti === undefined) addr.pokryti = await coverageFn(env, addr);
     if (!addr) return { isError: true, text: "Adresa nenalezena. Použijte tvar „Ulice číslo“." };
-    return { data: addressStatus(addr, await buildData()) };
+    return { data: addressStatus(addr, await getData()) };
   }
   if (name === "list_water_tankers") {
-    const data = await buildData();
+    const data = await getData();
     return { data: { cisterny: allTankers(data), aktualizovano: data.generatedAt } };
   }
   if (name === "list_outages") {
-    return { data: outagesSummary(await buildData(), args?.oblast) };
+    return { data: outagesSummary(await getData(), args?.oblast) };
   }
   return null;
 }

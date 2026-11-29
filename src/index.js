@@ -1,5 +1,5 @@
 import { cached, drainBackground } from "./cache.js";
-import { buildData, serverTiming, setArchiveLoader } from "./data.js";
+import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress } from "./wfs.js";
@@ -56,7 +56,7 @@ export async function coverage(env, a) {
   const dLon = 0.14;
   const near = (lat, lon) => Math.abs(lat - a.lat) < dLat && Math.abs(lon - a.lon) < dLon;
   try {
-    const data = await buildData();
+    const data = await getData();
     if (data.events.some((e) => e.centroid && near(e.centroid[0], e.centroid[1]))) return true;
   } catch {
     /* zkusíme historii */
@@ -108,7 +108,7 @@ async function route(request, env, ctx) {
   const origin = siteOrigin(env, url);
 
   if (path === "/api/data") {
-    const raw = await buildData();
+    const raw = await getData();
     const { data } = await dataWithLinks(env, raw);
     return json(data, { maxAge: 30, headers: { "Server-Timing": serverTiming(raw) } });
   }
@@ -151,7 +151,7 @@ async function route(request, env, ctx) {
   if (path === "/api/unsubscribe") return handleUnsubscribe(request, env, url);
 
   if (path === "/api/health") {
-    const data = await buildData();
+    const data = await getData();
     const store = storeFor(env);
     const counts = store ? await store.count() : { total: 0, confirmed: 0 };
     const lastCron = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'lastCron'").first() : null;
@@ -200,7 +200,7 @@ async function route(request, env, ctx) {
     const today = new Date().toISOString().slice(0, 10);
     let data = { havarie: [] };
     try {
-      data = await buildData();
+      data = await getData();
     } catch {
       /* sitemap i bez aktuálních dat */
     }
@@ -226,7 +226,7 @@ async function route(request, env, ctx) {
   const area = /^\/oblast\/([a-z0-9-]{2,60})\/?$/.exec(path);
   if (area) {
     const slug = slugify(area[1]);
-    const data = await buildData().catch(() => ({ havarie: [] }));
+    const data = await getData().catch(() => ({ havarie: [] }));
     const index = await loadIndex(env.DB, data.havarie);
     if (index.hubs.has(slug)) return Response.redirect(origin + hubUrl(slug), 301);
     if (index.castToHub.has(slug)) return Response.redirect(origin + castUrl(index.castToHub.get(slug), slug), 301);
@@ -236,7 +236,7 @@ async function route(request, env, ctx) {
   if (path === "/praha" || /^\/praha\/[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(path)) return Response.redirect(origin + path + "/", 301);
   const place = /^\/praha\/(?:([a-z0-9-]{2,60})\/(?:([a-z0-9-]{2,60})\/)?)?$/.exec(path);
   if (place) {
-    const { data, links } = await dataWithLinks(env, await buildData());
+    const { data, links } = await dataWithLinks(env, await getData());
     const index = await loadIndex(env.DB, data.havarie);
     if (!place[1]) return prahaPage({ origin, index, data, links });
     const hub = index.hubs.get(place[1]);
@@ -267,12 +267,12 @@ async function route(request, env, ctx) {
         ? env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE cast_obce = ? AND id != ? ORDER BY first_seen DESC LIMIT 8`).bind(row.cast_obce, row.id)
         : env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE mestska_cast = ? AND id != ? ORDER BY first_seen DESC LIMIT 8`).bind(row.mestska_cast, row.id),
     ]);
-    const { data, links } = await dataWithLinks(env, await buildData());
+    const { data, links } = await dataWithLinks(env, await getData());
     return eventPage({ origin, row, log, data, related, links });
   }
 
   if (path === "/netece-voda-co-delat") {
-    const { data, links } = await dataWithLinks(env, await buildData());
+    const { data, links } = await dataWithLinks(env, await getData());
     return guidePage({ origin, data, links });
   }
 
@@ -282,9 +282,10 @@ async function route(request, env, ctx) {
     // Když jsou data v cache, vložíme je do HTML. Když ne, nečekáme na zdroje
     // (až ~1,5 s) a stránka si je stáhne sama – první vykreslení je pak rychlé vždy.
     let data = null;
-    const pending = buildData().catch(() => null);
+    const pending = getData().catch(() => null);
     ctx.waitUntil(pending);
-    data = await Promise.race([pending, new Promise((r) => setTimeout(() => r(null), 300))]);
+    // stav z D1 je rychlý; živé stažení (když chybí) nečekáme déle než 1,5 s
+    data = await Promise.race([pending, new Promise((r) => setTimeout(() => r(null), 1500))]);
     // studený start: poslední uložený stav z D1 (pár minut starý), aby stránka měla obsah vždy
     if (!data && env.DB) {
       const snap = await loadSnapshot(env.DB).catch(() => null);
@@ -320,7 +321,18 @@ export default {
   async scheduled(controller, env, ctx) {
     const t0 = Date.now();
     if (env.DB) setArchiveLoader(() => loadSnapshot(env.DB));
-    const data = await buildData({ fresh: true }); // notifikace vždy z čerstvých dat
+    // ostatní vodárny (velká data) stahujeme jen každých 6 minut, mezitím je převezmeme z minulého stavu
+    let reuseOther = null;
+    const minute = new Date(controller.scheduledTime || Date.now()).getUTCMinutes();
+    if (env.DB && minute % 6 !== 0) {
+      const snap = await loadSnapshot(env.DB).catch(() => null);
+      if (snap?.data && Date.now() - Date.parse(snap.at) < 15 * 60 * 1000) {
+        const ev = snap.data.sources?.events;
+        const other = (snap.data.events || []).filter((e) => e.zdroj && e.zdroj !== "PVK");
+        if (ev?.otherFetchedAt) reuseOther = { events: other, fetchedAt: Date.parse(ev.otherFetchedAt) };
+      }
+    }
+    const data = await buildData({ fresh: true, reuseOther }); // notifikace vždy z čerstvých dat
     const result = await runNotifications(env, data);
     // historie pro statistiky + poslední stav dat jako záloha
     let history;

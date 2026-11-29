@@ -1,4 +1,4 @@
-import { buildData } from "./data.js";
+import { getData } from "./data.js";
 import {
   newSubscription,
   computeState,
@@ -59,7 +59,7 @@ async function rateLimited(request, env) {
 
 async function sendWelcome(env, sub) {
   try {
-    const data = await buildData();
+    const data = await getData();
     await sendNotification(env, sub, summaryMessage(sub, computeState(sub, data)));
   } catch {
     /* odběr platí i bez uvítací zprávy */
