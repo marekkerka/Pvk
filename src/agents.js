@@ -144,7 +144,7 @@ Pro dotaz „teče voda na adrese X?“ použij \`GET ${origin}/api/status?adres
 - [Hledání adres](${origin}/api/search?q=Bellušova): našeptávač pražských adres se souřadnicemi
 - [Statistiky](${origin}/api/stats?dni=90): kde a kdy bývají výpadky (městské části, ulice, hodiny, dny v týdnu); \`dni\` = 7, 30, 90, 365 nebo 3650
 - [OpenAPI](${origin}/openapi.json): strojový popis API
-- [MCP server](${origin}/mcp): Model Context Protocol (Streamable HTTP), nástroje \`check_address\`, \`list_water_tankers\`, \`list_outages\`
+- [MCP server](${origin}/mcp): Model Context Protocol, specifikace 2026-07-28 (Streamable HTTP, bezstavový; podporuje i initialize pro klienty 2025-xx), nástroje \`check_address\`, \`list_water_tankers\`, \`list_outages\`
 
 ## Stránky
 
@@ -216,30 +216,83 @@ export function openApi(origin) {
 }
 
 // ---------- MCP ----------
+// Server podle specifikace MCP 2026-07-28 (bezstavové jádro: verze a schopnosti klienta v `_meta`
+// každého požadavku, `server/discover`, `resultType`, `ttlMs`/`cacheScope`, hlavičky Streamable HTTP).
+// Pro starší klienty (2025-xx) zůstává `initialize` – specifikace dovoluje obě generace.
+
+const MODERN = ["2026-07-28"];
+const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const META_VERSION = "io.modelcontextprotocol/protocolVersion";
+const META_CAPS = "io.modelcontextprotocol/clientCapabilities";
+const SERVER_INFO = { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Česku", version: VERSION, websiteUrl: "https://vypadlo.cz" };
+const INSTRUCTIONS =
+  "Neoficiální data o výpadcích vody v Česku (Praha – PVK – a vodárny skupiny Veolia; elektřina, plyn a teplo se připravují). " +
+  "Pro konkrétní adresu použij check_address. Když vrátí pokryti: false, pro danou oblast data nemáme. Časy jsou místní (Europe/Prague). " +
+  "Unofficial Czech utility outage data; use check_address for a specific address.";
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+
+const EVENT_SCHEMA = {
+  type: "object",
+  properties: {
+    typ: { type: "string" }, provozovatel: { type: ["string", "null"] }, od: { type: ["string", "null"] }, do: { type: ["string", "null"] },
+    nahradniZasobovani: { type: "boolean" }, hlaseni: { type: ["string", "null"] },
+  },
+};
 
 const MCP_TOOLS = [
   {
     name: "check_address",
+    title: "Stav vody na adrese",
     description:
       "Zjistí, jestli na adrese v Česku teče voda: probíhající výpadek a jeho předpokládaný konec, plánované výluky a nejbližší cisterny s pitnou vodou. / Checks whether tap water is available at an address in Czechia.",
     inputSchema: {
       type: "object",
       properties: { adresa: { type: "string", description: "Adresa, např. „Bellušova 50, Praha“ nebo „Masarykova 12, Brno“" } },
       required: ["adresa"],
+      additionalProperties: false,
     },
+    outputSchema: {
+      type: "object",
+      properties: {
+        adresa: { type: "string" },
+        pokryti: { type: "boolean", description: "false = pro oblast zatím nemáme data" },
+        teceVoda: { type: "boolean" },
+        vypadek: { anyOf: [EVENT_SCHEMA, { type: "null" }] },
+        planovaneVyluky: { type: "array", items: EVENT_SCHEMA },
+        nejblizsiCisterny: { type: "array", items: { type: "object" } },
+        poznamka: { type: "string" },
+      },
+      required: ["adresa", "pokryti", "teceVoda"],
+    },
+    annotations: { title: "Stav vody na adrese", ...READ_ONLY },
   },
   {
     name: "list_water_tankers",
-    description: "Seznam všech cisteren s pitnou vodou, které PVK právě hlásí, se souřadnicemi a stavem (na místě / na cestě). / Lists current drinking-water tankers in Prague.",
-    inputSchema: { type: "object", properties: {} },
+    title: "Cisterny s pitnou vodou",
+    description: "Seznam všech cisteren s pitnou vodou, které PVK právě hlásí, se souřadnicemi a stavem (na místě / na cestě). / Lists current drinking-water tankers (Prague).",
+    inputSchema: { type: "object", additionalProperties: false },
+    outputSchema: {
+      type: "object",
+      properties: { cisterny: { type: "array", items: { type: "object" } }, aktualizovano: { type: "string" } },
+      required: ["cisterny"],
+    },
+    annotations: { title: "Cisterny s pitnou vodou", ...READ_ONLY },
   },
   {
     name: "list_outages",
-    description: "Aktuální havárie s omezením dodávky vody a probíhající i plánované výluky; volitelně jen pro část Prahy. / Lists current water outages in Prague.",
+    title: "Výpadky vody",
+    description: "Aktuální havárie s omezením dodávky vody a probíhající i plánované výluky; volitelně jen pro část Prahy. / Lists current and planned water outages.",
     inputSchema: {
       type: "object",
       properties: { oblast: { type: "string", description: "Část obce nebo městská část, např. „Stodůlky“ nebo „Praha 13“" } },
+      additionalProperties: false,
     },
+    outputSchema: {
+      type: "object",
+      properties: { havarie: { type: "array", items: { type: "object" } }, vyluky: { type: "array", items: { type: "object" } }, aktualizovano: { type: "string" } },
+      required: ["havarie"],
+    },
+    annotations: { title: "Výpadky vody", ...READ_ONLY },
   },
 ];
 
@@ -247,7 +300,7 @@ async function callTool(name, args, env) {
   if (name === "check_address") {
     const addr = await resolveAddress(args?.adresa);
     if (addr && addr.pokryti === undefined) addr.pokryti = await coverageFn(env, addr);
-    if (!addr) return { isError: true, text: "Adresa nenalezena. Použijte tvar „Ulice číslo“." };
+    if (!addr) return { isError: true, text: "Adresa nenalezena. Použijte tvar „Ulice číslo, obec“." };
     return { data: addressStatus(addr, await getData()) };
   }
   if (name === "list_water_tankers") {
@@ -260,62 +313,114 @@ async function callTool(name, args, env) {
   return null;
 }
 
+class RpcError extends Error {
+  constructor(code, message, http = 200, data) {
+    super(message);
+    Object.assign(this, { code, http, data });
+  }
+}
 const rpc = (id, result) => ({ jsonrpc: "2.0", id, result });
-const rpcErr = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
-async function handleRpc(msg, env) {
+/** Zpracuje jednu zprávu. Vrací {reply, http} nebo null pro notifikace. */
+async function handleRpc(msg, env, headers) {
   const { id, method, params } = msg || {};
   if (id === undefined || id === null) return null; // notifikace – bez odpovědi
-  switch (method) {
-    case "initialize":
-      return rpc(id, {
-        protocolVersion: MCP_VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : MCP_VERSIONS[0],
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Česku", version: VERSION },
-        instructions: "Neoficiální data o výpadcích vody v Česku (PVK a vodárny skupiny Veolia). Pro konkrétní adresu použij check_address.",
-      });
-    case "ping":
-      return rpc(id, {});
-    case "tools/list":
-      return rpc(id, { tools: MCP_TOOLS });
-    case "tools/call": {
-      try {
-        const r = await callTool(params?.name, params?.arguments || {}, env);
-        if (!r) return rpcErr(id, -32602, `Neznámý nástroj: ${params?.name}`);
-        if (r.isError) return rpc(id, { isError: true, content: [{ type: "text", text: r.text }] });
-        return rpc(id, { content: [{ type: "text", text: JSON.stringify(r.data, null, 2) }], structuredContent: r.data });
-      } catch (err) {
-        return rpc(id, { isError: true, content: [{ type: "text", text: `Chyba: ${err.message}` }] });
-      }
+  try {
+    if (!msg || msg.jsonrpc !== "2.0" || typeof method !== "string") throw new RpcError(-32600, "Invalid Request", 400);
+    const meta = params?._meta || {};
+    const modern = meta[META_VERSION] !== undefined;
+
+    if (modern) {
+      const v = meta[META_VERSION];
+      if (!MODERN.includes(v)) throw new RpcError(-32022, "Unsupported protocol version", 400, { supported: [...MODERN, ...LEGACY], requested: v });
+      if (meta[META_CAPS] === undefined) throw new RpcError(-32602, `Missing _meta "${META_CAPS}"`, 400);
+      const hv = headers.get("mcp-protocol-version");
+      if (hv && hv !== v) throw new RpcError(-32020, "MCP-Protocol-Version header does not match _meta", 400);
+      const hm = headers.get("mcp-method");
+      if (hm && hm !== method) throw new RpcError(-32020, "Mcp-Method header does not match method", 400);
     }
-    default:
-      return rpcErr(id, -32601, `Metoda není podporována: ${method}`);
+
+    switch (method) {
+      case "initialize": {
+        // starší klienti (2025-xx); nová revize initialize nemá
+        const want = params?.protocolVersion;
+        const version = LEGACY.includes(want) ? want : LEGACY[0];
+        return { reply: rpc(id, { protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS }) };
+      }
+      case "server/discover":
+        return {
+          reply: rpc(id, {
+            resultType: "complete",
+            supportedVersions: [...MODERN, ...LEGACY],
+            capabilities: { tools: {} },
+            instructions: INSTRUCTIONS,
+            ttlMs: 3600000,
+            cacheScope: "public",
+            _meta: { "io.modelcontextprotocol/serverInfo": SERVER_INFO },
+          }),
+        };
+      case "ping":
+        return { reply: rpc(id, modern ? { resultType: "complete" } : {}) };
+      case "tools/list":
+        return { reply: rpc(id, { resultType: "complete", tools: MCP_TOOLS, ttlMs: 3600000, cacheScope: "public" }) };
+      case "tools/call": {
+        const name = params?.name;
+        if (modern) {
+          const hn = headers.get("mcp-name");
+          if (hn && hn !== name) throw new RpcError(-32020, "Mcp-Name header does not match tool name", 400);
+        }
+        if (!MCP_TOOLS.some((t) => t.name === name)) throw new RpcError(-32602, `Neznámý nástroj: ${name}`);
+        try {
+          const r = await callTool(name, params?.arguments || {}, env);
+          if (r.isError) return { reply: rpc(id, { resultType: "complete", isError: true, content: [{ type: "text", text: r.text }] }) };
+          return { reply: rpc(id, { resultType: "complete", content: [{ type: "text", text: JSON.stringify(r.data, null, 2) }], structuredContent: r.data }) };
+        } catch (err) {
+          return { reply: rpc(id, { resultType: "complete", isError: true, content: [{ type: "text", text: `Chyba: ${err.message}` }] }) };
+        }
+      }
+      default:
+        throw new RpcError(-32601, `Metoda není podporována: ${method}`, modern ? 404 : 200);
+    }
+  } catch (err) {
+    if (!(err instanceof RpcError)) err = new RpcError(-32603, String(err.message || err), 500);
+    return { reply: { jsonrpc: "2.0", id, error: { code: err.code, message: err.message, ...(err.data ? { data: err.data } : {}) } }, http: err.http };
+  }
+}
+
+/** Origin: veřejný server jen pro čtení – povolíme https weby a localhost (vývojářské nástroje), jiné odmítneme. */
+function originAllowed(origin) {
+  if (!origin) return true;
+  try {
+    const u = new URL(origin);
+    return u.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  } catch {
+    return false;
   }
 }
 
 export async function handleMcp(request, env = {}) {
   const cors = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "content-type, mcp-protocol-version, mcp-session-id, accept",
+    "Access-Control-Allow-Headers": "content-type, accept, mcp-protocol-version, mcp-method, mcp-name, mcp-session-id, authorization",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Expose-Headers": "content-type",
   };
+  const jsonRes = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (!originAllowed(request.headers.get("Origin"))) return jsonRes({ jsonrpc: "2.0", error: { code: -32600, message: "Origin not allowed" } }, 403);
   if (request.method !== "POST") {
-    return new Response("MCP endpoint: použijte POST (Streamable HTTP).", { status: 405, headers: { ...cors, Allow: "POST" } });
+    return new Response("MCP endpoint (Streamable HTTP, specifikace 2026-07-28): použijte POST.", { status: 405, headers: { ...cors, Allow: "POST, OPTIONS" } });
   }
   let body;
   try {
     body = await request.json();
   } catch {
-    return new Response(JSON.stringify(rpcErr(null, -32700, "Parse error")), {
-      status: 400,
-      headers: { ...cors, "Content-Type": "application/json" },
-    });
+    return jsonRes({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
   }
+  // dávky (JSON-RPC batch) přijímáme kvůli starším klientům
   const batch = Array.isArray(body);
-  const replies = (await Promise.all((batch ? body : [body]).map((m) => handleRpc(m, env)))).filter(Boolean);
-  if (!replies.length) return new Response(null, { status: 202, headers: cors });
-  return new Response(JSON.stringify(batch ? replies : replies[0]), {
-    headers: { ...cors, "Content-Type": "application/json" },
-  });
+  const results = (await Promise.all((batch ? body : [body]).map((m) => handleRpc(m, env, request.headers)))).filter(Boolean);
+  if (!results.length) return new Response(null, { status: 202, headers: cors });
+  if (batch) return jsonRes(results.map((r) => r.reply));
+  return jsonRes(results[0].reply, results[0].http || 200);
 }
