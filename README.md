@@ -74,7 +74,7 @@ curl "localhost:8787/__scheduled?cron=*/2+*+*+*+*"   # ruční spuštění cronu
 ## Nasazení na Cloudflare Workers
 
 1. **Workers & Pages → Create → Import a repository**, vybrat `marekkerka/pvk`, deploy příkaz `npx wrangler deploy`.
-   Worker se jmenuje `pvk-alert` → `https://pvk-alert.<subdomain>.workers.dev`.
+   Worker se jmenuje `pvk` (musí odpovídat názvu v dashboardu) → `https://pvk.<subdomain>.workers.dev`.
 2. KV namespace `pvk-cisterny` (binding `KV`) už existuje a je v `wrangler.jsonc`. Cron běží každé 2 minuty.
 
 ### E-mailová upozornění (volitelné)
