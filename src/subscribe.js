@@ -151,8 +151,40 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
     return json({ ok: true, pending: true, channel, id: sub.id, token: sub.token, nazev });
   }
 
-  await sendWelcome(env, sub);
+  // Push: žádné upozornění hned po povolení (Android takové hlásí jako možný spam).
+  // Potvrzení ukáže stránka; zkušební zprávu pošleme jen na výslovnou žádost (/api/test-push).
+  if (channel === "ntfy") await sendWelcome(env, sub);
   return json({ ok: true, channel, id: sub.id, token: sub.token, topic: sub.topic, nazev });
+}
+
+const testHits = new Map();
+
+/** POST /api/test-push?id&token – zkušební upozornění, jen když o něj uživatel klepne (max. 1× za minutu). */
+export async function handleTestPush(request, env, url) {
+  if (request.method !== "POST") return json({ error: "Metoda není povolena" }, 405);
+  const store = storeFor(env);
+  const id = url.searchParams.get("id") || "";
+  const sub = store ? await store.getSub(id) : null;
+  if (!sub || sub.token !== (url.searchParams.get("token") || "") || sub.channel !== "push") return json({ error: "Odběr nenalezen" }, 404);
+  const last = testHits.get(id) || 0;
+  if (Date.now() - last < 60 * 1000) return json({ error: "Zkušební upozornění jde poslat jednou za minutu." }, 429);
+  testHits.set(id, Date.now());
+  const name = String(sub.nazev || "").replace(/, Praha$/, "");
+  try {
+    const r = await sendNotification(env, sub, {
+      title: "Zkušební upozornění",
+      message: `Funguje to. Takhle dáme vědět, když na adrese ${name} začne výpadek vody, změní se jeho konec nebo voda znovu poteče.`,
+      tags: ["test"],
+      priority: 3,
+    });
+    if (r?.gone) {
+      await store.deleteSub(id);
+      return json({ error: "Upozornění v tomto prohlížeči už neplatí, zapněte je prosím znovu." }, 410);
+    }
+  } catch {
+    return json({ error: "Zkušební upozornění se nepodařilo odeslat." }, 502);
+  }
+  return json({ ok: true });
 }
 
 /** GET zobrazí tlačítko, POST potvrdí (odkazy v e-mailech otevírají i antispamové skenery). */

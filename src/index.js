@@ -5,7 +5,7 @@ import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress } from "./wfs.js";
 import { suggestAddresses, resolveSuggestion } from "./ruian.js";
 import { runNotifications } from "./notify.js";
-import { handleSubscribe, handleConfirm, handleUnsubscribe, pushEnabled } from "./subscribe.js";
+import { handleSubscribe, handleConfirm, handleUnsubscribe, handleTestPush, pushEnabled } from "./subscribe.js";
 import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
@@ -148,6 +148,7 @@ async function route(request, env, ctx) {
   if (path === "/api/status") return handleStatus(url, env);
   if (path === "/api/subscribe") return handleSubscribe(request, env, url, origin);
   if (path === "/api/confirm") return handleConfirm(request, env, url);
+  if (path === "/api/test-push") return handleTestPush(request, env, url);
   if (path === "/api/unsubscribe") return handleUnsubscribe(request, env, url);
 
   if (path === "/api/health") {

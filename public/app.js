@@ -428,7 +428,9 @@ function renderSubscribe(message = "") {
 
   if (sub && sub.channel === "push") {
     box.innerHTML = `<strong>🔔 Upozornění zapnutá na tomto zařízení</strong>
-      <p class="note">Dáme vědět, když tu začne výpadek, změní se jeho konec, přijede cisterna, je plánovaná výluka nebo voda znovu poteče.</p>${unsub}${msg}`;
+      <p class="note">Ozveme se, jen když se tu něco stane: začne výpadek, změní se jeho konec, přijede cisterna, je plánovaná výluka nebo voda znovu poteče.</p>
+      <p class="actions-row"><button class="btn secondary" data-test-push>Poslat zkušební upozornění</button>
+      <button class="btn secondary" data-unsub>Zrušit upozornění</button></p>${msg}`;
     return;
   }
   if (sub && sub.channel === "email") {
@@ -504,7 +506,7 @@ async function subscribePush() {
   const subs = loadSubs();
   subs[state.home.nazev] = { id: data.id, token: data.token, channel: "push", pending: false };
   saveSubs(subs);
-  return "✅ Hotovo – první upozornění se stavem adresy už je na cestě.";
+  return "✅ Upozornění jsou zapnutá. Teď se neozveme – první zpráva přijde, až se na adrese něco stane.";
 }
 
 async function subscribe(channel, email) {
@@ -543,6 +545,19 @@ document.addEventListener("click", async (e) => {
     btn.textContent = "Povolte upozornění v okně prohlížeče…";
     try {
       renderSubscribe(await subscribePush());
+    } catch (err) {
+      renderSubscribe(`⚠️ ${esc(err.message)}`);
+    }
+  }
+  if (e.target.closest("[data-test-push]")) {
+    const btn = e.target.closest("[data-test-push]");
+    const sub = loadSubs()[state.home?.nazev];
+    btn.disabled = true;
+    try {
+      const r = await fetch(`/api/test-push?id=${encodeURIComponent(sub.id)}&token=${encodeURIComponent(sub.token)}`, { method: "POST" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      renderSubscribe("Zkušební upozornění odesláno – mělo by přijít během pár sekund.");
     } catch (err) {
       renderSubscribe(`⚠️ ${esc(err.message)}`);
     }
