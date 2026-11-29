@@ -1,5 +1,7 @@
 import { cached, drainBackground } from "./cache.js";
-import { buildData, serverTiming } from "./data.js";
+import { buildData, serverTiming, setArchiveLoader } from "./data.js";
+import { recordHistory, loadSnapshot, loadStats } from "./history.js";
+import { statsPage } from "./stats-page.js";
 import { searchAddresses } from "./wfs.js";
 import { runNotifications, readJson } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe } from "./subscribe.js";
@@ -8,6 +10,7 @@ import { llmsTxt, openApi, handleStatus, handleMcp } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
 const SEARCH_TTL = 60 * 60 * 1000;
+const STATS_TTL = 5 * 60 * 1000;
 
 function json(body, { status = 200, maxAge = 30, headers = {} } = {}) {
   return new Response(JSON.stringify(body), {
@@ -64,7 +67,7 @@ async function route(request, env, ctx) {
     const subs = env.KV ? Object.values(await readJson(env.KV, "subs")) : [];
     return json(
       {
-        ok: Object.values(data.sources).every((s) => s.ok),
+        ok: Object.values(data.sources).every((s) => s.ok && !s.archived),
         sources: data.sources,
         timing: data.timing,
         counts: { events: data.events.length, havarie: data.havarie.length, cisterny: data.havarie.reduce((n, h) => n + h.cisterny.length, 0) },
@@ -77,6 +80,14 @@ async function route(request, env, ctx) {
       },
       { maxAge: 0, headers: { "Server-Timing": serverTiming(data) } },
     );
+  }
+
+  if (path === "/api/stats" || path === "/statistiky") {
+    if (!env.DB) return json({ error: "Statistiky nejsou na tomto serveru zapnuté." }, { status: 501, maxAge: 0 });
+    const dni = [7, 30, 90, 365, 3650].includes(Number(url.searchParams.get("dni"))) ? Number(url.searchParams.get("dni")) : 90;
+    const r = await cached(`stats:${dni}`, STATS_TTL, STATS_TTL, () => loadStats(env.DB, dni));
+    if (path === "/api/stats") return json(r.value, { maxAge: 300 });
+    return statsPage({ origin, stats: r.value });
   }
 
   if (path === "/api/config") {
@@ -124,6 +135,15 @@ async function route(request, env, ctx) {
     const pending = buildData().catch(() => null);
     ctx.waitUntil(pending);
     data = await Promise.race([pending, new Promise((r) => setTimeout(() => r(null), 300))]);
+    // studený start: poslední uložený stav z D1 (pár minut starý), aby stránka měla obsah vždy
+    if (!data && env.DB) {
+      const snap = await loadSnapshot(env.DB).catch(() => null);
+      if (snap?.data) {
+        const ageS = Math.round((Date.now() - Date.parse(snap.at)) / 1000);
+        for (const s of Object.values(snap.data.sources || {})) Object.assign(s, { ageS, archived: true });
+        data = { ...snap.data, timing: { totalMs: 0 } };
+      }
+    }
     return enhanceIndex(assetRes, { origin, data, env });
   }
 
@@ -148,17 +168,18 @@ function withSecurityHeaders(res) {
 export default {
   async scheduled(controller, env, ctx) {
     const t0 = Date.now();
-    // Bez odběratelů není komu psát: zdroje (PVK, Veolia) nezatěžujeme každé 2 minuty,
-    // jen jednou za hodinu kvůli seznamu oblastí pro sitemap.
-    if (env.KV) {
-      const subs = Object.values(await readJson(env.KV, "subs"));
-      const minute = new Date(controller.scheduledTime || Date.now()).getUTCMinutes();
-      if (!subs.some((s) => s.confirmed) && minute >= 2) return;
-    }
+    if (env.DB) setArchiveLoader(() => loadSnapshot(env.DB));
     const data = await buildData({ fresh: true }); // notifikace vždy z čerstvých dat
     const result = await runNotifications(env, data);
     await rememberAreas(env, data).catch(() => {});
-    const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result };
+    // historie pro statistiky + poslední stav dat jako záloha
+    let history;
+    try {
+      history = await recordHistory(env.DB, data);
+    } catch (err) {
+      history = { error: String(err.message || err) };
+    }
+    const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, history };
     console.log("cron", JSON.stringify(summary));
     // lastCron zapisujeme jen jednou za ~hodinu (limit zápisů do KV na free plánu)
     if (env.KV) {
@@ -171,6 +192,7 @@ export default {
 
   async fetch(request, env, ctx) {
     const t0 = Date.now();
+    if (env.DB) setArchiveLoader(() => loadSnapshot(env.DB));
     const u = new URL(request.url);
     if (u.hostname.startsWith("www.")) {
       u.hostname = u.hostname.slice(4);

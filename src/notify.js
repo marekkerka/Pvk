@@ -249,7 +249,9 @@ export async function runNotifications(env, data, log = console.log) {
   if (!env.KV) return { skipped: "no KV" };
   const subs = await readJson(env.KV, "subs");
   const states = await readJson(env.KV, "states");
-  const sourcesOk = data.sources?.events?.ok && data.sources?.havarie?.ok;
+  // zdroj ze zálohy (D1) nebo jen z cache = stará data, porovnávat nemá smysl
+  const live = (x) => x?.ok && !x.archived;
+  const sourcesOk = live(data.sources?.events) && live(data.sources?.havarie);
 
   let sent = 0;
   let changed = false;

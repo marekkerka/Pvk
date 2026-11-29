@@ -161,6 +161,7 @@ export function robotsTxt(origin) {
 export function sitemapXml(origin, areas, lastmod) {
   const urls = [
     { loc: `${origin}/`, changefreq: "always", priority: "1.0" },
+    { loc: `${origin}/statistiky`, changefreq: "daily", priority: "0.7" },
     ...[...areas].sort().map((slug) => ({ loc: `${origin}/oblast/${slug}`, changefreq: "hourly", priority: "0.6" })),
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

@@ -83,6 +83,16 @@ curl "localhost:8787/__scheduled?cron=*/2+*+*+*+*"   # ruční spuštění cronu
    ve `wrangler.jsonc` určuje adresu v canonical, sitemapě a odkazech v e-mailech; stránky na `*.workers.dev`
    na ni přesměrují (API a `/mcp` ne).
 4. `SUBSCRIBE_LIMITER` (Workers Rate Limiting, 5 přihlášení/min z jedné IP) chrání denní limit zápisů do KV.
+5. D1 databáze `vypadlo` (binding `DB`): historie havárií a výluk pro `/statistiky` a poslední stav dat jako
+   záloha (když zdroj nejde, web ukáže poslední známá data). Schéma je v `migrations/`, nová migrace:
+   `npx wrangler d1 migrations apply vypadlo --remote`. Lokálně: `--local`.
+
+### Statistiky
+
+Cron každé 2 minuty ukládá havárie z pvk.cz (jedna řádka = jedna epizoda; zmizí-li adresa na víc než
+6 hodin, další výskyt je nová havárie) a výluky z WFS. Zápisy jen při změně nebo jednou za 10 minut
+(free plán D1: 100 000 zapsaných řádků denně). `/statistiky` a `/api/stats?dni=7|30|90|365|3650`
+ukazují počty podle městských částí, částí obce a ulic, mapu, denní dobu a dny v týdnu.
 
 ### E-mailová upozornění (volitelné)
 
