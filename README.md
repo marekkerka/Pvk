@@ -77,7 +77,12 @@ curl "localhost:8787/__scheduled?cron=*/2+*+*+*+*"   # ruční spuštění cronu
 
 1. **Workers & Pages → Create → Import a repository**, vybrat `marekkerka/pvk`, deploy příkaz `npx wrangler deploy`.
    Worker se jmenuje `pvk` (musí odpovídat názvu v dashboardu) → `https://pvk.<subdomain>.workers.dev`.
-2. KV namespace `pvk-cisterny` (binding `KV`) už existuje a je v `wrangler.jsonc`. Cron běží každé 2 minuty.
+2. KV namespace `pvk-cisterny` (binding `KV`) už existuje a je v `wrangler.jsonc`. Cron běží každé 2 minuty;
+   bez potvrzených odběratelů jen jednou za hodinu (zdroje zbytečně nezatěžujeme).
+3. Doména `vypadlo.cz` (+ `www` → přesměrování) je custom domain Workeru. Proměnná `CANONICAL_ORIGIN`
+   ve `wrangler.jsonc` určuje adresu v canonical, sitemapě a odkazech v e-mailech; stránky na `*.workers.dev`
+   na ni přesměrují (API a `/mcp` ne).
+4. `SUBSCRIBE_LIMITER` (Workers Rate Limiting, 5 přihlášení/min z jedné IP) chrání denní limit zápisů do KV.
 
 ### E-mailová upozornění (volitelné)
 

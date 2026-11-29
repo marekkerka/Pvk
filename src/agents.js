@@ -5,7 +5,7 @@
 //   /mcp             – minimální MCP server (Streamable HTTP, bezstavový, JSON odpovědi)
 
 import { buildData, allTankers } from "./data.js";
-import { searchAddresses } from "./wfs.js";
+import { searchAddresses, normalizeQuery } from "./wfs.js";
 import { distanceM } from "./notify.js";
 import { slugify } from "./seo.js";
 
@@ -23,9 +23,12 @@ function json(body, status = 200, extra = {}) {
   });
 }
 
+const KIND_LABEL = { probiha: "přerušení dodávky", zakal: "zákal vody", nepitna: "nepitná voda", planovana: "plánovaná výluka" };
+const MCP_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
 /** Najde adresu podle textu. Preferuje přesnou shodu „Ulice číslo“. */
 export async function resolveAddress(q) {
-  const query = String(q || "").trim().replace(/,\s*Praha.*$/i, "");
+  const query = normalizeQuery(q);
   if (query.length < 3) return null;
   const results = await searchAddresses(query, 15);
   if (!results.length) return null;
@@ -40,7 +43,7 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
   const planned = [];
   for (const ev of data.events) {
     if (!ev.addresses.some((a) => a.adresa === addr.nazev)) continue;
-    const item = { od: ev.start, do: ev.end, nahradniZasobovani: ev.nzv, hlaseni: ev.hlasenka };
+    const item = { typ: KIND_LABEL[ev.kind] || ev.kind, od: ev.start, do: ev.end, nahradniZasobovani: ev.nzv, hlaseni: ev.hlasenka };
     (ev.kind === "planovana" ? planned : running).push(item);
   }
   const street = addr.nazev.replace(/\s+\d+[a-zA-Z]?,.*$/, "");
@@ -67,7 +70,8 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     adresa: addr.nazev,
     lat: addr.lat,
     lon: addr.lon,
-    teceVoda: running.length === 0,
+    // zákal / nepitná voda: voda teče, ale není k pití (viz vypadek.typ)
+    teceVoda: !running.some((r) => r.typ === KIND_LABEL.probiha),
     vypadek: running[0] || null,
     planovaneVyluky: planned,
     jineAdresyVUliciBezVody: streetAffected,
@@ -236,7 +240,7 @@ async function handleRpc(msg) {
   switch (method) {
     case "initialize":
       return rpc(id, {
-        protocolVersion: params?.protocolVersion || "2025-06-18",
+        protocolVersion: MCP_VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : MCP_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Praze", version: VERSION },
         instructions: "Neoficiální data o výpadcích vody v Praze (PVK). Pro konkrétní adresu použij check_address.",

@@ -30,9 +30,16 @@ async function rememberAreas(env, data) {
   if (known.size !== before) await env.KV.put("areas", JSON.stringify([...known]));
 }
 
+/** Adresa webu pro odkazy: CANONICAL_ORIGIN (vypadlo.cz), lokálně adresa požadavku. */
+function siteOrigin(env, url) {
+  const local = /^(localhost|127\.|\[::1\])/.test(url.hostname);
+  return env.CANONICAL_ORIGIN && !local ? env.CANONICAL_ORIGIN : url.origin;
+}
+
 async function route(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname;
+  const origin = siteOrigin(env, url);
 
   if (path === "/api/data") {
     const data = await buildData();
@@ -48,7 +55,7 @@ async function route(request, env, ctx) {
   }
 
   if (path === "/api/status") return handleStatus(url);
-  if (path === "/api/subscribe") return handleSubscribe(request, env, url);
+  if (path === "/api/subscribe") return handleSubscribe(request, env, url, origin);
   if (path === "/api/confirm") return handleConfirm(request, env, url);
   if (path === "/api/unsubscribe") return handleUnsubscribe(request, env, url);
 
@@ -79,9 +86,9 @@ async function route(request, env, ctx) {
   if (path.startsWith("/api/")) return json({ error: "Nenalezeno" }, { status: 404, maxAge: 0 });
 
   if (path === "/mcp") return handleMcp(request);
-  if (path === "/llms.txt") return llmsTxt(url.origin);
-  if (path === "/openapi.json" || path === "/.well-known/openapi.json") return openApi(url.origin);
-  if (path === "/robots.txt") return robotsTxt(url.origin);
+  if (path === "/llms.txt") return llmsTxt(origin);
+  if (path === "/openapi.json" || path === "/.well-known/openapi.json") return openApi(origin);
+  if (path === "/robots.txt") return robotsTxt(origin);
 
   if (path === "/sitemap.xml") {
     const areas = new Set(env.KV ? (await env.KV.get("areas", "json")) || [] : []);
@@ -90,7 +97,7 @@ async function route(request, env, ctx) {
     } catch {
       /* sitemap i bez aktuálních dat */
     }
-    return sitemapXml(url.origin, areas, new Date().toISOString().slice(0, 10));
+    return sitemapXml(origin, areas, new Date().toISOString().slice(0, 10));
   }
 
   const area = /^\/oblast\/([a-z0-9-]{2,60})\/?$/.exec(path);
@@ -98,7 +105,14 @@ async function route(request, env, ctx) {
     const slug = slugify(area[1]);
     const data = await buildData();
     ctx.waitUntil(rememberAreas(env, data).catch(() => {}));
-    return areaPage({ origin: url.origin, slug, data });
+    // jen oblasti, které někdy měly havárii – jinak 404 (žádné stránky pro libovolný text v URL)
+    const known = areasFromData(data);
+    if (!known.has(slug) && env.KV) for (const a of (await env.KV.get("areas", "json")) || []) known.add(a);
+    if (!known.has(slug)) {
+      const page = await env.ASSETS.fetch(new Request(new URL("/404.html", url)));
+      return new Response(page.body, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } });
+    }
+    return areaPage({ origin, slug, data });
   }
 
   if (path === "/") {
@@ -110,15 +124,37 @@ async function route(request, env, ctx) {
     const pending = buildData().catch(() => null);
     ctx.waitUntil(pending);
     data = await Promise.race([pending, new Promise((r) => setTimeout(() => r(null), 300))]);
-    return enhanceIndex(assetRes, { origin: url.origin, data, env });
+    return enhanceIndex(assetRes, { origin, data, env });
   }
 
   return env.ASSETS.fetch(request);
 }
 
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "geolocation=(self), camera=(), microphone=()",
+};
+
+/** Bezpečnostní hlavičky pro HTML odpovědi. */
+function withSecurityHeaders(res) {
+  if (!(res.headers.get("Content-Type") || "").includes("text/html")) return res;
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  return out;
+}
+
 export default {
   async scheduled(controller, env, ctx) {
     const t0 = Date.now();
+    // Bez odběratelů není komu psát: zdroje (PVK, Veolia) nezatěžujeme každé 2 minuty,
+    // jen jednou za hodinu kvůli seznamu oblastí pro sitemap.
+    if (env.KV) {
+      const subs = Object.values(await readJson(env.KV, "subs"));
+      const minute = new Date(controller.scheduledTime || Date.now()).getUTCMinutes();
+      if (!subs.some((s) => s.confirmed) && minute >= 2) return;
+    }
     const data = await buildData({ fresh: true }); // notifikace vždy z čerstvých dat
     const result = await runNotifications(env, data);
     await rememberAreas(env, data).catch(() => {});
@@ -140,8 +176,12 @@ export default {
       u.hostname = u.hostname.slice(4);
       return Response.redirect(u.toString(), 301);
     }
+    // *.workers.dev -> hlavní doména (stránky; API a MCP zůstávají kvůli starým odkazům a integracím)
+    if (env.CANONICAL_ORIGIN && u.hostname.endsWith(".workers.dev") && request.method === "GET" && !u.pathname.startsWith("/api/") && u.pathname !== "/mcp") {
+      return Response.redirect(env.CANONICAL_ORIGIN + u.pathname + u.search, 301);
+    }
     try {
-      const res = await route(request, env, ctx);
+      const res = withSecurityHeaders(await route(request, env, ctx));
       const bg = drainBackground();
       if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
       const path = new URL(request.url).pathname;

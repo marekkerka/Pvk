@@ -81,6 +81,10 @@ function fmtTime(iso) {
 function navUrl(lat, lon) {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking`;
 }
+/** „Moje poloha“ nemá adresu – porovnáváme vzdálenost (stejně jako server, 40 m). */
+const isPoint = (h) => !h.nazev || h.nazev === "Moje poloha";
+const hitsHome = (ev, h) =>
+  isPoint(h) ? ev.addresses.some((a) => distanceM(h, a) < 40) : ev.addresses.some((a) => a.adresa === h.nazev);
 const streetOf = (nazev) => String(nazev || "").replace(/\s+\d+[a-zA-Z]?,.*$/, "").replace(/,.*$/, "").trim();
 
 function allTankers() {
@@ -210,11 +214,11 @@ function renderMine() {
     return;
   }
 
-  const street = streetOf(h.nazev);
+  const street = isPoint(h) ? "" : streetOf(h.nazev);
   const exact = [];
   const sameStreet = [];
   for (const ev of state.data.events) {
-    if (ev.addresses.some((a) => a.adresa === h.nazev)) exact.push(ev);
+    if (hitsHome(ev, h)) exact.push(ev);
     else if (street && ev.addresses.some((a) => streetOf(a.adresa) === street)) sameStreet.push(ev);
   }
   const running = exact.filter((e) => e.kind !== "planovana");
@@ -231,7 +235,12 @@ function renderMine() {
   if (running.length) {
     cls = "bad";
     const ev = running[0];
-    verdict = `🚱 Na vaší adrese je přerušená dodávka vody.`;
+    verdict =
+      ev.kind === "zakal"
+        ? "⚠️ Na vaší adrese PVK hlásí zákal vody. Voda teče, ale může být zakalená."
+        : ev.kind === "nepitna"
+          ? "⚠️ Na vaší adrese PVK hlásí nepitnou vodu. Nepoužívejte ji k pití ani vaření."
+          : "🚱 Na vaší adrese je přerušená dodávka vody.";
     verdict += `<div class="meta">Předpokládaný konec: <strong>${esc(fmtTime(ev.end))}</strong>${ev.nzv ? " · náhradní zásobování zajištěno" : ""}</div>`;
   } else if (planned.length) {
     cls = "plan";
@@ -303,7 +312,7 @@ function fitHomeAndTanker() {
     .filter((x) => typeof x.lat === "number")
     .map((x) => ({ ...x, dist: distanceM(state.home, x) }))
     .sort((a, b) => a.dist - b.dist)[0];
-  const affected = state.data.events.some((ev) => ev.kind !== "planovana" && ev.addresses.some((a) => a.adresa === state.home.nazev));
+  const affected = state.data.events.some((ev) => ev.kind !== "planovana" && hitsHome(ev, state.home));
   if (t && affected) {
     map.fitBounds(L.latLngBounds([[state.home.lat, state.home.lon], [t.lat, t.lon]]), { padding: [40, 40], maxZoom: 17, animate: false });
     return true;
@@ -579,7 +588,9 @@ if (state.home) {
 if (window.__INITIAL_DATA__) {
   // data vložená serverem do HTML – mapa a stav adresy hned bez dalšího požadavku
   state.data = window.__INITIAL_DATA__;
-  state.fetchedAt = Date.now();
+  // data mohou být z cache serveru (až pár minut stará) – stáří bereme ze zdrojů
+  const ages = Object.values(state.data.sources || {}).map((x) => x.ageS || 0);
+  state.fetchedAt = Date.now() - Math.max(0, ...ages) * 1000;
   renderAll();
   fitHomeAndTanker();
 } else {

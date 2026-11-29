@@ -36,8 +36,17 @@ function page(title, bodyHtml, status = 200) {
   );
 }
 
-function rateLimited(request) {
+async function rateLimited(request, env) {
   const ip = request.headers.get("CF-Connecting-IP") || "local";
+  // globální limit Cloudflare (počítá se v rámci lokality, ne jen jednoho isolate)
+  if (env.SUBSCRIBE_LIMITER) {
+    try {
+      const { success } = await env.SUBSCRIBE_LIMITER.limit({ key: ip });
+      if (!success) return true;
+    } catch {
+      /* limiter nedostupný – zůstane limit v isolate */
+    }
+  }
   const now = Date.now();
   const hits = (ipHits.get(ip) || []).filter((t) => now - t < 3600 * 1000);
   hits.push(now);
@@ -62,7 +71,7 @@ async function sendWelcome(env, sub) {
 }
 
 /** POST /api/subscribe, GET /api/subscribe?id&token (stav), DELETE /api/subscribe?id&token */
-export async function handleSubscribe(request, env, url) {
+export async function handleSubscribe(request, env, url, origin = url.origin) {
   if (!env.KV) return json({ error: "Upozornění nejsou na tomto serveru zapnutá." }, 501);
 
   if (request.method === "GET" || request.method === "DELETE") {
@@ -80,7 +89,7 @@ export async function handleSubscribe(request, env, url) {
   }
 
   if (request.method !== "POST") return json({ error: "Metoda není povolena" }, 405);
-  if (rateLimited(request)) return json({ error: "Příliš mnoho pokusů, zkuste to za hodinu." }, 429);
+  if (await rateLimited(request, env)) return json({ error: "Příliš mnoho pokusů, zkuste to později." }, 429);
 
   let body;
   try {
@@ -114,13 +123,13 @@ export async function handleSubscribe(request, env, url) {
     if (dup) delete subs[dup.id]; // znovu poslat potvrzení
   }
 
-  const sub = newSubscription({ nazev, lat, lon, origin: url.origin, channel, email });
+  const sub = newSubscription({ nazev, lat, lon, origin, channel, email });
   subs[sub.id] = sub;
   await env.KV.put("subs", JSON.stringify(subs));
 
   if (channel === "email") {
     try {
-      const confirmUrl = `${url.origin}/api/confirm?id=${sub.id}&token=${sub.token}`;
+      const confirmUrl = `${origin}/api/confirm?id=${sub.id}&token=${sub.token}`;
       await sendEmail(env, { to: email, ...confirmEmail({ nazev, confirmUrl }) });
     } catch (err) {
       delete subs[sub.id];

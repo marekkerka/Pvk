@@ -8,12 +8,13 @@ const DATA_STALE = 30 * 60 * 1000; // jak dlouho smíme ukazovat stará data, kd
 const DATA_SWR = 3 * 60 * 1000; // do 3 min stáří odpověz hned a obnov na pozadí
 const GEOCODE_TTL = 24 * 60 * 60 * 1000;
 
+/** Souřadnice adresy cisterny. „Nenalezeno“ se cachuje, chyba spojení ne (vrací {error}). */
 async function geocodeCached(address) {
   try {
     const r = await cached(`geo:${address}`, GEOCODE_TTL, GEOCODE_TTL, async () => (await geocodePvkAddress(address)) ?? false);
     return r.value || null;
   } catch {
-    return null;
+    return { error: true };
   }
 }
 
@@ -31,7 +32,8 @@ async function loadHavarieWithCoords() {
   const all = data.havarie.flatMap((h) => h.cisterny);
   await mapLimit(all, 4, async (c) => {
     const g = await geocodeCached(c.adresa);
-    if (g) {
+    if (g?.error) c.geoError = true;
+    else if (g) {
       c.lat = g.lat;
       c.lon = g.lon;
       c.presnaPoloha = g.exact;
@@ -82,6 +84,8 @@ export async function buildData({ fresh = false } = {}) {
       loadMs: r.value.loadMs,
       stale: r.stale,
       snapshot: r.value.value.snapshot,
+      // false = některý detail cisteren nebo jejich poloha se nenačetl (seznam cisteren může být neúplný)
+      tankersComplete: !out.havarie.some((h) => h.supplyError || h.cisterny.some((c) => c.geoError)),
       url: PVK_HAVARIE,
     };
   } else {
