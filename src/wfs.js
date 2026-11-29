@@ -137,6 +137,8 @@ export function filterCurrentEvents(events, now = new Date(), graceHours = 3) {
   return events.filter((ev) => !ev.end || ev.end >= limit);
 }
 
+const PRAHA = like("nazev", "*, Praha");
+
 function addrFromFeature(f) {
   const p = f.properties || {};
   const [lon, lat] = f.geometry.coordinates;
@@ -153,7 +155,8 @@ export async function searchAddresses(q, limit = 15) {
   // Hledáme v názvu "Ulice ČO, Praha". Porovnání je citlivé na velikost písmen,
   // proto první písmeno zvětšíme (názvy ulic začínají velkým).
   const pattern = query.charAt(0).toUpperCase() + query.slice(1);
-  const gj = await fetchJson(wfsUrl("c_adresa", like("nazev", likeEscape(pattern) + "*"), limit * 4));
+  // vrstva adres pokrývá celou Veolii v ČR (Brno, Plzeň…), proto jen Praha
+  const gj = await fetchJson(wfsUrl("c_adresa", `<And>${like("nazev", likeEscape(pattern) + "*")}${PRAHA}</And>`, limit * 4));
   const seen = new Set();
   const out = [];
   for (const f of gj.features || []) {
@@ -182,10 +185,10 @@ export async function geocodePvkAddress(raw) {
   if (m) {
     const [, street, cp, co] = m;
     filter = co
-      ? `<And>${eq("cp", cp)}${like("nazev", likeEscape(street) + " " + likeEscape(co) + ",*")}</And>`
-      : `<And>${eq("cp", cp)}${like("nazev", likeEscape(street) + " *")}</And>`;
+      ? `<And>${eq("cp", cp)}${like("nazev", likeEscape(street) + " " + likeEscape(co) + ", Praha")}</And>`
+      : `<And>${eq("cp", cp)}${like("nazev", likeEscape(street) + " *, Praha")}</And>`;
   } else {
-    filter = like("nazev", likeEscape(s) + " *");
+    filter = like("nazev", likeEscape(s) + " *, Praha");
   }
 
   const gj = await fetchJson(wfsUrl("c_adresa", filter, m ? 5 : 200));

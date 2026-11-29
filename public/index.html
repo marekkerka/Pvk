@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Teče voda? Výluky a cisterny v Praze</title>
-  <meta name="description" content="Neoficiální přehled havárií, výluk vody a cisteren s pitnou vodou v Praze. Najděte svou ulici a podívejte se, kde je nejbližší cisterna." />
+  <title>Teče voda? Výpadky vody v Praze – havárie, výluky, cisterny</title>
+  <meta name="description" content="Neteče vám voda? Zadejte pražskou adresu a zjistěte, jestli je hlášená havárie nebo výluka, kdy poteče voda a kde je nejbližší cisterna. Upozornění na výpadky e-mailem." />
   <meta name="theme-color" content="#0b5cab" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💧</text></svg>" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
   <header class="top">
     <h1>💧 Teče voda?</h1>
-    <p class="sub">Výluky vody a cisterny v Praze</p>
+    <p class="sub">Výpadky vody v Praze – havárie, výluky, cisterny</p>
     <div class="search">
       <label for="q" class="visually-hidden">Vaše adresa</label>
       <input id="q" type="search" autocomplete="off" enterkeyhint="search"
@@ -47,6 +47,21 @@
     </section>
 
     <p id="status" class="status muted"></p>
+
+    <section class="card faq">
+      <h2>Jak to funguje</h2>
+      <details><summary>Neteče mi voda, co mám dělat?</summary>
+        <p>Zadejte svou adresu. Pokud PVK hlásí havárii nebo výluku, uvidíte předpokládaný konec a nejbližší cisternu s pitnou vodou.
+        Nehlášenou poruchu nahlaste PVK na lince <a href="tel:840111112">840 111 112</a>.</p></details>
+      <details><summary>Jak dostanu upozornění na výpadek vody?</summary>
+        <p>Po zadání adresy zapněte upozornění e-mailem. Přijde zpráva, když na adrese začne výpadek, když se změní odhad konce,
+        když poblíž přijede cisterna, když je plánovaná výluka a když voda znovu poteče.</p></details>
+      <details><summary>Odkud jsou data a jak jsou aktuální?</summary>
+        <p>Z přehledu havárií PVK a z mapy havárií a výluk, kontrolují se každé dvě minuty. Závazné jsou vždy informace PVK.</p></details>
+      <details><summary>Mohu data použít v aplikaci nebo AI asistentovi?</summary>
+        <p>Ano: <a href="/api/status?adresa=Bellu%C5%A1ova%2050">JSON API</a>, <a href="/openapi.json">OpenAPI</a>,
+        <a href="/llms.txt">llms.txt</a> a MCP server na adrese <code>/mcp</code>.</p></details>
+    </section>
   </main>
 
   <footer>
@@ -58,8 +73,7 @@
       <a href="https://github.com/marekkerka/pvk" target="_blank" rel="noopener">Zdrojový kód</a></p>
   </footer>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="/vendor/leaflet/leaflet.js" defer></script>
   <script src="/app.js" type="module"></script>
 </body>
 </html>
