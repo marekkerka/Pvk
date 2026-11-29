@@ -214,7 +214,7 @@ function outageRow(ev) {
   const d = state.home && ev.centroid ? distanceM(state.home, { lat: ev.centroid[0], lon: ev.centroid[1] }) : null;
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned ? "calendar" : "drop-off")}</span>
     <div class="row-main"><div class="row-kind">${esc(KIND[ev.kind] || "Výpadek")}</div>
-    <div class="row-title">${esc(eventPlace(ev))}</div>
+    <div class="row-title">${ev.clanek ? `<a href="${esc(ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
     <div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres")}` : ""}${d != null ? ` · ${fmtDist(d)} od vás` : ""} · ${ev.zdroj === "PVK" ? "PVK" : "mapa Veolie"}</div></div>
     ${where ? `<button class="go" type="button" data-fly="${where}" aria-label="Ukázat na mapě">${ic("map")}</button>` : ""}</li>`;
 }

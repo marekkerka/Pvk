@@ -1,0 +1,214 @@
+// Jednotný model výpadků (viz docs/zdroje.md) a jeho zápis do D1 (tabulky vypadky, vypadky_log).
+//
+// Každý zdroj má adaptér, který vrací pole objektů Outage:
+// {
+//   uid, provider, utility, kind, status, place, obec, castObce, mestskaCast, streets[], addressesCount,
+//   lat, lon, start, endEst, relief, description, sourceUrl
+// }
+// utility: voda / elektrina / plyn / teplo / jine; kind: porucha / planovana / kvalita;
+// status: probiha / planovana (ukoncena / zrusena nastavuje zapisovač, když výpadek ze zdroje zmizí).
+
+import { eventPlace, splitAddress } from "./seo.js";
+import { streetOf } from "./history.js";
+import { zdrojUrl, ZDROJE } from "./wfs.js";
+
+const REFRESH_MS = 10 * 60 * 1000; // last_seen beze změny obnovujeme nejvýš po 10 minutách
+
+export const KIND_OF = { probiha: "porucha", planovana: "planovana", zakal: "kvalita", nepitna: "kvalita" };
+
+// ---------- adaptér: mapa havárií a výluk Veolie (PVK a další vodárny) ----------
+
+/** Poskytovatel podle kódu `zdroj` ve WFS. */
+export const providerOf = (zdroj) => (zdroj === "PVK" || !zdroj ? "pvk" : `veolia-${String(zdroj).toLowerCase()}`);
+
+/**
+ * Události z WFS -> Outage. PVK havárie (pvk.cz) doplní městskou část, upřesnění a cisterny,
+ * když se shoduje ulice havárie s ulicí ve výpadku.
+ */
+export function fromVeoliaEvents(events, havarie = []) {
+  const affecting = havarie.filter((h) => h.impactsUrl || h.supplyUrl);
+  return events.map((ev) => {
+    const streets = [];
+    const towns = [];
+    for (const a of ev.addresses) {
+      const { street, town } = splitAddress(a.adresa);
+      if (street && !streets.includes(street)) streets.push(street);
+      if (town && !towns.includes(town)) towns.push(town);
+    }
+    const o = {
+      uid: `veolia:${ev.id}`,
+      provider: providerOf(ev.zdroj),
+      utility: "voda",
+      kind: KIND_OF[ev.kind] || "porucha",
+      status: ev.kind === "planovana" ? "planovana" : "probiha",
+      place: eventPlace(ev),
+      obec: towns[0] || null,
+      castObce: null,
+      mestskaCast: null,
+      streets,
+      addressesCount: ev.addresses.length,
+      lat: ev.centroid?.[0] ?? null,
+      lon: ev.centroid?.[1] ?? null,
+      start: ev.start || null,
+      endEst: ev.end || null,
+      relief: ev.nzv ? { nahradniZasobovani: true } : null,
+      description: null,
+      sourceUrl: zdrojUrl(ev.zdroj || "PVK"),
+    };
+    if (o.provider === "pvk" && o.kind !== "planovana") {
+      // havárie „Opočenská / Beranových“ nebo „U Stavoservisu; Černokostelecká“ – porovnat každou ulici
+      const hStreets = (x) => String(x.adresa || "").split(/;| \/ /).map((part) => streetOf(part.trim())).filter(Boolean);
+      const h = affecting.find((x) => hStreets(x).some((st) => streets.includes(st)));
+      if (h) {
+        o.mestskaCast = h.mestskaCast || null;
+        o.castObce = h.castObce || null;
+        o.description = h.upresneni || null;
+        if (h.cisterny?.length) {
+          o.relief = { nahradniZasobovani: true, cisterny: h.cisterny.map((c) => ({ adresa: String(c.adresa).replace(/^P\d+,\s*/, ""), typ: c.typ, naMiste: !!c.instalovano })) };
+        }
+        if (h.impactsUrl) o.sourceUrl = h.impactsUrl;
+      }
+    }
+    return o;
+  });
+}
+
+// ---------- zápis do D1 ----------
+
+const COLS = ["provider", "utility", "kind", "status", "place", "obec", "cast_obce", "mestska_cast", "streets", "addresses_count", "lat", "lon", "start", "end_est", "relief", "description", "source_url"];
+
+function toRow(o) {
+  return {
+    provider: o.provider,
+    utility: o.utility,
+    kind: o.kind,
+    status: o.status,
+    place: o.place,
+    obec: o.obec,
+    cast_obce: o.castObce,
+    mestska_cast: o.mestskaCast,
+    streets: JSON.stringify(o.streets || []),
+    addresses_count: o.addressesCount || 0,
+    lat: o.lat,
+    lon: o.lon,
+    start: o.start,
+    end_est: o.endEst,
+    relief: o.relief ? JSON.stringify(o.relief) : null,
+    description: o.description,
+    source_url: o.sourceUrl,
+  };
+}
+
+const tankerCount = (relief) => {
+  try {
+    return (typeof relief === "string" ? JSON.parse(relief) : relief)?.cisterny?.length || 0;
+  } catch {
+    return 0;
+  }
+};
+
+/**
+ * Zapíše jeden běh adaptérů. providers = poskytovatelé, jejichž data byla v tomto běhu čerstvá
+ * (jen u nich smíme výpadek, který zmizel, označit za ukončený).
+ * Vrací {nove: [{id,uid}], ukoncene: [{id,uid}], zapsano}.
+ */
+export async function recordOutages(db, outages, { providers, now = new Date() } = {}) {
+  if (!db) return { skipped: "no DB" };
+  const nowIso = now.toISOString();
+  const nowLocal = pragueLocal(now);
+  const fed = new Set(providers || outages.map((o) => o.provider));
+  const { results: active } = await db.prepare("SELECT * FROM vypadky WHERE status IN ('probiha', 'planovana')").all();
+  const byUid = new Map(active.map((r) => [r.uid, r]));
+  // výpadky, které už jsou ukončené, ale znovu se objevily (např. obnovená havárie) – dohledat zvlášť
+  const missing = outages.filter((o) => !byUid.has(o.uid)).map((o) => o.uid);
+  for (let i = 0; i < missing.length; i += 50) {
+    const chunk = missing.slice(i, i + 50);
+    const { results } = await db.prepare(`SELECT * FROM vypadky WHERE uid IN (${chunk.map(() => "?").join(",")})`).bind(...chunk).all();
+    for (const r of results) byUid.set(r.uid, r);
+  }
+
+  const stmts = [];
+  const log = (idOrUid, typ, data) =>
+    stmts.push(
+      typeof idOrUid === "number"
+        ? db.prepare("INSERT INTO vypadky_log (vypadek_id, at, typ, data) VALUES (?, ?, ?, ?)").bind(idOrUid, nowIso, typ, JSON.stringify(data || {}))
+        : db.prepare("INSERT INTO vypadky_log (vypadek_id, at, typ, data) SELECT id, ?, ?, ? FROM vypadky WHERE uid = ?").bind(nowIso, typ, JSON.stringify(data || {}), idOrUid),
+    );
+  const nove = [];
+  const ukoncene = [];
+  const seen = new Set();
+
+  for (const o of outages) {
+    if (seen.has(o.uid)) continue;
+    seen.add(o.uid);
+    const row = toRow(o);
+    const prev = byUid.get(o.uid);
+    if (!prev) {
+      stmts.push(
+        db
+          .prepare(`INSERT INTO vypadky (uid, ${COLS.join(", ")}, first_seen, last_seen, updated_at) VALUES (?, ${COLS.map(() => "?").join(", ")}, ?, ?, ?)`)
+          .bind(o.uid, ...COLS.map((c) => row[c]), nowIso, nowIso, nowIso),
+      );
+      log(o.uid, "zacatek", { kind: o.kind, status: o.status, start: o.start, endEst: o.endEst });
+      nove.push(o.uid);
+      continue;
+    }
+    // změny, které stojí za záznam v časové ose
+    const reopened = prev.status === "ukoncena" || prev.status === "zrusena";
+    if (reopened) log(prev.id, "znovu", {});
+    if (prev.status === "planovana" && o.status === "probiha") log(prev.id, "spusteno", { start: o.start });
+    if ((prev.end_est || null) !== (o.endEst || null) && !reopened) log(prev.id, "zmena-konce", { from: prev.end_est, to: o.endEst });
+    const tPrev = tankerCount(prev.relief);
+    const tNow = o.relief?.cisterny?.length || 0;
+    if (tNow > tPrev) log(prev.id, "cisterny", { count: tNow });
+    const material = COLS.some((c) => String(prev[c] ?? "") !== String(row[c] ?? "")) || reopened;
+    if (!material && now - Date.parse(prev.last_seen) < REFRESH_MS) continue;
+    stmts.push(
+      db
+        .prepare(`UPDATE vypadky SET ${COLS.map((c) => `${c} = ?`).join(", ")}, ended_at = NULL, last_seen = ?, updated_at = ? WHERE id = ?`)
+        .bind(...COLS.map((c) => row[c]), nowIso, material ? nowIso : prev.updated_at, prev.id),
+    );
+  }
+
+  // zmizelo ze zdroje -> ukončeno (nebo zrušeno, když plánovaná odstávka ještě nezačala)
+  for (const r of active) {
+    if (seen.has(r.uid) || !fed.has(r.provider)) continue;
+    const cancelled = r.status === "planovana" && r.start && r.start > nowLocal;
+    const status = cancelled ? "zrusena" : "ukoncena";
+    stmts.push(db.prepare("UPDATE vypadky SET status = ?, ended_at = ?, updated_at = ? WHERE id = ?").bind(status, nowIso, nowIso, r.id));
+    log(r.id, cancelled ? "zruseno" : "konec", { endEst: r.end_est });
+    ukoncene.push({ id: r.id, uid: r.uid, place: r.place, obec: r.obec, mestska_cast: r.mestska_cast, cast_obce: r.cast_obce });
+  }
+
+  if (stmts.length) await db.batch(stmts);
+  let noveRows = [];
+  if (nove.length) {
+    const { results } = await db.prepare(`SELECT id, uid, place, obec, mestska_cast, cast_obce, utility, kind FROM vypadky WHERE first_seen = ?`).bind(nowIso).all();
+    noveRows = results;
+  }
+  return { nove: noveRows, ukoncene, zapsano: stmts.length };
+}
+
+/** Pražský místní čas „YYYY-MM-DDTHH:MM“. */
+export function pragueLocal(date = new Date()) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+/** Spustí všechny adaptéry nad daty jednoho běhu cronu. */
+export function collectOutages(data) {
+  const fresh = (s) => s?.ok && !s.stale && !s.archived;
+  const outages = [];
+  const providers = [];
+  if (fresh(data.sources?.events)) {
+    const list = fromVeoliaEvents(data.events, fresh(data.sources?.havarie) ? data.havarie : []);
+    outages.push(...list);
+    // WFS stahujeme pro všechny vodárny najednou – kdo v něm chybí, nemá teď žádný výpadek
+    providers.push(...ZDROJE.map(providerOf));
+  }
+  return { outages, providers: [...new Set(providers)] };
+}

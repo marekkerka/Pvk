@@ -1,3 +1,5 @@
+import { t, path } from "./i18n.js";
+
 // Čárové ikony (24×24, stroke) jako SVG sprite. Vkládá se do každé stránky a používá přes
 // <svg class="ic"><use href="#i-…"/></svg> – na serveru i v prohlížeči (app.js).
 
@@ -28,22 +30,22 @@ export const SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:no
 
 export const icon = (name, cls = "ic") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
-/** Společná hlavička webu. current: "mapa" | "praha" | "statistiky" | "navod" */
-export function siteHeader(current = "") {
-  const a = (href, key, text, opt = "") => `<a href="${href}"${current === key ? ' aria-current="page"' : ""}${opt ? ` class="${opt}"` : ""}>${text}</a>`;
+/** Společná hlavička webu. current: "mapa" | "praha" | "statistiky" | "navod"; alt = adresa stejné stránky v druhém jazyce. */
+export function siteHeader(current = "", lang = "cs", alt = null) {
+  const a = (key, cur, opt = "") =>
+    `<a href="${path(key, lang)}"${current === cur ? ' aria-current="page"' : ""}${opt ? ` class="${opt}"` : ""}>${t(lang, `nav.${key === "home" ? "map" : key === "prague" ? "prague" : key === "stats" ? "stats" : "guide"}`)}</a>`;
+  const other = lang === "cs" ? "en" : "cs";
+  const altHref = alt || path("home", other);
   return `<header class="site-header"><div class="wrap">
-<a class="logo" href="/" aria-label="vypadlo.cz – úvod">${icon("logo")}<b>vypadlo<span>.cz</span></b></a>
-<nav class="site-nav" aria-label="Hlavní">${a("/", "mapa", "Mapa", "opt")}${a("/praha/", "praha", "Praha")}${a("/statistiky", "statistiky", "Statistiky", "opt")}${a("/netece-voda-co-delat", "navod", "Co dělat")}</nav>
+<a class="logo" href="${path("home", lang)}" aria-label="vypadlo.cz">${icon("logo")}<b>vypadlo<span>.cz</span></b></a>
+<nav class="site-nav" aria-label="${lang === "en" ? "Main" : "Hlavní"}">${a("home", "mapa", "opt")}${a("prague", "praha")}${a("stats", "statistiky", "opt")}${a("guide", "navod")}<a href="${altHref}" hreflang="${other}" lang="${other}">${other.toUpperCase()}</a></nav>
 </div></header>`;
 }
 
 /** Společná patička webu. */
-export function siteFooter() {
+export function siteFooter(lang = "cs") {
   return `<footer><div class="wrap">
-<nav aria-label="Patička"><a href="/">Mapa výpadků</a><a href="/praha/">Praha podle městských částí</a><a href="/statistiky">Statistiky</a><a href="/netece-voda-co-delat">Neteče voda – co dělat</a><a href="/llms.txt">Pro vývojáře a AI</a></nav>
-<p><strong>Neoficiální služba.</strong> Nejde o službu žádné vodárny. Data průběžně přebíráme z
-<a href="https://www.pvk.cz/aktuality/havarie/" rel="noopener">přehledu havárií</a> a <a href="https://www.pvk.cz/aktuality/planovane-vyluky/" rel="noopener">plánovaných výluk PVK</a>
-a z <a href="https://mapy.veoliavoda.cz/udalosti/" rel="noopener">mapy havárií a výluk Veolie</a>, adresy z RÚIAN (ČÚZK).
-Závazné jsou informace vaší vodárny (v Praze PVK, <a href="tel:840111112">840 111 112</a>).</p>
+<nav aria-label="${lang === "en" ? "Footer" : "Patička"}"><a href="${path("home", lang)}">${t(lang, "foot.map")}</a><a href="${path("prague", lang)}">${t(lang, "foot.prague")}</a><a href="${path("stats", lang)}">${t(lang, "foot.stats")}</a><a href="${path("guide", lang)}">${t(lang, "foot.guide")}</a><a href="/llms.txt">${t(lang, "foot.dev")}</a></nav>
+<p>${t(lang, "foot.disclaimer")}</p>
 </div></footer>`;
 }

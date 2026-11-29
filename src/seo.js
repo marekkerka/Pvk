@@ -88,7 +88,7 @@ export function outageRowHtml(ev) {
   const n = ev.addresses.length;
   const who = ev.zdroj === "PVK" ? "PVK" : "mapa Veolie";
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${icon(planned ? "calendar" : "drop-off")}</span><div class="row-main">
-<div class="row-kind">${KIND[ev.kind] || "Výpadek"}</div><div class="row-title">${esc(eventPlace(ev))}</div>
+<div class="row-kind">${KIND[ev.kind] || "Výpadek"}</div><div class="row-title">${ev.clanek ? `<a href="${esc(ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
 <div class="row-when meta">${esc(when)}${n ? ` · ${n} ${n === 1 ? "adresa" : n < 5 ? "adresy" : "adres"}` : ""} · ${who}</div></div></li>`;
 }
 

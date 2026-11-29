@@ -10,6 +10,8 @@ import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
 import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
+import { collectOutages, recordOutages } from "./outages.js";
+import { articleUrl, articlePage } from "./articles.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
@@ -34,10 +36,25 @@ function notFound(env, url) {
   );
 }
 
-/** Data s odkazy na trvalé stránky havárií (h.udalost). */
+/** Odkazy na články k výpadkům podle uid (cache 60 s). */
+async function articleLinks(db) {
+  if (!db) return new Map();
+  const r = await cached("articleLinks", 60 * 1000, 10 * 60 * 1000, async () => {
+    const { results } = await db.prepare("SELECT id, uid, place, obec FROM vypadky WHERE status IN ('probiha', 'planovana')").all();
+    return results;
+  });
+  return new Map(r.value.map((x) => [x.uid, x]));
+}
+
+/** Data s odkazy na trvalé stránky havárií (h.udalost) a články k výpadkům (ev.clanek, ev.clanekEn). */
 async function dataWithLinks(env, data) {
   const links = await eventLinks(env.DB).catch(() => new Map());
-  return { data: { ...data, havarie: data.havarie.map((h) => (links.has(h.id) ? { ...h, udalost: links.get(h.id) } : h)) }, links };
+  const arts = await articleLinks(env.DB).catch(() => new Map());
+  const events = (data.events || []).map((ev) => {
+    const a = arts.get(`veolia:${ev.id}`);
+    return a ? { ...ev, clanek: articleUrl(a, "cs"), clanekEn: articleUrl(a, "en") } : ev;
+  });
+  return { data: { ...data, events, havarie: data.havarie.map((h) => (links.has(h.id) ? { ...h, udalost: links.get(h.id) } : h)) }, links };
 }
 
 async function sbiraniOd(db) {
@@ -220,6 +237,13 @@ async function route(request, env, ctx) {
       const { results } = await env.DB.prepare("SELECT id, adresa, mestska_cast, cast_obce, last_seen FROM havarie WHERE omezeni = 1 ORDER BY id DESC LIMIT 5000").all();
       for (const r of results) urls.push({ loc: origin + eventUrl(r), lastmod: r.last_seen.slice(0, 10), priority: "0.5" });
     }
+    if (env.DB) {
+      const { results } = await env.DB.prepare("SELECT id, place, obec, updated_at FROM vypadky WHERE addresses_count > 0 ORDER BY id DESC LIMIT 20000").all();
+      for (const r of results) {
+        urls.push({ loc: origin + articleUrl(r, "cs"), lastmod: r.updated_at.slice(0, 10), priority: "0.6" });
+        urls.push({ loc: origin + articleUrl(r, "en"), lastmod: r.updated_at.slice(0, 10), priority: "0.4" });
+      }
+    }
     return sitemapXml(urls);
   }
 
@@ -270,6 +294,36 @@ async function route(request, env, ctx) {
     ]);
     const { data, links } = await dataWithLinks(env, await getData());
     return eventPage({ origin, row, log, data, related, links });
+  }
+
+  // datové články k výpadkům: /vypadek/<id>-<slug> (cs), /en/outage/<id>-<slug> (en)
+  const art = /^\/(?:vypadek|en\/outage)\/(\d{1,9})(?:-[a-z0-9-]*)?$/.exec(path);
+  if (art) {
+    if (!env.DB) return notFound(env, url);
+    const lang = path.startsWith("/en/") ? "en" : "cs";
+    const row = await env.DB.prepare("SELECT * FROM vypadky WHERE id = ?").bind(Number(art[1])).first();
+    if (!row) return notFound(env, url);
+    if (path !== articleUrl(row, lang)) return Response.redirect(origin + articleUrl(row, lang), 301);
+    const street = (() => {
+      try {
+        return JSON.parse(row.streets || "[]")[0] || null;
+      } catch {
+        return null;
+      }
+    })();
+    const [logs, obecCount, streetCount, avg, related] = await env.DB.batch([
+      env.DB.prepare("SELECT at, typ, data FROM vypadky_log WHERE vypadek_id = ? ORDER BY at, id").bind(row.id),
+      env.DB.prepare("SELECT count(*) + 1 AS n FROM vypadky WHERE obec = ? AND utility = ? AND first_seen < ?").bind(row.obec, row.utility, row.first_seen),
+      env.DB.prepare("SELECT count(*) + 1 AS n FROM vypadky WHERE obec = ? AND utility = ? AND first_seen < ? AND streets LIKE ?").bind(row.obec, row.utility, row.first_seen, `%"${street}"%`),
+      env.DB.prepare("SELECT avg((julianday(ended_at) - julianday(first_seen)) * 24) AS h FROM vypadky WHERE obec = ? AND utility = ? AND status = 'ukoncena' AND kind != 'planovana'").bind(row.obec, row.utility),
+      env.DB.prepare("SELECT id, place, obec, utility, kind, status, start, first_seen FROM vypadky WHERE id != ? AND obec = ? ORDER BY first_seen DESC LIMIT 6").bind(row.id, row.obec),
+    ]);
+    const ctx = {
+      sbiraniOd: await sbiraniOd(env.DB),
+      stats: { inObec: obecCount.results[0]?.n || 0, inStreet: street ? streetCount.results[0]?.n || 0 : 0, street, avgHoursObec: avg.results[0]?.h || null },
+      related: related.results,
+    };
+    return articlePage({ origin, row, logs: logs.results, ctx, lang });
   }
 
   if (path === "/netece-voda-co-delat") {
@@ -342,11 +396,22 @@ export default {
     } catch (err) {
       history = { error: String(err.message || err) };
     }
-    // IndexNow: nové havárie a jejich městské části (Seznam předá i Bingu)
-    if (history?.nove?.length) ctx.waitUntil(pingIndexNow(env, urlsForNew(env, history.nove)).catch(() => {}));
+    // jednotný model výpadků (podklad pro články)
+    let outages;
+    try {
+      const { outages: list, providers } = collectOutages(data);
+      outages = await recordOutages(env.DB, list, { providers });
+    } catch (err) {
+      outages = { error: String(err.message || err) };
+    }
+    // IndexNow: nové havárie, nové a ukončené výpadky (články) a jejich místa (Seznam předá i Bingu)
+    const ping = [];
+    if (history?.nove?.length) ping.push(...urlsForNew(env, history.nove));
+    for (const r of [...(outages?.nove || []), ...(outages?.ukoncene || [])]) ping.push(env.CANONICAL_ORIGIN + articleUrl(r), env.CANONICAL_ORIGIN + articleUrl(r, "en"));
+    if (ping.length && env.CANONICAL_ORIGIN) ctx.waitUntil(pingIndexNow(env, ping).catch(() => {}));
     const bg = drainBackground();
     if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
-    const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, history: history && { ...history, nove: history.nove?.length } };
+    const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, history: history && { ...history, nove: history.nove?.length }, outages: outages && { ...outages, nove: outages.nove?.length, ukoncene: outages.ukoncene?.length } };
     console.log("cron", JSON.stringify(summary));
     // lastCron zapisujeme jen jednou za ~hodinu (a při odeslání zprávy)
     if (env.DB) {

@@ -45,3 +45,35 @@ test("statistiky: kde a kdy", () => {
   assert.equal(s.mapa[0].pocet, 2);
   assert.ok(s.poDnech.length >= 19 && s.poDnech.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.datum)));
 });
+
+test("výpadek z WFS + doplnění z havárie PVK", async () => {
+  const { fromVeoliaEvents } = await import("../src/outages.js");
+  const ev = { id: "1", zdroj: "PVK", kind: "probiha", start: "2026-11-27T17:09", end: "2026-11-29T22:00", nzv: true, centroid: [50.1, 14.5],
+    addresses: [{ adresa: "Dudkova 530, Praha" }, { adresa: "Beranových 97, Praha" }] };
+  const hav = [{ adresa: "Opočenská / Beranových", mestskaCast: "Praha 18", castObce: "Letňany", upresneni: "předpoklad do 22:00", impactsUrl: "https://pvk/x", cisterny: [] }];
+  const [o] = fromVeoliaEvents([ev], hav);
+  assert.equal(o.uid, "veolia:1");
+  assert.equal(o.provider, "pvk");
+  assert.equal(o.kind, "porucha");
+  assert.equal(o.mestskaCast, "Praha 18");
+  assert.equal(o.castObce, "Letňany");
+  assert.equal(o.obec, "Praha");
+  assert.deepEqual(o.streets, ["Dudkova", "Beranových"]);
+  const [p] = fromVeoliaEvents([{ ...ev, id: "2", zdroj: "SCV", kind: "planovana", addresses: [{ adresa: "Lešetice, 41" }] }]);
+  assert.equal(p.provider, "veolia-scv");
+  assert.equal(p.status, "planovana");
+  assert.equal(p.obec, "Lešetice");
+});
+
+test("článek: titulek a úvod podle stavu", async () => {
+  const { articleTitle, articleLead } = await import("../src/articles.js");
+  const row = { id: 1, provider: "pvk", utility: "voda", kind: "porucha", status: "probiha", place: "Dudkova · Praha", obec: "Praha", mestska_cast: "Praha 18",
+    streets: '["Dudkova"]', addresses_count: 9, start: "2026-11-27T17:09", end_est: "2026-11-29T22:00", first_seen: "2026-11-27T16:10:00Z", updated_at: "2026-11-27T16:10:00Z" };
+  assert.match(articleTitle(row, "cs"), /^Výpadek vody: Dudkova · Praha \(27\. 11\. 2026\)$/);
+  assert.match(articleLead(row, "cs", new Date("2026-11-28T10:00:00Z")), /9 adres.*Konec se předpokládá 29\. 11\. 22:00/);
+  assert.match(articleLead(row, "en", new Date("2026-11-30T10:00:00Z")), /estimated end \(29 Nov 22:00\) has passed/);
+  const ended = { ...row, status: "ukoncena", ended_at: "2026-11-29T21:30:00Z" };
+  assert.match(articleTitle(ended, "cs"), /– obnoveno$/);
+  assert.match(articleLead(ended, "cs"), /trval tedy asi 5\d,\d h|trval tedy asi 2 dny|trval tedy asi/);
+  assert.match(articleTitle({ ...row, kind: "planovana", status: "zrusena" }, "en"), /cancelled$/);
+});
