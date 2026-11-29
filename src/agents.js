@@ -134,7 +134,9 @@ Pro dotaz „teče voda na adrese X?“ použij \`GET ${origin}/api/status?adres
 
 - [Mapa a hledání adresy](${origin}/)
 - [Statistiky výpadků](${origin}/statistiky)
-- Výpadky v části Prahy: \`${origin}/oblast/<slug>\`, např. [Stodůlky](${origin}/oblast/stodulky)
+- [Městské části](${origin}/praha/): stav, plánované výluky a historie pro každou část, např. [Praha 13](${origin}/praha/praha-13/), čtvrti jako [Stodůlky](${origin}/praha/praha-13/stodulky/)
+- Trvalá stránka každé havárie s průběhem: \`${origin}/udalost/<id>-<slug>\`
+- [Neteče voda – co dělat](${origin}/netece-voda-co-delat)
 
 ## Upozornění
 

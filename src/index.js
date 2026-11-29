@@ -5,7 +5,9 @@ import { statsPage } from "./stats-page.js";
 import { searchAddresses } from "./wfs.js";
 import { runNotifications, readJson } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe } from "./subscribe.js";
-import { enhanceIndex, areaPage, robotsTxt, sitemapXml, areasFromData, slugify } from "./seo.js";
+import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
+import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
+import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
 import { llmsTxt, openApi, handleStatus, handleMcp } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
@@ -24,13 +26,47 @@ function json(body, { status = 200, maxAge = 30, headers = {} } = {}) {
   });
 }
 
-/** Uloží nově viděné oblasti (pro sitemap). Zapisuje jen při změně. */
-async function rememberAreas(env, data) {
-  if (!env.KV) return;
-  const known = new Set((await env.KV.get("areas", "json")) || []);
-  const before = known.size;
-  for (const a of areasFromData(data)) if (a) known.add(a);
-  if (known.size !== before) await env.KV.put("areas", JSON.stringify([...known]));
+function notFound(env, url) {
+  return env.ASSETS.fetch(new Request(new URL("/404.html", url))).then(
+    (page) => new Response(page.body, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } }),
+  );
+}
+
+/** Data s odkazy na trvalé stránky havárií (h.udalost). */
+async function dataWithLinks(env, data) {
+  const links = await eventLinks(env.DB).catch(() => new Map());
+  return { data: { ...data, havarie: data.havarie.map((h) => (links.has(h.id) ? { ...h, udalost: links.get(h.id) } : h)) }, links };
+}
+
+async function sbiraniOd(db) {
+  const r = await cached("sbiraniOd", 3600 * 1000, 3600 * 1000, async () => (await db.prepare("SELECT v FROM meta WHERE k = 'sbirani_od'").first())?.v || null);
+  return r.value;
+}
+
+const HAV_COLS = "id, hkey, adresa, ulice, cast_obce, mestska_cast, upresneni, omezeni, nzv, max_cisteren, lat, lon, first_seen, last_seen";
+
+/** IndexNow (Seznam, Bing a další): oznámí nové a změněné stránky. */
+export async function pingIndexNow(env, urls) {
+  if (!env.INDEXNOW_KEY || !env.CANONICAL_ORIGIN || !urls.length) return;
+  const host = new URL(env.CANONICAL_ORIGIN).host;
+  await fetch("https://api.indexnow.org/indexnow", {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ host, key: env.INDEXNOW_KEY, keyLocation: `${env.CANONICAL_ORIGIN}/${env.INDEXNOW_KEY}.txt`, urlList: [...new Set(urls)].slice(0, 100) }),
+  });
+}
+
+/** URL k oznámení pro nové havárie: stránka havárie (s omezením dodávky), městská část a čtvrť. */
+export function urlsForNew(env, rows) {
+  const o = env.CANONICAL_ORIGIN;
+  const out = [`${o}/`, `${o}/praha/`];
+  for (const r of rows) {
+    const mc = slugify(r.mestska_cast || "");
+    if (r.omezeni) out.push(o + eventUrl(r));
+    if (mc) out.push(o + hubUrl(mc));
+    if (mc && r.cast_obce) out.push(o + castUrl(mc, slugify(r.cast_obce)));
+  }
+  return out;
 }
 
 /** Adresa webu pro odkazy: CANONICAL_ORIGIN (vypadlo.cz), lokálně adresa požadavku. */
@@ -45,8 +81,9 @@ async function route(request, env, ctx) {
   const origin = siteOrigin(env, url);
 
   if (path === "/api/data") {
-    const data = await buildData();
-    return json(data, { maxAge: 30, headers: { "Server-Timing": serverTiming(data) } });
+    const raw = await buildData();
+    const { data } = await dataWithLinks(env, raw);
+    return json(data, { maxAge: 30, headers: { "Server-Timing": serverTiming(raw) } });
   }
 
   if (path === "/api/search") {
@@ -101,29 +138,88 @@ async function route(request, env, ctx) {
   if (path === "/openapi.json" || path === "/.well-known/openapi.json") return openApi(origin);
   if (path === "/robots.txt") return robotsTxt(origin);
 
+  if (env.INDEXNOW_KEY && path === `/${env.INDEXNOW_KEY}.txt`) {
+    return new Response(env.INDEXNOW_KEY, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
+
   if (path === "/sitemap.xml") {
-    const areas = new Set(env.KV ? (await env.KV.get("areas", "json")) || [] : []);
+    const today = new Date().toISOString().slice(0, 10);
+    let data = { havarie: [] };
     try {
-      for (const a of areasFromData(await buildData())) areas.add(a);
+      data = await buildData();
     } catch {
       /* sitemap i bez aktuálních dat */
     }
-    return sitemapXml(origin, areas, new Date().toISOString().slice(0, 10));
+    const index = await loadIndex(env.DB, data.havarie).catch(() => loadIndex(null, data.havarie));
+    const urls = [
+      { loc: `${origin}/`, lastmod: today, changefreq: "always", priority: "1.0" },
+      { loc: `${origin}/praha/`, lastmod: today, changefreq: "hourly", priority: "0.9" },
+      { loc: `${origin}/netece-voda-co-delat`, changefreq: "weekly", priority: "0.8" },
+      { loc: `${origin}/statistiky`, lastmod: today, changefreq: "daily", priority: "0.7" },
+    ];
+    for (const h of index.sorted()) {
+      urls.push({ loc: origin + hubUrl(h.slug), lastmod: today, changefreq: "hourly", priority: "0.8" });
+      for (const c of h.casti.values()) urls.push({ loc: origin + castUrl(h.slug, c.slug), lastmod: (c.last || today).slice(0, 10), changefreq: "daily", priority: "0.6" });
+    }
+    if (env.DB) {
+      const { results } = await env.DB.prepare("SELECT id, adresa, mestska_cast, cast_obce, last_seen FROM havarie WHERE omezeni = 1 ORDER BY id DESC LIMIT 5000").all();
+      for (const r of results) urls.push({ loc: origin + eventUrl(r), lastmod: r.last_seen.slice(0, 10), priority: "0.5" });
+    }
+    return sitemapXml(urls);
   }
 
+  // staré adresy oblastí -> nové stránky městských částí a čtvrtí
   const area = /^\/oblast\/([a-z0-9-]{2,60})\/?$/.exec(path);
   if (area) {
     const slug = slugify(area[1]);
-    const data = await buildData();
-    ctx.waitUntil(rememberAreas(env, data).catch(() => {}));
-    // jen oblasti, které někdy měly havárii – jinak 404 (žádné stránky pro libovolný text v URL)
-    const known = areasFromData(data);
-    if (!known.has(slug) && env.KV) for (const a of (await env.KV.get("areas", "json")) || []) known.add(a);
-    if (!known.has(slug)) {
-      const page = await env.ASSETS.fetch(new Request(new URL("/404.html", url)));
-      return new Response(page.body, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } });
+    const data = await buildData().catch(() => ({ havarie: [] }));
+    const index = await loadIndex(env.DB, data.havarie);
+    if (index.hubs.has(slug)) return Response.redirect(origin + hubUrl(slug), 301);
+    if (index.castToHub.has(slug)) return Response.redirect(origin + castUrl(index.castToHub.get(slug), slug), 301);
+    return notFound(env, url);
+  }
+
+  if (path === "/praha" || /^\/praha\/[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(path)) return Response.redirect(origin + path + "/", 301);
+  const place = /^\/praha\/(?:([a-z0-9-]{2,60})\/(?:([a-z0-9-]{2,60})\/)?)?$/.exec(path);
+  if (place) {
+    const { data, links } = await dataWithLinks(env, await buildData());
+    const index = await loadIndex(env.DB, data.havarie);
+    if (!place[1]) return prahaPage({ origin, index, data, links });
+    const hub = index.hubs.get(place[1]);
+    if (!hub) return notFound(env, url);
+    const cast = place[2] ? hub.casti.get(place[2]) : null;
+    if (place[2] && !cast) return notFound(env, url);
+    let rows = [];
+    let since = null;
+    if (env.DB) {
+      const q = cast
+        ? env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE mestska_cast = ? AND cast_obce = ? ORDER BY first_seen DESC LIMIT 300`).bind(hub.name, cast.name)
+        : env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE mestska_cast = ? ORDER BY first_seen DESC LIMIT 300`).bind(hub.name);
+      rows = (await q.all()).results;
+      since = await sbiraniOd(env.DB);
     }
-    return areaPage({ origin, slug, data });
+    return placePage({ origin, hub, cast, index, data, rows, sbiraniOd: since, links });
+  }
+
+  const ev = /^\/udalost\/(\d{1,9})(?:-[a-z0-9-]*)?$/.exec(path);
+  if (ev) {
+    if (!env.DB) return notFound(env, url);
+    const row = await env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE id = ?`).bind(Number(ev[1])).first();
+    if (!row) return notFound(env, url);
+    if (path !== eventUrl(row)) return Response.redirect(origin + eventUrl(row), 301);
+    const [{ results: log }, { results: related }] = await env.DB.batch([
+      env.DB.prepare("SELECT at, typ, text FROM udalosti_log WHERE havarie_id = ? ORDER BY at, id").bind(row.id),
+      row.cast_obce
+        ? env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE cast_obce = ? AND id != ? ORDER BY first_seen DESC LIMIT 8`).bind(row.cast_obce, row.id)
+        : env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE mestska_cast = ? AND id != ? ORDER BY first_seen DESC LIMIT 8`).bind(row.mestska_cast, row.id),
+    ]);
+    const { data, links } = await dataWithLinks(env, await buildData());
+    return eventPage({ origin, row, log, data, related, links });
+  }
+
+  if (path === "/netece-voda-co-delat") {
+    const { data, links } = await dataWithLinks(env, await buildData());
+    return guidePage({ origin, data, links });
   }
 
   if (path === "/") {
@@ -144,6 +240,7 @@ async function route(request, env, ctx) {
         data = { ...snap.data, timing: { totalMs: 0 } };
       }
     }
+    if (data) data = (await dataWithLinks(env, data)).data;
     return enhanceIndex(assetRes, { origin, data, env });
   }
 
@@ -171,7 +268,6 @@ export default {
     if (env.DB) setArchiveLoader(() => loadSnapshot(env.DB));
     const data = await buildData({ fresh: true }); // notifikace vždy z čerstvých dat
     const result = await runNotifications(env, data);
-    await rememberAreas(env, data).catch(() => {});
     // historie pro statistiky + poslední stav dat jako záloha
     let history;
     try {
@@ -179,7 +275,11 @@ export default {
     } catch (err) {
       history = { error: String(err.message || err) };
     }
-    const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, history };
+    // IndexNow: nové havárie a jejich městské části (Seznam předá i Bingu)
+    if (history?.nove?.length) ctx.waitUntil(pingIndexNow(env, urlsForNew(env, history.nove)).catch(() => {}));
+    const bg = drainBackground();
+    if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
+    const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, history: history && { ...history, nove: history.nove?.length } };
     console.log("cron", JSON.stringify(summary));
     // lastCron zapisujeme jen jednou za ~hodinu (limit zápisů do KV na free plánu)
     if (env.KV) {

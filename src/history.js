@@ -13,6 +13,14 @@ const UNKNOWN_START_MS = 15 * 60 * 1000; // havárie viděné hned při prvním 
 
 const max = (a, b) => (a > b ? a : b);
 
+const LOG_TEXT = {
+  zacatek: "Havárie se objevila v přehledu PVK.",
+  omezeni: "PVK hlásí omezení či přerušení dodávky vody.",
+  nzv: "PVK zajišťuje náhradní zásobování pitnou vodou.",
+  cisterny: (n) => (n === 1 ? "Přistavena cisterna s pitnou vodou." : `Přistaveno cisteren s pitnou vodou: ${n}.`),
+  upresneni: (t) => `Upřesnění PVK: ${t}`,
+};
+
 /** Ulice z adresy PVK: „Dykova 1165/15“ -> „Dykova“, „Opočenská / Beranových“ -> „Opočenská“. */
 export function streetOf(adresa) {
   return String(adresa || "")
@@ -75,6 +83,11 @@ export async function recordHistory(db, data, now = new Date()) {
       if (row) {
         const changed = omezeni > row.omezeni || nzv > row.nzv || cis > row.max_cisteren || (h.upresneni && h.upresneni !== row.upresneni);
         if (!changed && now - Date.parse(row.last_seen) < REFRESH_MS) continue;
+        const logRow = (typ, text) => stmts.push(db.prepare("INSERT INTO udalosti_log (havarie_id, at, typ, text) VALUES (?, ?, ?, ?)").bind(row.id, nowIso, typ, text));
+        if (omezeni > row.omezeni) logRow("omezeni", LOG_TEXT.omezeni);
+        if (nzv > row.nzv) logRow("nzv", LOG_TEXT.nzv);
+        if (cis > row.max_cisteren) logRow("cisterny", LOG_TEXT.cisterny(cis));
+        if (h.upresneni && h.upresneni !== row.upresneni) logRow("upresneni", LOG_TEXT.upresneni(h.upresneni));
         stmts.push(
           db
             .prepare("UPDATE havarie SET last_seen = ?, omezeni = ?, nzv = ?, max_cisteren = ?, upresneni = COALESCE(?, upresneni) WHERE id = ?")
@@ -91,6 +104,18 @@ export async function recordHistory(db, data, now = new Date()) {
             )
             .bind(h.id, h.adresa, streetOf(h.adresa) || null, h.castObce, h.mestskaCast, h.upresneni, omezeni, nzv, cis, g?.lat ?? null, g?.lon ?? null, nowIso, nowIso),
         );
+        // časová osa nové havárie (id dohledáme poddotazem – vznikne ve stejné dávce)
+        const logNew = (typ, text) =>
+          stmts.push(
+            db
+              .prepare("INSERT INTO udalosti_log (havarie_id, at, typ, text) SELECT id, ?, ?, ? FROM havarie WHERE hkey = ? AND first_seen = ?")
+              .bind(nowIso, typ, text, h.id, nowIso),
+          );
+        logNew("zacatek", LOG_TEXT.zacatek);
+        if (omezeni) logNew("omezeni", LOG_TEXT.omezeni);
+        if (nzv) logNew("nzv", LOG_TEXT.nzv);
+        if (cis) logNew("cisterny", LOG_TEXT.cisterny(cis));
+        if (h.upresneni) logNew("upresneni", LOG_TEXT.upresneni(h.upresneni));
         result.havarieNove++;
       }
     }
@@ -175,6 +200,11 @@ export async function recordHistory(db, data, now = new Date()) {
 
   await db.batch(stmts);
   result.zapsano = stmts.length - 1;
+  // nově zapsané havárie (pro IndexNow)
+  if (result.havarieNove) {
+    const { results } = await db.prepare("SELECT id, adresa, cast_obce, mestska_cast, omezeni FROM havarie WHERE first_seen = ?").bind(nowIso).all();
+    result.nove = results;
+  }
   return result;
 }
 

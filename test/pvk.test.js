@@ -92,3 +92,21 @@ test("pražský čas a filtr starých událostí", () => {
   ];
   assert.deepEqual(filterCurrentEvents(evs, now).map((e) => e.id), ["b", "c", "d"]);
 });
+
+test("plánované výluky ze seznamu PVK", async () => {
+  const { parsePlannedList } = await import("../src/pvk.js");
+  const html = `<div class="article-list">
+<a href="/aktuality/planovane-vyluky/preruseni-dodavky-vody-v-casti-praha-19-kbely-dne-1-12-2026/" title="x" class="item"> <h2>Přerušení dodávky vody v části Praha 19 - Kbely dne 1. 12. 2026</h2> <p class="date">16. listopad 2026</p> <p>Dne 1. 12. 2026 od 8:00 hod. do 14:00 hod. bude přerušena dodávka pitné vody v oblasti Praha 19 - Kbely.</p> </a>
+<a href="/aktuality/planovane-vyluky/oznameni-o-zruseni-vyluky-konane-dne-1-12-2026-v-casti-praha-13-stodulky/" title="y" class="item"> <h2>Oznámení o zrušení výluky konané dne 1. 12. 2026 v části Praha 13 – Stodůlky.</h2> <p class="date">16. listopad 2026</p> <p>Dne 1. 12. 2026 od 8:00 do 22:00 hod. nebude přerušena dodávka pitné vody v oblasti Praha 13 – Stodůlky.</p> </a>
+<a href="/aktuality/planovane-vyluky/preruseni-dodavky-vody-v-casti-praha-15-horni-mecholupy-dne-1-12-2026/" class="item"> <h2>Přerušení dodávky vody v části Praha 15 – Horní Měcholupy dne 1. 12. 2026</h2> <p class="date">x</p> <p>Dne 1. 12. 2026 od 8:00 hod. do 15:00 hod. bude přerušena dodávka pitné vody.</p> </a></div>`;
+  const r = parsePlannedList(html);
+  assert.equal(r.length, 3);
+  assert.deepEqual(
+    { obvod: r[0].obvod, cast: r[0].cast, datum: r[0].datum, od: r[0].od, do: r[0].do, zruseno: r[0].zruseno },
+    { obvod: "Praha 19", cast: "Kbely", datum: "2026-12-01", od: "08:00", do: "14:00", zruseno: false },
+  );
+  assert.equal(r[1].zruseno, true);
+  assert.equal(r[1].cast, "Stodůlky");
+  assert.equal(r[2].cast, "Horní Měcholupy");
+  assert.match(r[0].url, /^https:\/\/www\.pvk\.cz\/aktuality\/planovane-vyluky\//);
+});

@@ -138,3 +138,40 @@ export async function loadHavarie() {
 
   return { snapshot, havarie };
 }
+
+export const PVK_PLANOVANE = `${PVK_BASE}/aktuality/planovane-vyluky/`;
+
+/**
+ * Seznam plánovaných výluk (první strana, nejnovější oznámení):
+ * „Přerušení dodávky vody v části Praha 19 - Kbely dne 1. 12. 2026“ + „Dne 1. 12. 2026 od 8:00 hod. do 14:00 hod. …“.
+ * Vrací [{obvod:"Praha 19", cast:"Kbely", datum:"2026-12-01", od:"08:00", do:"14:00", zruseno, nazev, url}].
+ */
+export function parsePlannedList(html) {
+  const out = [];
+  const re = /<a href="(\/aktuality\/planovane-vyluky\/[^"?]+)"[^>]*class="item">\s*<h2>([\s\S]*?)<\/h2>[\s\S]*?<p>([\s\S]*?)<\/p>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const nazev = stripTags(m[2]).replace(/\.$/, "");
+    const text = stripTags(m[3]);
+    const area = /v (?:části|oblasti)\s+(Praha\s*\d+|Praha-[^\s–-]+(?:\s[^\s–-]+)?)\s*[-–]\s*(.+?)(?:\s+dne\b|\.?$)/i.exec(nazev) ||
+      /v (?:části|oblasti)\s+(Praha\s*\d+)\s*[-–]\s*(.+?)\.?$/i.exec(text);
+    const when = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+od\s+(\d{1,2}):(\d{2})(?:\s*hod\.)?\s+do\s+(\d{1,2}):(\d{2})/.exec(text);
+    if (!when) continue;
+    const [, d, mo, y, h1, m1, h2, m2] = when;
+    out.push({
+      obvod: area ? area[1].replace(/\s+/g, " ").trim() : null,
+      cast: area ? area[2].trim() : null,
+      datum: `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`,
+      od: `${h1.padStart(2, "0")}:${m1}`,
+      do: `${h2.padStart(2, "0")}:${m2}`,
+      zruseno: /zrušení|nebude přerušena/i.test(nazev + " " + text),
+      nazev,
+      url: new URL(m[1], PVK_BASE).toString(),
+    });
+  }
+  return out;
+}
+
+export async function loadPlanned() {
+  return parsePlannedList(await fetchText(PVK_PLANOVANE));
+}

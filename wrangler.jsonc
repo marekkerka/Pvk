@@ -14,7 +14,8 @@
   "d1_databases": [{ "binding": "DB", "database_name": "vypadlo", "database_id": "19c2f164-018c-415b-9db5-e83e1d7bead1" }],
   "triggers": { "crons": ["*/2 * * * *"] },
   // Hlavní adresa webu: canonical, sitemap, odkazy v e-mailech; *.workers.dev na ni přesměrovává (kromě /api a /mcp).
-  "vars": { "CANONICAL_ORIGIN": "https://vypadlo.cz" },
+  // INDEXNOW_KEY je veřejný (servíruje se na /<klíč>.txt), slouží jen k ověření domény pro IndexNow.
+  "vars": { "CANONICAL_ORIGIN": "https://vypadlo.cz", "INDEXNOW_KEY": "9354857dfa5c33a16fc3d150a940772f" },
   // Limit přihlášení k odběru (každé zapisuje do KV, free plán má 1000 zápisů denně).
   "ratelimits": [{ "name": "SUBSCRIBE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   // Proměnné nastavené v dashboardu (MAIL_FROM, CF_BEACON_TOKEN) a secret RESEND_API_KEY

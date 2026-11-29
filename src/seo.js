@@ -1,6 +1,6 @@
 // SEO: do statického index.html vložíme aktuální havárie (vyhledávače i agenti
-// je vidí bez JavaScriptu), canonical/OG a strukturovaná data. Stránky /oblast/<slug>
-// mají vlastní URL pro dotazy typu „neteče voda Stodůlky“.
+// je vidí bez JavaScriptu), canonical/OG a strukturovaná data. Stránky míst
+// (/praha/<mc>/…) a havárií jsou v pages.js.
 
 import { allTankers } from "./data.js";
 
@@ -19,10 +19,12 @@ export function slugify(s) {
 }
 
 function havarieItemHtml(h) {
-  const where = [h.mestskaCast, h.castObce].filter(Boolean).join(", ");
-  const area = h.castObce ? ` · <a href="/oblast/${slugify(h.castObce)}">${esc(h.castObce)}</a>` : "";
-  return `<div class="item"><h3>${esc(h.adresa)}${h.cisterny.length ? ` <span class="badge green">${h.cisterny.length}× cisterna</span>` : ""}</h3>
-<div class="meta">${esc(where)}${h.upresneni ? ` · ${esc(h.upresneni)}` : ""}${area}</div></div>`;
+  const mc = slugify(h.mestskaCast || "");
+  const where = h.mestskaCast ? `<a href="/praha/${mc}/">${esc(h.mestskaCast)}</a>` : "";
+  const area = h.castObce && mc ? ` · <a href="/praha/${mc}/${slugify(h.castObce)}/">${esc(h.castObce)}</a>` : h.castObce ? ` · ${esc(h.castObce)}` : "";
+  const title = h.udalost ? `<a href="${esc(h.udalost)}">${esc(h.adresa)}</a>` : esc(h.adresa);
+  return `<div class="item"><h3>${title}${h.cisterny.length ? ` <span class="badge green">${h.cisterny.length}× cisterna</span>` : ""}</h3>
+<div class="meta">${where}${area}${h.upresneni ? ` · ${esc(h.upresneni)}` : ""}</div></div>`;
 }
 
 /** Statický výpis havárií omezujících dodávku (pro HTML bez JS). */
@@ -115,41 +117,6 @@ export function enhanceIndex(response, { origin, data, env }) {
   return new Response(res.body, { status: res.status, headers });
 }
 
-/** Stránka /oblast/<slug> – výpadky v jedné části Prahy. */
-export function areaPage({ origin, slug, data }) {
-  const havarie = data.havarie.filter((h) => slugify(h.castObce) === slug || slugify(h.mestskaCast) === slug);
-  const known = havarie[0];
-  const name = known ? (slugify(known.castObce) === slug ? known.castObce : known.mestskaCast) : slug.replace(/-/g, " ").replace(/\b\p{L}/gu, (c) => c.toUpperCase());
-  const affecting = havarie.filter((h) => h.impactsUrl || h.supplyUrl);
-  const title = `Neteče voda ${name}? Aktuální výpadky vody a cisterny | vypadlo.cz`;
-  const desc = affecting.length
-    ? `${name}: ${affecting.length} hlášená havárie s omezením dodávky vody. Kde jsou cisterny a kdy poteče voda.`
-    : `${name}: PVK teď nehlásí žádný výpadek vody. Zadejte adresu a nechte si posílat upozornění e-mailem.`;
-  const body = `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
-<link rel="canonical" href="${origin}/oblast/${slug}"><link rel="stylesheet" href="/style.css">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
-<script type="application/ld+json">${JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Výpadky vody Praha", item: `${origin}/` },
-      { "@type": "ListItem", position: 2, name, item: `${origin}/oblast/${slug}` },
-    ],
-  }).replace(/</g, "\\u003c")}</script></head>
-<body><header class="top"><h1><a href="/" style="color:#fff;text-decoration:none">💧 vypadlo.cz</a></h1><p class="sub">Výpadky vody – ${esc(name)}</p></header>
-<main><section class="card"><h2>${esc(name)}: ${affecting.length ? "hlášené výpadky vody" : "žádné hlášené výpadky"}</h2>
-${affecting.length ? affecting.map(havarieItemHtml).join("") : `<p>PVK teď v této oblasti nehlásí havárii s omezením dodávky vody.</p>`}
-<p><a href="/">Zkontrolovat konkrétní adresu na mapě a zapnout upozornění e-mailem →</a></p></section>
-<section class="card"><h2>Co dělat, když neteče voda</h2><ul>
-<li>Na <a href="/">mapě</a> zadejte svou adresu – uvidíte, jestli je výpadek hlášený a do kdy má trvat.</li>
-<li>Při delší havárii PVK přistavuje cisterny s pitnou vodou; vezměte si vlastní nádoby.</li>
-<li>Nehlášenou poruchu nahlaste PVK na lince <a href="tel:840111112">840 111 112</a>.</li>
-<li>Po obnovení dodávky může voda chvíli téct zakalená – nechte ji odtéct.</li></ul></section>
-<p class="status muted">Aktualizováno ${esc(new Date(data.generatedAt).toLocaleString("cs-CZ", { timeZone: "Europe/Prague" }))} · neoficiální služba, závazné jsou informace PVK</p></main></body></html>`;
-  return new Response(body, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60" } });
-}
-
 export function robotsTxt(origin) {
   return new Response(
     `User-agent: *\nAllow: /\nDisallow: /api/confirm\nDisallow: /api/unsubscribe\nDisallow: /api/subscribe\n\nSitemap: ${origin}/sitemap.xml\n`,
@@ -157,26 +124,16 @@ export function robotsTxt(origin) {
   );
 }
 
-/** Sitemap: hlavní strana, llms.txt a všechny oblasti, které kdy měly havárii (seznam z KV). */
-export function sitemapXml(origin, areas, lastmod) {
-  const urls = [
-    { loc: `${origin}/`, changefreq: "always", priority: "1.0" },
-    { loc: `${origin}/statistiky`, changefreq: "daily", priority: "0.7" },
-    ...[...areas].sort().map((slug) => ({ loc: `${origin}/oblast/${slug}`, changefreq: "hourly", priority: "0.6" })),
-  ];
+/** Sitemap: urls = [{loc, lastmod?, changefreq?, priority?}] */
+export function sitemapXml(urls) {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${esc(u.loc)}</loc><lastmod>${lastmod}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`).join("\n")}
+${urls
+  .map(
+    (u) =>
+      `  <url><loc>${esc(u.loc)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ""}${u.changefreq ? `<changefreq>${u.changefreq}</changefreq>` : ""}${u.priority ? `<priority>${u.priority}</priority>` : ""}</url>`,
+  )
+  .join("\n")}
 </urlset>`;
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
-}
-
-/** Oblasti z aktuálních dat (pro sitemap). */
-export function areasFromData(data) {
-  const s = new Set();
-  for (const h of data.havarie) {
-    if (h.castObce) s.add(slugify(h.castObce));
-    if (h.mestskaCast) s.add(slugify(h.mestskaCast));
-  }
-  return s;
 }

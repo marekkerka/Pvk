@@ -1,12 +1,14 @@
 import { cached } from "./cache.js";
-import { loadEvents, geocodePvkAddress, filterCurrentEvents } from "./wfs.js";
-import { loadHavarie, PVK_HAVARIE } from "./pvk.js";
+import { loadEvents, geocodePvkAddress, filterCurrentEvents, pragueNow } from "./wfs.js";
+import { loadHavarie, loadPlanned, PVK_HAVARIE, PVK_PLANOVANE } from "./pvk.js";
 import { mapLimit } from "./http.js";
 
 const DATA_TTL = 60 * 1000; // jak často se nejvýš ptáme zdrojů
 const DATA_STALE = 30 * 60 * 1000; // jak dlouho smíme ukazovat stará data, když zdroj nejde
 const DATA_SWR = 3 * 60 * 1000; // do 3 min stáří odpověz hned a obnov na pozadí
 const GEOCODE_TTL = 24 * 60 * 60 * 1000;
+const PLANNED_TTL = 10 * 60 * 1000; // oznámení plánovaných výluk se mění zřídka
+const PLANNED_STALE = 12 * 60 * 60 * 1000;
 
 /** Souřadnice adresy cisterny. „Nenalezeno“ se cachuje, chyba spojení ne (vrací {error}). */
 async function geocodeCached(address) {
@@ -65,9 +67,10 @@ async function loadHavarieWithCoords() {
 export async function buildData({ fresh = false } = {}) {
   const t0 = Date.now();
   const opts = fresh ? {} : { swrMs: DATA_SWR };
-  const [eventsRes, havRes] = await Promise.allSettled([
+  const [eventsRes, havRes, planRes] = await Promise.allSettled([
     cached("events", DATA_TTL, DATA_STALE, timed(loadEvents), opts),
     cached("havarie", DATA_TTL, DATA_STALE, timed(loadHavarieWithCoords), opts),
+    cached("planovane", PLANNED_TTL, PLANNED_STALE, timed(loadPlanned), { swrMs: PLANNED_STALE }),
   ]);
 
   const sources = {};
@@ -111,14 +114,25 @@ export async function buildData({ fresh = false } = {}) {
     sources.havarie = { ok: false, error: String(havRes.reason?.message || havRes.reason), url: PVK_HAVARIE };
   }
 
+  // plánované výluky (oznámení PVK): jen dnešní a budoucí
+  if (planRes.status === "fulfilled") {
+    const r = planRes.value;
+    const today = pragueNow().slice(0, 10);
+    out.planovane = r.value.value.filter((p) => p.datum >= today).sort((a, b) => (a.datum + a.od).localeCompare(b.datum + b.od));
+    sources.planovane = { ok: true, fetchedAt: new Date(r.fetchedAt).toISOString(), ageS: Math.round((Date.now() - r.fetchedAt) / 1000), loadMs: r.value.loadMs, stale: r.stale, url: PVK_PLANOVANE };
+  } else {
+    out.planovane = [];
+    sources.planovane = { ok: false, error: String(planRes.reason?.message || planRes.reason), url: PVK_PLANOVANE };
+  }
+
   // zdroj nejde a v paměti nic není -> poslední uložený stav z D1
-  if (!sources.events.ok || !sources.havarie.ok) {
+  if (!sources.events.ok || !sources.havarie.ok || !sources.planovane.ok) {
     const arch = await archived();
     if (arch?.data) {
       const ageS = Math.round((Date.now() - Date.parse(arch.at)) / 1000);
-      for (const key of ["events", "havarie"]) {
+      for (const key of ["events", "havarie", "planovane"]) {
         if (sources[key].ok || !arch.data[key]) continue;
-        out[key] = key === "events" ? filterCurrentEvents(arch.data.events) : arch.data.havarie;
+        out[key] = key === "events" ? filterCurrentEvents(arch.data.events) : arch.data[key];
         sources[key] = { ...(arch.data.sources?.[key] || {}), ok: true, stale: true, archived: true, fetchedAt: arch.at, ageS, error: sources[key].error };
       }
     }
