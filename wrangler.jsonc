@@ -11,6 +11,10 @@
   },
   "kv_namespaces": [{ "binding": "KV", "id": "a49bbe066ec046eea7ee3aa112b59912" }],
   "triggers": { "crons": ["*/2 * * * *"] },
+  // Hlavní adresa webu: canonical, sitemap, odkazy v e-mailech; *.workers.dev na ni přesměrovává (kromě /api a /mcp).
+  "vars": { "CANONICAL_ORIGIN": "https://vypadlo.cz" },
+  // Limit přihlášení k odběru (každé zapisuje do KV, free plán má 1000 zápisů denně).
+  "ratelimits": [{ "name": "SUBSCRIBE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   // Proměnné nastavené v dashboardu (MAIL_FROM, CF_BEACON_TOKEN) a secret RESEND_API_KEY
   // deploy nepřepíše. Viz README.
   "keep_vars": true,

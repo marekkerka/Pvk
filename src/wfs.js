@@ -146,22 +146,69 @@ function addrFromFeature(f) {
 }
 
 /**
+ * Varianty dotazu s velkým i malým prvním písmenem u prvních dvou slov.
+ * WFS porovnává citlivě na velikost písmen (matchCase nepodporuje) a názvy ulic
+ * začínají velkým („Dykova“) i malým písmenem („nábřeží Edvarda Beneše“, „náměstí Míru“),
+ * druhé slovo taky („U Santošky“ × „Na vršku“). Nejvýš 4 varianty – delší URL odmítá WAF.
+ */
+export function caseVariants(query) {
+  const words = query.split(" ");
+  const idx = words.map((w, i) => (/^\p{L}/u.test(w) ? i : -1)).filter((i) => i >= 0).slice(0, 2);
+  const out = new Set();
+  for (let mask = 0; mask < 1 << idx.length; mask++) {
+    const w = [...words];
+    idx.forEach((i, bit) => {
+      const first = w[i].charAt(0);
+      w[i] = (mask & (1 << bit) ? first.toUpperCase() : first.toLowerCase()) + w[i].slice(1);
+    });
+    out.add(w.join(" "));
+  }
+  return [...out];
+}
+
+/** „Dykova 1165/15“ (č.p./č.o. jako v tabulkách PVK) -> „Dykova 15“; názvy adres používají č.o. */
+export function normalizeQuery(q) {
+  return String(q || "")
+    .trim()
+    .replace(/,\s*Praha.*$/i, "")
+    .replace(/\s+/g, " ")
+    // „NÁBŘEŽÍ“ -> „nábřeží“ (varianty velikosti písmen řeší jen první písmeno)
+    .replace(/\p{Lu}{2,}/gu, (w) => w.toLocaleLowerCase("cs"))
+    .replace(/(\d+)\s*\/\s*(\d+[a-zA-Z]?)$/, "$2");
+}
+
+/**
+ * Část dotazu pro WFS: od třetího slova s písmeny dál (např. „nábřeží edvarda | beneše 3“)
+ * by velikost písmen neseděla, proto se useknou a dofiltrují až tady (bez ohledu na velikost).
+ */
+export function wfsPrefix(query) {
+  const words = query.split(" ");
+  let alpha = 0;
+  for (let i = 0; i < words.length; i++) {
+    if (/^\p{L}/u.test(words[i]) && ++alpha === 3) return { prefix: words.slice(0, i).join(" "), truncated: true };
+  }
+  return { prefix: query, truncated: false };
+}
+
+/**
  * Našeptávač adres. Dotaz "Bellušova 50" -> adresy začínající "Bellušova 50",
- * dotaz "Belluš" -> adresy začínající "Belluš".
+ * dotaz "belluš" -> adresy začínající "Belluš".
  */
 export async function searchAddresses(q, limit = 15) {
-  const query = q.trim().replace(/\s+/g, " ");
+  const query = normalizeQuery(q);
   if (query.length < 3) return [];
-  // Hledáme v názvu "Ulice ČO, Praha". Porovnání je citlivé na velikost písmen,
-  // proto první písmeno zvětšíme (názvy ulic začínají velkým).
-  const pattern = query.charAt(0).toUpperCase() + query.slice(1);
+  const { prefix, truncated } = wfsPrefix(query);
+  const variants = caseVariants(prefix).map((v) => like("nazev", likeEscape(v) + "*"));
+  const nameFilter = variants.length > 1 ? `<Or>${variants.join("")}</Or>` : variants[0];
   // vrstva adres pokrývá celou Veolii v ČR (Brno, Plzeň…), proto jen Praha
-  const gj = await fetchJson(wfsUrl("c_adresa", `<And>${like("nazev", likeEscape(pattern) + "*")}${PRAHA}</And>`, limit * 4));
+  const gj = await fetchJson(wfsUrl("c_adresa", `<And>${nameFilter}${PRAHA}</And>`, truncated ? 500 : limit * 4));
+  const lower = query.toLocaleLowerCase("cs");
   const seen = new Set();
   const out = [];
   for (const f of gj.features || []) {
     const a = addrFromFeature(f);
     if (!a.nazev || seen.has(a.nazev)) continue;
+    if (truncated && !a.nazev.toLocaleLowerCase("cs").startsWith(lower)) continue;
     seen.add(a.nazev);
     out.push(a);
   }

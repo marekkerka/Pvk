@@ -39,6 +39,13 @@ export function fmtTime(iso) {
   return `${Number(da)}. ${Number(mo)}.${t && t !== "00:00" ? ` ${t}` : ""}`;
 }
 
+/** Texty podle druhu události (zákal a nepitná voda nejsou výpadek dodávky). */
+const KIND_TEXT = {
+  probiha: { title: "🚱 Bez vody", what: "přerušení dodávky vody" },
+  zakal: { title: "⚠️ Zakalená voda", what: "zákal vody (voda teče, ale může být zakalená)" },
+  nepitna: { title: "⚠️ Nepitná voda", what: "nepitnou vodu (nepoužívejte ji k pití ani vaření)" },
+};
+
 /** Konec výluky do věty: „konec 26. 11. 15:00“ / „konec zatím neuvedený“. */
 const endText = (iso) => (iso ? fmtTime(iso) : "zatím neuvedený");
 
@@ -92,7 +99,7 @@ export function computeState(sub, data) {
       : ev.addresses.some((a) => a.adresa === sub.nazev);
     if (!hit) continue;
     if (ev.kind === "planovana") planned.push({ id: ev.id, start: ev.start, end: ev.end });
-    else if (!running) running = { id: ev.id, end: ev.end, nzv: ev.nzv };
+    else if (!running) running = { id: ev.id, end: ev.end, nzv: ev.nzv, kind: ev.kind };
   }
 
   const tankers = [];
@@ -121,10 +128,11 @@ export function diffStates(sub, prev, cur) {
   // výluka na adrese
   if (!prev.running && cur.running) {
     const near = cur.tankers[0];
+    const k = KIND_TEXT[cur.running.kind] || KIND_TEXT.probiha;
     msgs.push({
-      title: `🚱 Bez vody: ${name}`,
+      title: `${k.title}: ${name}`,
       message:
-        `PVK hlásí přerušení dodávky vody, předpokládaný konec ${endText(cur.running.end)}.` +
+        `PVK hlásí ${k.what}, předpokládaný konec ${endText(cur.running.end)}.` +
         (near ? ` Nejbližší cisterna: ${tankerLine(near)}.` : cur.running.nzv ? " Náhradní zásobování má být zajištěno." : ""),
       tags: ["droplet", "warning"],
       priority: 4,
@@ -203,7 +211,7 @@ export function summaryMessage(sub, state) {
   const name = sub.nazev && sub.nazev !== "Moje poloha" ? sub.nazev.replace(/, Praha$/, "") : "vaši polohu";
   let text = `Upozornění pro ${name} jsou zapnutá. `;
   if (state.running) {
-    text += `Teď je tu přerušená dodávka, konec ${endText(state.running.end)}.`;
+    text += `Teď tu PVK hlásí ${(KIND_TEXT[state.running.kind] || KIND_TEXT.probiha).what}, konec ${endText(state.running.end)}.`;
     if (state.tankers[0]) text += ` Nejbližší cisterna: ${tankerLine(state.tankers[0])}.`;
   } else {
     text += "PVK tu teď žádnou výluku nehlásí.";
@@ -256,6 +264,8 @@ export async function runNotifications(env, data, log = console.log) {
     }
     // když některý zdroj nejde, nic neporovnávej (falešné „voda teče“ / „cisterna odjela“)
     if (!sourcesOk) continue;
+    // neúplný seznam cisteren (nenačtený detail nebo poloha) – cisterny necháme podle minula
+    if (data.sources.havarie.tankersComplete === false) cur.tankers = prev.tankers || [];
     const msgs = diffStates(sub, prev, cur);
     for (const m of msgs) {
       try {
