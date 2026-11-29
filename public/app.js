@@ -1,0 +1,439 @@
+/* global L */
+
+const REFRESH_MS = 60_000;
+const PRAHA = [50.0755, 14.4378];
+const STORE_KEY = "pvk-cisterny:adresa";
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const state = {
+  data: null,
+  home: loadHome(), // {nazev, lat, lon}
+  showPlanned: false,
+  fetchedAt: 0,
+};
+
+// ---------- mapa ----------
+const map = L.map("map", { zoomControl: true, tap: true }).setView(PRAHA, 12);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+}).addTo(map);
+
+const layers = {
+  events: L.layerGroup().addTo(map),
+  planned: L.layerGroup(),
+  tankers: L.layerGroup().addTo(map),
+  home: L.layerGroup().addTo(map),
+};
+
+const tankerIcon = (installed) =>
+  L.divIcon({
+    className: "",
+    html: `<div class="tanker-icon ${installed ? "green" : "orange"}">💧</div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    popupAnchor: [0, -14],
+  });
+const homeIcon = L.divIcon({ className: "", html: '<div class="home-icon">🏠</div>', iconSize: [28, 28], iconAnchor: [14, 24] });
+
+// ---------- pomocné ----------
+function loadHome() {
+  try {
+    const v = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    return v && typeof v.lat === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+function saveHome(h) {
+  try {
+    if (h) localStorage.setItem(STORE_KEY, JSON.stringify(h));
+    else localStorage.removeItem(STORE_KEY);
+  } catch {
+    /* soukromý režim apod. */
+  }
+}
+
+function distanceM(a, b) {
+  const R = 6371000;
+  const rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLon = rad(b.lon - a.lon);
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function fmtDist(m) {
+  if (m < 1000) return `${Math.round(m / 10) * 10} m`;
+  return `${(m / 1000).toFixed(1).replace(".", ",")} km`;
+}
+function walkMin(m) {
+  return Math.max(1, Math.round((m * 1.3) / 80)); // ~80 m/min, ulice nejsou vzdušnou čarou
+}
+function fmtTime(iso) {
+  if (!iso) return "neuvedeno";
+  const [d, t] = iso.split("T");
+  const [y, mo, da] = d.split("-");
+  return `${Number(da)}. ${Number(mo)}. ${t && t !== "00:00" ? t : ""}`.trim();
+}
+function navUrl(lat, lon) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking`;
+}
+const streetOf = (nazev) => String(nazev || "").replace(/\s+\d+[a-zA-Z]?,.*$/, "").replace(/,.*$/, "").trim();
+
+function allTankers() {
+  if (!state.data) return [];
+  return state.data.havarie.flatMap((h) =>
+    h.cisterny.map((c) => ({ ...c, havarie: h })),
+  );
+}
+
+// ---------- vykreslení ----------
+function renderMap() {
+  layers.events.clearLayers();
+  layers.planned.clearLayers();
+  layers.tankers.clearLayers();
+  if (!state.data) return;
+
+  for (const ev of state.data.events) {
+    const planned = ev.kind === "planovana";
+    const color = planned ? "#2f7fd1" : "#d63b3b";
+    const target = planned ? layers.planned : layers.events;
+    const popup = eventPopup(ev);
+    for (const poly of ev.polygons) {
+      L.polygon(poly, { color, weight: 2, fillOpacity: 0.25 }).bindPopup(popup).addTo(target);
+    }
+    for (const a of ev.addresses) {
+      L.circleMarker([a.lat, a.lon], { radius: 5, color, weight: 1, fillOpacity: 0.85 })
+        .bindPopup(`<strong>${esc(a.adresa)}</strong><br>${popup}`)
+        .addTo(target);
+    }
+  }
+
+  for (const t of allTankers()) {
+    if (typeof t.lat !== "number") continue;
+    L.marker([t.lat, t.lon], { icon: tankerIcon(t.instalovano), zIndexOffset: 1000 })
+      .bindPopup(tankerPopup(t))
+      .addTo(layers.tankers);
+  }
+
+  if (state.showPlanned) layers.planned.addTo(map);
+  else map.removeLayer(layers.planned);
+}
+
+function eventPopup(ev) {
+  const label = ev.kind === "planovana" ? "Plánovaná výluka" : ev.kind === "zakal" ? "Zákal vody" : ev.kind === "nepitna" ? "Nepitná voda" : "Přerušení dodávky";
+  return `${esc(label)}<br>od ${esc(ev.kind === "planovana" ? fmtTime(ev.start) : ev.startText === "Zahájeno" ? "probíhá" : fmtTime(ev.start))}
+    do ${esc(fmtTime(ev.end))}${ev.nzv ? "<br>Náhradní zásobování: ano" : ""}`;
+}
+
+function tankerPopup(t) {
+  return `<strong>${esc(t.typ || "Cisterna")}</strong> – ${esc(t.adresa)}<br>
+    ${t.instalovano ? `Na místě (potvrzeno ${esc(t.potvrzeno || "")})` : "Na cestě – zatím nepotvrzeno"}<br>
+    <span class="muted">Havárie: ${esc(t.havarie.adresa)}</span><br>
+    <a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">Navigovat</a>`;
+}
+
+function renderTankers() {
+  const el = $("#tankers");
+  let list = allTankers();
+  if (!state.data) return;
+  if (!list.length) {
+    el.innerHTML = `<p class="muted">PVK teď nehlásí žádné cisterny.</p>`;
+    return;
+  }
+  if (state.home) {
+    for (const t of list) t.dist = typeof t.lat === "number" ? distanceM(state.home, t) : Infinity;
+    list = list.sort((a, b) => a.dist - b.dist);
+  }
+  el.innerHTML = list
+    .map(
+      (t) => `<div class="item">
+        <h3>${esc(t.adresa.replace(/^P\d+,\s*/, ""))}
+          <span class="badge ${t.instalovano ? "green" : "orange"}">${t.instalovano ? "na místě" : "na cestě"}</span></h3>
+        <div class="meta">${esc(t.typ || "")}${t.instalovano && t.potvrzeno ? ` · potvrzeno ${esc(t.potvrzeno)}` : ""}
+          ${state.home && isFinite(t.dist) ? ` · ${fmtDist(t.dist)} od vás (~${walkMin(t.dist)} min pěšky)` : ""}</div>
+        <div class="meta">Havárie: ${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
+        <div class="actions">
+          ${typeof t.lat === "number" ? `<a href="#" data-fly="${t.lat},${t.lon}">Na mapě</a><a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">Navigovat</a>` : `<span class="muted">poloha nenalezena</span>`}
+        </div>
+      </div>`,
+    )
+    .join("");
+}
+
+function renderHavarie() {
+  const el = $("#havarie");
+  if (!state.data) return;
+  const list = state.data.havarie;
+  if (!list.length) {
+    el.innerHTML = `<p class="muted">${state.data.sources.havarie?.ok ? "Žádné havárie." : "Přehled PVK se nepodařilo načíst."}</p>`;
+    return;
+  }
+  const item = (h) => `<div class="item">
+        <h3>${esc(h.adresa)} ${h.cisterny.length ? `<span class="badge green">${h.cisterny.length}× cisterna</span>` : ""}</h3>
+        <div class="meta">${esc([h.mestskaCast, h.castObce].filter(Boolean).join(", "))}${h.upresneni ? ` · ${esc(h.upresneni)}` : ""}</div>
+        ${h.impactsUrl || h.supplyUrl ? `<div class="actions">
+          ${h.impactsUrl ? `<a href="${esc(h.impactsUrl)}" target="_blank" rel="noopener">Dotčené adresy (PVK)</a>` : ""}
+          ${h.supplyUrl ? `<a href="${esc(h.supplyUrl)}" target="_blank" rel="noopener">Náhradní zásobování (PVK)</a>` : ""}
+        </div>` : ""}
+      </div>`;
+  // nejdřív havárie s cisternami, pak s omezením dodávky; ostatní (bez vlivu na dodávku) sbalené
+  const affecting = list
+    .filter((h) => h.impactsUrl || h.supplyUrl)
+    .sort((a, b) => (b.cisterny.length > 0) - (a.cisterny.length > 0));
+  const other = list.filter((h) => !h.impactsUrl && !h.supplyUrl);
+  el.innerHTML =
+    (affecting.length ? affecting.map(item).join("") : `<p class="muted">Žádná havárie teď neomezuje dodávku vody.</p>`) +
+    (other.length
+      ? `<details><summary>Další havárie bez omezení dodávky (${other.length})</summary>${other.map(item).join("")}</details>`
+      : "");
+}
+
+function renderMine() {
+  const el = $("#mine");
+  layers.home.clearLayers();
+  if (!state.home) {
+    el.hidden = true;
+    return;
+  }
+  const h = state.home;
+  L.marker([h.lat, h.lon], { icon: homeIcon, zIndexOffset: 2000 }).addTo(layers.home);
+  el.hidden = false;
+
+  if (!state.data) {
+    el.className = "card mine";
+    el.innerHTML = `<h2>${esc(h.nazev)}</h2><p class="muted">Načítám…</p>`;
+    return;
+  }
+
+  const street = streetOf(h.nazev);
+  const exact = [];
+  const sameStreet = [];
+  for (const ev of state.data.events) {
+    if (ev.addresses.some((a) => a.adresa === h.nazev)) exact.push(ev);
+    else if (street && ev.addresses.some((a) => streetOf(a.adresa) === street)) sameStreet.push(ev);
+  }
+  const running = exact.filter((e) => e.kind !== "planovana");
+  const planned = exact.filter((e) => e.kind === "planovana");
+
+  const tankers = allTankers()
+    .filter((t) => typeof t.lat === "number")
+    .map((t) => ({ ...t, dist: distanceM(h, t) }))
+    .sort((a, b) => a.dist - b.dist);
+  const nearest = tankers[0];
+
+  let cls = "ok";
+  let verdict = "✅ Na vaší adrese PVK žádnou výluku nehlásí.";
+  if (running.length) {
+    cls = "bad";
+    const ev = running[0];
+    verdict = `🚱 Na vaší adrese je přerušená dodávka vody.`;
+    verdict += `<div class="meta">Předpokládaný konec: <strong>${esc(fmtTime(ev.end))}</strong>${ev.nzv ? " · náhradní zásobování zajištěno" : ""}</div>`;
+  } else if (planned.length) {
+    cls = "plan";
+    const ev = planned[0];
+    verdict = `📅 Plánovaná výluka: ${esc(fmtTime(ev.start))} – ${esc(fmtTime(ev.end))}`;
+  }
+
+  let extra = "";
+  if (!running.length && sameStreet.some((e) => e.kind !== "planovana")) {
+    extra += `<p class="meta">⚠️ Ve vaší ulici jsou jiné adresy bez vody.</p>`;
+  }
+  if (nearest && (running.length || nearest.dist < 1500)) {
+    extra += `<p>Nejbližší cisterna: <strong>${esc(nearest.adresa.replace(/^P\d+,\s*/, ""))}</strong>
+      <span class="badge ${nearest.instalovano ? "green" : "orange"}">${nearest.instalovano ? "na místě" : "na cestě"}</span><br>
+      <span class="meta">${fmtDist(nearest.dist)} (~${walkMin(nearest.dist)} min pěšky)</span>
+      · <a href="${navUrl(nearest.lat, nearest.lon)}" target="_blank" rel="noopener">Navigovat</a></p>`;
+  } else if (running.length) {
+    extra += `<p class="meta">PVK zatím neuvádí žádnou cisternu. Dovoz vody pro nemocné či nepohyblivé lze vyžádat na lince 840 111 112.</p>`;
+  }
+
+  el.className = `card mine ${cls}`;
+  el.innerHTML = `<button class="close" title="Zapomenout adresu" aria-label="Zapomenout adresu">✕</button>
+    <h2>${esc(h.nazev)}</h2><div class="verdict">${verdict}</div>${extra}`;
+  el.querySelector(".close").onclick = () => {
+    state.home = null;
+    saveHome(null);
+    renderAll();
+  };
+}
+
+function renderStatus() {
+  const el = $("#status");
+  if (!state.data) return;
+  const s = state.data.sources;
+  const problems = [];
+  if (!s.havarie?.ok) problems.push("přehled havárií PVK se nepodařilo načíst");
+  else if (s.havarie.stale) problems.push("přehled PVK je dočasně neaktuální");
+  if (!s.events?.ok) problems.push("mapu výluk se nepodařilo načíst");
+  else if (s.events.stale) problems.push("mapa výluk je dočasně neaktuální");
+  const ago = Math.round((Date.now() - state.fetchedAt) / 1000);
+  el.className = `status ${problems.length ? "warn" : "muted"}`;
+  el.textContent =
+    (problems.length ? `⚠️ ${problems.join(", ")}. ` : "") +
+    `Načteno před ${ago < 60 ? `${ago} s` : `${Math.round(ago / 60)} min`}` +
+    (s.havarie?.snapshot ? ` · přehled PVK k ${s.havarie.snapshot}` : "");
+}
+
+function renderAll() {
+  renderMap();
+  renderMine();
+  renderTankers();
+  renderHavarie();
+  renderStatus();
+}
+
+/** Když je na adrese výluka a existuje cisterna, ukáže na mapě obojí. */
+function fitHomeAndTanker() {
+  if (!state.home || !state.data) return false;
+  const t = allTankers()
+    .filter((x) => typeof x.lat === "number")
+    .map((x) => ({ ...x, dist: distanceM(state.home, x) }))
+    .sort((a, b) => a.dist - b.dist)[0];
+  const affected = state.data.events.some((ev) => ev.kind !== "planovana" && ev.addresses.some((a) => a.adresa === state.home.nazev));
+  if (t && affected) {
+    map.fitBounds(L.latLngBounds([[state.home.lat, state.home.lon], [t.lat, t.lon]]), { padding: [40, 40], maxZoom: 17, animate: false });
+    return true;
+  }
+  return false;
+}
+
+// ---------- data ----------
+async function refresh() {
+  try {
+    const res = await fetch("/api/data", { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const first = !state.data;
+    state.data = await res.json();
+    state.fetchedAt = Date.now();
+    renderAll();
+    if (first) fitHomeAndTanker();
+  } catch (err) {
+    const el = $("#status");
+    el.className = "status warn";
+    el.textContent = `⚠️ Data se nepodařilo načíst (${err.message}). Zkusím to znovu za minutu.`;
+  }
+}
+
+// ---------- hledání ----------
+const input = $("#q");
+const suggest = $("#suggest");
+let searchTimer = null;
+let searchSeq = 0;
+let results = [];
+let active = -1;
+
+function closeSuggest() {
+  suggest.hidden = true;
+  active = -1;
+}
+
+function choose(a) {
+  state.home = { nazev: a.nazev, lat: a.lat, lon: a.lon };
+  saveHome(state.home);
+  input.value = a.nazev.replace(/, Praha$/, "");
+  input.blur();
+  closeSuggest();
+  renderAll();
+  if (!fitHomeAndTanker()) map.setView([a.lat, a.lon], 16);
+  $("#mine").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+input.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  const q = input.value.trim();
+  if (q.length < 3) {
+    closeSuggest();
+    return;
+  }
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      if (seq !== searchSeq) return;
+      results = data.results || [];
+      active = -1;
+      suggest.innerHTML = results.length
+        ? results.map((a, i) => `<li role="option" data-i="${i}">${esc(a.nazev.replace(/, Praha$/, ""))}</li>`).join("")
+        : `<li class="muted">Nic nenalezeno – zkuste „Ulice číslo“</li>`;
+      suggest.hidden = false;
+    } catch {
+      /* ignorovat */
+    }
+  }, 250);
+});
+
+input.addEventListener("keydown", (e) => {
+  if (suggest.hidden || !results.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    active = (active + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
+    [...suggest.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === active)));
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    choose(results[active >= 0 ? active : 0]);
+  } else if (e.key === "Escape") {
+    closeSuggest();
+  }
+});
+
+suggest.addEventListener("mousedown", (e) => {
+  const li = e.target.closest("li[data-i]");
+  if (li) {
+    e.preventDefault();
+    choose(results[Number(li.dataset.i)]);
+  }
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".search")) closeSuggest();
+});
+
+$("#locate").addEventListener("click", () => {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const { latitude: lat, longitude: lon } = pos.coords;
+      state.home = { nazev: "Moje poloha", lat, lon };
+      saveHome(state.home);
+      map.setView([lat, lon], 16);
+      renderAll();
+    },
+    () => {
+      const el = $("#status");
+      el.className = "status warn";
+      el.textContent = "⚠️ Polohu se nepodařilo zjistit – povolte přístup k poloze nebo zadejte adresu.";
+    },
+    { enableHighAccuracy: true, timeout: 10000 },
+  );
+});
+
+$("#showPlanned").addEventListener("change", (e) => {
+  state.showPlanned = e.target.checked;
+  renderMap();
+});
+
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-fly]");
+  if (!a) return;
+  e.preventDefault();
+  const [lat, lon] = a.dataset.fly.split(",").map(Number);
+  map.setView([lat, lon], 17);
+  $("#map").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+// ---------- start ----------
+if (state.home) {
+  input.value = state.home.nazev.replace(/, Praha$/, "");
+  map.setView([state.home.lat, state.home.lon], 16);
+}
+renderMine();
+refresh();
+setInterval(refresh, REFRESH_MS);
+setInterval(renderStatus, 10_000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - state.fetchedAt > REFRESH_MS) refresh();
+});
