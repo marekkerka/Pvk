@@ -1,9 +1,11 @@
-# 💧 pvk-alert („Teče voda?“) – výpadky vody v Praze
+# 💧 vypadlo.cz (pvk-alert) – výpadky vody v Praze
 
 Neoficiální přehled havárií a výluk vody v Praze s upozorněním e-mailem.
 Zadáte adresu a uvidíte, jestli je na ní výpadek, do kdy má trvat
 a kde je nejbližší cisterna. Plán: rozšířit o elektřinu, plyn a další
 služby se společným modelem výpadků (viz [docs/zdroje.md](docs/zdroje.md)).
+
+Živě: **[vypadlo.cz](https://vypadlo.cz)** (záloha: [pvk.hook.workers.dev](https://pvk.hook.workers.dev)).
 
 > Nejde o službu Pražských vodovodů a kanalizací. Závazné jsou vždy
 > informace PVK (pvk.cz, linka 840 111 112).
@@ -80,7 +82,7 @@ curl "localhost:8787/__scheduled?cron=*/2+*+*+*+*"   # ruční spuštění cronu
 ### E-mailová upozornění (volitelné)
 
 1. Účet na [resend.com](https://resend.com) (zdarma 3 000 e-mailů/měsíc, 100/den), ověřit odesílací doménu (DNS záznamy).
-2. V nastavení Workeru: proměnná `MAIL_FROM` = `Teče voda? <upozorneni@vase-domena.cz>`,
+2. V nastavení Workeru: proměnná `MAIL_FROM` = `Vypadlo.cz <upozorneni@vypadlo.cz>`,
    secret `RESEND_API_KEY`.
 3. Dokud nejsou nastavené, web nabízí jen ntfy.
 

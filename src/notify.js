@@ -56,7 +56,7 @@ export function newSubscription({ nazev, lat, lon, origin, channel = "ntfy", ema
     token: randomString(24),
     channel,
     email: channel === "email" ? email : null,
-    topic: channel === "ntfy" ? `tece-voda-${randomString(20)}` : null,
+    topic: channel === "ntfy" ? `vypadlo-${randomString(20)}` : null,
     // ntfy téma zná jen ten, kdo si ho vytvořil, e-mail je potřeba potvrdit (double opt-in)
     confirmed: channel === "ntfy",
     nazev,
@@ -209,7 +209,7 @@ export function summaryMessage(sub, state) {
     text += "PVK tu teď žádnou výluku nehlásí.";
   }
   if (state.planned.length) text += ` Plánováno: ${fmtTime(state.planned[0].start)} – ${fmtTime(state.planned[0].end)}.`;
-  return { title: "🔔 Teče voda? – odběr aktivní", message: text, tags: ["bell"], priority: 3 };
+  return { title: "🔔 vypadlo.cz – odběr aktivní", message: text, tags: ["bell"], priority: 3 };
 }
 
 export async function sendNtfy(sub, msg) {

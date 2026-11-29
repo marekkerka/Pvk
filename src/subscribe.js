@@ -29,8 +29,8 @@ function json(body, status = 200) {
 function page(title, bodyHtml, status = 200) {
   return new Response(
     `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>${esc(title)} – Teče voda?</title><link rel="stylesheet" href="/style.css"></head>
-<body><header class="top"><h1>💧 Teče voda?</h1></header><main><section class="card"><h2>${esc(title)}</h2>${bodyHtml}
+<meta name="robots" content="noindex"><title>${esc(title)} – vypadlo.cz</title><link rel="stylesheet" href="/style.css"></head>
+<body><header class="top"><h1><a href="/" style="color:#fff;text-decoration:none">💧 vypadlo.cz</a></h1></header><main><section class="card"><h2>${esc(title)}</h2>${bodyHtml}
 <p><a href="/">Zpět na mapu</a></p></section></main></body></html>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
   );
