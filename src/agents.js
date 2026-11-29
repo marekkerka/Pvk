@@ -6,7 +6,14 @@
 
 import { buildData, allTankers } from "./data.js";
 import { searchAddresses, normalizeQuery } from "./wfs.js";
-import { distanceM } from "./notify.js";
+import { distanceM, hitsAddress } from "./notify.js";
+import { findAddress } from "./ruian.js";
+
+// pokrytí počítá index.js (potřebuje data a D1); nastaví se při startu, aby nevznikl cyklický import
+let coverageFn = async () => true;
+export function setCoverage(fn) {
+  coverageFn = fn;
+}
 import { slugify } from "./seo.js";
 
 const VERSION = "1.0.0";
@@ -26,10 +33,16 @@ function json(body, status = 200, extra = {}) {
 const KIND_LABEL = { probiha: "přerušení dodávky", zakal: "zákal vody", nepitna: "nepitná voda", planovana: "plánovaná výluka" };
 const MCP_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-/** Najde adresu podle textu. Preferuje přesnou shodu „Ulice číslo“. */
+/** Najde adresu podle textu (celá ČR přes RÚIAN, záložně adresní vrstva Veolie). */
 export async function resolveAddress(q) {
   const query = normalizeQuery(q);
   if (query.length < 3) return null;
+  try {
+    const a = await findAddress(String(q).trim());
+    if (a) return a;
+  } catch {
+    /* RÚIAN nedostupný – zkusíme vrstvu Veolie */
+  }
   const results = await searchAddresses(query, 15);
   if (!results.length) return null;
   const norm = (s) => s.toLowerCase().replace(/, praha$/, "").trim();
@@ -42,8 +55,8 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
   const running = [];
   const planned = [];
   for (const ev of data.events) {
-    if (!ev.addresses.some((a) => a.adresa === addr.nazev)) continue;
-    const item = { typ: KIND_LABEL[ev.kind] || ev.kind, od: ev.start, do: ev.end, nahradniZasobovani: ev.nzv, hlaseni: ev.hlasenka };
+    if (!hitsAddress(ev, addr)) continue;
+    const item = { typ: KIND_LABEL[ev.kind] || ev.kind, provozovatel: ev.zdroj, od: ev.start, do: ev.end, nahradniZasobovani: ev.nzv, hlaseni: ev.hlasenka };
     (ev.kind === "planovana" ? planned : running).push(item);
   }
   const street = addr.nazev.replace(/\s+\d+[a-zA-Z]?,.*$/, "");
@@ -67,7 +80,9 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     }));
 
   return {
-    adresa: addr.nazev,
+    adresa: addr.plna || addr.nazev,
+    // false = adresa leží mimo oblasti, pro které máme data (mapa Veolie) – „teceVoda“ pak nic neznamená
+    pokryti: addr.pokryti !== false,
     lat: addr.lat,
     lon: addr.lon,
     // zákal / nepitná voda: voda teče, ale není k pití (viz vypadek.typ)
@@ -77,14 +92,15 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     jineAdresyVUliciBezVody: streetAffected,
     nejblizsiCisterny: tankers,
     poznamka:
-      "Neoficiální údaje převzaté z PVK. Časy jsou pražský místní čas. Cisterna typu Rozvoz objíždí okolí, adresa je orientační. Závazné informace: PVK, tel. 840 111 112.",
+      "Neoficiální údaje z PVK a z mapy havárií a výluk Veolie. Časy jsou místní čas. Cisterna typu Rozvoz objíždí okolí, adresa je orientační. Závazné jsou informace vašeho vodárenského provozovatele.",
     zdroje: data.sources,
   };
 }
 
-export async function handleStatus(url) {
+export async function handleStatus(url, env = {}) {
   const q = url.searchParams.get("adresa") || url.searchParams.get("q") || "";
   const addr = await resolveAddress(q);
+  if (addr && addr.pokryti === undefined) addr.pokryti = await coverageFn(env, addr);
   if (!addr) return json({ error: "Adresa nenalezena. Použijte tvar „Ulice číslo“, např. „Bellušova 50“." }, 404);
   const data = await buildData();
   return json(addressStatus(addr, data));
@@ -114,9 +130,9 @@ function outagesSummary(data, oblast) {
 }
 
 export function llmsTxt(origin) {
-  const body = `# vypadlo.cz – výpadky vody v Praze
+  const body = `# vypadlo.cz – výpadky vody v Česku
 
-> Neoficiální služba: aktuální havárie a výluky dodávky pitné vody v Praze (síť PVK), místa cisteren s pitnou vodou a upozornění e-mailem pro konkrétní adresu. Data se každou minutu přebírají z pvk.cz a z mapy havárií Veolie. Závazné jsou vždy informace PVK (tel. 840 111 112).
+> Neoficiální služba: aktuální havárie a výluky dodávky pitné vody v Česku (zatím Praha – PVK – a oblasti dalších vodáren skupiny Veolia), místa cisteren s pitnou vodou a upozornění e-mailem pro konkrétní adresu. Data se průběžně přebírají z pvk.cz a z mapy havárií a výluk Veolie. Závazné jsou vždy informace provozovatele.
 
 Pro dotaz „teče voda na adrese X?“ použij \`GET ${origin}/api/status?adresa=<Ulice číslo>\`.
 Časy jsou pražský místní čas ve tvaru \`YYYY-MM-DDTHH:MM\`.
@@ -154,7 +170,7 @@ export function openApi(origin) {
       title: "vypadlo.cz API",
       version: VERSION,
       description:
-        "Neoficiální API s výpadky vody a cisternami v Praze (data z PVK a Veolia). Časy jsou pražský místní čas YYYY-MM-DDTHH:MM.",
+        "Neoficiální API s výpadky vody a cisternami v Česku (data z PVK a z mapy Veolie, adresy z RÚIAN). Časy jsou pražský místní čas YYYY-MM-DDTHH:MM.",
     },
     servers: [{ url: origin }],
     paths: {
@@ -178,7 +194,7 @@ export function openApi(origin) {
       "/api/search": {
         get: {
           operationId: "searchAddress",
-          summary: "Našeptávač pražských adres.",
+          summary: "Našeptávač adres v celé ČR (RÚIAN).",
           parameters: [{ name: "q", in: "query", required: true, schema: { type: "string", minLength: 3 } }],
           responses: { 200: { description: "Seznam adres se souřadnicemi" } },
         },
@@ -205,10 +221,10 @@ const MCP_TOOLS = [
   {
     name: "check_address",
     description:
-      "Zjistí, jestli na pražské adrese teče voda: probíhající výpadek a jeho předpokládaný konec, plánované výluky a nejbližší cisterny s pitnou vodou. / Checks whether tap water is available at a Prague address.",
+      "Zjistí, jestli na adrese v Česku teče voda: probíhající výpadek a jeho předpokládaný konec, plánované výluky a nejbližší cisterny s pitnou vodou. / Checks whether tap water is available at an address in Czechia.",
     inputSchema: {
       type: "object",
-      properties: { adresa: { type: "string", description: "Ulice a číslo orientační, např. „Bellušova 50“" } },
+      properties: { adresa: { type: "string", description: "Adresa, např. „Bellušova 50, Praha“ nebo „Masarykova 12, Brno“" } },
       required: ["adresa"],
     },
   },
@@ -227,9 +243,10 @@ const MCP_TOOLS = [
   },
 ];
 
-async function callTool(name, args) {
+async function callTool(name, args, env) {
   if (name === "check_address") {
     const addr = await resolveAddress(args?.adresa);
+    if (addr && addr.pokryti === undefined) addr.pokryti = await coverageFn(env, addr);
     if (!addr) return { isError: true, text: "Adresa nenalezena. Použijte tvar „Ulice číslo“." };
     return { data: addressStatus(addr, await buildData()) };
   }
@@ -246,7 +263,7 @@ async function callTool(name, args) {
 const rpc = (id, result) => ({ jsonrpc: "2.0", id, result });
 const rpcErr = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
-async function handleRpc(msg) {
+async function handleRpc(msg, env) {
   const { id, method, params } = msg || {};
   if (id === undefined || id === null) return null; // notifikace – bez odpovědi
   switch (method) {
@@ -254,8 +271,8 @@ async function handleRpc(msg) {
       return rpc(id, {
         protocolVersion: MCP_VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : MCP_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Praze", version: VERSION },
-        instructions: "Neoficiální data o výpadcích vody v Praze (PVK). Pro konkrétní adresu použij check_address.",
+        serverInfo: { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Česku", version: VERSION },
+        instructions: "Neoficiální data o výpadcích vody v Česku (PVK a vodárny skupiny Veolia). Pro konkrétní adresu použij check_address.",
       });
     case "ping":
       return rpc(id, {});
@@ -263,7 +280,7 @@ async function handleRpc(msg) {
       return rpc(id, { tools: MCP_TOOLS });
     case "tools/call": {
       try {
-        const r = await callTool(params?.name, params?.arguments || {});
+        const r = await callTool(params?.name, params?.arguments || {}, env);
         if (!r) return rpcErr(id, -32602, `Neznámý nástroj: ${params?.name}`);
         if (r.isError) return rpc(id, { isError: true, content: [{ type: "text", text: r.text }] });
         return rpc(id, { content: [{ type: "text", text: JSON.stringify(r.data, null, 2) }], structuredContent: r.data });
@@ -276,7 +293,7 @@ async function handleRpc(msg) {
   }
 }
 
-export async function handleMcp(request) {
+export async function handleMcp(request, env = {}) {
   const cors = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "content-type, mcp-protocol-version, mcp-session-id, accept",
@@ -296,7 +313,7 @@ export async function handleMcp(request) {
     });
   }
   const batch = Array.isArray(body);
-  const replies = (await Promise.all((batch ? body : [body]).map(handleRpc))).filter(Boolean);
+  const replies = (await Promise.all((batch ? body : [body]).map((m) => handleRpc(m, env)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202, headers: cors });
   return new Response(JSON.stringify(batch ? replies : replies[0]), {
     headers: { ...cors, "Content-Type": "application/json" },

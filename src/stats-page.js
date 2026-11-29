@@ -110,8 +110,8 @@ export function statsPage({ origin, stats }) {
   });
 
   const mapData = JSON.stringify(stats.mapa.slice(0, 500)).replace(/</g, "\\u003c");
-  const title = "Statistiky výpadků vody v Praze | vypadlo.cz";
-  const desc = "Kde a kdy v Praze nejčastěji vypadává voda: havárie podle městských částí a ulic, denní doba a dny v týdnu. Průběžně sbíraná data z PVK.";
+  const title = "Statistiky výpadků vody – kde a kdy | vypadlo.cz";
+  const desc = "Kde a kdy nejčastěji vypadává voda: havárie v Praze podle městských částí a ulic, výluky vodáren skupiny Veolia, denní doba a dny v týdnu. Průběžně sbíraná data.";
 
   const body = `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
@@ -152,7 +152,7 @@ export function statsPage({ origin, stats }) {
 .tip b{display:block}
 .grid2{display:grid;gap:16px}@media (min-width:760px){.grid2{grid-template-columns:1fr 1fr}}
 </style></head>
-<body><header class="top"><h1><a href="/" style="color:#fff;text-decoration:none">💧 vypadlo.cz</a></h1><p class="sub">Statistiky výpadků vody v Praze</p></header>
+<body><header class="top"><h1><a href="/" style="color:#fff;text-decoration:none">💧 vypadlo.cz</a></h1><p class="sub">Statistiky výpadků vody</p></header>
 <main>
 <nav class="pills" aria-label="Období">${periodNav}</nav>
 ${notice}
@@ -160,7 +160,7 @@ ${notice}
 
 <section class="card"><h2>Kde</h2>
 <div id="smap" aria-label="Mapa havárií: velikost kruhu podle počtu havárií na místě"></div>
-<h3>Havárie podle městských částí</h3>
+<h3>Havárie v Praze podle městských částí</h3>
 ${hbars(mcRows)}
 ${table(["Městská část", "Havárie", "S omezením dodávky"], stats.mestskeCasti.map((r) => [r.nazev, nf(r.havarie), nf(r.omezeni)]))}
 <div class="grid2">

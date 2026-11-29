@@ -109,10 +109,10 @@ function layout({ origin, path, title, desc, robots = "index, follow", sub, body
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c")}</script></head>
 <body><header class="top"><p class="brand"><a href="/">💧 vypadlo.cz</a></p>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}</header>
 <main>${body}</main>
-<footer><p><strong>Neoficiální služba.</strong> Nejde o službu Pražských vodovodů a kanalizací. Data přebíráme z
+<footer><p><strong>Neoficiální služba.</strong> Nejde o službu žádné vodárny. Data přebíráme z
 <a href="https://www.pvk.cz/aktuality/havarie/" rel="noopener">přehledu havárií</a> a <a href="https://www.pvk.cz/aktuality/planovane-vyluky/" rel="noopener">plánovaných výluk PVK</a>
-a z <a href="https://mapy.veoliavoda.cz/udalosti/?branch=PVK" rel="noopener">mapy Veolie</a>. Závazné jsou informace PVK, zákaznická linka ${PVK_TEL}.</p>
-<p><a href="/">Mapa výpadků</a> · <a href="/praha/">Městské části</a> · <a href="/statistiky">Statistiky</a> · <a href="/netece-voda-co-delat">Neteče voda – co dělat</a></p></footer>
+a z <a href="https://mapy.veoliavoda.cz/udalosti/" rel="noopener">mapy havárií a výluk Veolie</a>. Závazné jsou informace vaší vodárny (v Praze PVK, ${PVK_TEL}).</p>
+<p><a href="/">Mapa výpadků</a> · <a href="/praha/">Praha</a> · <a href="/statistiky">Statistiky</a> · <a href="/netece-voda-co-delat">Neteče voda – co dělat</a></p></footer>
 ${SHARE_JS}</body></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" } });
 }
@@ -363,35 +363,35 @@ export function guidePage({ origin, data, links }) {
     { name: "Neteče voda – co dělat", url: "/netece-voda-co-delat" },
   ]);
   const body = `${crumbs.html}
-<section class="card"><h1>Neteče voda v Praze? Co dělat krok za krokem</h1>
-<p>${affecting.length ? `Právě teď PVK hlásí <strong>${havAcc(affecting.length)} s omezením dodávky vody</strong>: ${affecting.slice(0, 4).map((h) => `<a href="${esc(links.get(h.id) || hubUrl(slugify(h.mestskaCast || "")))}">${esc(h.castObce || h.mestskaCast)}</a>`).join(", ")}.` : "Právě teď PVK nehlásí žádnou havárii s omezením dodávky vody."}</p>
+<section class="card"><h1>Neteče voda? Co dělat krok za krokem</h1>
+<p>${affecting.length ? `Právě teď v Praze PVK hlásí <strong>${havAcc(affecting.length)} s omezením dodávky vody</strong>: ${affecting.slice(0, 4).map((h) => `<a href="${esc(links.get(h.id) || hubUrl(slugify(h.mestskaCast || "")))}">${esc(h.castObce || h.mestskaCast)}</a>`).join(", ")}.` : "Právě teď v Praze PVK nehlásí žádnou havárii s omezením dodávky vody."}</p>
 ${searchForm()}</section>
 <section class="card"><h2>1. Zjistěte, jestli je výpadek hlášený</h2>
-<p>Zadejte adresu výše nebo na <a href="/">mapě</a>. Když PVK hlásí havárii nebo plánovanou výluku, uvidíte předpokládaný konec, nejbližší cisternu s pitnou vodou a můžete si zapnout upozornění, až voda znovu poteče.</p></section>
+<p>Zadejte adresu výše nebo na <a href="/">mapě</a> – kdekoli v Česku. Když vodárna hlásí havárii nebo plánovanou odstávku, uvidíte předpokládaný konec, nejbližší cisternu s pitnou vodou a můžete si zapnout upozornění, až voda znovu poteče.</p></section>
 <section class="card"><h2>2. Nic hlášeného není? Jsem to jen já?</h2><ul>
 <li><strong>Zeptejte se sousedů</strong> – když voda neteče i jim, jde nejspíš o poruchu v ulici nebo v domě.</li>
 <li><strong>Hlavní uzávěr a vodoměr</strong> – zkontrolujte, jestli není uzavřený (např. po opravě v domě).</li>
 <li><strong>Panelový dům</strong> – vyšší patra často zásobuje domovní tlaková stanice (čerpadlo). Volejte správce nebo SVJ.</li>
-<li><strong>Jen teplá voda?</strong> To není PVK – volejte správce domu nebo dodavatele tepla.</li>
+<li><strong>Jen teplá voda?</strong> To není vodárna – volejte správce domu nebo dodavatele tepla.</li>
 <li><strong>Mráz</strong> – potrubí v nevytápěném sklepě nebo garáži může zamrznout.</li></ul></section>
-<section class="card"><h2>3. Nahlaste poruchu PVK</h2>
-<p>Zákaznická linka PVK ${PVK_TEL} funguje nonstop. Nahlaste adresu a od kdy voda neteče. Pokud vidíte vytékající vodu na ulici, řekněte přesné místo.</p></section>
+<section class="card"><h2>3. Nahlaste poruchu své vodárně</h2>
+<p>Číslo poruchové linky najdete na faktuře za vodu nebo na webu vodárny; v Praze je to PVK ${PVK_TEL} (nonstop). Nahlaste adresu a od kdy voda neteče. Pokud vidíte vytékající vodu na ulici, řekněte přesné místo.</p></section>
 <section class="card"><h2>4. Pitná voda během výpadku</h2><ul>
-<li>Při delší havárii PVK přistavuje <strong>cisterny s pitnou vodou</strong> – najdete je na <a href="/">mapě</a>. Vezměte si čisté nádoby.</li>
+<li>Při delší havárii vodárny přistavují <strong>cisterny s pitnou vodou</strong> – pražské najdete na <a href="/">mapě</a>. Vezměte si čisté nádoby.</li>
 <li>Cisterna typu „Rozvoz“ objíždí oblast, uvedená adresa je orientační.</li>
-<li>Lidé, kteří si pro vodu dojít nemohou (nemocní, nepohybliví), mohou požádat PVK o dovoz.</li>
+<li>Lidé, kteří si pro vodu dojít nemohou (nemocní, nepohybliví), mohou vodárnu požádat o dovoz.</li>
 <li>Pomozte sousedům, kteří potřebují pomoc – pošlete jim odkaz.</li></ul></section>
 <section class="card"><h2>5. Když voda znovu teče</h2><ul>
 <li>Voda může být chvíli <strong>zakalená nebo vzduchovat</strong> – nechte ji odtéct, až bude čirá.</li>
 <li>Perlátory a filtry se mohou ucpat – vyčistěte je.</li>
-<li>Pokud je voda zakalená i po delší době, volejte PVK.</li></ul></section>
+<li>Pokud je voda zakalená i po delší době, volejte vodárnu.</li></ul></section>
 <section class="card"><h2>Upozornění, až to příště vypadne</h2>
-<p>Na <a href="/">mapě</a> zadejte svou adresu a zapněte upozornění e-mailem nebo v aplikaci ntfy. Přijde zpráva, když na adrese začne výpadek, změní se odhad konce, přijede cisterna nebo voda znovu poteče. Výpadky podle městských částí najdete v <a href="/praha/">přehledu Prahy</a>.</p></section>`;
+<p>Na <a href="/">mapě</a> zadejte svou adresu a klepněte na „Upozornit mě“ – upozornění přijde přímo do telefonu, bez registrace. Přijde zpráva, když na adrese začne výpadek, změní se odhad konce, přijede cisterna nebo voda znovu poteče. Pražské výpadky podle městských částí najdete v <a href="/praha/">přehledu Prahy</a>.</p></section>`;
   return layout({
     origin,
     path: "/netece-voda-co-delat",
-    title: "Neteče voda v Praze? Co dělat a kde je cisterna | vypadlo.cz",
-    desc: "Neteče vám voda? Jak zjistit, jestli jde o havárii PVK, kde je nejbližší cisterna s pitnou vodou, jak poruchu nahlásit a co dělat po obnovení dodávky.",
+    title: "Neteče voda? Co dělat, kam volat a kde je cisterna | vypadlo.cz",
+    desc: "Neteče vám voda? Jak zjistit, jestli jde o havárii nebo odstávku, kde je nejbližší cisterna s pitnou vodou, jak poruchu nahlásit a co dělat po obnovení dodávky.",
     sub: "Neteče voda – co dělat",
     body,
     modified: data.generatedAt,

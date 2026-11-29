@@ -94,20 +94,29 @@ export async function sendNotification(env, sub, msg) {
   return sendNtfy(sub, msg);
 }
 
+/** Kdo výpadek hlásí (do vět): „PVK“, jinak obecně „vodárna“. */
+export const who = (zdroj) => (zdroj === "PVK" || !zdroj ? "PVK" : "Vodárna");
+
+/**
+ * Týká se událost adresy? Přesná shoda názvu (adresa z vrstvy Veolie), jinak bod adresy do 12 m
+ * (adresy z RÚIAN mimo vrstvu Veolie); „Moje poloha“ do 40 m.
+ */
+export function hitsAddress(ev, sub) {
+  const here = { lat: sub.lat, lon: sub.lon };
+  if (!sub.nazev || sub.nazev === "Moje poloha") return ev.addresses.some((a) => distanceM(here, a) < 40);
+  return ev.addresses.some((a) => a.adresa === sub.nazev || distanceM(here, a) < 12);
+}
+
 /** Stav jedné adresy vůči aktuálním datům. */
 export function computeState(sub, data) {
   const here = { lat: sub.lat, lon: sub.lon };
-  const isPoint = !sub.nazev || sub.nazev === "Moje poloha";
 
   let running = null;
   const planned = [];
   for (const ev of data.events || []) {
-    const hit = isPoint
-      ? ev.addresses.some((a) => distanceM(here, a) < 40)
-      : ev.addresses.some((a) => a.adresa === sub.nazev);
-    if (!hit) continue;
-    if (ev.kind === "planovana") planned.push({ id: ev.id, start: ev.start, end: ev.end });
-    else if (!running) running = { id: ev.id, end: ev.end, nzv: ev.nzv, kind: ev.kind };
+    if (!hitsAddress(ev, sub)) continue;
+    if (ev.kind === "planovana") planned.push({ id: ev.id, start: ev.start, end: ev.end, zdroj: ev.zdroj });
+    else if (!running) running = { id: ev.id, end: ev.end, nzv: ev.nzv, kind: ev.kind, zdroj: ev.zdroj };
   }
 
   const tankers = [];
@@ -140,7 +149,7 @@ export function diffStates(sub, prev, cur) {
     msgs.push({
       title: `${k.title}: ${name}`,
       message:
-        `PVK hlásí ${k.what}, předpokládaný konec ${endText(cur.running.end)}.` +
+        `${who(cur.running.zdroj)} hlásí ${k.what}, předpokládaný konec ${endText(cur.running.end)}.` +
         (near ? ` Nejbližší cisterna: ${tankerLine(near)}.` : cur.running.nzv ? " Náhradní zásobování má být zajištěno." : ""),
       tags: ["droplet", "warning"],
       priority: 4,
@@ -148,14 +157,14 @@ export function diffStates(sub, prev, cur) {
   } else if (prev.running && !cur.running) {
     msgs.push({
       title: `💧 Voda by měla téct: ${name}`,
-      message: "Výluka už není v přehledu PVK. Po napuštění může voda chvíli téct zakalená – nechte ji odtéct.",
+      message: `Výluka už není v přehledu ${prev.running.zdroj && prev.running.zdroj !== "PVK" ? "vodárny" : "PVK"}. Po napuštění může voda chvíli téct zakalená – nechte ji odtéct.`,
       tags: ["droplet", "white_check_mark"],
       priority: 3,
     });
   } else if (prev.running && cur.running && prev.running.end !== cur.running.end && cur.running.end) {
     msgs.push({
       title: `⏱️ Nový odhad konce výluky: ${name}`,
-      message: `PVK teď uvádí konec ${fmtTime(cur.running.end)} (dříve ${fmtTime(prev.running.end)}).`,
+      message: `${who(cur.running.zdroj)} teď uvádí konec ${fmtTime(cur.running.end)} (dříve ${fmtTime(prev.running.end)}).`,
       tags: ["hourglass"],
       priority: 3,
     });
@@ -167,7 +176,7 @@ export function diffStates(sub, prev, cur) {
     if (prevPlanned.has(p.id)) continue;
     msgs.push({
       title: `📅 Plánovaná výluka: ${name}`,
-      message: `PVK plánuje přerušení dodávky od ${fmtTime(p.start)} do ${fmtTime(p.end)}.`,
+      message: `${who(p.zdroj)} plánuje přerušení dodávky od ${fmtTime(p.start)} do ${fmtTime(p.end)}.`,
       tags: ["calendar"],
       priority: 3,
     });
@@ -219,10 +228,10 @@ export function summaryMessage(sub, state) {
   const name = sub.nazev && sub.nazev !== "Moje poloha" ? sub.nazev.replace(/, Praha$/, "") : "vaši polohu";
   let text = `Upozornění pro ${name} jsou zapnutá. `;
   if (state.running) {
-    text += `Teď tu PVK hlásí ${(KIND_TEXT[state.running.kind] || KIND_TEXT.probiha).what}, konec ${endText(state.running.end)}.`;
+    text += `Teď tu ${who(state.running.zdroj)} hlásí ${(KIND_TEXT[state.running.kind] || KIND_TEXT.probiha).what}, konec ${endText(state.running.end)}.`;
     if (state.tankers[0]) text += ` Nejbližší cisterna: ${tankerLine(state.tankers[0])}.`;
   } else {
-    text += "PVK tu teď žádnou výluku nehlásí.";
+    text += "Teď tu žádný výpadek hlášený není.";
   }
   if (state.planned.length) text += ` Plánováno: ${fmtTime(state.planned[0].start)} – ${fmtTime(state.planned[0].end)}.`;
   return { title: "🔔 vypadlo.cz – odběr aktivní", message: text, tags: ["bell"], priority: 3 };

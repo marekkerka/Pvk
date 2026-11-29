@@ -3,13 +3,14 @@ import { buildData, serverTiming, setArchiveLoader } from "./data.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress } from "./wfs.js";
+import { suggestAddresses, resolveSuggestion } from "./ruian.js";
 import { runNotifications } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe, pushEnabled } from "./subscribe.js";
 import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
 import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
-import { llmsTxt, openApi, handleStatus, handleMcp } from "./agents.js";
+import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
 const SEARCH_TTL = 60 * 60 * 1000;
@@ -43,6 +44,31 @@ async function sbiraniOd(db) {
   const r = await cached("sbiraniOd", 3600 * 1000, 3600 * 1000, async () => (await db.prepare("SELECT v FROM meta WHERE k = 'sbirani_od'").first())?.v || null);
   return r.value;
 }
+
+/**
+ * Máme pro adresu data? Praha (PVK) ano; jinde jen tam, kde se do ~10 km objevila událost
+ * sledovaných vodáren (aktuálně nebo v historii). Adresní vrstva Veolie sahá i do oblastí bez dat (Brno).
+ */
+export async function coverage(env, a) {
+  if (a.lat > 49.94 && a.lat < 50.18 && a.lon > 14.22 && a.lon < 14.71) return true;
+  if (!a.veolia) return false;
+  const dLat = 0.09;
+  const dLon = 0.14;
+  const near = (lat, lon) => Math.abs(lat - a.lat) < dLat && Math.abs(lon - a.lon) < dLon;
+  try {
+    const data = await buildData();
+    if (data.events.some((e) => e.centroid && near(e.centroid[0], e.centroid[1]))) return true;
+  } catch {
+    /* zkusíme historii */
+  }
+  if (!env.DB) return false;
+  const row = await env.DB.prepare("SELECT 1 AS x FROM vyluky WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1")
+    .bind(a.lat - dLat, a.lat + dLat, a.lon - dLon, a.lon + dLon)
+    .first();
+  return Boolean(row);
+}
+
+setCoverage(coverage);
 
 const HAV_COLS = "id, hkey, adresa, ulice, cast_obce, mestska_cast, upresneni, omezeni, nzv, max_cisteren, lat, lon, first_seen, last_seen";
 
@@ -91,8 +117,23 @@ async function route(request, env, ctx) {
     const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
     if (q.length < 3) return json({ results: [] });
     const t0 = Date.now();
-    const r = await cached(`search:${q.toLowerCase()}`, SEARCH_TTL, SEARCH_TTL, () => searchAddresses(q));
+    // celá ČR přes RÚIAN (výsledky bez souřadnic, doplní /api/address); když nejde, adresní vrstva Veolie
+    const r = await cached(`search:${q.toLowerCase()}`, SEARCH_TTL, SEARCH_TTL, async () => {
+      try {
+        return await suggestAddresses(q);
+      } catch {
+        return searchAddresses(q);
+      }
+    });
     return json({ results: r.value }, { maxAge: 3600, headers: { "Server-Timing": `search;dur=${Date.now() - t0}` } });
+  }
+
+  if (path === "/api/address") {
+    const key = url.searchParams.get("key") || "";
+    const text = (url.searchParams.get("text") || "").slice(0, 200);
+    const r = await cached(`addr:${key}`, SEARCH_TTL, SEARCH_TTL, async () => (await resolveSuggestion(key, text)) || false);
+    if (!r.value) return json({ error: "Adresa nenalezena" }, { status: 404, maxAge: 0 });
+    return json({ ...r.value, pokryti: await coverage(env, r.value) }, { maxAge: 3600 });
   }
 
   if (path === "/api/reverse") {
@@ -104,7 +145,7 @@ async function route(request, env, ctx) {
     return json({ adresa: r.value || null }, { maxAge: 3600 });
   }
 
-  if (path === "/api/status") return handleStatus(url);
+  if (path === "/api/status") return handleStatus(url, env);
   if (path === "/api/subscribe") return handleSubscribe(request, env, url, origin);
   if (path === "/api/confirm") return handleConfirm(request, env, url);
   if (path === "/api/unsubscribe") return handleUnsubscribe(request, env, url);
@@ -146,7 +187,7 @@ async function route(request, env, ctx) {
 
   if (path.startsWith("/api/")) return json({ error: "Nenalezeno" }, { status: 404, maxAge: 0 });
 
-  if (path === "/mcp") return handleMcp(request);
+  if (path === "/mcp") return handleMcp(request, env);
   if (path === "/llms.txt") return llmsTxt(origin);
   if (path === "/openapi.json" || path === "/.well-known/openapi.json") return openApi(origin);
   if (path === "/robots.txt") return robotsTxt(origin);

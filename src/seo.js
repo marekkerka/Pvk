@@ -4,7 +4,7 @@
 
 import { allTankers } from "./data.js";
 
-export const SITE_NAME = "vypadlo.cz – výpadky vody v Praze";
+export const SITE_NAME = "vypadlo.cz – výpadky vody v Česku";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -53,21 +53,21 @@ function jsonLd(origin, data) {
       name: SITE_NAME,
       url: `${origin}/`,
       inLanguage: "cs",
-      description: "Neoficiální přehled havárií, výluk vody a cisteren s pitnou vodou v Praze s upozorněním e-mailem.",
+      description: "Neoficiální přehled havárií, odstávek vody a cisteren s pitnou vodou v Česku s upozorněním do telefonu.",
     },
     {
       "@type": "Dataset",
-      name: "Aktuální výpadky vody a cisterny v Praze",
-      description: "Probíhající a plánované výluky dodávky pitné vody a místa náhradního zásobování (cisterny) v síti PVK.",
+      name: "Aktuální výpadky vody a cisterny v Česku",
+      description: "Probíhající a plánované výluky dodávky pitné vody (PVK a vodárny skupiny Veolia) a místa náhradního zásobování.",
       url: `${origin}/`,
       isAccessibleForFree: true,
       inLanguage: "cs",
       dateModified: data.generatedAt,
-      spatialCoverage: { "@type": "Place", name: "Praha" },
+      spatialCoverage: { "@type": "Country", name: "Česko" },
       distribution: [
         { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${origin}/api/data` },
       ],
-      isBasedOn: ["https://www.pvk.cz/aktuality/havarie/", "https://mapy.veoliavoda.cz/udalosti/?branch=PVK"],
+      isBasedOn: ["https://www.pvk.cz/aktuality/havarie/", "https://mapy.veoliavoda.cz/udalosti/"],
     },
   ];
   return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
@@ -88,8 +88,8 @@ export function enhanceIndex(response, { origin, data, env }) {
     `<link rel="canonical" href="${origin}/" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:url" content="${origin}/" />`,
-    `<meta property="og:title" content="Výpadky vody a cisterny v Praze | vypadlo.cz" />`,
-    `<meta property="og:description" content="Zadejte adresu a zjistěte, jestli vám teče voda, do kdy potrvá výluka a kde je nejbližší cisterna. Upozornění e-mailem." />`,
+    `<meta property="og:title" content="Výpadky vody v Česku – havárie, odstávky, cisterny | vypadlo.cz" />`,
+    `<meta property="og:description" content="Zadejte adresu a zjistěte, jestli vám teče voda, do kdy potrvá výpadek a kde je nejbližší cisterna. Upozornění do telefonu." />`,
     `<meta property="og:locale" content="cs_CZ" />`,
     `<meta name="twitter:card" content="summary" />`,
     `<link rel="alternate" type="text/plain" href="/llms.txt" title="Popis pro AI agenty" />`,

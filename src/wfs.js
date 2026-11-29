@@ -49,11 +49,19 @@ function eventKind(p) {
 }
 
 /**
- * Načte všechny aktuální i plánované události PVK a seskupí je podle id.
+ * Provozovatelé, jejichž havárie a výluky jsou na mapě Veolie (pole `zdroj` ve WFS).
+ * PVK = Pražské vodovody a kanalizace; ostatní kódy jsou další vodárny skupiny Veolia.
+ */
+export const ZDROJE = ["PVK", "SCV", "SVAS", "VODASOK", "PRIBRAM", "VZ", "VOSROK", "RAVOS"];
+export const zdrojUrl = (z) => `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z)}`;
+
+/**
+ * Načte všechny aktuální i plánované události všech provozovatelů a seskupí je podle id.
  * Každá událost má centroid, případně polygon a seznam dotčených adres se souřadnicemi.
  */
-export async function loadEvents() {
-  const gj = await fetchJson(wfsUrl("ppu_pu_om", eq("zdroj", "PVK")), { timeoutMs: 20000 });
+export async function loadEvents(zdroje = ZDROJE) {
+  const filter = zdroje.length > 1 ? `<Or>${zdroje.map((z) => eq("zdroj", z)).join("")}</Or>` : eq("zdroj", zdroje[0]);
+  const gj = await fetchJson(wfsUrl("ppu_pu_om", filter), { timeoutMs: 25000 });
   const events = new Map();
 
   for (const f of gj.features || []) {
@@ -63,6 +71,7 @@ export async function loadEvents() {
     if (!ev) {
       ev = {
         id,
+        zdroj: p.zdroj || null,
         hlasenka: p.hlasenka || null,
         kind: eventKind(p),
         start: parseCzDate(p.datum_zahajeni),
@@ -257,6 +266,12 @@ export async function geocodePvkAddress(raw) {
 
 /** Nejbližší adresa k poloze (do ~80 m) z adresní vrstvy Veolie, jinak null. */
 export async function nearestAddress(lat, lon) {
+  const best = (await addressesNear(lat, lon))[0];
+  return best && best.dist <= 80 ? best : null;
+}
+
+/** Adresy z vrstvy Veolie v okolí bodu (~80 m), seřazené podle vzdálenosti. */
+export async function addressesNear(lat, lon) {
   const dLat = 0.0007;
   const dLon = 0.0011;
   const p = new URLSearchParams({
@@ -275,10 +290,9 @@ export async function nearestAddress(lat, lon) {
     const x = rad(a.lon - lon) * Math.cos(rad((a.lat + lat) / 2));
     return Math.sqrt(x * x + rad(a.lat - lat) ** 2) * R;
   };
-  const best = (gj.features || [])
+  return (gj.features || [])
     .filter((f) => f.geometry?.type === "Point")
     .map(addrFromFeature)
     .map((a) => ({ ...a, dist: dist(a) }))
-    .sort((a, b) => a.dist - b.dist)[0];
-  return best && best.dist <= 80 ? best : null;
+    .sort((a, b) => a.dist - b.dist);
 }

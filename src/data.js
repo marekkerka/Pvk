@@ -1,5 +1,5 @@
 import { cached } from "./cache.js";
-import { loadEvents, geocodePvkAddress, filterCurrentEvents, pragueNow } from "./wfs.js";
+import { loadEvents, geocodePvkAddress, filterCurrentEvents, pragueNow, ZDROJE } from "./wfs.js";
 import { loadHavarie, loadPlanned, PVK_HAVARIE, PVK_PLANOVANE } from "./pvk.js";
 import { mapLimit } from "./http.js";
 
@@ -8,6 +8,23 @@ const DATA_STALE = 30 * 60 * 1000; // jak dlouho smíme ukazovat stará data, kd
 const DATA_SWR = 3 * 60 * 1000; // do 3 min stáří odpověz hned a obnov na pozadí
 const GEOCODE_TTL = 24 * 60 * 60 * 1000;
 const PLANNED_TTL = 10 * 60 * 1000; // oznámení plánovaných výluk se mění zřídka
+const OTHER_TTL = 5 * 60 * 1000; // vodárny mimo Prahu: velká data (~1,5 MB), stačí po 5 minutách
+const OTHER_ZDROJE = ZDROJE.filter((z) => z !== "PVK");
+
+/** PVK každou minutu, ostatní vodárny po 5 minutách – dohromady jeden seznam událostí. */
+async function loadAllEvents(opts) {
+  const [pvk, other] = await Promise.allSettled([
+    cached("events:pvk", DATA_TTL, DATA_STALE, timed(() => loadEvents(["PVK"])), opts),
+    cached("events:other", OTHER_TTL, DATA_STALE, timed(() => loadEvents(OTHER_ZDROJE)), { swrMs: DATA_STALE }),
+  ]);
+  if (pvk.status === "rejected" && other.status === "rejected") throw pvk.reason;
+  const parts = [pvk, other].filter((x) => x.status === "fulfilled").map((x) => x.value);
+  return {
+    value: { value: parts.flatMap((p) => p.value.value), loadMs: Math.max(...parts.map((p) => p.value.loadMs)) },
+    fetchedAt: Math.min(...parts.map((p) => p.fetchedAt)),
+    stale: parts.some((p) => p.stale) || pvk.status === "rejected" || other.status === "rejected",
+  };
+}
 const PLANNED_STALE = 12 * 60 * 60 * 1000;
 
 /** Souřadnice adresy cisterny. „Nenalezeno“ se cachuje, chyba spojení ne (vrací {error}). */
@@ -68,7 +85,7 @@ export async function buildData({ fresh = false } = {}) {
   const t0 = Date.now();
   const opts = fresh ? {} : { swrMs: DATA_SWR };
   const [eventsRes, havRes, planRes] = await Promise.allSettled([
-    cached("events", DATA_TTL, DATA_STALE, timed(loadEvents), opts),
+    loadAllEvents(opts),
     cached("havarie", DATA_TTL, DATA_STALE, timed(loadHavarieWithCoords), opts),
     cached("planovane", PLANNED_TTL, PLANNED_STALE, timed(loadPlanned), { swrMs: PLANNED_STALE }),
   ]);
