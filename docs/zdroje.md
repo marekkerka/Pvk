@@ -1,148 +1,126 @@
 # Zdroje dat a jednotný model výpadků
 
-Cíl: jedna aplikace, která pro adresu ukáže a hlídá výpadky **vody, elektřiny, plynu, tepla**
-a dalších služeb. Každý zdroj má vlastní adaptér, který převede jeho data do společného modelu.
+Cíl: pro libovolnou adresu v Česku ukázat a hlídat výpadky **vody, elektřiny, plynu, tepla** a dalších
+služeb. Každý zdroj má adaptér, který převede jeho data do společného modelu `Outage`; zbytek aplikace
+(mapa, karta adresy, upozornění, články, statistiky) pracuje jen s tímto modelem.
 
-Stav průzkumu k 29. 11. 2026. ✅ ověřeno ze sandboxu, ⚠️ částečně, ❌ nedostupné, ⏳ zatím nezkoumáno.
+Stav průzkumu k 30. 11. 2026. Ověřováno ze sandboxu (curl, běžný User-Agent, pár požadavků na zdroj,
+bez obcházení WAF). ✅ ověřeno · ⚠️ částečně · ❌ nedostupné ze sandboxu · 🟢 v provozu na vypadlo.cz
 
-## 1. Jednotný model
+## 1. Jednotný model (implementace: `src/outages.js`, tabulky `vypadky`, `vypadky_log`)
 
 ```ts
 type Utility = "voda" | "elektrina" | "plyn" | "teplo" | "telekom" | "jine";
 
 interface Outage {
-  id: string;                    // "<provider>:<id zdroje>" – stabilní napříč běhy
-  provider: string;              // "pvk", "pre", "cez", "ppd", "svas", …
+  uid: string;            // "<zdroj>:<id ve zdroji>" – stabilní napříč běhy, např. "veolia:8683090", "cez:110061129950"
+  provider: string;       // pvk, veolia-scv, scvk, vodarna-plzen, bvk, ovak, cez, pre, vecr, …
   utility: Utility;
-  kind: "porucha" | "planovana" | "kvalita";   // kvalita = zákal, nepitná voda, snížený tlak
-  status: "probiha" | "planovana" | "ukoncena" | "zrusena";
-  start: string | null;          // ISO 8601 s časovou zónou
-  end: string | null;            // předpokládaný konec
-  endIsEstimate: boolean;
-  area: { obec?: string; castObce?: string; mestskaCast?: string; ruianObec?: number };
-  addresses: Address[];          // dotčená odběrná místa (může být prázdné)
-  geometry?: GeoJSON.Geometry;   // polygon/body, pokud zdroj dává
-  description?: string;          // volný text zdroje (upřesnění)
-  relief?: Relief[];             // náhradní zásobování – jen kde dává smysl (voda)
-  source: { url: string; fetchedAt: string; snapshot?: string };
-  contact?: { phone?: string; web?: string };
-}
-
-interface Address {
-  text: string;                  // jak ji uvádí zdroj
-  street?: string; cp?: string; co?: string; obec?: string;
-  ruianAdm?: number;             // kód adresního místa RÚIAN – nejlepší klíč pro párování
-  lat?: number; lon?: number;
-}
-
-interface Relief {               // cisterna, voznice, agregát…
-  type: string; address: string; lat?: number; lon?: number;
-  status: "na-miste" | "na-ceste"; confirmedAt?: string;
+  kind: "porucha" | "planovana" | "kvalita" /* zákal, nepitná voda */ | "vystraha" /* ČHMÚ – návrh */;
+  status: "probiha" | "planovana";            // ukoncena / zrusena nastavuje zapisovač, když výpadek ze zdroje zmizí
+  place: string;          // popisek pro lidi („Dudkova, Bechyňská · Praha“)
+  obec?: string; castObce?: string; mestskaCast?: string;
+  streets: string[]; addressesCount: number;
+  lat?: number; lon?: number;                 // těžiště (pro mapu a vzdálenosti)
+  start?: string; endEst?: string;            // místní čas Europe/Prague „YYYY-MM-DDTHH:MM“
+  relief?: { nahradniZasobovani?: boolean; cisterny?: { adresa: string; typ?: string; naMiste?: boolean }[] };
+  description?: string;   // upřesnění / důvod ze zdroje (bez jmen a telefonů osob!)
+  sourceUrl: string;
 }
 ```
 
-**Párování adresy uživatele**: uživatel vybere adresu → uložíme `ruianAdm` + souřadnice + obec.
-Výpadek se týká adresy, když (a) obsahuje stejné `ruianAdm`, nebo (b) stejnou ulici a č.p./č.o.,
-nebo (c) adresa leží v `geometry`. U zdrojů jen s ulicí bez čísel hlásíme „ve vaší ulici“.
+Doplnit podle potřeby dalších zdrojů: `addresses: {text, street, cp, co, ruianAdm, lat, lon}[]` pro přesné
+párování (OVAK a ČEZ dávají kódy RÚIAN), `geometry` (polygon), `subUtility` (teplo × teplá voda).
 
-### Rozhraní adaptéru
+**Párování s adresou uživatele** (adresa z RÚIAN přes vyhledávání ČÚZK): přesný název adresy (Veolia
+formát) → kód adresního místa RÚIAN (kde je) → ulice + č.p./č.o. → vzdálenost bodu do 12 m → bod
+v polygonu → „ve vaší ulici“.
 
-```ts
-interface ProviderAdapter {
-  id: string; utility: Utility; name: string;
-  coverage: { obce?: number[]; bbox?: [number, number, number, number] };
-  mode: "feed" | "lookup";
-  // feed:   stáhne všechny aktuální výpadky (PVK, PRE) – volá cron
-  fetchAll?(): Promise<Outage[]>;
-  // lookup: dotaz pro obec/adresu (ČEZ) – volá cron jen pro obce, kde máme odběratele
-  fetchForArea?(area: { ruianObec: number; ruianAdm?: number }): Promise<Outage[]>;
-  minIntervalS: number;          // nejkratší rozumný interval dotazů
-}
-```
+**Adaptér** = funkce `fetch → Outage[]` + režim `feed` (vše najednou, volá cron) nebo `lookup` (dotaz na
+obec – jen obce, kde máme odběratele). Limity free plánu Cloudflare: 50 požadavků ven na běh, ~10 ms CPU
+na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny po 6 min).
 
-## 2. Přehled služeb
+## 2. Souhrn služeb a zdrojů
 
-| # | Služba | Provozovatel / území | Typ dat | Stav | Priorita |
+### Voda
+
+| Zdroj (provider) | Území / lidé (odhad) | Endpoint | Formát | Adresy | Cisterny | Stav | Náročnost |
+|---|---|---|---|---|---|---|---|
+| PVK (`pvk`) | Praha 1,3 mil. | WFS `mapy.veoliavoda.cz/geom/wfs` `ppu_pu_om`, zdroj=PVK + HTML pvk.cz (havárie, plánované výluky, cisterny) | WFS GeoJSON + HTML | ulice + č.o., polygon | ✅ HTML pvk.cz | 🟢 | – |
+| Veolia – 1.SčV (`SCV`), Středočeské vodárny (`SVAS`), Vodárna Zlín (`VZ`), VODA Sokolov (`VODASOK`), Příbram (`PRIBRAM`), VOS Rokycany (`VOSROK`), RAVOS (`RAVOS`) | střední Čechy, Zlínsko, Sokolovsko… | stejný WFS, filtr `zdroj` (OGC `<Filter>`, ne CQL) | WFS | ulice + č.o. / „Obec, č.p.“ | ⚠️ vrstva `nzv_movo` (VZ) | 🟢 | – |
+| Veolia – **MOVO** (Moravská vodárenská, Olomoucko), **KHP** (Královéhradecká provozní) | ~400 tis. | stejný WFS – kódy z JS aplikace mapy, dnes 0 záznamů | WFS | | | ✅ přidat kódy | S |
+| **SčVK** (`scvk`) | Ústecký a Liberecký kraj ~1,1 mil. | `uap.scvk.cz/geom/wfs?…typeName=PPU_PU_OM` (funguje i bez filtru), cisterny `NZV_POZICE` | WFS, schéma Veolie s VELKÝMI názvy polí | ulice + č. | ✅ vozidla s polohou | ✅ | S |
+| **Vodárna Plzeň** (`vodarna-plzen`) | Plzeň ~200 tis. | `mapy.vodarna.cz/geom/wfs?…typeName=PPU_PU_OM` (jen HTTPS), `ZDROJ=VP` | WFS (schéma Veolie) | ulice + č. | v HTML článcích | ✅ | S |
+| **BVK** (`bvk`) | Brno ~400 tis. | `mapy.bvk.cz/vyluky` (GeoJSON), `mapy.bvk.cz/nzv` (cisterny); také ArcGIS z NKOD (`services6.arcgis.com/…/havarie_polygony/FeatureServer/0/query`) | GeoJSON (CISLO, TYP, ULICE, OBEC, DATUM_*, NAHR_ZASOBOVANI, UPRESNENI) | ulice, polygon | ✅ | ✅ | S |
+| **OVAK** (`ovak`) | Ostrava ~280 tis. | `www.ovak.cz/api/work-map-data?t[]=accident&t[]=plannedShutdown` | JSON s **kódy RÚIAN adres** a polygonem | RÚIAN | ano/ne | ✅ | S |
+| **VAS** (`vas`) | Brno-venkov, Znojmo, Třebíč, Žďár… ~450 tis. | `www.vodarenska.cz/get-water-shutdown-map-data` (markery danger/warning) + HTML detail | JSON + HTML | text, bod | v HTML | ✅ | S–M |
+| **SmVaK** (`smvak`) | Moravskoslezsko mimo Ostravu ~500 tis. | `ps.smvak.cz/TroubleView.aspx`, `PlannedShutdowns.aspx` | HTML tabulky (obec, ulice/č.p., náhradní zdroj a jeho umístění) | text | ✅ místo | ✅ | M |
+| KHP (pokud ne ve WFS) | Hradec Králové | `khp.cz/aktuality/aktualni-havarie/…` | HTML články | text | zmínka | ⚠️ | M |
+| ČEVAK, VaK Beroun | jižní Čechy ~600 tis., Berounsko | `…/moje-obec/detail?localPartId=` po obcích | HTML po obcích | obec | ? | ⚠️ | L |
+| VAK Pardubice | Pardubicko | `vakpce.cz/havarie` | HTML články | text | ? | ⚠️ | M (LLM) |
+
+### Elektřina
+
+| Zdroj | Území | Endpoint | Formát | Stav | Náročnost |
 |---|---|---|---|---|---|
-| 1 | Voda Praha | **PVK** – Praha | WFS GeoJSON (adresy, polygony, časy) + HTML (havárie, cisterny) | ✅ hotovo | – |
-| 2 | Voda ostatní Veolia | **SVAS, 1.SčV, VOSROK, RAVOS, VODASOK, Příbram, Zlín…** | stejný WFS `ppu_pu_om`, jen jiný `zdroj` | ✅ data jsou tam | vysoká, skoro zdarma |
-| 3 | Elektřina Praha | **PREdistribuce** – Praha, Roztoky | HTML tabulka plánovaných vypínání (15 dní) + text o poruchách většího rozsahu | ✅ | vysoká |
-| 4 | Elektřina ČR | **ČEZ Distribuce** – 11 krajů | JSON API `api.bezstavy.cz` podle kódu obce RÚIAN | ✅ | vysoká |
-| 5 | Elektřina jih | **EG.D** – jižní Morava, jižní Čechy | web egd.cz | ❌ 403 ze sandboxu | střední |
-| 6 | Plyn Praha | **Pražská plynárenská Distribuce** | ppdistribuce.cz | ❌ nedostupné ze sandboxu | střední |
-| 7 | Plyn ČR | **GasNet**, EG.D (plyn), Gas Distribution | web | ❌ 403 ze sandboxu | nízká (výpadky vzácné) |
-| 8 | Teplo Praha | **Pražská teplárenská** | jen články v aktualitách | ⚠️ nestrukturované | nízká |
-| 9 | Voda ostatní | Brněnské vodárny, Severočeské vodovody (SčVK), Ostravské vodárny, VAK… | různé weby | ⏳ | střední |
-| 10 | Telekomunikace | CETIN, O2, T-Mobile, Vodafone | mapy výpadků (spíš neveřejné API) | ⏳ | nízká |
-| 11 | Doplňkově | hl. m. Praha (uzavírky, TSK), HZS (mimořádné události), ČHMÚ (výstrahy) | otevřená data / RSS | ⏳ | nápad |
+| **ČEZ Distribuce** (`cez`) | 11 krajů | widget bezstavy.cz: `api.bezstavy.cz/cezd/api/inspecttown/<kód obce RÚIAN>` | JSON: `outages` (poruchy), `outages_in_town` (plánovaná vypnutí: `id`, `opened_at`, `fix_expected_at` v UTC, `cancelled_at`, `announcement_key` = PDF, `addresses` = obce → části → ulice s č.p./č.e./č.o. a kódy RÚIAN) | ✅ (Ústí 16, HK 19, Kladno 2 vypnutí) | M – režim lookup podle obcí odběratelů, střídmě (nejde o veřejné API) |
+| **PREdistribuce** (`pre`) | Praha, Roztoky | `predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/` | HTML tabulka ~70 řádků: termín, lokalita („Praha 10 - Vinohrady“ + ulice a č.p.), zhotovitel (jména/telefony **neukládat**); věta o poruchách většího rozsahu | ✅ | S |
+| EG.D | jižní Morava, jižní Čechy | egd.cz | ? | ❌ 403 (Azure WAF) – zkusit z Workeru nebo dohodou | ? |
+| Úřední desky obcí (OFN) | 234 obcí | NKOD SPARQL `data.gov.cz/sparql`, sady dle OFN úřední desky | JSON-LD (název, vyvěšení, URL; detaily v PDF) – např. „Oznámení o přerušení dodávky elektrické energie č. 110061059277“ (= ID ČEZ) | ✅ | M – záložní zdroj (EG.D, plyn, teplo) |
 
-Geokódování mimo Prahu: **RÚIAN** (ČÚZK) – adresní místa s kódy obcí a souřadnicemi. Pro Prahu
-používáme vrstvu `c_adresa` z WFS Veolie; pro ČEZ potřebujeme kód obce RÚIAN.
+### Teplo a teplá voda
 
-## 3. Zjištění po zdrojích
+| Zdroj | Území | Endpoint | Formát | Stav | Náročnost |
+|---|---|---|---|---|---|
+| **Veolia Energie** (`vecr`) vč. **Pražské teplárenské**, OLTERM | Praha, Ostravsko, Olomouc, Přerov, Kolín… | `udalosti.vecr.cz/udalosti/vyluky` | GeoJSON (SPOLECNOST, TYP Prob/Prip, TYP_UDALOSTI, MESTO, LOKALITA, OMEZENI teplo/teplá voda, ZAHAJENI/UKONCENI místní čas, OM_ADRESY; FORMAT S/P/C jako WFS Veolie) | ✅ | S – **nejvyšší priorita** |
+| Plzeňská teplárenská | Plzeň | `pltep.cz/odstavky/` | HTML tabulka `tr.shutdown__item` (adresa, od, do, info) | ✅ | S |
+| EOP (Elektrárny Opatovice) | Pardubice, Hradec Králové | `eop.cz/odstavky-a-poruchy` | HTML tabulka (adresa, začátek, konec) | ✅ | S |
+| Teplárny Brno | Brno | `teplarny.cz/cs/odstavky-a-poruchy` + sitemap | HTML články (termín, dotčení odběratelé ulice č.) | ✅ | M |
+| ČEZ Teplárenská | Chomutov, Ústí-Trmice, Hodonín, Mělník… | `cezteplarenska.cz/cs/podpora/poruchy` | text po městech, jen č.p. | ✅ | M (LLM) |
+| SETEP (United Energy) | Most, Litvínov | `setep.cz/odstavky-a-poruchy` | HTML seznam + mapa | ✅ (dnes prázdné) | S–M |
+| Teplárna České Budějovice | ČB | `teplarna-cb.cz/omezeni-dodavek/` | PDF vývěsky | ⚠️ | M |
+| PTAS aktuality | Praha | `ptas.cz/aktuality/` | články (kryje Veolia Energie) | ✅ | – |
 
-### 1. PVK (voda, Praha) ✅
-Hotovo v `src/wfs.js` a `src/pvk.js`, viz README. Polygony + adresy + časy z WFS, cisterny z pvk.cz.
+### Plyn
 
-### 2. Ostatní vodárny skupiny Veolia ✅
-Stejný endpoint jako PVK: `https://mapy.veoliavoda.cz/geom/wfs?…&typeName=ppu_pu_om` s filtrem
-`zdroj = <kód>`. Kódy ve vzorku dat (29. 11.): `PVK`, `SVAS` (Středočeské vodárny), `SCV` (1.SčV),
-`VOSROK` (Rokycany), `RAVOS` (Rakovník), `VODASOK` (Sokolov), `PRIBRAM`, `VZ` (Vodárna Zlín?).
-Pole `adresa` je ve tvaru „Ulice ČO, Obec“. Normalizace stejná jako u PVK → jen přidat `provider`.
-Cisterny pro tyto vodárny zatím nemáme (pvk.cz je jen pro Prahu; vrstvy `nzv_*` bývají prázdné).
+| Zdroj | Území | Stav |
+|---|---|---|
+| GasNet | většina ČR | ❌ 403 (Cloudflare); robots povoluje – zkusit z Workeru |
+| Pražská plynárenská Distribuce | Praha | ❌ timeout ze sandboxu |
+| EG.D plyn / Gas Distribution (gasd.cz) | jižní Čechy | ❌ 403 (Azure) |
+| Úřední desky obcí | lokálně | ✅ záložní zdroj |
 
-### 3. PREdistribuce (elektřina, Praha) ✅
-- URL: `https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/`
-- **Plánovaná vypínání** – HTML `<table>` (~60 řádků), sloupce:
-  `Termín` („30.11.2026, 8:00 - 16:00“) | `Lokalita` („Praha 10 - Vinohrady“ + řádky „Ulice čp, čp, …“) | `Zhotovitel`.
-- Adresy jsou č.p. (ne č.o.), občas popisy („ZBVO 1795 u č.p. 1055/4“, „parc.č. 574/2“) → párovat přes
-  ulici + č.p. (`c_adresa` má pole `cp`).
-- **Poruchy** – jen věta nahoře („momentálně neevidujeme žádnou poruchu většího rozsahu“, ikona `icon ok`);
-  při poruše se mění. Malé poruchy se nezveřejňují. Na stránce je ArcGIS mapa, datový endpoint zatím nenalezen.
-- Sloupec Zhotovitel obsahuje jména a telefony osob – **neukládat ani nezobrazovat** (stačí název firmy).
-- Normalizace: `kind=planovana`, `start/end` z termínu (Europe/Prague), `area.mestskaCast/castObce` z „Praha 10 - Vinohrady“.
+Výpadky plynu jsou vzácné a lokální → priorita střední; ověřit z Cloudflare Workeru, případně oslovit
+distributory.
 
-### 4. ČEZ Distribuce (elektřina, 11 krajů) ✅
-- Widget bezstavy.cz volá `https://api.bezstavy.cz/cezd/api/inspecttown/<kód obce RÚIAN>`
-  (a `inspecttowndistrict/<kód>`, `inspectaddress/<id>`). Bez přihlášení vrací JSON:
-  ```json
-  {"outages": null | [...],            // aktuální poruchy
-   "outages_in_town": [{
-     "id": "110061129950",
-     "announcement_key": "pdf/301323847-….pdf",
-     "opened_at": "2026-12-09T06:30:00Z", "fix_expected_at": "2026-12-09T14:00:00Z",
-     "cancelled_at": "…",              // zrušená odstávka
-     "addresses": {"towns": [{"name": "Kladno", "code": 532053,
-        "town_districts": [{"town_parts": [{"name": "Kročehlavy",
-           "streets": [{"name": "Wolkerova", "house_nums": "2771", "ev_nums": "", "street_nums": ""}],
-           "cadastral_territory": {"code": 665126, "plots": [...]}}]}]}]}}]}
-  ```
-- Časy v UTC, adresy strukturované (ulice, č.p., č.e., č.o., parcely) s kódy RÚIAN. Pro Prahu (554782) prázdné – Praha je PRE.
-- Hlášení poruchy (`frontend/api/outagereport`) chrání reCAPTCHA – to **nepoužíváme**. Čtení obce funguje bez ní.
-- Nejde o veřejné API, proto: dotazovat jen obce, kde máme odběratele, nejvýš jednou za pár minut, identifikovat se User-Agentem.
-- Normalizace: `outages_in_town` → `planovana` (nebo `zrusena` při `cancelled_at`), `outages` → `porucha`.
-  Odkaz na PDF oznámení: `https://cdn.bezstavy.cz/<announcement_key>` (ověřit).
+### Další služby a varování
 
-### 5. EG.D ❌
-`egd.cz` vrací ze sandboxu 403 (WAF). Ověřit z Cloudflare Workeru nebo prohlížečem; hledat obdobu bezstavy.
+| Zdroj | Co | Stav | Užitečnost |
+|---|---|---|---|
+| **ČHMÚ výstrahy** | `opendata.chmi.cz/meteorology/weather/alerts/cap/` – CAP 1.2 XML, území kódem ORP | ✅ | střední – „riziko výpadků“ (vítr, náledí, bouřky), nový `kind:"vystraha"` |
+| Úřední desky obcí (OFN, 562 sad) | oznámení o odstávkách všech služeb | ✅ | střední |
+| Telekomunikace (CETIN, O2, T-Mobile, Vodafone, Nordic) | veřejná data o výpadcích prakticky nejsou (jen aplikace operátorů) | ❌ | nízká → vlastní hlášení uživatelů („nejde mi internet“) |
+| Downdetector a podobné | 403 / placené API | ❌ | nízká |
+| Mobilní rozhlas (Munipolis) | obecní hlášení vč. odstávek | ❌ WAF, jen dohodou | vysoká, nedostupné |
+| KHS, HZS, Golemio, TSK | hygiena (RSS), výjezdy, uzavírky | ⚠️ | nízká |
 
-### 6. Pražská plynárenská Distribuce ❌
-`ppdistribuce.cz` se ze sandboxu nepřipojí (timeout) a WebFetch nenačte robots.txt. Plánovaná přerušení plynu
-se většinou oznamují dopisem/vývěskou; zjistit, zda web něco zveřejňuje (zkusit prohlížečem).
+## 3. Pořadí implementace
 
-### 7. GasNet ❌
-`gasnet.cz` 403 ze sandboxu. Nízká priorita – výpadky plynu jsou vzácné a lokální.
+1. 🟢 Model `Outage`, zapisovač, články (hotovo) – adaptér Veolia/PVK.
+2. **WFS rodina** (téměř jen konfigurace): přidat kódy MOVO, KHP; nové servery SčVK a Vodárna Plzeň
+   (parametr základní URL + převod VELKÝCH názvů polí); cisterny z `nzv_movo` a `NZV_POZICE`.
+3. **Teplo: Veolia Energie** (`udalosti.vecr.cz/udalosti/vyluky`) – Praha (PTAS) a Morava jedním požadavkem.
+4. **Elektřina: PREdistribuce** (HTML) a **ČEZ** (lookup podle obcí, kde máme odběratele / pro články
+   po krajských městech).
+5. JSON adaptéry vodáren: **BVK**, **OVAK** (kódy RÚIAN), **VAS**.
+6. HTML adaptéry: SmVaK, Plzeňská teplárenská, EOP, Teplárny Brno.
+7. ČHMÚ výstrahy jako vrstva „riziko“, úřední desky jako záložní zdroj, hlášení uživatelů (telekom).
+8. EG.D, GasNet, PPD – ověřit z Workeru, případně požádat o přístup.
+9. UI: přepínač služeb (voda / elektřina / plyn / teplo) a upozornění podle služeb.
 
-### 8. Pražská teplárenská ⚠️
-Jen aktuality na `https://www.ptas.cz/aktuality/` (např. „Přerušujeme vytápění“, „Dodávky tepla a teplé vody
-v Praze 4 byly obnoveny“). Bez struktury – šlo by sledovat nové články a vytahovat lokalitu a čas (případně LLM).
+## 4. Pravidla
 
-## 4. Pořadí dalších kroků
-
-1. Zavést model `Outage` a adaptéry v kódu; přepsat PVK na adaptér (beze změny chování).
-2. Adaptér **PREdistribuce** (plánovaná vypínání + stav poruch) → elektřina v Praze.
-3. Ostatní vodárny Veolia (jen konfigurace) → voda ve Středočeském kraji a dalších regionech.
-4. Geokódování přes RÚIAN (kód obce, adresní místo) – předpoklad pro ČEZ a celou ČR.
-5. Adaptér **ČEZ** (lookup podle obcí odběratelů).
-6. Ověřit EG.D, PPD, GasNet z Cloudflare (WAF) nebo prohlížečem.
-7. UI: přepínač služeb (💧 ⚡ 🔥 ♨️), upozornění podle zvolených služeb.
+- Jen veřejně dostupná data, žádné obcházení WAF ani captchy; identifikovat se User-Agentem
+  `vypadlo.cz/1.0 (+https://vypadlo.cz)`; dotazovat střídmě (feed 2–10 min, lookup jen kde je potřeba).
+- Neukládat osobní údaje ze zdrojů (jména a telefony zhotovitelů u PRE).
+- U každého výpadku odkaz na primární zdroj; „neoficiální služba, závazné jsou informace provozovatele“.
