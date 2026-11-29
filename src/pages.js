@@ -5,6 +5,7 @@
 import { allTankers } from "./data.js";
 import { slugify } from "./seo.js";
 import { hubUrl, castUrl, eventUrl, streetLabel, plannedPlace } from "./places.js";
+import { SPRITE, icon, siteHeader, siteFooter } from "./icons.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -81,12 +82,12 @@ const searchForm = (placeholder = "Ulice a číslo, např. Bellušova 50") =>
 <button class="btn" type="submit">Zkontrolovat adresu</button></form>`;
 
 const shareButton = (text) =>
-  `<button class="btn secondary share" type="button" data-share="${esc(text)}">Sdílet</button>`;
+  `<p class="share"><button class="btn secondary" type="button" data-share="${esc(text)}">${icon("share")}Sdílet</button></p>`;
 
 const SHARE_JS = `<script>document.addEventListener("click",function(e){var b=e.target.closest("[data-share]");if(!b)return;var d={title:document.title,text:b.dataset.share,url:location.href};
 if(navigator.share){navigator.share(d).catch(function(){});}else if(navigator.clipboard){navigator.clipboard.writeText(location.href).then(function(){b.textContent="Odkaz zkopírován";});}});</script>`;
 
-function layout({ origin, path, title, desc, robots = "index, follow", sub, body, ld = [], modified }) {
+function layout({ origin, path, title, desc, robots = "index, follow", sub, body, ld = [], modified, nav = "praha" }) {
   const graph = [
     {
       "@type": "WebPage",
@@ -104,15 +105,12 @@ function layout({ origin, path, title, desc, robots = "index, follow", sub, body
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="robots" content="${robots}">
 <link rel="canonical" href="${esc(origin + path)}"><meta property="og:type" content="website"><meta property="og:url" content="${esc(origin + path)}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:locale" content="cs_CZ"><meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#0b5cab"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b2f52"><link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/style.css">
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c")}</script></head>
-<body><header class="top"><p class="brand"><a href="/">💧 vypadlo.cz</a></p>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}</header>
-<main>${body}</main>
-<footer><p><strong>Neoficiální služba.</strong> Nejde o službu žádné vodárny. Data přebíráme z
-<a href="https://www.pvk.cz/aktuality/havarie/" rel="noopener">přehledu havárií</a> a <a href="https://www.pvk.cz/aktuality/planovane-vyluky/" rel="noopener">plánovaných výluk PVK</a>
-a z <a href="https://mapy.veoliavoda.cz/udalosti/" rel="noopener">mapy havárií a výluk Veolie</a>. Závazné jsou informace vaší vodárny (v Praze PVK, ${PVK_TEL}).</p>
-<p><a href="/">Mapa výpadků</a> · <a href="/praha/">Praha</a> · <a href="/statistiky">Statistiky</a> · <a href="/netece-voda-co-delat">Neteče voda – co dělat</a></p></footer>
+<body>${SPRITE}${siteHeader(nav)}
+<main><div class="wrap stack">${body}</div></main>
+${siteFooter()}
 ${SHARE_JS}</body></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" } });
 }
@@ -169,13 +167,13 @@ export function placePage({ origin, hub, cast = null, index, data, rows, sbirani
   let headline;
   if (affecting.length) {
     title = `${placeName}: ${havN(affecting.length)} vody s omezením dodávky${areas && !cast ? ` – ${areas}` : ""} | vypadlo.cz`;
-    headline = `🚱 ${label}: PVK hlásí ${havAcc(affecting.length)} s omezením dodávky vody`;
+    headline = `${label}: PVK hlásí ${havAcc(affecting.length)} s omezením dodávky vody`;
   } else if (nextPlanned) {
     title = `Odstávky a havárie vody ${placeName} – plánovaná výluka ${fmtDay(nextPlanned.datum)} | vypadlo.cz`;
-    headline = `📅 ${label}: nejbližší plánovaná výluka ${fmtDay(nextPlanned.datum)} ${nextPlanned.od}–${nextPlanned.do}`;
+    headline = `${label}: nejbližší plánovaná výluka ${fmtDay(nextPlanned.datum)} ${nextPlanned.od}–${nextPlanned.do}`;
   } else {
     title = `Havárie a odstávky vody ${placeName} – aktuálně bez poruch | vypadlo.cz`;
-    headline = `✅ ${label}: PVK teď nehlásí žádnou havárii s omezením dodávky vody`;
+    headline = `${label}: PVK teď nehlásí žádnou havárii s omezením dodávky vody`;
   }
   const desc = `${label}: ${affecting.length ? `${havN(affecting.length)} s omezením dodávky vody právě teď` : "aktuálně bez hlášené havárie s omezením dodávky"}${
     planned.length ? `, plánované výluky: ${planned.filter((p) => !p.zruseno).length}` : ""
@@ -198,7 +196,7 @@ export function placePage({ origin, hub, cast = null, index, data, rows, sbirani
 
   const body = `${crumbs.html}
 <section class="card place-status ${affecting.length ? "bad" : nextPlanned ? "plan" : "ok"}">
-<h1>${esc(headline)}</h1>
+<div class="status-line"><span class="badge-ic">${icon(affecting.length ? "drop-off" : nextPlanned ? "calendar" : "check")}</span><h1>${esc(headline)}</h1></div>
 <p class="meta">Aktualizováno ${esc(fmtDateTime(updated))} · data PVK kontrolujeme každé 2 minuty</p>
 ${searchForm()}
 <p class="meta">Zadejte svou adresu – uvidíte, jestli se vás výpadek týká, do kdy má trvat, nejbližší cisternu, a můžete si zapnout upozornění.</p>
@@ -277,7 +275,7 @@ export function prahaPage({ origin, index, data, links }) {
 <p class="meta">Aktualizováno ${esc(fmtDateTime(data.generatedAt))} · PVK teď hlásí ${havAcc(affecting.length)} s omezením dodávky vody.</p>
 ${searchForm()}
 </section>
-<section class="card"><table class="places"><thead><tr><th>Městská část</th><th>Teď</th><th>Plánované</th><th>Havárie celkem</th></tr></thead><tbody>${rowsHtml}</tbody></table></section>
+<section class="card"><div class="table-wrap"><table class="places"><thead><tr><th>Městská část</th><th>Teď</th><th>Plánované</th><th>Havárie celkem</th></tr></thead><tbody>${rowsHtml}</tbody></table></div></section>
 ${affecting.length ? `<section class="card"><h2>Právě teď s omezením dodávky</h2>${affecting.map((h) => liveItem(h, links)).join("")}</section>` : ""}
 ${(data.planovane || []).length ? `<section class="card"><h2>Plánované výluky v Praze</h2>${data.planovane.map(plannedItem).join("")}</section>` : ""}`;
   return layout({
@@ -304,9 +302,9 @@ export function eventPage({ origin, row, log, data, related, links }) {
   const title = `Havárie vody ${row.mestska_cast || "Praha"} – ${street} (${date})${live ? "" : " – vyřešeno"} | vypadlo.cz`;
   const status = live
     ? row.omezeni
-      ? "🚱 Probíhá – PVK hlásí omezení dodávky vody"
-      : "🔧 Probíhá – havárie bez hlášeného omezení dodávky"
-    : `✅ Vyřešeno – z přehledu PVK zmizela ${fmtDateTime(row.last_seen)}`;
+      ? "Probíhá – PVK hlásí omezení dodávky vody"
+      : "Probíhá – havárie bez hlášeného omezení dodávky"
+    : `Vyřešeno – z přehledu PVK zmizela ${fmtDateTime(row.last_seen)}`;
   const hours = (Date.parse(row.last_seen) - Date.parse(row.first_seen)) / 3600000;
   const desc = `${street}, ${where}: havárie vody od ${fmtDateTime(row.first_seen)}. ${live ? "Stále probíhá." : `Vyřešeno, trvala asi ${durationText(hours)}.`}${
     row.max_cisteren ? ` Cisterny: ${row.max_cisteren}.` : ""
@@ -327,8 +325,8 @@ export function eventPage({ origin, row, log, data, related, links }) {
   const tankers = current?.cisterny || [];
   const body = `${crumbs.html}
 <section class="card place-status ${live ? (row.omezeni ? "bad" : "plan") : "ok"}">
-<h1>Havárie vody: ${esc(street)}${where ? `, ${esc(where)}` : ""}</h1>
-<p class="verdict"><strong>${esc(status)}</strong></p>
+<div class="status-line"><span class="badge-ic">${icon(live ? (row.omezeni ? "drop-off" : "wrench") : "check")}</span><div><h1>Havárie vody: ${esc(street)}${where ? `, ${esc(where)}` : ""}</h1>
+<p class="verdict" style="margin-top:4px"><strong>${esc(status)}</strong></p></div></div>
 <p class="meta">Poprvé v přehledu PVK ${esc(fmtDateTime(row.first_seen))}${live ? "" : ` · trvala asi ${esc(durationText(hours))}`}${row.upresneni ? ` · ${esc(row.upresneni)}` : ""}</p>
 ${current?.impactsUrl ? `<p><a href="${esc(current.impactsUrl)}" rel="noopener">Dotčené adresy na pvk.cz</a></p>` : ""}
 ${live ? `<p><a class="btn" href="/?q=${encodeURIComponent(street.replace(/\s+\d.*$/, ""))}">Zkontrolovat moji adresu a zapnout upozornění</a></p>` : ""}
@@ -393,6 +391,7 @@ ${searchForm()}</section>
     title: "Neteče voda? Co dělat, kam volat a kde je cisterna | vypadlo.cz",
     desc: "Neteče vám voda? Jak zjistit, jestli jde o havárii nebo odstávku, kde je nejbližší cisterna s pitnou vodou, jak poruchu nahlásit a co dělat po obnovení dodávky.",
     sub: "Neteče voda – co dělat",
+    nav: "navod",
     body,
     modified: data.generatedAt,
     ld: [crumbs.ld],

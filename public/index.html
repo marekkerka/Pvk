@@ -5,73 +5,97 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Výpadky vody v Česku – havárie, odstávky, cisterny | vypadlo.cz</title>
   <meta name="description" content="Neteče vám voda? Zadejte adresu a zjistěte, jestli je hlášená havárie nebo plánovaná odstávka, kdy poteče voda a kde je cisterna. Upozornění na výpadek přímo do telefonu." />
-  <meta name="theme-color" content="#0b5cab" />
+  <meta name="theme-color" content="#0b2f52" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="apple-mobile-web-app-title" content="vypadlo.cz" />
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <header class="top">
-    <h1>💧 vypadlo.cz</h1>
-    <p class="sub">Výpadky vody v Česku – havárie, odstávky, cisterny</p>
-    <div class="search">
-      <label for="q" class="visually-hidden">Vaše adresa</label>
-      <input id="q" type="search" autocomplete="off" enterkeyhint="search"
-             placeholder="Vaše adresa, např. Masarykova 12, Brno" />
-      <button id="locate" type="button" title="Moje poloha" aria-label="Použít moji polohu">📍</button>
-      <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+  <div id="hdr"></div>
+
+  <section class="hero">
+    <div class="wrap">
+      <h1>Neteče voda? Zjistěte to podle adresy.</h1>
+      <p class="lead">Havárie, plánované odstávky a cisterny s pitnou vodou na jednom místě. Upozorníme vás, až se na vaší adrese něco stane.</p>
+      <div class="finder">
+        <div class="search">
+          <svg class="ic ic-lead" aria-hidden="true"><use href="#i-search"/></svg>
+          <label for="q" class="visually-hidden">Vaše adresa</label>
+          <input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ulice a číslo, obec – třeba Masarykova 12, Brno" />
+          <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+        </div>
+        <div class="finder-row">
+          <button id="locate" class="linkbtn" type="button" data-locate><svg class="ic" aria-hidden="true"><use href="#i-locate"/></svg>Použít moji polohu</button>
+          <span class="hint">Poloha slouží jen k nalezení nejbližší adresy.</span>
+        </div>
+      </div>
+      <div class="live" aria-live="polite">
+        <span class="pill-live">Živě</span>
+        <span id="liveCounts">Načítám aktuální stav…</span>
+        <span id="status" class="status"></span>
+      </div>
     </div>
-  </header>
+  </section>
 
   <main>
-    <section id="mine" class="card mine" hidden></section>
+    <div class="wrap layout">
+      <section id="mine" class="card result" hidden></section>
+      <aside class="side stack" aria-label="Mapa">
+        <section class="card map-card">
+          <div id="map" aria-label="Mapa výpadků vody a cisteren"></div>
+          <div class="legend">
+            <span><i class="dot out"></i><span id="legendRun">Probíhá</span></span>
+            <span><i class="dot plan"></i><span id="legendPlan">Plánovaná</span></span>
+            <span><i class="dot tank"></i>Cisterna</span>
+            <label class="toggle"><input type="checkbox" id="showPlanned" /> plánované na mapě</label>
+          </div>
+        </section>
+      </aside>
+      <div class="stack lists">
 
-    <div id="map" aria-label="Mapa výluk a cisteren"></div>
-    <div class="legend">
-      <span><i class="dot dot-red"></i><span id="legendRun">Probíhá</span></span>
-      <span><i class="dot dot-blue"></i><span id="legendPlan">Plánovaná</span></span>
-      <span><i class="dot dot-green"></i>Cisterna na místě</span>
-      <span><i class="dot dot-orange"></i>Cisterna na cestě</span>
-      <label class="toggle"><input type="checkbox" id="showPlanned" /> plánované</label>
+        <section class="card" aria-labelledby="hOut">
+          <div class="section-head">
+            <h2 id="hOut">Výpadky vody</h2>
+            <div class="seg" role="group" aria-label="Které výpadky zobrazit">
+              <button type="button" data-view="now" aria-pressed="true">Teď <span id="cNow" class="num"></span></button>
+              <button type="button" data-view="planned" aria-pressed="false">Plánované <span id="cPlan" class="num"></span></button>
+            </div>
+          </div>
+          <ul id="outages" class="rows"><li class="empty">Načítám…</li></ul>
+        </section>
+
+        <section class="card" id="tankersCard">
+          <h2>Cisterny s pitnou vodou</h2>
+          <div id="tankers"><p class="empty">Načítám…</p></div>
+        </section>
+
+        <section class="card">
+          <h2>Havárie v Praze (PVK)</h2>
+          <div id="havarie"><p class="empty">Načítám…</p></div>
+        </section>
+      </div>
+
     </div>
 
-    <section class="card">
-      <h2>Cisterny s pitnou vodou</h2>
-      <div id="tankers"><p class="muted">Načítám…</p></div>
-    </section>
+    <div class="wrap stack" style="margin-top: 20px">
+      <section class="card">
+        <h2>Kde výpadky hlídáme</h2>
+        <ul class="coverage">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Praha</strong> – havárie, plánované výluky a cisterny <a href="https://www.pvk.cz/aktuality/havarie/" target="_blank" rel="noopener">PVK</a>.</div></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Oblasti dalších vodáren skupiny Veolia</strong>, třeba velká část Středočeského kraje – havárie a odstávky z <a href="https://mapy.veoliavoda.cz/udalosti/" target="_blank" rel="noopener">mapy Veolie</a>.</div></li>
+          <li class="soon"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><div><strong>Další vodárny, elektřina a plyn</strong> postupně přidáváme. Adresu najdete kdekoli v Česku; když pro ni data zatím nemáme, řekneme vám to.</div></li>
+        </ul>
+        <h3 style="margin-top: 18px">Praha podle městských částí</h3>
+        <div class="chips"><a href="/praha/praha-1/">Praha 1</a> <a href="/praha/praha-2/">Praha 2</a> <a href="/praha/praha-3/">Praha 3</a> <a href="/praha/praha-4/">Praha 4</a> <a href="/praha/praha-5/">Praha 5</a> <a href="/praha/praha-6/">Praha 6</a> <a href="/praha/praha-7/">Praha 7</a> <a href="/praha/praha-8/">Praha 8</a> <a href="/praha/praha-9/">Praha 9</a> <a href="/praha/praha-10/">Praha 10</a> <a href="/praha/praha-11/">Praha 11</a> <a href="/praha/praha-12/">Praha 12</a> <a href="/praha/praha-13/">Praha 13</a> <a href="/praha/praha-14/">Praha 14</a> <a href="/praha/praha-15/">Praha 15</a> <a href="/praha/praha-16/">Praha 16</a> <a href="/praha/praha-17/">Praha 17</a> <a href="/praha/praha-18/">Praha 18</a> <a href="/praha/praha-19/">Praha 19</a> <a href="/praha/praha-20/">Praha 20</a> <a href="/praha/praha-21/">Praha 21</a> <a href="/praha/praha-22/">Praha 22</a></div>
+        <p style="margin-top: 12px"><a href="/praha/">Přehled městských částí a plánovaných výluk</a> · <a href="/statistiky">Kde vypadává voda nejčastěji</a></p>
+      </section>
 
-    <section class="card">
-      <h2>Havárie v Praze (PVK)</h2>
-      <div id="havarie"><p class="muted">Načítám…</p></div>
-    </section>
-
-    <p id="status" class="status muted"></p>
-
-    <section class="card">
-      <h2>Kde výpadky hlídáme</h2>
-      <ul>
-        <li><strong>Praha</strong> – havárie, plánované výluky a cisterny <a href="https://www.pvk.cz/aktuality/havarie/" target="_blank" rel="noopener">PVK</a>.</li>
-        <li><strong>Oblasti dalších vodáren skupiny Veolia</strong> (např. velká část Středočeského kraje) – havárie a odstávky z
-          <a href="https://mapy.veoliavoda.cz/udalosti/" target="_blank" rel="noopener">mapy Veolie</a>.</li>
-        <li><strong>Další vodárny, elektřina a plyn</strong> – postupně přidáváme. Adresu najdete kdekoli v Česku; když pro ni data zatím nemáme, řekneme vám to.</li>
-      </ul>
-      <h3>Praha podle městských částí</h3>
-      <p class="links">
-        <a href="/praha/praha-1/">Praha 1</a> · <a href="/praha/praha-2/">Praha 2</a> · <a href="/praha/praha-3/">Praha 3</a> · <a href="/praha/praha-4/">Praha 4</a> ·
-        <a href="/praha/praha-5/">Praha 5</a> · <a href="/praha/praha-6/">Praha 6</a> · <a href="/praha/praha-7/">Praha 7</a> · <a href="/praha/praha-8/">Praha 8</a> ·
-        <a href="/praha/praha-9/">Praha 9</a> · <a href="/praha/praha-10/">Praha 10</a> · <a href="/praha/praha-11/">Praha 11</a> · <a href="/praha/praha-12/">Praha 12</a> ·
-        <a href="/praha/praha-13/">Praha 13</a> · <a href="/praha/praha-14/">Praha 14</a> · <a href="/praha/praha-15/">Praha 15</a> · <a href="/praha/praha-16/">Praha 16</a> ·
-        <a href="/praha/praha-17/">Praha 17</a> · <a href="/praha/praha-18/">Praha 18</a> · <a href="/praha/praha-19/">Praha 19</a> · <a href="/praha/praha-20/">Praha 20</a> ·
-        <a href="/praha/praha-21/">Praha 21</a> · <a href="/praha/praha-22/">Praha 22</a>
-      </p>
-      <p><a href="/praha/">Přehled všech městských částí a plánovaných výluk →</a> · <a href="/statistiky">Kde vypadává voda nejčastěji →</a></p>
-    </section>
-
-    <section class="card faq">
+<section class="card faq">
       <h2>Jak to funguje</h2>
       <details><summary>Neteče mi voda, co mám dělat?</summary>
         <p>Zadejte svou adresu. Pokud vodárna hlásí havárii nebo odstávku, uvidíte předpokládaný konec a nejbližší cisternu s pitnou vodou.
@@ -88,17 +112,10 @@
         <p>Ano: <a href="/api/status?adresa=Bellu%C5%A1ova%2050">JSON API</a>, <a href="/openapi.json">OpenAPI</a>,
         <a href="/llms.txt">llms.txt</a> a MCP server na adrese <code>/mcp</code>.</p></details>
     </section>
+    </div>
   </main>
 
-  <footer>
-    <p><strong>Neoficiální služba.</strong> Nejde o službu žádné vodárny.
-      Data průběžně přebíráme z <a href="https://www.pvk.cz/aktuality/havarie/" target="_blank" rel="noopener">přehledu havárií PVK</a>
-      a z <a href="https://mapy.veoliavoda.cz/udalosti/" target="_blank" rel="noopener">mapy havárií a výluk Veolie</a>, adresy z RÚIAN (ČÚZK).
-      Závazné jsou vždy informace vaší vodárny (v Praze PVK, <a href="tel:840111112">840 111 112</a>).</p>
-    <p class="muted">Cisterna typu „Rozvoz“ objíždí oblast a zastavuje podle potřeby – uvedená adresa je orientační.
-      <a href="/praha/">Výpadky podle městských částí</a> · <a href="/netece-voda-co-delat">Neteče voda – co dělat</a> ·
-      <a href="/statistiky">Statistiky výpadků</a> · <a href="https://github.com/marekkerka/pvk" target="_blank" rel="noopener">Zdrojový kód</a></p>
-  </footer>
+  <div id="ftr"></div>
 
   <script src="/vendor/leaflet/leaflet.js" defer></script>
   <script src="/app.js" type="module"></script>

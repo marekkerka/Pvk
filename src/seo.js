@@ -3,6 +3,7 @@
 // (/praha/<mc>/…) a havárií jsou v pages.js.
 
 import { allTankers } from "./data.js";
+import { SPRITE, icon, siteHeader, siteFooter } from "./icons.js";
 
 export const SITE_NAME = "vypadlo.cz – výpadky vody v Česku";
 
@@ -23,26 +24,78 @@ function havarieItemHtml(h) {
   const where = h.mestskaCast ? `<a href="/praha/${mc}/">${esc(h.mestskaCast)}</a>` : "";
   const area = h.castObce && mc ? ` · <a href="/praha/${mc}/${slugify(h.castObce)}/">${esc(h.castObce)}</a>` : h.castObce ? ` · ${esc(h.castObce)}` : "";
   const title = h.udalost ? `<a href="${esc(h.udalost)}">${esc(h.adresa)}</a>` : esc(h.adresa);
-  return `<div class="item"><h3>${title}${h.cisterny.length ? ` <span class="badge green">${h.cisterny.length}× cisterna</span>` : ""}</h3>
-<div class="meta">${where}${area}${h.upresneni ? ` · ${esc(h.upresneni)}` : ""}</div></div>`;
+  const affecting = h.impactsUrl || h.supplyUrl;
+  return `<li class="row ${affecting ? "out" : "calm"}"><span class="badge-ic">${icon(affecting ? "drop-off" : "wrench")}</span><div class="row-main">
+<div class="row-kind">${affecting ? "Omezení dodávky" : "Havárie bez omezení dodávky"}${h.cisterny.length ? ` · ${h.cisterny.length}× cisterna` : ""}</div>
+<div class="row-title">${title}</div><div class="row-when meta">${where}${area}${h.upresneni ? ` · ${esc(h.upresneni)}` : ""}</div></div></li>`;
 }
 
 /** Statický výpis havárií omezujících dodávku (pro HTML bez JS). */
 export function havarieListHtml(data) {
   const affecting = data.havarie.filter((h) => h.impactsUrl || h.supplyUrl);
-  if (!affecting.length) return `<p class="muted">PVK teď nehlásí žádnou havárii s omezením dodávky vody.</p>`;
-  return affecting.map(havarieItemHtml).join("");
+  if (!affecting.length) return `<p class="empty">PVK teď nehlásí žádnou havárii s omezením dodávky vody.</p>`;
+  return `<ul class="rows">${affecting.map(havarieItemHtml).join("")}</ul>`;
 }
 
 export function tankersListHtml(data) {
   const t = allTankers(data);
-  if (!t.length) return `<p class="muted">PVK teď nehlásí žádné cisterny.</p>`;
-  return t
+  if (!t.length) return `<p class="empty">Teď nejsou hlášené žádné cisterny.</p>`;
+  return `<ul class="rows">${t
     .map(
-      (c) => `<div class="item"><h3>${esc(c.adresa)} <span class="badge ${c.instalovano ? "green" : "orange"}">${c.instalovano ? "na místě" : "na cestě"}</span></h3>
-<div class="meta">${esc(c.typ || "")} · havárie ${esc([c.havarie.castObce, c.havarie.adresa].filter(Boolean).join(", "))}</div></div>`,
+      (c) => `<li class="row tank"><span class="badge-ic">${icon("truck")}</span><div class="row-main">
+<div class="row-kind">${c.instalovano ? "Na místě" : "Na cestě"} · ${esc(c.typ || "cisterna")}</div><div class="row-title">${esc(c.adresa)}</div>
+<div class="row-when meta">Havárie ${esc([c.havarie.castObce, c.havarie.adresa].filter(Boolean).join(", "))}</div></div></li>`,
     )
-    .join("");
+    .join("")}</ul>`;
+}
+
+const KIND = { probiha: "Přerušení dodávky", zakal: "Zákal vody", nepitna: "Nepitná voda", planovana: "Plánovaná odstávka" };
+
+/** „Dudkova 530, Praha“ -> {street:"Dudkova", town:"Praha"}; „Lešetice, 41“ -> {street:null, town:"Lešetice"}. */
+export function splitAddress(a) {
+  const [left, right = ""] = String(a).split(/,\s*/);
+  if (/^\d+\w*$/.test(right)) return { street: null, town: left };
+  return { street: left.replace(/\s+\d+\w*$/, ""), town: right || null };
+}
+
+/** Popisek místa výluky: „Dudkova, Bechyňská a další · Praha“. */
+export function eventPlace(ev) {
+  const streets = [];
+  const towns = [];
+  for (const a of ev.addresses) {
+    const { street, town } = splitAddress(a.adresa);
+    if (street && !streets.includes(street)) streets.push(street);
+    if (town && !towns.includes(town)) towns.push(town);
+  }
+  const s = streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : "");
+  const t = towns.slice(0, 2).join(", ") + (towns.length > 2 ? " a další" : "");
+  return [s, t].filter(Boolean).join(" · ") || "Místo neuvedeno";
+}
+
+const shortTime = (iso) => {
+  if (!iso) return null;
+  const [d, t] = iso.split("T");
+  const [, m, day] = d.split("-");
+  return `${Number(day)}. ${Number(m)}.${t && t !== "00:00" ? ` ${t}` : ""}`;
+};
+
+/** Řádek výpadku (stejná struktura jako v app.js). */
+export function outageRowHtml(ev) {
+  const planned = ev.kind === "planovana";
+  const when = planned
+    ? `${shortTime(ev.start)} – ${shortTime(ev.end) || "?"}`
+    : `${ev.startText === "Zahájeno" || !ev.start ? "probíhá" : `od ${shortTime(ev.start)}`} · konec ${shortTime(ev.end) || "zatím neuveden"}`;
+  const n = ev.addresses.length;
+  const who = ev.zdroj === "PVK" ? "PVK" : "mapa Veolie";
+  return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${icon(planned ? "calendar" : "drop-off")}</span><div class="row-main">
+<div class="row-kind">${KIND[ev.kind] || "Výpadek"}</div><div class="row-title">${esc(eventPlace(ev))}</div>
+<div class="row-when meta">${esc(when)}${n ? ` · ${n} ${n === 1 ? "adresa" : n < 5 ? "adresy" : "adres"}` : ""} · ${who}</div></div></li>`;
+}
+
+export function outagesListHtml(data) {
+  const now = data.events.filter((e) => e.kind !== "planovana");
+  if (!now.length) return `<li class="empty">Teď není hlášený žádný výpadek vody.</li>`;
+  return now.map(outageRowHtml).join("");
 }
 
 function jsonLd(origin, data) {
@@ -108,8 +161,14 @@ export function enhanceIndex(response, { origin, data, env }) {
       el.append(head.join("\n"), { html: true });
     },
   });
+  rw = rw
+    .on("#hdr", { element: (el) => el.replace(SPRITE + siteHeader("mapa"), { html: true }) })
+    .on("#ftr", { element: (el) => el.replace(siteFooter(), { html: true }) });
   if (data) {
-    rw = rw.on("#havarie", new SetHtml(havarieListHtml(data))).on("#tankers", new SetHtml(tankersListHtml(data)));
+    rw = rw
+      .on("#havarie", new SetHtml(havarieListHtml(data)))
+      .on("#tankers", new SetHtml(tankersListHtml(data)))
+      .on("#outages", new SetHtml(outagesListHtml(data)));
   }
   const res = rw.transform(response);
   const headers = new Headers(res.headers);

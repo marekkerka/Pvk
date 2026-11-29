@@ -1,6 +1,8 @@
 // Stránka /statistiky – kde a kdy bývají výpadky vody. Vykresluje se na serveru
 // (čitelné i bez JS); JS jen přidá mapu a tooltipy.
 
+import { SPRITE, siteHeader, siteFooter } from "./icons.js";
+
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -116,10 +118,10 @@ export function statsPage({ origin, stats }) {
   const body = `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${esc(origin)}/statistiky"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
-:root{--s-hav:#0b5cab;--s-vyl:#e8890c;--track:#eef1f5}
-@media (prefers-color-scheme:dark){:root{--s-hav:#4c8fd8;--s-vyl:#d0802a;--track:#232c38}}
+:root{--s-hav:#0b5cab;--s-vyl:#e8890c;--track:var(--surface-2)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-hav:#4c8fd8;--s-vyl:#d0802a}}:root[data-theme="dark"]{--s-hav:#4c8fd8;--s-vyl:#d0802a}
 .pills{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .pill{padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--text);text-decoration:none;font-size:14px}
 .pill.on{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -152,8 +154,9 @@ export function statsPage({ origin, stats }) {
 .tip b{display:block}
 .grid2{display:grid;gap:16px}@media (min-width:760px){.grid2{grid-template-columns:1fr 1fr}}
 </style></head>
-<body><header class="top"><h1><a href="/" style="color:#fff;text-decoration:none">💧 vypadlo.cz</a></h1><p class="sub">Statistiky výpadků vody</p></header>
-<main>
+<body>${SPRITE}${siteHeader("statistiky")}
+<main><div class="wrap stack">
+<h1 style="font-size:var(--fs-xxl)">Kde a kdy vypadává voda</h1>
 <nav class="pills" aria-label="Období">${periodNav}</nav>
 ${notice}
 <section class="tiles" aria-label="Souhrn">${tiles}</section>
@@ -185,8 +188,8 @@ ${table(["Den", "Nové havárie", "S omezením dodávky"], trend.map((d) => [d.d
 
 <section class="card"><h2>Jak počítáme</h2><ul>${stats.poznamky.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
 <p>Data pro vlastní analýzu: <a href="/api/stats?dni=${dni}">/api/stats?dni=${dni}</a> (JSON).</p></section>
-<p class="status muted">Neoficiální služba, závazné jsou informace PVK · <a href="/">Mapa výpadků</a></p>
-</main>
+</div></main>
+${siteFooter()}
 <div class="tip" id="tip" hidden></div>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script>
