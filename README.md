@@ -15,7 +15,12 @@ služby se společným modelem výpadků (viz [docs/zdroje.md](docs/zdroje.md)).
 - **Mapa a hledání adresy** – probíhající a plánované výluky, cisterny, stav konkrétní adresy
 - **Upozornění** – e-mailem (double opt-in, odhlášení jedním klikem) nebo přes [ntfy](https://ntfy.sh):
   začátek výpadku, posun konce, cisterna v okolí (do 1,5 km), plánovaná výluka, obnovení dodávky
-- **SEO** – aktuální havárie vložené přímo do HTML, stránky `/oblast/<část-prahy>`, sitemap, JSON-LD
+- **SEO** – aktuální havárie vložené přímo do HTML; stránky městských částí `/praha/<mc>/` (všech 22 obvodů
+  + další, kde byla havárie) a čtvrtí `/praha/<mc>/<čtvrť>/` s živým titulkem, plánovanými výlukami a historií;
+  trvalé stránky havárií `/udalost/<id>-<slug>` s časovou osou (po vyřešení zůstávají, bez omezení dodávky
+  `noindex`); návod `/netece-voda-co-delat`; sitemap s pravdivým `lastmod`; JSON-LD (WebPage, BreadcrumbList,
+  AdministrativeArea); IndexNow při nové havárii (`INDEXNOW_KEY`, klíč na `/<klíč>.txt`). `/oblast/*` → 301.
+- **Statistiky** – `/statistiky`: kde a kdy bývají výpadky (historie v D1)
 - **Pro agenty** – `/llms.txt`, `/openapi.json`, `/api/status?adresa=…`, MCP server na `/mcp`
 - **Měření** – `Server-Timing` hlavičky, `/api/health` (latence a stáří zdrojů, počty odběrů, poslední cron)
 
@@ -24,6 +29,7 @@ služby se společným modelem výpadků (viz [docs/zdroje.md](docs/zdroje.md)).
 | Co | Zdroj | Jak |
 |---|---|---|
 | Dotčené adresy, polygony, časy výluk | WFS za [mapou havárií a výluk](https://mapy.veoliavoda.cz/udalosti/?branch=PVK), vrstva `ppu_pu_om` | GeoJSON, OGC filtr `zdroj = PVK` |
+| Plánované výluky (obvod, čtvrť, datum, čas) | [pvk.cz/aktuality/planovane-vyluky](https://www.pvk.cz/aktuality/planovane-vyluky/), první strana | parsování HTML, cache 10 min |
 | Havárie a cisterny | [pvk.cz/aktuality/havarie](https://www.pvk.cz/aktuality/havarie/) + detaily `show=supply` | parsování HTML |
 | Adresy, souřadnice, našeptávač | WFS vrstva `c_adresa` (omezeno na `*, Praha`) | OGC `<Filter>` |
 
