@@ -1,4 +1,4 @@
-# 💧 vypadlo.cz (pvk-alert) – výpadky vody v Praze
+# 💧 vypadlo.cz (pvk-alert) – výpadky vody v Česku
 
 Neoficiální přehled havárií a výluk vody v Praze s upozorněním e-mailem.
 Zadáte adresu a uvidíte, jestli je na ní výpadek, do kdy má trvat
@@ -13,8 +13,12 @@ služby se společným modelem výpadků (viz [docs/zdroje.md](docs/zdroje.md)).
 ## Funkce
 
 - **Mapa a hledání adresy** – probíhající a plánované výluky, cisterny, stav konkrétní adresy
-- **Upozornění** – e-mailem (double opt-in, odhlášení jedním klikem) nebo přes [ntfy](https://ntfy.sh):
-  začátek výpadku, posun konce, cisterna v okolí (do 1,5 km), plánovaná výluka, obnovení dodávky
+- **Upozornění do telefonu (web push)** – bez registrace; o povolení se web ptá až po klepnutí na
+  „Upozornit mě“, na iPhonu po přidání na plochu (manifest + service worker `public/sw.js`). Záložně ntfy
+  a e-mail (Resend). Zprávy: začátek výpadku, posun konce, cisterna v okolí (do 1,5 km), plánovaná výluka,
+  obnovení dodávky. VAPID: veřejný klíč `VAPID_PUBLIC_KEY` ve `wrangler.jsonc`, soukromý secret `VAPID_PRIVATE_JWK`.
+- **Celá ČR** – adresy z RÚIAN (vyhledávací služba ČÚZK), data PVK + všech vodáren na mapě Veolie;
+  pro adresy bez dat web poctivě řekne, že je zatím nemáme. Poloha jen po klepnutí („Zjistit stav podle mé polohy“).
 - **SEO** – aktuální havárie vložené přímo do HTML; stránky městských částí `/praha/<mc>/` (všech 22 obvodů
   + další, kde byla havárie) a čtvrtí `/praha/<mc>/<čtvrť>/` s živým titulkem, plánovanými výlukami a historií;
   trvalé stránky havárií `/udalost/<id>-<slug>` s časovou osou (po vyřešení zůstávají, bez omezení dodávky
@@ -92,6 +96,12 @@ curl "localhost:8787/__scheduled?cron=*/2+*+*+*+*"   # ruční spuštění cronu
 5. D1 databáze `vypadlo` (binding `DB`): historie havárií a výluk pro `/statistiky` a poslední stav dat jako
    záloha (když zdroj nejde, web ukáže poslední známá data). Schéma je v `migrations/`, nová migrace:
    `npx wrangler d1 migrations apply vypadlo --remote`. Lokálně: `--local`.
+
+### Jak tečou data
+
+Zdroje stahuje **jen cron** (každé 2 minuty; vodárny mimo PVK každých 6 minut – ~1,5 MB dat) a ukládá
+výsledek do D1 (`snapshot`). Web, API i MCP čtou jen tento stav (cache 30 s), takže návštěvy jsou rychlé
+a nestojí procesor; živě se stahuje, jen když stav chybí nebo je starší než 15 minut.
 
 ### Statistiky
 
