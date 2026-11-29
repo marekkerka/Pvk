@@ -254,3 +254,31 @@ export async function geocodePvkAddress(raw) {
     matched: s,
   };
 }
+
+/** Nejbližší adresa k poloze (do ~80 m) z adresní vrstvy Veolie, jinak null. */
+export async function nearestAddress(lat, lon) {
+  const dLat = 0.0007;
+  const dLon = 0.0011;
+  const p = new URLSearchParams({
+    service: "WFS",
+    version: "1.0.0",
+    request: "GetFeature",
+    typeName: "c_adresa",
+    outputFormat: "json",
+    maxFeatures: "40",
+    BBOX: `${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}`,
+  });
+  const gj = await fetchJson(`${WFS}?${p}`);
+  const R = 6371000;
+  const rad = (d) => (d * Math.PI) / 180;
+  const dist = (a) => {
+    const x = rad(a.lon - lon) * Math.cos(rad((a.lat + lat) / 2));
+    return Math.sqrt(x * x + rad(a.lat - lat) ** 2) * R;
+  };
+  const best = (gj.features || [])
+    .filter((f) => f.geometry?.type === "Point")
+    .map(addrFromFeature)
+    .map((a) => ({ ...a, dist: dist(a) }))
+    .sort((a, b) => a.dist - b.dist)[0];
+  return best && best.dist <= 80 ? best : null;
+}

@@ -104,7 +104,7 @@ function layout({ origin, path, title, desc, robots = "index, follow", sub, body
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="robots" content="${robots}">
 <link rel="canonical" href="${esc(origin + path)}"><meta property="og:type" content="website"><meta property="og:url" content="${esc(origin + path)}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:locale" content="cs_CZ"><meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#0b5cab"><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💧</text></svg>">
+<meta name="theme-color" content="#0b5cab"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/style.css">
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c")}</script></head>
 <body><header class="top"><p class="brand"><a href="/">💧 vypadlo.cz</a></p>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}</header>

@@ -226,3 +226,8 @@ a.btn.secondary { color: var(--blue); }
 .todo { margin: 8px 0; }
 .todo summary { font-weight: 600; }
 .fresh { margin-top: 10px; }
+.locate-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
+.locate-prompt .btn { background: #fff; color: var(--blue); }
+.locate-prompt .note { font-size: .85rem; opacity: .9; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--blue); text-decoration: underline; cursor: pointer; }
+@media (prefers-color-scheme: dark) { .linkish { color: #7fb4ff; } }

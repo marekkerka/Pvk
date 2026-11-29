@@ -1,20 +1,20 @@
-// Odběr upozornění pro jednu adresu a jejich rozesílání e-mailem (Resend) nebo přes ntfy.sh.
-//
-// KV klíče:
-//   subs   – {[id]: {id, token, channel, email?, topic?, confirmed, nazev, lat, lon, origin, created}}  (mění jen API)
-//   states – {[id]: stav z computeState()}                                  (mění jen cron)
-// Dva oddělené klíče, aby se API a cron nepřepisovaly.
+// Odběr upozornění pro jednu adresu a jejich rozesílání: web push (hlavní kanál),
+// e-mail (Resend) nebo ntfy.sh. Odběry a stavy jsou v D1 (store.js):
+//   odbery – {id, token, channel, confirmed, nazev, lat, lon, origin, subscription?, email?, topic?}  (mění API)
+//   stavy  – {[id]: stav z computeState()}                                                       (mění cron)
 
 import { alertEmail, sendEmail } from "./email.js";
+import { sendPush } from "./webpush.js";
+import { storeFor } from "./store.js";
 
 export const TANKER_RADIUS_M = 1500;
-export const MAX_SUBS = 1000;
+export const MAX_SUBS = 20000;
 const NTFY = "https://ntfy.sh/";
 
-// hrubý obdélník Prahy a okolí (PVK zásobuje i část Středočeského kraje)
-const BBOX = { minLat: 49.85, maxLat: 50.3, minLon: 14.1, maxLon: 14.85 };
+// hrubý obdélník Česka (odběry z celé ČR)
+const BBOX = { minLat: 48.5, maxLat: 51.1, minLon: 12.0, maxLon: 18.9 };
 
-export function inPragueArea(lat, lon) {
+export function inCzechia(lat, lon) {
   return lat >= BBOX.minLat && lat <= BBOX.maxLat && lon >= BBOX.minLon && lon <= BBOX.maxLon;
 }
 
@@ -57,15 +57,16 @@ function randomString(len) {
   return [...bytes].map((b) => alphabet[b % alphabet.length]).join("");
 }
 
-export function newSubscription({ nazev, lat, lon, origin, channel = "ntfy", email = null }) {
+export function newSubscription({ nazev, lat, lon, origin, channel = "push", email = null, subscription = null }) {
   return {
     id: randomString(12),
     token: randomString(24),
     channel,
     email: channel === "email" ? email : null,
     topic: channel === "ntfy" ? `vypadlo-${randomString(20)}` : null,
-    // ntfy téma zná jen ten, kdo si ho vytvořil, e-mail je potřeba potvrdit (double opt-in)
-    confirmed: channel === "ntfy",
+    subscription: channel === "push" ? subscription : null,
+    // push povolil uživatel v prohlížeči, ntfy téma zná jen on; e-mail se potvrzuje (double opt-in)
+    confirmed: channel !== "email",
     nazev,
     lat,
     lon,
@@ -78,7 +79,14 @@ export function unsubscribeUrl(sub) {
   return `${sub.origin}/api/unsubscribe?id=${sub.id}&token=${sub.token}`;
 }
 
+/** Pošle zprávu odběrateli. Vrací {gone: true}, když odběr u push služby zanikl. */
 export async function sendNotification(env, sub, msg) {
+  if (sub.channel === "push") {
+    const url = msg.lat
+      ? `https://www.google.com/maps/dir/?api=1&destination=${msg.lat},${msg.lon}&travelmode=walking`
+      : `${sub.origin || ""}/`;
+    return sendPush(env, sub.subscription, { title: msg.title, body: msg.message, url, tag: `${sub.id}-${msg.tags?.[0] || "info"}` }, { urgency: msg.priority >= 4 ? "high" : "normal" });
+  }
   if (sub.channel === "email") {
     const mail = alertEmail({ msg, unsubscribeUrl: unsubscribeUrl(sub), siteUrl: sub.origin });
     return sendEmail(env, { to: sub.email, ...mail, unsubscribeUrl: unsubscribeUrl(sub) });
@@ -240,28 +248,26 @@ export async function sendNtfy(sub, msg) {
   if (!res.ok) throw new Error(`ntfy ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
-export async function readJson(kv, key) {
-  return (await kv.get(key, "json")) || {};
-}
-
 /** Jeden běh cronu: spočítá stavy všech odběrů a pošle změny. */
-export async function runNotifications(env, data, log = console.log) {
-  if (!env.KV) return { skipped: "no KV" };
-  const subs = await readJson(env.KV, "subs");
-  const states = await readJson(env.KV, "states");
+export async function runNotifications(env, data, log = console.log, store = storeFor(env)) {
+  if (!store) return { skipped: "no DB" };
+  const subs = await store.listSubs();
+  const states = await store.loadStates();
   // zdroj ze zálohy (D1) nebo jen z cache = stará data, porovnávat nemá smysl
   const live = (x) => x?.ok && !x.archived;
   const sourcesOk = live(data.sources?.events) && live(data.sources?.havarie);
 
   let sent = 0;
-  let changed = false;
-  for (const sub of Object.values(subs)) {
+  let gone = 0;
+  const changed = {};
+  const active = new Set();
+  for (const sub of subs) {
     if (!sub.confirmed) continue;
+    active.add(sub.id);
     const cur = computeState(sub, data);
     const prev = states[sub.id];
     if (!prev) {
-      states[sub.id] = cur;
-      changed = true;
+      changed[sub.id] = cur;
       continue;
     }
     // když některý zdroj nejde, nic neporovnávej (falešné „voda teče“ / „cisterna odjela“)
@@ -269,26 +275,26 @@ export async function runNotifications(env, data, log = console.log) {
     // neúplný seznam cisteren (nenačtený detail nebo poloha) – cisterny necháme podle minula
     if (data.sources.havarie.tankersComplete === false) cur.tankers = prev.tankers || [];
     const msgs = diffStates(sub, prev, cur);
+    let removed = false;
     for (const m of msgs) {
       try {
-        await sendNotification(env, sub, m);
+        const r = await sendNotification(env, sub, m);
+        if (r?.gone) {
+          await store.deleteSub(sub.id);
+          active.delete(sub.id);
+          gone++;
+          removed = true;
+          break;
+        }
         sent++;
       } catch (err) {
         log(`chyba odeslání (${sub.channel}) pro ${sub.id}: ${err.message}`);
       }
     }
-    if (JSON.stringify(prev) !== JSON.stringify(cur)) {
-      states[sub.id] = cur;
-      changed = true;
-    }
+    if (!removed && JSON.stringify(prev) !== JSON.stringify(cur)) changed[sub.id] = cur;
   }
   // stavy smazaných a nepotvrzených odběrů
-  for (const id of Object.keys(states)) {
-    if (!subs[id] || !subs[id].confirmed) {
-      delete states[id];
-      changed = true;
-    }
-  }
-  if (changed) await env.KV.put("states", JSON.stringify(states));
-  return { subs: Object.keys(subs).length, sent, wrote: changed };
+  const stale = Object.keys(states).filter((id) => !active.has(id));
+  await store.saveStates(changed, stale);
+  return { subs: subs.length, sent, gone, wrote: Object.keys(changed).length + stale.length };
 }

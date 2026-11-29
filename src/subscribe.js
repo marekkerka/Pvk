@@ -4,15 +4,18 @@ import {
   computeState,
   summaryMessage,
   sendNotification,
-  readJson,
-  inPragueArea,
+  inCzechia,
   unsubscribeUrl,
   MAX_SUBS,
 } from "./notify.js";
 import { emailEnabled, isValidEmail, confirmEmail, sendEmail } from "./email.js";
+import { isValidSubscription } from "./webpush.js";
+import { storeFor } from "./store.js";
 
-const PENDING_TTL_MS = 48 * 3600 * 1000;
+export const pushEnabled = (env) => Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_JWK);
+
 const MAX_PER_EMAIL = 5;
+const MAX_PER_DEVICE = 10;
 const IP_LIMIT = 10; // pokusů o přihlášení za hodinu z jedné IP (v rámci isolate)
 const ipHits = new Map();
 
@@ -54,13 +57,6 @@ async function rateLimited(request, env) {
   return hits.length > IP_LIMIT;
 }
 
-function prune(subs) {
-  const now = Date.now();
-  for (const [id, s] of Object.entries(subs)) {
-    if (!s.confirmed && now - Date.parse(s.created) > PENDING_TTL_MS) delete subs[id];
-  }
-}
-
 async function sendWelcome(env, sub) {
   try {
     const data = await buildData();
@@ -70,21 +66,23 @@ async function sendWelcome(env, sub) {
   }
 }
 
-/** POST /api/subscribe, GET /api/subscribe?id&token (stav), DELETE /api/subscribe?id&token */
+/**
+ * POST /api/subscribe {channel: "push"|"email"|"ntfy", nazev, lat, lon, subscription?, email?}
+ * GET /api/subscribe?id&token (stav), DELETE /api/subscribe?id&token
+ */
 export async function handleSubscribe(request, env, url, origin = url.origin) {
-  if (!env.KV) return json({ error: "Upozornění nejsou na tomto serveru zapnutá." }, 501);
+  const store = storeFor(env);
+  if (!store) return json({ error: "Upozornění nejsou na tomto serveru zapnutá." }, 501);
 
   if (request.method === "GET" || request.method === "DELETE") {
     const id = url.searchParams.get("id") || "";
     const token = url.searchParams.get("token") || "";
-    const subs = await readJson(env.KV, "subs");
-    const sub = subs[id];
+    const sub = await store.getSub(id);
     if (!sub || sub.token !== token) return json({ active: false }, request.method === "GET" ? 200 : 404);
     if (request.method === "GET") {
       return json({ active: true, confirmed: sub.confirmed, channel: sub.channel, topic: sub.topic, email: sub.email, nazev: sub.nazev });
     }
-    delete subs[id];
-    await env.KV.put("subs", JSON.stringify(subs));
+    await store.deleteSub(id);
     return json({ active: false });
   }
 
@@ -97,43 +95,57 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
   } catch {
     return json({ error: "Neplatný požadavek" }, 400);
   }
-  const channel = body.channel === "email" ? "email" : "ntfy";
+  const channel = ["push", "email", "ntfy"].includes(body.channel) ? body.channel : "push";
   const email = channel === "email" ? String(body.email || "").trim().toLowerCase() : null;
   const lat = Number(body.lat);
   const lon = Number(body.lon);
-  const nazev = String(body.nazev || "").slice(0, 120);
+  const nazev = String(body.nazev || "").slice(0, 160);
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !inPragueArea(lat, lon) || !nazev) {
-    return json({ error: "Adresa musí být v oblasti, kterou zásobuje PVK." }, 400);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !inCzechia(lat, lon) || !nazev) {
+    return json({ error: "Adresa musí být v Česku." }, 400);
+  }
+  if (channel === "push") {
+    if (!pushEnabled(env)) return json({ error: "Push upozornění nejsou na tomto serveru zapnutá." }, 501);
+    if (!isValidSubscription(body.subscription)) return json({ error: "Neplatný odběr push upozornění." }, 400);
   }
   if (channel === "email") {
-    if (!emailEnabled(env)) return json({ error: "E-mailová upozornění zatím nejsou zapnutá. Zkuste aplikaci ntfy." }, 501);
+    if (!emailEnabled(env)) return json({ error: "E-mailová upozornění zatím nejsou zapnutá." }, 501);
     if (!isValidEmail(email)) return json({ error: "Zadejte platný e-mail." }, 400);
   }
 
-  const subs = await readJson(env.KV, "subs");
-  prune(subs);
-  if (Object.keys(subs).length >= MAX_SUBS) return json({ error: "Kapacita upozornění je teď plná, zkuste to později." }, 503);
+  await store.prunePending();
+  if ((await store.count()).total >= MAX_SUBS) return json({ error: "Kapacita upozornění je teď plná, zkuste to později." }, 503);
 
+  const subscription = channel === "push" ? { endpoint: body.subscription.endpoint, keys: { p256dh: body.subscription.keys.p256dh, auth: body.subscription.keys.auth } } : null;
+
+  if (channel === "push") {
+    // stejné zařízení a stejná adresa -> jen obnovit klíče
+    const mine = await store.findByEndpoint(subscription.endpoint);
+    const dup = mine.find((s) => s.nazev === nazev);
+    if (dup) {
+      dup.subscription = subscription;
+      await store.saveSub(dup);
+      return json({ ok: true, channel, id: dup.id, token: dup.token, nazev, alreadyActive: true });
+    }
+    if (mine.length >= MAX_PER_DEVICE) return json({ error: `Na jednom zařízení lze hlídat nejvýš ${MAX_PER_DEVICE} adres.` }, 400);
+  }
   if (channel === "email") {
-    const mine = Object.values(subs).filter((s) => s.email === email);
+    const mine = await store.findByEmail(email);
     const dup = mine.find((s) => s.nazev === nazev);
     if (dup && dup.confirmed) return json({ ok: true, alreadyActive: true, channel, nazev });
     if (!dup && mine.length >= MAX_PER_EMAIL) return json({ error: `Na jeden e-mail lze hlídat nejvýš ${MAX_PER_EMAIL} adres.` }, 400);
-    if (dup) delete subs[dup.id]; // znovu poslat potvrzení
+    if (dup) await store.deleteSub(dup.id); // znovu poslat potvrzení
   }
 
-  const sub = newSubscription({ nazev, lat, lon, origin, channel, email });
-  subs[sub.id] = sub;
-  await env.KV.put("subs", JSON.stringify(subs));
+  const sub = newSubscription({ nazev, lat, lon, origin, channel, email, subscription });
+  await store.saveSub(sub);
 
   if (channel === "email") {
     try {
       const confirmUrl = `${origin}/api/confirm?id=${sub.id}&token=${sub.token}`;
       await sendEmail(env, { to: email, ...confirmEmail({ nazev, confirmUrl }) });
-    } catch (err) {
-      delete subs[sub.id];
-      await env.KV.put("subs", JSON.stringify(subs));
+    } catch {
+      await store.deleteSub(sub.id);
       return json({ error: "Potvrzovací e-mail se nepodařilo odeslat, zkuste to později." }, 502);
     }
     return json({ ok: true, pending: true, channel, id: sub.id, token: sub.token, nazev });
@@ -147,8 +159,8 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
 export async function handleConfirm(request, env, url) {
   const id = url.searchParams.get("id") || "";
   const token = url.searchParams.get("token") || "";
-  const subs = env.KV ? await readJson(env.KV, "subs") : {};
-  const sub = subs[id];
+  const store = storeFor(env);
+  const sub = store ? await store.getSub(id) : null;
   if (!sub || sub.token !== token) {
     return page("Odkaz neplatí", "<p>Odkaz vypršel nebo byl odběr zrušen. Přihlaste se prosím znovu.</p>", 404);
   }
@@ -162,7 +174,7 @@ export async function handleConfirm(request, env, url) {
   }
   sub.confirmed = true;
   sub.confirmedAt = new Date().toISOString();
-  await env.KV.put("subs", JSON.stringify(subs));
+  await store.saveSub(sub);
   await sendWelcome(env, sub);
   return page(
     "Hotovo, odběr je aktivní",
@@ -175,8 +187,8 @@ export async function handleConfirm(request, env, url) {
 export async function handleUnsubscribe(request, env, url) {
   const id = url.searchParams.get("id") || "";
   const token = url.searchParams.get("token") || "";
-  const subs = env.KV ? await readJson(env.KV, "subs") : {};
-  const sub = subs[id];
+  const store = storeFor(env);
+  const sub = store ? await store.getSub(id) : null;
   if (!sub || sub.token !== token) return page("Odhlášeno", "<p>Tento odběr už neexistuje.</p>");
   if (request.method !== "POST") {
     return page(
@@ -185,7 +197,6 @@ export async function handleUnsubscribe(request, env, url) {
        <form method="post" action="${esc(unsubscribeUrl(sub).replace(sub.origin, ""))}"><button type="submit" class="btn">Odhlásit</button></form>`,
     );
   }
-  delete subs[id];
-  await env.KV.put("subs", JSON.stringify(subs));
+  await store.deleteSub(id);
   return page("Odhlášeno", `<p>Upozornění pro <strong>${esc(sub.nazev)}</strong> už chodit nebudou.</p>`);
 }

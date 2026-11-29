@@ -246,6 +246,8 @@ function renderMine() {
     else if (street && ev.addresses.some((a) => streetOf(a.adresa) === street)) sameStreet.push(ev);
   }
   const running = exact.filter((e) => e.kind !== "planovana");
+  const runningChanged = state.homeRunning !== running.length > 0;
+  state.homeRunning = running.length > 0;
   const planned = exact.filter((e) => e.kind === "planovana");
 
   const tankers = allTankers()
@@ -314,6 +316,7 @@ function renderMine() {
   const open = [...box.querySelectorAll("details[open] summary")].map((x) => x.textContent);
   box.innerHTML = `<h2>${esc(h.nazev)}</h2><div class="verdict">${verdict}</div>${extra}`;
   for (const d of box.querySelectorAll("details")) if (open.includes(d.querySelector("summary")?.textContent)) d.open = true;
+  if (runningChanged) renderSubscribe();
 }
 
 /** Karta adresy má stálou kostru, aby se při obnově dat nepřepsal rozepsaný e-mail. */
@@ -372,7 +375,7 @@ function fitHomeAndTanker() {
 
 // ---------- upozornění ----------
 const SUBS_KEY = "pvk-alert:odbery";
-let config = { email: false, ntfy: false };
+let config = { push: false, email: false, ntfy: false };
 
 function loadSubs() {
   try {
@@ -389,54 +392,113 @@ function saveSubs(v) {
   }
 }
 
+// Push: o povolení žádáme až po kliknutí na „Upozornit mě“ (nikdy při načtení stránky).
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
+
+function b64uToBytes(s) {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+
 function renderSubscribe(message = "") {
   const box = $("#mine .subscribe");
   if (!box || !state.home) return;
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // rozepsaný e-mail
   const sub = loadSubs()[state.home.nazev];
   const msg = message ? `<p class="msg">${message}</p>` : "";
+  const unsub = `<p><button class="btn secondary" data-unsub>Zrušit upozornění</button></p>`;
 
+  if (sub && sub.channel === "push") {
+    box.innerHTML = `<strong>🔔 Upozornění zapnutá na tomto zařízení</strong>
+      <p class="note">Dáme vědět, když tu začne výpadek, změní se jeho konec, přijede cisterna, je plánovaná výluka nebo voda znovu poteče.</p>${unsub}${msg}`;
+    return;
+  }
   if (sub && sub.channel === "email") {
     box.innerHTML = `<strong>🔔 ${sub.pending ? "Čeká na potvrzení" : "Upozornění zapnutá"}</strong>
-      <p class="note">${sub.pending ? `Klikněte na odkaz v e-mailu, který jsme poslali na ${esc(sub.email)}.` : `Zprávy chodí na ${esc(sub.email)}.`}</p>
-      <p><button class="btn secondary" data-unsub>Zrušit upozornění</button></p>${msg}`;
+      <p class="note">${sub.pending ? `Klikněte na odkaz v e-mailu, který jsme poslali na ${esc(sub.email)}.` : `Zprávy chodí na ${esc(sub.email)}.`}</p>${unsub}${msg}`;
     return;
   }
   if (sub && sub.channel === "ntfy") {
     box.innerHTML = `<strong>🔔 Upozornění přes ntfy zapnutá</strong>
-      <p class="note">V aplikaci <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> (Android, iPhone) přidejte odběr tématu
-      <code>${esc(sub.topic)}</code> nebo otevřete <a href="https://ntfy.sh/${esc(sub.topic)}" target="_blank" rel="noopener">ntfy.sh/${esc(sub.topic)}</a>.
-      Téma nikomu neukazujte.</p>
-      <p><button class="btn secondary" data-unsub>Zrušit upozornění</button></p>${msg}`;
+      <p class="note">V aplikaci <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> přidejte odběr tématu
+      <code>${esc(sub.topic)}</code>. Téma nikomu neukazujte.</p>${unsub}${msg}`;
     return;
   }
 
-  const emailForm = config.email
-    ? `<form data-sub-email><label for="subEmail" class="visually-hidden">E-mail</label>
-         <input id="subEmail" type="email" required placeholder="váš@email.cz" autocomplete="email" />
-         <button class="btn" type="submit">Upozorňovat e-mailem</button></form>
-       <p class="note">Pošleme zprávu, když tu začne výpadek, změní se jeho konec, přijede cisterna nebo voda znovu poteče.
-       Odběr potvrdíte odkazem v e-mailu, odhlásit se jde jedním klikem.</p>`
-    : "";
-  const ntfyBtn = config.ntfy
-    ? `<p class="note">${config.email ? "Nebo bez e-mailu: " : ""}<button class="btn ${config.email ? "secondary" : ""}" data-sub-ntfy>Upozorňovat přes aplikaci ntfy</button></p>`
-    : "";
-  box.innerHTML = config.email || config.ntfy ? `<strong>🔔 Upozornit na výpadky na této adrese</strong>${emailForm}${ntfyBtn}${msg}` : msg;
+  const what = `<p class="note">Přijde upozornění, když tu začne výpadek, změní se odhad konce, poblíž přijede cisterna, je plánovaná výluka nebo voda znovu poteče. Bez registrace, zrušíte jedním klepnutím.</p>`;
+  const cta = state.homeRunning ? "🔔 Dát vědět, až voda poteče" : "🔔 Upozornit mě na výpadky tady";
+  const alt = [];
+  if (config.ntfy) alt.push(`<button class="linkish" data-sub-ntfy>aplikaci ntfy</button>`);
+  if (config.email) alt.push(`<button class="linkish" data-show-email>e-mail</button>`);
+  const altHtml = alt.length ? `<p class="note">Jiná možnost: ${alt.join(" nebo ")}.</p><div class="email-form" hidden></div>` : "";
+
+  let main;
+  if (config.push && pushSupported()) {
+    if (Notification.permission === "denied") {
+      main = `<p class="note">⚠️ Upozornění máte pro tento web v prohlížeči zakázaná. Povolíte je v nastavení webu (ikona zámku nebo „i“ vedle adresy), pak stránku obnovte.</p>`;
+    } else {
+      main = `<p><button class="btn" data-sub-push>${cta}</button></p>${what}`;
+    }
+  } else if (config.push && isIos() && !isStandalone()) {
+    main = `<p class="note">Na iPhonu a iPadu fungují upozornění, když si web přidáte na plochu: klepněte na <strong>Sdílet</strong>
+      <span aria-hidden="true">⬆️</span> → <strong>Přidat na plochu</strong>, otevřete vypadlo.cz z plochy a zapněte upozornění tam.</p>`;
+  } else {
+    main = `<p class="note">Tento prohlížeč push upozornění nepodporuje.</p>`;
+  }
+  box.innerHTML = `<strong>🔔 Upozornění na výpadky na této adrese</strong>${main}${altHtml}${msg}`;
 }
 
-async function subscribe(channel, email) {
+async function postSubscribe(payload) {
   const h = state.home;
   const res = await fetch("/api/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, email, nazev: h.nazev, lat: h.lat, lon: h.lon }),
+    body: JSON.stringify({ ...payload, nazev: h.nazev, lat: h.lat, lon: h.lon }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function subscribePush() {
+  const reg = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") {
+    throw new Error(perm === "denied" ? "Upozornění jste v prohlížeči zakázali. Povolíte je v nastavení webu." : "Bez povolení upozornění posílat nemůžeme.");
+  }
+  let ps = await reg.pushManager.getSubscription();
+  if (!ps) {
+    try {
+      ps = await Promise.race([
+        reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(config.vapidPublicKey) }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000)),
+      ]);
+    } catch (err) {
+      throw new Error(
+        err.message === "timeout"
+          ? "Push služba prohlížeče neodpovídá. Zkuste to prosím za chvíli znovu."
+          : "Prohlížeč upozornění nezaregistroval. Zkuste to znovu, případně v jiném prohlížeči (Chrome, Firefox, Edge, Safari).",
+      );
+    }
+  }
+  const data = await postSubscribe({ channel: "push", subscription: ps.toJSON() });
+  const subs = loadSubs();
+  subs[state.home.nazev] = { id: data.id, token: data.token, channel: "push", pending: false };
+  saveSubs(subs);
+  return "✅ Hotovo – první upozornění se stavem adresy už je na cestě.";
+}
+
+async function subscribe(channel, email) {
+  const h = state.home;
+  const data = await postSubscribe({ channel, email });
   if (data.alreadyActive) {
     const subs = loadSubs();
-    subs[h.nazev] = { channel, email, pending: false };
+    subs[h.nazev] = { id: data.id, token: data.token, channel, email, pending: false };
     saveSubs(subs);
-    return "Tahle adresa už je na tento e-mail přihlášená.";
+    return "Tahle adresa už je přihlášená.";
   }
   const subs = loadSubs();
   subs[h.nazev] = { id: data.id, token: data.token, channel, email, topic: data.topic, pending: Boolean(data.pending) };
@@ -459,6 +521,24 @@ document.addEventListener("submit", async (e) => {
 });
 
 document.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-sub-push]")) {
+    const btn = e.target.closest("[data-sub-push]");
+    btn.disabled = true;
+    btn.textContent = "Povolte upozornění v okně prohlížeče…";
+    try {
+      renderSubscribe(await subscribePush());
+    } catch (err) {
+      renderSubscribe(`⚠️ ${esc(err.message)}`);
+    }
+  }
+  if (e.target.closest("[data-show-email]")) {
+    const f = $("#mine .email-form");
+    f.hidden = false;
+    f.innerHTML = `<form data-sub-email><label for="subEmail" class="visually-hidden">E-mail</label>
+      <input id="subEmail" type="email" required placeholder="váš@email.cz" autocomplete="email" />
+      <button class="btn secondary" type="submit">Upozorňovat e-mailem</button></form>`;
+    f.querySelector("input").focus();
+  }
   if (e.target.closest("[data-sub-ntfy]")) {
     e.target.disabled = true;
     try {
@@ -596,24 +676,44 @@ document.addEventListener("click", (e) => {
   if (!e.target.closest(".search")) closeSuggest();
 });
 
-$("#locate").addEventListener("click", () => {
+/** Poloha: jen po kliknutí. Najdeme nejbližší adresu, aby šlo hlídat konkrétní dům. */
+function locate() {
   if (!navigator.geolocation) return;
+  const el = $("#status");
+  el.className = "status muted";
+  el.textContent = "Zjišťuji polohu…";
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
+    async (pos) => {
       const { latitude: lat, longitude: lon } = pos.coords;
+      let home = { nazev: "Moje poloha", lat, lon };
+      try {
+        const r = await (await fetch(`/api/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`)).json();
+        if (r.adresa) home = { nazev: r.adresa.nazev, lat: r.adresa.lat, lon: r.adresa.lon };
+      } catch {
+        /* zůstane „Moje poloha“ */
+      }
       $("#mine").innerHTML = "";
-      state.home = { nazev: "Moje poloha", lat, lon };
-      saveHome(state.home);
-      map.setView([lat, lon], 16);
+      $("#locatePrompt")?.remove();
+      state.home = home;
+      saveHome(home);
+      input.value = home.nazev === "Moje poloha" ? "" : home.nazev.replace(/, Praha$/, "");
+      map.setView([home.lat, home.lon], 16);
       renderAll();
+      renderStatus();
     },
-    () => {
-      const el = $("#status");
+    (err) => {
       el.className = "status warn";
-      el.textContent = "⚠️ Polohu se nepodařilo zjistit – povolte přístup k poloze nebo zadejte adresu.";
+      el.textContent =
+        err.code === 1
+          ? "⚠️ Přístup k poloze je zakázaný – povolte ho v nastavení webu, nebo zadejte adresu."
+          : "⚠️ Polohu se nepodařilo zjistit – zadejte prosím adresu.";
     },
-    { enableHighAccuracy: true, timeout: 10000 },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
   );
+}
+$("#locate").addEventListener("click", locate);
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-locate]")) locate();
 });
 
 $("#showPlanned").addEventListener("change", (e) => {
@@ -657,6 +757,17 @@ async function searchFromUrl() {
   }
 }
 
+/** První návštěva bez adresy: nabídnout polohu tlačítkem (prohlížeč se zeptá až po kliknutí). */
+function renderLocatePrompt() {
+  if (state.home || !navigator.geolocation || new URLSearchParams(location.search).get("q")) return;
+  const el = document.createElement("div");
+  el.id = "locatePrompt";
+  el.className = "locate-prompt";
+  el.innerHTML = `<button class="btn" type="button" data-locate>📍 Zjistit stav podle mé polohy</button>
+    <span class="note">Polohu použijeme jen k nalezení nejbližší adresy, nikam ji neukládáme.</span>`;
+  $(".search").after(el);
+}
+
 // ---------- start ----------
 if (state.home) {
   input.value = state.home.nazev.replace(/, Praha$/, "");
@@ -677,6 +788,7 @@ if (window.__INITIAL_DATA__) {
   refresh();
 }
 searchFromUrl();
+renderLocatePrompt();
 setInterval(refresh, REFRESH_MS);
 setInterval(renderStatus, 10_000);
 document.addEventListener("visibilitychange", () => {

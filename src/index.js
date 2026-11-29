@@ -2,9 +2,10 @@ import { cached, drainBackground } from "./cache.js";
 import { buildData, serverTiming, setArchiveLoader } from "./data.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
-import { searchAddresses } from "./wfs.js";
-import { runNotifications, readJson } from "./notify.js";
-import { handleSubscribe, handleConfirm, handleUnsubscribe } from "./subscribe.js";
+import { searchAddresses, nearestAddress } from "./wfs.js";
+import { runNotifications } from "./notify.js";
+import { handleSubscribe, handleConfirm, handleUnsubscribe, pushEnabled } from "./subscribe.js";
+import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
 import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
@@ -94,6 +95,15 @@ async function route(request, env, ctx) {
     return json({ results: r.value }, { maxAge: 3600, headers: { "Server-Timing": `search;dur=${Date.now() - t0}` } });
   }
 
+  if (path === "/api/reverse") {
+    const lat = Number(url.searchParams.get("lat"));
+    const lon = Number(url.searchParams.get("lon"));
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: "Chybí lat a lon" }, { status: 400, maxAge: 0 });
+    const key = `rev:${lat.toFixed(4)},${lon.toFixed(4)}`;
+    const r = await cached(key, SEARCH_TTL, SEARCH_TTL, async () => (await nearestAddress(lat, lon)) || false);
+    return json({ adresa: r.value || null }, { maxAge: 3600 });
+  }
+
   if (path === "/api/status") return handleStatus(url);
   if (path === "/api/subscribe") return handleSubscribe(request, env, url, origin);
   if (path === "/api/confirm") return handleConfirm(request, env, url);
@@ -101,7 +111,9 @@ async function route(request, env, ctx) {
 
   if (path === "/api/health") {
     const data = await buildData();
-    const subs = env.KV ? Object.values(await readJson(env.KV, "subs")) : [];
+    const store = storeFor(env);
+    const counts = store ? await store.count() : { total: 0, confirmed: 0 };
+    const lastCron = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'lastCron'").first() : null;
     return json(
       {
         ok: Object.values(data.sources).every((s) => s.ok && !s.archived),
@@ -109,10 +121,11 @@ async function route(request, env, ctx) {
         timing: data.timing,
         counts: { events: data.events.length, havarie: data.havarie.length, cisterny: data.havarie.reduce((n, h) => n + h.cisterny.length, 0) },
         notifications: {
+          push: pushEnabled(env),
           email: emailEnabled(env),
-          subscribers: subs.filter((s) => s.confirmed).length,
-          pending: subs.filter((s) => !s.confirmed).length,
-          lastCron: env.KV ? await env.KV.get("lastCron", "json") : null,
+          subscribers: counts.confirmed,
+          pending: counts.total - counts.confirmed,
+          lastCron: lastCron ? JSON.parse(lastCron.v) : null,
         },
       },
       { maxAge: 0, headers: { "Server-Timing": serverTiming(data) } },
@@ -128,7 +141,7 @@ async function route(request, env, ctx) {
   }
 
   if (path === "/api/config") {
-    return json({ email: emailEnabled(env), ntfy: Boolean(env.KV) }, { maxAge: 300 });
+    return json({ push: pushEnabled(env), vapidPublicKey: env.VAPID_PUBLIC_KEY || null, email: emailEnabled(env), ntfy: Boolean(env.DB) }, { maxAge: 300 });
   }
 
   if (path.startsWith("/api/")) return json({ error: "Nenalezeno" }, { status: 404, maxAge: 0 });
@@ -281,11 +294,12 @@ export default {
     if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
     const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, history: history && { ...history, nove: history.nove?.length } };
     console.log("cron", JSON.stringify(summary));
-    // lastCron zapisujeme jen jednou za ~hodinu (limit zápisů do KV na free plánu)
-    if (env.KV) {
-      const last = await env.KV.get("lastCron", "json");
-      if (!last || Date.now() - Date.parse(last.at) > 55 * 60 * 1000 || result.sent) {
-        await env.KV.put("lastCron", JSON.stringify(summary));
+    // lastCron zapisujeme jen jednou za ~hodinu (a při odeslání zprávy)
+    if (env.DB) {
+      const last = await env.DB.prepare("SELECT v FROM meta WHERE k = 'lastCron'").first();
+      const at = last ? Date.parse(JSON.parse(last.v).at) : 0;
+      if (Date.now() - at > 55 * 60 * 1000 || result.sent) {
+        await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('lastCron', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(summary)).run();
       }
     }
   },

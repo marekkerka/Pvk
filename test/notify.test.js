@@ -63,12 +63,10 @@ test("plánovaná výluka se hlásí jednou", () => {
 
 test("neúplný seznam cisteren neposílá falešné „cisterna odjela“", async () => {
   const { runNotifications } = await import("../src/notify.js");
-  const store = new Map();
-  const kv = { get: async (k) => (store.has(k) ? JSON.parse(store.get(k)) : null), put: async (k, v) => store.set(k, v) };
-  const s = { ...sub, confirmed: true };
-  store.set("subs", JSON.stringify({ [s.id]: s }));
+  const { memoryStore } = await import("../src/store.js");
+  const store = memoryStore([{ ...sub, confirmed: true }]);
   const sent = [];
-  const env = { KV: kv };
+  const env = {};
   const mk = (cisterny, tankersComplete = true) => ({
     ...data([ev()], cisterny),
     sources: { events: { ok: true }, havarie: { ok: true, tankersComplete } },
@@ -76,10 +74,10 @@ test("neúplný seznam cisteren neposílá falešné „cisterna odjela“", asy
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (_u, init) => (sent.push(JSON.parse(init.body).title), { ok: true });
   try {
-    await runNotifications(env, mk([tanker()])); // první běh jen uloží stav
-    await runNotifications(env, mk([], false)); // detail cisteren se nenačetl
+    await runNotifications(env, mk([tanker()]), console.log, store); // první běh jen uloží stav
+    await runNotifications(env, mk([], false), console.log, store); // detail cisteren se nenačetl
     assert.deepEqual(sent, []);
-    await runNotifications(env, mk([])); // cisterna opravdu odjela
+    await runNotifications(env, mk([]), console.log, store); // cisterna opravdu odjela
     assert.deepEqual(sent, ["Cisterna odjela: Hábova 1518/26"]);
   } finally {
     globalThis.fetch = origFetch;
