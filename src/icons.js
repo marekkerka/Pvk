@@ -45,6 +45,5 @@ export function siteFooter() {
 <a href="https://www.pvk.cz/aktuality/havarie/" rel="noopener">přehledu havárií</a> a <a href="https://www.pvk.cz/aktuality/planovane-vyluky/" rel="noopener">plánovaných výluk PVK</a>
 a z <a href="https://mapy.veoliavoda.cz/udalosti/" rel="noopener">mapy havárií a výluk Veolie</a>, adresy z RÚIAN (ČÚZK).
 Závazné jsou informace vaší vodárny (v Praze PVK, <a href="tel:840111112">840 111 112</a>).</p>
-<p><a href="https://github.com/marekkerka/pvk" rel="noopener">Zdrojový kód</a></p>
 </div></footer>`;
 }

@@ -1,5 +1,5 @@
 export const USER_AGENT =
-  "pvk-alert/1.0 (neoficialni prehled vyluk a cisteren; https://github.com/marekkerka/pvk)";
+  "vypadlo.cz/1.0 (+https://vypadlo.cz; neoficialni prehled vypadku)";
 
 export async function fetchText(url, { timeoutMs = 15000 } = {}) {
   const ctrl = new AbortController();
