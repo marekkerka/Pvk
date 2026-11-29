@@ -135,6 +135,11 @@ export default {
 
   async fetch(request, env, ctx) {
     const t0 = Date.now();
+    const u = new URL(request.url);
+    if (u.hostname.startsWith("www.")) {
+      u.hostname = u.hostname.slice(4);
+      return Response.redirect(u.toString(), 301);
+    }
     try {
       const res = await route(request, env, ctx);
       const bg = drainBackground();
