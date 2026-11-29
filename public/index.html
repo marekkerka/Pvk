@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Teče voda? Výluky a cisterny v Praze</title>
+  <meta name="description" content="Neoficiální přehled havárií, výluk vody a cisteren s pitnou vodou v Praze. Najděte svou ulici a podívejte se, kde je nejbližší cisterna." />
+  <meta name="theme-color" content="#0b5cab" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💧</text></svg>" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="top">
+    <h1>💧 Teče voda?</h1>
+    <p class="sub">Výluky vody a cisterny v Praze</p>
+    <div class="search">
+      <label for="q" class="visually-hidden">Vaše adresa</label>
+      <input id="q" type="search" autocomplete="off" enterkeyhint="search"
+             placeholder="Zadejte ulici a číslo, např. Bellušova 50" />
+      <button id="locate" type="button" title="Moje poloha" aria-label="Použít moji polohu">📍</button>
+      <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+    </div>
+  </header>
+
+  <main>
+    <section id="mine" class="card mine" hidden></section>
+
+    <div id="map" aria-label="Mapa výluk a cisteren"></div>
+    <div class="legend">
+      <span><i class="dot dot-red"></i>Probíhá</span>
+      <span><i class="dot dot-blue"></i>Plánovaná</span>
+      <span><i class="dot dot-green"></i>Cisterna na místě</span>
+      <span><i class="dot dot-orange"></i>Cisterna na cestě</span>
+      <label class="toggle"><input type="checkbox" id="showPlanned" /> plánované</label>
+    </div>
+
+    <section class="card">
+      <h2>Cisterny s pitnou vodou</h2>
+      <div id="tankers"><p class="muted">Načítám…</p></div>
+    </section>
+
+    <section class="card">
+      <h2>Probíhající havárie</h2>
+      <div id="havarie"><p class="muted">Načítám…</p></div>
+    </section>
+
+    <p id="status" class="status muted"></p>
+  </main>
+
+  <footer>
+    <p><strong>Neoficiální služba.</strong> Nejde o službu Pražských vodovodů a kanalizací.
+      Data se každou minutu přebírají z <a href="https://www.pvk.cz/aktuality/havarie/" target="_blank" rel="noopener">přehledu havárií PVK</a>
+      a <a href="https://mapy.veoliavoda.cz/udalosti/?branch=PVK" target="_blank" rel="noopener">mapy havárií a výluk</a>.
+      Závazné jsou vždy informace PVK, zákaznická linka <a href="tel:840111112">840 111 112</a>.</p>
+    <p class="muted">Cisterna typu „Rozvoz“ objíždí oblast a zastavuje podle potřeby – uvedená adresa je orientační.
+      <a href="https://github.com/marekkerka/pvk" target="_blank" rel="noopener">Zdrojový kód</a></p>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
