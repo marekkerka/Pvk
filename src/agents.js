@@ -110,7 +110,7 @@ function outagesSummary(data, oblast) {
 }
 
 export function llmsTxt(origin) {
-  const body = `# Teče voda? – výpadky vody v Praze
+  const body = `# vypadlo.cz – výpadky vody v Praze
 
 > Neoficiální služba: aktuální havárie a výluky dodávky pitné vody v Praze (síť PVK), místa cisteren s pitnou vodou a upozornění e-mailem pro konkrétní adresu. Data se každou minutu přebírají z pvk.cz a z mapy havárií Veolie. Závazné jsou vždy informace PVK (tel. 840 111 112).
 
@@ -143,7 +143,7 @@ export function openApi(origin) {
   const spec = {
     openapi: "3.1.0",
     info: {
-      title: "Teče voda? API",
+      title: "vypadlo.cz API",
       version: VERSION,
       description:
         "Neoficiální API s výpadky vody a cisternami v Praze (data z PVK a Veolia). Časy jsou pražský místní čas YYYY-MM-DDTHH:MM.",
@@ -238,7 +238,7 @@ async function handleRpc(msg) {
       return rpc(id, {
         protocolVersion: params?.protocolVersion || "2025-06-18",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "tece-voda", title: "Teče voda? – výpadky vody v Praze", version: VERSION },
+        serverInfo: { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Praze", version: VERSION },
         instructions: "Neoficiální data o výpadcích vody v Praze (PVK). Pro konkrétní adresu použij check_address.",
       });
     case "ping":

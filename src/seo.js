@@ -4,7 +4,7 @@
 
 import { allTankers } from "./data.js";
 
-export const SITE_NAME = "Teče voda? – výpadky vody v Praze";
+export const SITE_NAME = "vypadlo.cz – výpadky vody v Praze";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -86,7 +86,7 @@ export function enhanceIndex(response, { origin, data, env }) {
     `<link rel="canonical" href="${origin}/" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:url" content="${origin}/" />`,
-    `<meta property="og:title" content="Teče voda? Výpadky vody a cisterny v Praze" />`,
+    `<meta property="og:title" content="Výpadky vody a cisterny v Praze | vypadlo.cz" />`,
     `<meta property="og:description" content="Zadejte adresu a zjistěte, jestli vám teče voda, do kdy potrvá výluka a kde je nejbližší cisterna. Upozornění e-mailem." />`,
     `<meta property="og:locale" content="cs_CZ" />`,
     `<meta name="twitter:card" content="summary" />`,
@@ -121,7 +121,7 @@ export function areaPage({ origin, slug, data }) {
   const known = havarie[0];
   const name = known ? (slugify(known.castObce) === slug ? known.castObce : known.mestskaCast) : slug.replace(/-/g, " ").replace(/\b\p{L}/gu, (c) => c.toUpperCase());
   const affecting = havarie.filter((h) => h.impactsUrl || h.supplyUrl);
-  const title = `Neteče voda ${name}? Aktuální výpadky vody a cisterny`;
+  const title = `Neteče voda ${name}? Aktuální výpadky vody a cisterny | vypadlo.cz`;
   const desc = affecting.length
     ? `${name}: ${affecting.length} hlášená havárie s omezením dodávky vody. Kde jsou cisterny a kdy poteče voda.`
     : `${name}: PVK teď nehlásí žádný výpadek vody. Zadejte adresu a nechte si posílat upozornění e-mailem.`;
@@ -137,7 +137,7 @@ export function areaPage({ origin, slug, data }) {
       { "@type": "ListItem", position: 2, name, item: `${origin}/oblast/${slug}` },
     ],
   }).replace(/</g, "\\u003c")}</script></head>
-<body><header class="top"><h1><a href="/" style="color:#fff;text-decoration:none">💧 Teče voda?</a></h1><p class="sub">Výpadky vody – ${esc(name)}</p></header>
+<body><header class="top"><h1><a href="/" style="color:#fff;text-decoration:none">💧 vypadlo.cz</a></h1><p class="sub">Výpadky vody – ${esc(name)}</p></header>
 <main><section class="card"><h2>${esc(name)}: ${affecting.length ? "hlášené výpadky vody" : "žádné hlášené výpadky"}</h2>
 ${affecting.length ? affecting.map(havarieItemHtml).join("") : `<p>PVK teď v této oblasti nehlásí havárii s omezením dodávky vody.</p>`}
 <p><a href="/">Zkontrolovat konkrétní adresu na mapě a zapnout upozornění e-mailem →</a></p></section>
