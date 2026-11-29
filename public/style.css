@@ -223,3 +223,6 @@ footer { max-width: 900px; margin: 0 auto; padding: 8px 16px calc(24px + env(saf
 .checklist li { margin: 2px 0; }
 a.btn { display: inline-block; text-decoration: none; color: #fff; line-height: 1.3; }
 a.btn.secondary { color: var(--blue); }
+.todo { margin: 8px 0; }
+.todo summary { font-weight: 600; }
+.fresh { margin-top: 10px; }

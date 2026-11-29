@@ -29,8 +29,8 @@
 
     <div id="map" aria-label="Mapa výluk a cisteren"></div>
     <div class="legend">
-      <span><i class="dot dot-red"></i>Probíhá</span>
-      <span><i class="dot dot-blue"></i>Plánovaná</span>
+      <span><i class="dot dot-red"></i><span id="legendRun">Probíhá</span></span>
+      <span><i class="dot dot-blue"></i><span id="legendPlan">Plánovaná</span></span>
       <span><i class="dot dot-green"></i>Cisterna na místě</span>
       <span><i class="dot dot-orange"></i>Cisterna na cestě</span>
       <label class="toggle"><input type="checkbox" id="showPlanned" /> plánované</label>
@@ -48,11 +48,24 @@
 
     <p id="status" class="status muted"></p>
 
+    <section class="card">
+      <h2>Výpadky vody podle městských částí</h2>
+      <p class="links">
+        <a href="/praha/praha-1/">Praha 1</a> · <a href="/praha/praha-2/">Praha 2</a> · <a href="/praha/praha-3/">Praha 3</a> · <a href="/praha/praha-4/">Praha 4</a> ·
+        <a href="/praha/praha-5/">Praha 5</a> · <a href="/praha/praha-6/">Praha 6</a> · <a href="/praha/praha-7/">Praha 7</a> · <a href="/praha/praha-8/">Praha 8</a> ·
+        <a href="/praha/praha-9/">Praha 9</a> · <a href="/praha/praha-10/">Praha 10</a> · <a href="/praha/praha-11/">Praha 11</a> · <a href="/praha/praha-12/">Praha 12</a> ·
+        <a href="/praha/praha-13/">Praha 13</a> · <a href="/praha/praha-14/">Praha 14</a> · <a href="/praha/praha-15/">Praha 15</a> · <a href="/praha/praha-16/">Praha 16</a> ·
+        <a href="/praha/praha-17/">Praha 17</a> · <a href="/praha/praha-18/">Praha 18</a> · <a href="/praha/praha-19/">Praha 19</a> · <a href="/praha/praha-20/">Praha 20</a> ·
+        <a href="/praha/praha-21/">Praha 21</a> · <a href="/praha/praha-22/">Praha 22</a>
+      </p>
+      <p><a href="/praha/">Přehled všech městských částí a plánovaných výluk →</a> · <a href="/statistiky">Kde vypadává voda nejčastěji →</a></p>
+    </section>
+
     <section class="card faq">
       <h2>Jak to funguje</h2>
       <details><summary>Neteče mi voda, co mám dělat?</summary>
         <p>Zadejte svou adresu. Pokud PVK hlásí havárii nebo výluku, uvidíte předpokládaný konec a nejbližší cisternu s pitnou vodou.
-        Nehlášenou poruchu nahlaste PVK na lince <a href="tel:840111112">840 111 112</a>.</p></details>
+        Nehlášenou poruchu nahlaste PVK na lince <a href="tel:840111112">840 111 112</a>. <a href="/netece-voda-co-delat">Celý postup krok za krokem</a>.</p></details>
       <details><summary>Jak dostanu upozornění na výpadek vody?</summary>
         <p>Po zadání adresy zapněte upozornění e-mailem. Přijde zpráva, když na adrese začne výpadek, když se změní odhad konce,
         když poblíž přijede cisterna, když je plánovaná výluka a když voda znovu poteče.</p></details>

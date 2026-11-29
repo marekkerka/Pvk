@@ -81,6 +81,24 @@ function fmtTime(iso) {
 function navUrl(lat, lon) {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking`;
 }
+const slugify = (s) =>
+  String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/** Odkazy na stránky městské části a čtvrti. */
+function placeLinks(h) {
+  if (!h.mestskaCast) return esc(h.castObce || "");
+  const mc = slugify(h.mestskaCast);
+  return `<a href="/praha/${mc}/">${esc(h.mestskaCast)}</a>${h.castObce ? `, <a href="/praha/${mc}/${slugify(h.castObce)}/">${esc(h.castObce)}</a>` : ""}`;
+}
+/** Pražský čas „YYYY-MM-DDTHH:MM“ (stejný formát jako konec výluky). */
+function pragueNow() {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
 /** „Moje poloha“ nemá adresu – porovnáváme vzdálenost (stejně jako server, 40 m). */
 const isPoint = (h) => !h.nazev || h.nazev === "Moje poloha";
 const hitsHome = (ev, h) =>
@@ -123,6 +141,12 @@ function renderMap() {
       .addTo(layers.tankers);
   }
 
+  const nRun = state.data.events.filter((e) => e.kind !== "planovana").length;
+  const nPlan = state.data.events.filter((e) => e.kind === "planovana").length;
+  const lr = $("#legendRun");
+  const lp = $("#legendPlan");
+  if (lr) lr.textContent = `Probíhá (${nRun})`;
+  if (lp) lp.textContent = `Plánovaná (${nPlan})`;
   if (state.showPlanned) layers.planned.addTo(map);
   else map.removeLayer(layers.planned);
 }
@@ -177,8 +201,8 @@ function renderHavarie() {
     return;
   }
   const item = (h) => `<div class="item">
-        <h3>${esc(h.adresa)} ${h.cisterny.length ? `<span class="badge green">${h.cisterny.length}× cisterna</span>` : ""}</h3>
-        <div class="meta">${esc([h.mestskaCast, h.castObce].filter(Boolean).join(", "))}${h.upresneni ? ` · ${esc(h.upresneni)}` : ""}</div>
+        <h3>${h.udalost ? `<a href="${esc(h.udalost)}">${esc(h.adresa)}</a>` : esc(h.adresa)} ${h.cisterny.length ? `<span class="badge green">${h.cisterny.length}× cisterna</span>` : ""}</h3>
+        <div class="meta">${placeLinks(h)}${h.upresneni ? ` · ${esc(h.upresneni)}` : ""}</div>
         ${h.impactsUrl || h.supplyUrl ? `<div class="actions">
           ${h.impactsUrl ? `<a href="${esc(h.impactsUrl)}" target="_blank" rel="noopener">Dotčené adresy (PVK)</a>` : ""}
           ${h.supplyUrl ? `<a href="${esc(h.supplyUrl)}" target="_blank" rel="noopener">Náhradní zásobování (PVK)</a>` : ""}
@@ -241,7 +265,10 @@ function renderMine() {
         : ev.kind === "nepitna"
           ? "⚠️ Na vaší adrese PVK hlásí nepitnou vodu. Nepoužívejte ji k pití ani vaření."
           : "🚱 Na vaší adrese je přerušená dodávka vody.";
-    verdict += `<div class="meta">Předpokládaný konec: <strong>${esc(fmtTime(ev.end))}</strong>${ev.nzv ? " · náhradní zásobování zajištěno" : ""}</div>`;
+    const passed = ev.end && ev.end < pragueNow();
+    verdict += passed
+      ? `<div class="meta">Předpokládaný konec <strong>${esc(fmtTime(ev.end))}</strong> už uplynul, PVK obnovení zatím neohlásila.${ev.nzv ? " Náhradní zásobování zajištěno." : ""}</div>`
+      : `<div class="meta">Předpokládaný konec: <strong>${esc(ev.end ? fmtTime(ev.end) : "PVK zatím neuvádí")}</strong>${ev.nzv ? " · náhradní zásobování zajištěno" : ""}</div>`;
   } else if (planned.length) {
     cls = "plan";
     const ev = planned[0];
@@ -261,9 +288,32 @@ function renderMine() {
     extra += `<p class="meta">PVK zatím neuvádí žádnou cisternu. Dovoz vody pro nemocné či nepohyblivé lze vyžádat na lince 840 111 112.</p>`;
   }
 
+  if (running.length) {
+    extra += `<details class="todo"><summary>Co dělat teď</summary><ul class="checklist">
+      <li>${nearest ? "Pitnou vodu berte z cisterny, vezměte si čisté nádoby." : "Když PVK přistaví cisternu, uvidíte ji tady i na mapě. Vezměte si čisté nádoby."}</li>
+      <li>Až voda poteče, nechte ji chvíli odtéct – může být zakalená.</li>
+      ${nearest ? `<li>Dovoz vody pro nemocné či nepohyblivé: PVK <a href="tel:840111112">840 111 112</a>.</li>` : ""}
+      <li>Zapněte si upozornění níže – dáme vědět, až má voda znovu téct.</li></ul></details>`;
+  } else {
+    extra += `<details class="todo"><summary>Neteče vám i tak voda?</summary><ul class="checklist">
+      <li>Zeptejte se sousedů – když nemají vodu ani oni, jde o poruchu v ulici nebo v domě.</li>
+      <li>Zkontrolujte hlavní uzávěr u vodoměru.</li>
+      <li>V panelovém domě volejte správce (domovní čerpadlo). Jen teplá voda? Správce nebo dodavatel tepla.</li>
+      <li>Nahlaste poruchu PVK nonstop: <a href="tel:840111112">840 111 112</a>.</li></ul>
+      <p class="meta"><a href="/netece-voda-co-delat">Celý postup, co dělat, když neteče voda →</a></p></details>`;
+  }
+  const snap = state.data.sources?.havarie?.snapshot;
+  extra += `<p class="meta fresh">${snap ? `Přehled PVK k ${esc(snap)} · ` : ""}kontrolujeme každé 2 minuty. Vidíme jen poruchy, které zveřejní PVK – poruchy uvnitř domu ne.</p>
+    <p><button class="btn secondary" type="button" data-share-mine>Sdílet</button></p>`;
+  state.shareText = `${h.nazev.replace(/, Praha$/, "")}: ${running.length ? "PVK hlásí přerušení dodávky vody" : planned.length ? "plánovaná výluka vody" : "PVK nehlásí žádný výpadek vody"} – vypadlo.cz`;
+
   el.className = `card mine ${cls}`;
   ensureMineSkeleton(el);
-  el.querySelector(".mine-status").innerHTML = `<h2>${esc(h.nazev)}</h2><div class="verdict">${verdict}</div>${extra}`;
+  // obnova dat každou minutu nesmí zavřít rozbalené „Co dělat teď“
+  const box = el.querySelector(".mine-status");
+  const open = [...box.querySelectorAll("details[open] summary")].map((x) => x.textContent);
+  box.innerHTML = `<h2>${esc(h.nazev)}</h2><div class="verdict">${verdict}</div>${extra}`;
+  for (const d of box.querySelectorAll("details")) if (open.includes(d.querySelector("summary")?.textContent)) d.open = true;
 }
 
 /** Karta adresy má stálou kostru, aby se při obnově dat nepřepsal rozepsaný e-mail. */
@@ -580,6 +630,33 @@ document.addEventListener("click", (e) => {
   $("#map").scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-share-mine]");
+  if (!b) return;
+  const url = location.origin + "/";
+  if (navigator.share) navigator.share({ title: document.title, text: state.shareText || "", url }).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(`${state.shareText || ""} ${url}`).then(() => (b.textContent = "Zkopírováno"));
+});
+
+/** ?q=Ulice číslo (formuláře na stránkách městských částí): přesná shoda se rovnou vybere, jinak našeptávač. */
+async function searchFromUrl() {
+  const q = new URLSearchParams(location.search).get("q");
+  if (!q) return;
+  input.value = q;
+  try {
+    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    results = data.results || [];
+    const norm = (x) => x.toLowerCase().replace(/, praha$/, "").replace(/\s+/g, " ").trim();
+    const exact = results.find((a) => norm(a.nazev) === norm(q));
+    if (exact) return choose(exact);
+    input.dispatchEvent(new Event("input"));
+    input.focus();
+  } catch {
+    /* ignorovat */
+  }
+}
+
 // ---------- start ----------
 if (state.home) {
   input.value = state.home.nazev.replace(/, Praha$/, "");
@@ -599,6 +676,7 @@ if (window.__INITIAL_DATA__) {
   renderMine();
   refresh();
 }
+searchFromUrl();
 setInterval(refresh, REFRESH_MS);
 setInterval(renderStatus, 10_000);
 document.addEventListener("visibilitychange", () => {
