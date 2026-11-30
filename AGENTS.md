@@ -23,6 +23,8 @@ adresy, stránky obcí, články), posílá upozornění (Web Push, ntfy) a nab�
 - **Commituj a pushuj rovnou do `main`, žádné větve.** Push = automatický deploy (Workers Builds).
 - Před pushem: `npm test` musí projít; u změn `wrangler.jsonc` i `npx wrangler deploy --dry-run`.
 - Malé commity s českou zprávou „Oblast: co a proč“. Po pushi ověř produkci (`/api/health`, logy).
+- Hromadné úpravy skriptem (`str.replace` bez počtu, `sed`) kontroluj na **všechny výskyty** – 30. 11. tak
+  řádek z cronu omylem skončil i v obsluze webu a web vracel 500. Kouřový test `test/smoke.test.js` to teď hlídá.
 - **Jen veřejná data.** Neobcházet WAF, captchu, přihlášení ani blokace; nepoužívat neveřejná API
   aplikací bez souhlasu vlastníka (viz [ADR 0002](docs/adr/0002-jen-verejna-data.md)).
   User-Agent `vypadlo.cz/1.0 (+https://vypadlo.cz; neoficialni prehled vypadku)`, dotazovat se střídmě.
