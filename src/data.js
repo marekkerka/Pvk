@@ -3,6 +3,7 @@ import { loadEvents, loadExtraEvents, geocodePvkAddress, filterCurrentEvents, pr
 import { loadHavarie, loadPlanned, PVK_HAVARIE, PVK_PLANOVANE } from "./pvk.js";
 import { mapLimit } from "./http.js";
 import { loadSources } from "./sources.js";
+import { pvkOnlyEvents } from "./pvk-impacts.js";
 
 const DATA_TTL = 60 * 1000; // jak často se nejvýš ptáme zdrojů
 const DATA_STALE = 30 * 60 * 1000; // jak dlouho smíme ukazovat stará data, když zdroj nejde
@@ -194,6 +195,11 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
         sources[key] = { ...(arch.data.sources?.[key] || {}), ok: true, stale: true, archived: true, fetchedAt: arch.at, ageS, error: sources[key].error };
       }
     }
+  }
+
+  // havárie PVK s omezením dodávky, které na mapě Veolie chybí -> náhradní událost ze seznamu adres (ADR 0016)
+  if (fresh && sources.events.ok && !sources.events.archived && sources.havarie.ok && !sources.havarie.archived) {
+    out.events.push(...(await pvkOnlyEvents(out.havarie, out.events)));
   }
 
   out.extra = extraRes.status === "fulfilled" ? extraRes.value : extraPrev || { outages: [], meta: {} };

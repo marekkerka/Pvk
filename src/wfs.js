@@ -32,6 +32,15 @@ function wfsUrl(typeName, filter, maxFeatures) {
   return `${WFS}?${p}`;
 }
 
+/**
+ * Dotaz do vrstvy adres (Praha): všechny adresy daných ulic – pro seznam dotčených adres havárie PVK.
+ * Čísla popisná do dotazu nedáváme (dlouhou URL odmítne WAF), vybírají se až z odpovědi.
+ */
+export function addressLayerUrl(streets) {
+  const list = streets.slice(0, 12).map((x) => like("nazev", likeEscape(x) + " *, Praha"));
+  return wfsUrl("c_adresa", list.length > 1 ? `<Or>${list.join("")}</Or>` : list[0], 4000);
+}
+
 /** "26.11.2026 22:00" -> ISO v pražském čase (bez převodu zón, jen normalizace). */
 function parseCzDate(s) {
   if (!s) return null;

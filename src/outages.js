@@ -237,7 +237,8 @@ export function collectOutages(data) {
   const outages = [];
   const providers = [];
   if (fresh(data.sources?.events)) {
-    const list = fromVeoliaEvents(data.events, fresh(data.sources?.havarie) ? data.havarie : []);
+    // náhradní události ze seznamu adres PVK (pvkOnly) do evidence nepatří – havárie má vlastní stránku
+    const list = fromVeoliaEvents(data.events.filter((e) => !e.pvkOnly), fresh(data.sources?.havarie) ? data.havarie : []);
     outages.push(...list);
     // WFS stahujeme pro všechny vodárny najednou – kdo v něm chybí, nemá teď žádný výpadek
     providers.push(...ZDROJE.map(providerOf));
