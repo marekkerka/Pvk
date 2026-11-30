@@ -37,6 +37,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ### Web a UX (zbytek z kontroly 30. 11.)
 
 ### SEO
+- [ ] Texty článků a přehledů z LLM – čeká na API klíč z Claude Console (ke-schvaleni #3); OAuth token z předplatného podmínky nepovolují
 - [ ] Seznam Webmaster a Bing (import z GSC) – čeká na vlastníka (ke-schvaleni #1); v GSC odeslat sitemapu
 - [ ] Strukturovaná data (schema.org `Event`/`SpecialAnnouncement`) u článků – ověřit v Rich Results
 
@@ -51,6 +52,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. Týdenní přehledy „co se dělo“ `/prehledy`, `/prehled/2026-t49` (+ EN) ze šablon a dat D1 (služby, kraje, obce, nejdelší výpadky, srovnání s minulým týdnem)
 - [x] 30. 11. Nové vodárny: ŠPVS Šumperk, VaK Kroměříž, VaK Mladá Boleslav, VAK Pardubice, VaK Břeclav, VaK Havlíčkův Brod, VODAKVA Karlovy Vary (export dispečinku) (průzkum 25 provozovatelů v zdroje.md)
 - [x] 30. 11. Stránky krajů, plánované odstávky po dnech, drobečková navigace obce › kraj
 - [x] 30. 11. Stránky krajů `/kraje`, `/kraj/<slug>` (+ EN): kraj podle obce (sídla ORP) nebo nejbližšího sídla ORP (`src/kraje.js`), v sitemap, odkazy z obcí a přehledů

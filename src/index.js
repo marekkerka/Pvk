@@ -20,6 +20,7 @@ import { sourcesPage } from "./sources-page.js";
 import { feedRows, atomFeed } from "./feed.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES, regionRows, regionPage, regionsPage } from "./towns.js";
 import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
+import { digestPage, digestsPage, digestWeeks, weekRows, parseDigestSlug, digestSlug, digestUrl, digestsUrl } from "./digest.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
@@ -330,6 +331,8 @@ async function route(request, env, ctx) {
       urls.push({ loc: origin + townsUrl("cs"), lastmod: today, changefreq: "daily", priority: "0.7" }, { loc: origin + townsUrl("en"), lastmod: today, changefreq: "daily", priority: "0.4" });
       urls.push({ loc: origin + krajeUrl("cs"), lastmod: today, changefreq: "daily", priority: "0.7" }, { loc: origin + krajeUrl("en"), lastmod: today, changefreq: "daily", priority: "0.4" });
       for (const k of KRAJE) urls.push({ loc: origin + krajUrl(k.slug), lastmod: today, changefreq: "hourly", priority: "0.8" }, { loc: origin + krajUrl(k.slug, "en"), lastmod: today, changefreq: "daily", priority: "0.4" });
+      urls.push({ loc: origin + digestsUrl("cs"), lastmod: today, changefreq: "weekly", priority: "0.6" }, { loc: origin + digestsUrl("en"), lastmod: today, changefreq: "weekly", priority: "0.3" });
+      for (const w of await digestWeeks(env.DB).catch(() => [])) urls.push({ loc: origin + digestUrl(w.year, w.week), changefreq: "weekly", priority: "0.6" }, { loc: origin + digestUrl(w.year, w.week, "en"), changefreq: "weekly", priority: "0.3" });
       for (const t of await townsCached(env.DB).catch(() => [])) {
         urls.push({ loc: origin + townUrl(t.slug), lastmod: today, changefreq: t.active ? "hourly" : "daily", priority: t.active ? "0.8" : "0.6" });
         urls.push({ loc: origin + townUrl(t.slug, "en"), lastmod: today, changefreq: "daily", priority: "0.4" });
@@ -453,6 +456,24 @@ async function route(request, env, ctx) {
     if (!town) return notFound(env, url);
     const r = await cached(`widget:${town.slug}`, 60 * 1000, 10 * 60 * 1000, () => townRows(env.DB, town.obec));
     return townWidget({ origin, town, rows: r.value, lang: url.searchParams.get("lang") === "en" ? "en" : "cs" });
+  }
+  // týdenní přehledy „co se dělo“: /prehledy, /prehled/2026-t49 (+ /en/summaries, /en/summary/2026-w49)
+  if (env.DB && (path === "/prehledy" || path === "/en/summaries")) {
+    const weeks = (await cached("digestWeeks", 10 * 60 * 1000, 60 * 60 * 1000, () => digestWeeks(env.DB))).value;
+    return digestsPage({ origin, lang: path === "/prehledy" ? "cs" : "en", weeks });
+  }
+  const digM = /^\/(prehled|en\/summary)\/(\d{4}-[tw]\d{1,2})$/.exec(path);
+  if (env.DB && digM) {
+    const w = parseDigestSlug(digM[2]);
+    const lang = digM[1] === "prehled" ? "cs" : "en";
+    const weeks = w && (await cached("digestWeeks", 10 * 60 * 1000, 60 * 60 * 1000, () => digestWeeks(env.DB))).value;
+    if (!w || !weeks.some((x) => x.year === w.year && x.week === w.week)) return notFound(env, url);
+    if (digM[2] !== digestSlug(w.year, w.week, lang)) return Response.redirect(origin + digestUrl(w.year, w.week, lang), 301);
+    const i = weeks.findIndex((x) => x.year === w.year && x.week === w.week);
+    const prevW = weeks[i + 1];
+    const rows = (await cached(`digest:${w.year}-${w.week}`, 5 * 60 * 1000, 60 * 60 * 1000, () => weekRows(env.DB, w.year, w.week))).value;
+    const prevRows = prevW ? (await cached(`digest:${prevW.year}-${prevW.week}`, 5 * 60 * 1000, 60 * 60 * 1000, () => weekRows(env.DB, prevW.year, prevW.week))).value : null;
+    return digestPage({ origin, lang, year: w.year, week: w.week, rows, prevRows });
   }
   // kraje: /kraje, /kraj/<slug> (+ /en/regions, /en/region/<slug>)
   if (env.DB && (path === "/kraje" || path === "/en/regions")) {

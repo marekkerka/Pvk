@@ -123,7 +123,7 @@ function utilLinks(lang) {
   const L = mkL(lang);
   return `<p class="links">${Object.values(UTIL_PAGES)
     .map((u) => `<a href="${u[lang]}">${icon(u.icon)} ${L(`Výpadky ${u.gen[0]}`, `${u.name[1]} outages`)}</a>`)
-    .join(" · ")} · <a href="${townsUrl(lang)}">${L("Všechny obce", "All towns")}</a> · <a href="${krajeUrl(lang)}">${L("Kraje", "Regions")}</a></p>`;
+    .join(" · ")} · <a href="${townsUrl(lang)}">${L("Všechny obce", "All towns")}</a> · <a href="${krajeUrl(lang)}">${L("Kraje", "Regions")}</a> · <a href="${lang === "en" ? "/en/summaries" : "/prehledy"}">${L("Týdenní přehledy", "Weekly summaries")}</a></p>`;
 }
 
 /** /obec/<slug> */

@@ -146,3 +146,29 @@ test("stránky krajů: kraj podle obce nebo polohy, přehled a stránka kraje", 
   assert.match(hub, /\/kraj\/moravskoslezsky-kraj/);
   assert.match(hub, /teď 1 · plánováno 0/);
 });
+
+test("týdenní přehled: ISO týdny, souhrn a text ze šablony", async () => {
+  const { isoWeek, weekRange, summarize, digestLead, digestPage, parseDigestSlug } = await import("../src/digest.js");
+  assert.deepEqual(isoWeek("2026-11-30"), { year: 2026, week: 49 });
+  assert.deepEqual(isoWeek("2027-01-03"), { year: 2026, week: 53 });
+  assert.deepEqual(weekRange(2026, 49), { from: "2026-11-30", to: "2026-12-06" });
+  assert.deepEqual(parseDigestSlug("2026-t49"), { year: 2026, week: 49 });
+  const rows = [
+    { id: 1, utility: "voda", kind: "porucha", status: "ukoncena", obec: "Ostrava", place: "Hlavní · Ostrava", start: "2026-11-24T08:00", ended_at: "2026-11-24T13:00:00Z", first_seen: "2026-11-24T07:00:00Z", lat: 49.82, lon: 18.26, addresses_count: 0, streets: "[]" },
+    { id: 2, utility: "elektrina", kind: "planovana", status: "ukoncena", obec: "Ostrava", place: "Dlouhá · Ostrava", start: "2026-11-25T07:30", end_est: "2026-11-25T14:00", first_seen: "2026-11-20T10:00:00Z", lat: 49.83, lon: 18.27, addresses_count: 12, streets: "[]" },
+    { id: 3, utility: "teplo", kind: "porucha", status: "probiha", obec: "Plzeň", place: "Plzeň", start: "2026-11-26T10:00", first_seen: "2026-11-26T09:00:00Z", addresses_count: 0, streets: "[]" },
+  ];
+  const s = summarize(rows);
+  assert.equal(s.total, 3);
+  assert.equal(s.unplanned, 2);
+  assert.deepEqual(s.towns[0], ["Ostrava", 2]);
+  assert.deepEqual(s.kraje.map((k) => k[0]), ["moravskoslezsky-kraj", "plzensky-kraj"]);
+  assert.equal(Math.round(s.longest[0].h), 6); // 8:00 místního času -> 14:00 místního (13:00 UTC)
+  const lead = digestLead("cs", s, summarize(rows.slice(0, 2)), weekRange(2026, 48));
+  assert.match(lead, /evidovali 3 výpadky \(\+50 % proti minulému týdnu\): voda 1, elektřina 1, teplo 1\./);
+  assert.match(lead, /Nejvíc jich bylo v obcích Ostrava \(2\), Plzeň \(1\), z krajů nejvíc v Moravskoslezském kraji\./);
+  const html = await digestPage({ origin: "https://vypadlo.cz", year: 2026, week: 48, rows, prevRows: [], now: new Date("2026-12-01T10:00:00Z") }).text();
+  assert.match(html, /<h1>Výpadky vody, proudu a tepla: 23\. 11\. 2026 – 29\. 11\. 2026<\/h1>/);
+  assert.match(html, /href="\/kraj\/moravskoslezsky-kraj"/);
+  assert.doesNotMatch(html, /Týden ještě probíhá/);
+});
