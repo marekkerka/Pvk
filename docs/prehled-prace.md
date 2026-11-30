@@ -45,7 +45,9 @@ minulá data. Poloha adres z RÚIAN (nejvýš 12 dotazů na běh, paměť mezi b
   (48 falešných „zrušených“ výpadků, 75 duplicit ve statistikách). Opraveno párováním podle obsahu,
   data v D1 vyčištěna.
 - Data vložená do HTML se hned spojují s výpadky tepla a proudu (dřív až po minutě).
-- Gramatika v článcích, rok u dat v jiném roce.
+- Gramatika v článcích, rok u dat v jiném roce, trvání v letním čase.
+- Dvě nezávislé revize kódu (server i klient) → opraveno párování podle ulice (stejnojmenné obce, části
+  obce, poloha jen obce), náhradní zásobování u nových vodáren, MCP instrukce a ošetření neplatných dávek.
 
 ## Pro agenty
 
