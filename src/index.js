@@ -20,6 +20,7 @@ import { sourcesPage } from "./sources-page.js";
 import { feedRows, atomFeed } from "./feed.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES, regionRows, regionPage, regionsPage } from "./towns.js";
 import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
+import { EDITORIAL, editorialPage, editorialsPage, editorialUrl, findEditorial } from "./editorial.js";
 import { digestPage, digestsPage, digestWeeks, weekRows, parseDigestSlug, digestSlug, digestUrl, digestsUrl } from "./digest.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
@@ -331,6 +332,8 @@ async function route(request, env, ctx) {
       urls.push({ loc: origin + townsUrl("cs"), lastmod: today, changefreq: "daily", priority: "0.7" }, { loc: origin + townsUrl("en"), lastmod: today, changefreq: "daily", priority: "0.4" });
       urls.push({ loc: origin + krajeUrl("cs"), lastmod: today, changefreq: "daily", priority: "0.7" }, { loc: origin + krajeUrl("en"), lastmod: today, changefreq: "daily", priority: "0.4" });
       for (const k of KRAJE) urls.push({ loc: origin + krajUrl(k.slug), lastmod: today, changefreq: "hourly", priority: "0.8" }, { loc: origin + krajUrl(k.slug, "en"), lastmod: today, changefreq: "daily", priority: "0.4" });
+      urls.push({ loc: `${origin}/clanky`, lastmod: today, changefreq: "weekly", priority: "0.7" });
+      for (const e of EDITORIAL) urls.push({ loc: origin + editorialUrl(e.slug), lastmod: e.date, changefreq: "monthly", priority: "0.8" });
       urls.push({ loc: origin + digestsUrl("cs"), lastmod: today, changefreq: "weekly", priority: "0.6" }, { loc: origin + digestsUrl("en"), lastmod: today, changefreq: "weekly", priority: "0.3" });
       for (const w of await digestWeeks(env.DB).catch(() => [])) urls.push({ loc: origin + digestUrl(w.year, w.week), changefreq: "weekly", priority: "0.6" }, { loc: origin + digestUrl(w.year, w.week, "en"), changefreq: "weekly", priority: "0.3" });
       for (const t of await townsCached(env.DB).catch(() => [])) {
@@ -456,6 +459,13 @@ async function route(request, env, ctx) {
     if (!town) return notFound(env, url);
     const r = await cached(`widget:${town.slug}`, 60 * 1000, 10 * 60 * 1000, () => townRows(env.DB, town.obec));
     return townWidget({ origin, town, rows: r.value, lang: url.searchParams.get("lang") === "en" ? "en" : "cs" });
+  }
+  // redakční články: /clanky, /clanky/<slug>
+  if (path === "/clanky") return editorialsPage({ origin });
+  const edM = /^\/clanky\/([a-z0-9-]{3,100})$/.exec(path);
+  if (edM) {
+    const article = findEditorial(edM[1]);
+    return article ? editorialPage({ origin, article }) : notFound(env, url);
   }
   // týdenní přehledy „co se dělo“: /prehledy, /prehled/2026-t49 (+ /en/summaries, /en/summary/2026-w49)
   if (env.DB && (path === "/prehledy" || path === "/en/summaries")) {

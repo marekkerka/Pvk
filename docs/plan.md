@@ -52,6 +52,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. Redakční články `/clanky` (4 texty z dat D1: odstávky elektřiny, havárie vodovodů, plánované odstávky vody, teplo) – `src/editorial.js`; nový článek = položka v poli `EDITORIAL`, čísla ověřit dotazem do D1
 - [x] 30. 11. Týdenní přehledy „co se dělo“ `/prehledy`, `/prehled/2026-t49` (+ EN) ze šablon a dat D1 (služby, kraje, obce, nejdelší výpadky, srovnání s minulým týdnem)
 - [x] 30. 11. Nové vodárny: ŠPVS Šumperk, VaK Kroměříž, VaK Mladá Boleslav, VAK Pardubice, VaK Břeclav, VaK Havlíčkův Brod, VODAKVA Karlovy Vary (export dispečinku) (průzkum 25 provozovatelů v zdroje.md)
 - [x] 30. 11. Stránky krajů, plánované odstávky po dnech, drobečková navigace obce › kraj

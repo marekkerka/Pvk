@@ -65,6 +65,7 @@ const DICT = {
     "foot.towns": "Obce",
     "foot.regions": "Kraje",
     "foot.digests": "Týdenní přehledy",
+    "foot.articles": "Články",
     "foot.sources": "Zdroje dat",
     "foot.guide": "Neteče voda – co dělat",
     "foot.dev": "Pro vývojáře a AI",
@@ -88,6 +89,7 @@ const DICT = {
     "foot.towns": "Towns",
     "foot.regions": "Regions",
     "foot.digests": "Weekly summaries",
+    "foot.articles": "Articles (Czech)",
     "foot.sources": "Data sources",
     "foot.guide": "No water – what to do",
     "foot.dev": "For developers and AI",
@@ -112,6 +114,7 @@ export const PATHS = {
   towns: { cs: "/obce", en: "/en/towns" },
   regions: { cs: "/kraje", en: "/en/regions" },
   digests: { cs: "/prehledy", en: "/en/summaries" },
+  articles: { cs: "/clanky", en: "/clanky" },
   sources: { cs: "/zdroje", en: "/en/sources" },
 };
 export const path = (key, lang) => PATHS[key][lang] || PATHS[key].cs;

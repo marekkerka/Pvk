@@ -88,7 +88,7 @@ export function parseVecr(gj) {
       start: localTime(p.ZAHAJENI),
       endEst: localTime(p.UKONCENI),
       relief: null,
-      description: [p.OMEZENI, p.POPIS].filter(Boolean).join(" – ") || null,
+      description: [p.OMEZENI, p.POPIS].filter((x) => x && String(x).trim() !== "null").join(" – ") || null, // zdroj posílá i text „null“
       subUtility: /teplá voda/i.test(p.OMEZENI || "") && !/teplo a/i.test(p.OMEZENI || "") ? "tepla-voda" : "teplo",
       company: p.SPOLECNOST || null,
       sourceUrl: VECR_WEB,

@@ -172,3 +172,16 @@ test("týdenní přehled: ISO týdny, souhrn a text ze šablony", async () => {
   assert.match(html, /href="\/kraj\/moravskoslezsky-kraj"/);
   assert.doesNotMatch(html, /Týden ještě probíhá/);
 });
+
+test("redakční články: stránka, rozcestník, interní odkazy vedou na existující cesty", async () => {
+  const { EDITORIAL, editorialPage, editorialsPage } = await import("../src/editorial.js");
+  assert.ok(EDITORIAL.length >= 4);
+  for (const a of EDITORIAL) {
+    assert.match(a.slug, /^[a-z0-9-]+$/);
+    assert.ok(a.title.length <= 110 && a.desc.length <= 300, a.slug);
+    const html = await editorialPage({ origin: "https://vypadlo.cz", article: a }).text();
+    assert.match(html, /"@type":"NewsArticle"/);
+    for (const [, href] of a.body.matchAll(/href="([^"]+)"/g)) assert.match(href, /^\/(|praha\/praha-\d+\/|kraj\/[a-z-]+|obec\/[a-z0-9-]+|kraje|vypadky-proudu|vypadky-tepla|odstavky-vody|nejde-proud-co-delat|netece-voda-co-delat|netopi-teplo-co-delat)$/, href);
+  }
+  assert.match(await editorialsPage({ origin: "https://vypadlo.cz" }).text(), /Plánované odstávky elektřiny v prosinci 2026/);
+});
