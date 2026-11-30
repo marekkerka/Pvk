@@ -186,7 +186,9 @@ export function pragueNow(date = new Date()) {
  */
 export function filterCurrentEvents(events, now = new Date(), graceHours = 3) {
   const limit = pragueNow(new Date(now.getTime() - graceHours * 3600 * 1000));
-  return events.filter((ev) => !ev.end || ev.end >= limit);
+  // bez konce: jen do 21 dní od začátku (mapa Veolie drží i roky staré záznamy bez data ukončení)
+  const staleNoEnd = pragueNow(new Date(now.getTime() - 21 * 86400 * 1000));
+  return events.filter((ev) => (ev.end ? ev.end >= limit : !ev.start || ev.start >= staleNoEnd));
 }
 
 const PRAHA = like("nazev", "*, Praha");

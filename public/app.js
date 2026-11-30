@@ -330,6 +330,7 @@ const plural = (n, one, few, many, en) => (EN && en ? `${n} ${n === 1 ? en[0] : 
 function splitAddress(a) {
   const [left, right = ""] = String(a).split(/,\s*/);
   if (/^\d+\w*$/.test(right)) return { street: null, town: left };
+  if (!right) return { street: null, town: left.replace(/\s+(č\.\s*p\.\s*)?\d+[\w/]*$/, "").trim() || null };
   return { street: left.replace(/\s+\d+\w*$/, ""), town: right || null };
 }
 function eventPlace(ev) {

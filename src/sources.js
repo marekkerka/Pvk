@@ -309,7 +309,15 @@ const cleanNote = (s) =>
     .replace(/\s*\([^)]*\)/g, "")
     .replace(/\s*[\r\n]+\s*/g, " ")
     .replace(/\s+/g, " ")
+    .replace(/:\s*;/g, ":")
     .trim();
+
+/** Ulice z upřesnění BVK: „Nálepkova, lichá č.59-139<br>Tyršovo návrší, celá ulice“ -> první část každého řádku. */
+const bvkStreets = (s) =>
+  String(s || "")
+    .split(/<br\s*\/?>|[\r\n]+/i)
+    .map((l) => decode(l).split(/,|\s+č\.|\s+(?:lichá|sudá)\b/)[0].replace(/\s*\([^)]*\)/g, "").trim())
+    .filter((x) => x && x.length < 40 && !/\d|:|bez vody|snížení|tlak/i.test(x));
 
 export function parseBvk(gj) {
   const groups = new Map();
@@ -322,6 +330,8 @@ export function parseBvk(gj) {
   const out = [];
   for (const [cislo, feats] of groups) {
     const p = feats[0].properties;
+    // „Dodávka vody nepřerušena“ – práce bez výpadku vody, nehlásíme
+    if (/nepřeru/i.test(p.VODA || "")) continue;
     const addresses = [];
     let centroid = null;
     const ring = [];
@@ -337,9 +347,9 @@ export function parseBvk(gj) {
     }
     if (!centroid && ring.length) centroid = [ring.reduce((a, c) => a + c[1], 0) / ring.length, ring.reduce((a, c) => a + c[0], 0) / ring.length];
     if (!centroid) centroid = centroidOf(addresses);
-    const streets = [...new Set([p.ULICE, ...addresses.map((a) => a.s)].filter(Boolean))];
+    const streets = [...new Set([p.ULICE, ...addresses.map((a) => a.s), ...bvkStreets(p.UPRESNENI)].filter(Boolean))];
     const sez = Number(p.SEZNAM);
-    const cisterna = /cistern/i.test(p.NAHR_ZASOBOVANI || "");
+    const cisterna = /cistern/i.test(p.NAHR_ZASOBOVANI || "") && !/připravuje/i.test(p.NAHR_ZASOBOVANI || "");
     out.push({
       uid: `bvk:${cislo}`,
       provider: "bvk",
@@ -359,7 +369,7 @@ export function parseBvk(gj) {
       start: czDateTime(p.DATUM_ZAHAJENI),
       endEst: czDateTime(p.DATUM_UKONCENI),
       relief: cisterna ? { nahradniZasobovani: true } : null,
-      description: [cleanNote(p.UPRESNENI), cleanNote(p.POZNAMKA)].filter(Boolean).join(" – ").slice(0, 500) || null,
+      description: [cleanNote(p.UPRESNENI), cleanNote(p.POZNAMKA), /připravuje/i.test(p.NAHR_ZASOBOVANI || "") ? "Náhradní zásobování (cisterna) se připravuje." : ""].filter(Boolean).join(" – ").slice(0, 500) || null,
       company: "Brněnské vodárny a kanalizace",
       sourceUrl: BVK_WEB,
     });
@@ -521,15 +531,19 @@ export function parseSmvakTable(html, firstHeader) {
 
 /** Ulice z „Předběžné lokalizace poruchy“: „Místek, Palackého, čp. 127 - porucha…“ -> „Palackého“. */
 export function streetFromLocation(text, names = []) {
-  const head = String(text || "").split(/\s+-\s+/)[0];
+  const head = String(text || "").split(/\s*-\s+/)[0];
   const skip = new Set(names.filter(Boolean).map((x) => x.toLowerCase()));
-  for (let part of head.split(/\s*,\s*/)) {
+  const parts = head.split(/\s*,\s*/);
+  // část s „ul.“ má přednost („Budišov, ul. Berounská 353“)
+  const ul = parts.findIndex((p) => /^ul\.\s*/i.test(p));
+  if (ul > 0) parts.unshift(parts.splice(ul, 1)[0]);
+  for (let part of parts) {
     part = part
       .replace(/^ul\.\s*/i, "")
       .replace(/\s+(u\s+)?(č\.\s?p\.|čp\.|č\.)\s*\d.*$/i, "")
       .replace(/\s+\d+(\/\d+\w?)?\w?$/, "")
       .trim();
-    if (!part || /^(č\.\s?p\.|čp\.)/i.test(part) || /^\d/.test(part) || skip.has(part.toLowerCase())) continue;
+    if (!part || /^(č\.\s?p\.|čp\.)/i.test(part) || /^\d+[\w/]*$/.test(part) || skip.has(part.toLowerCase()) || [...skip].some((n) => n.startsWith(part.toLowerCase() + " "))) continue;
     return part;
   }
   return null;
@@ -568,7 +582,7 @@ function smvakOutage(r, { kind, oblast }) {
     addresses: [],
     lat: null,
     lon: null,
-    start: kind === "porucha" ? null : start,
+    start, // u poruchy den nahlášení (bez času)
     endEst: czDateTime(r["Plánované ukončení orientačně"] || r["Plánované ukončení"]),
     relief: cisterna ? { nahradniZasobovani: true, ...(umisteni ? { cisterny: [{ adresa: umisteni, naMiste: true }] } : {}) } : null,
     description: [r["Předběžná lokalizace poruchy"], area, nz, r["Důvod odstávky"]].filter(Boolean).join(" – ").slice(0, 500) || null,

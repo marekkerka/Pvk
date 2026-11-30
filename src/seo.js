@@ -59,6 +59,8 @@ const KIND_EN = { probiha: "Supply interrupted", zakal: "Cloudy water", nepitna:
 export function splitAddress(a) {
   const [left, right = ""] = String(a).split(/,\s*/);
   if (/^\d+\w*$/.test(right)) return { street: null, town: left };
+  // „Držkov 1“ (bez čárky) = obec a číslo popisné, ne ulice
+  if (!right) return { street: null, town: left.replace(/\s+(č\.\s*p\.\s*)?\d+[\w/]*$/, "").trim() || null };
   return { street: left.replace(/\s+\d+\w*$/, ""), town: right || null };
 }
 
