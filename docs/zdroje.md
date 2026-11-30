@@ -137,6 +137,7 @@ distributory.
 | Cisterny z mapy Veolie (`nzv_movo`) | `nzv` | voda – cisterny | 6 min | vzdálenost |
 | PREdistribuce | `pre` | elektřina | 30 min | ulice a č. p. (+ poloha první adresy) |
 | VAK Pardubice (seznam článků + detail, ustálený text) | `pce` | voda | 10 min, detail jen u nového článku (max. 3) | obec + ulice z textu (v okolí) |
+| VaK Havlíčkův Brod (ručně psaná stránka, bloky „-----“) | `hb` | voda | 20 min | obec (výpadek obce) |
 | VaK Břeclav (WordPress REST, obce v titulku, termín v textu) | `bv` | voda | 20 min | obec (případně ulice) |
 | ŠPVS Šumperk (JSON API webu) | `spvs` | voda | 10 min | obec + ulice (v okolí), bez čísel domů |
 | VaK Kroměříž (HTML tabulka; Accept jen text/html) | `km` | voda | 10 min | obec + ulice / část obce |

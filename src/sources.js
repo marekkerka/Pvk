@@ -1582,6 +1582,47 @@ export async function loadBv(ctx = {}) {
   return locateByQuery(parseBv(await fetchJson(BV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.bv, 4, ctx.geo);
 }
 
+// VaK Havlíčkův Brod: ručně psaná stránka (Joomla), bloky oddělené čarami „-----“
+export const HB_URL = "https://www.vakhb.cz/index.php/uvod/doporuceni/odstavky";
+export function parseHb(html, nowLocal) {
+  const out = [];
+  const i = html.indexOf('class="item-page"');
+  if (i < 0) throw new Error("VaK Havlíčkův Brod: obsah stránky nenalezen");
+  const page = html.slice(i, html.indexOf("content-sidebar", i) > 0 ? html.indexOf("content-sidebar", i) : i + 30000).replace(/<span style="text-decoration: line-through;">[\s\S]*?<\/span>/g, "");
+  for (const block of page.split(/-{10,}/)) {
+    const heading = cellText((/<strong>([^<]*(?:odstávk|porucha|havári|přeruš)[^<]*)<\/strong>/i.exec(block) || [])[1] || "");
+    const text = cellText(block);
+    if (!heading || !/odstávk|porucha|havári|přeruš/i.test(text)) continue;
+    const tm = timesFromText(text);
+    if (!tm || tm.end <= nowLocal) continue;
+    // „Odstávka pitné vody v obci  Novotnův Dvůr 1.12.2026“
+    const obec = ((/\bv\s+(?:obci|obcích|městě|části)\s+(.+?)(?:\s+\d{1,2}\.\s?\d{1,2}\.|\s*$)/i.exec(heading) || [])[1] || "").replace(/\s+/g, " ").trim();
+    if (!obec) continue;
+    out.push(
+      smallWater({
+        uid: `hb:${hashKey(`${heading}|${tm.day}`)}`,
+        provider: "vakhb",
+        src: "hb",
+        kind: /porucha|havári/i.test(heading) ? "porucha" : "planovana",
+        place: obec,
+        obec,
+        streets: [],
+        start: tm.start,
+        endEst: tm.end,
+        description: (text.slice(text.indexOf(heading) + heading.length).trim() || heading).slice(0, 400),
+        company: "Vodovody a kanalizace Havlíčkův Brod",
+        sourceUrl: HB_URL,
+        geoQuery: obec,
+        geoNear: [49.61, 15.58],
+      }),
+    );
+  }
+  return out;
+}
+export async function loadHb(ctx = {}) {
+  return locateByQuery(parseHb(await fetchText(HB_URL, { timeoutMs: 15000, accept: "text/html" }), pragueLocalNow()), ctx.prev?.hb, 3, ctx.geo);
+}
+
 export async function loadSpvs(ctx = {}) {
   return locateByQuery(parseSpvs(await fetchJson(SPVS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.spvs, 4, ctx.geo);
 }
@@ -1621,6 +1662,7 @@ export const SOURCES = [
   { key: "rychnov", name: "Vodovody a kanalizace Rychnov nad Kněžnou", nameEn: "Rychnov nad Kněžnou water company", utility: "voda", providers: ["vakrk"], every: 20, offset: 8, load: loadRychnov, url: "https://vakrk.cz/" },
   { key: "nachod", name: "Vodovody a kanalizace Náchod", nameEn: "Náchod water company", utility: "voda", providers: ["vakna"], every: 10, offset: 6, load: loadNachod, url: NACHOD_URL },
   { key: "prerov", name: "Vodovody a kanalizace Přerov", nameEn: "Přerov water company", utility: "voda", providers: ["vakprerov"], every: 20, offset: 14, load: loadPrerov, url: PREROV_URL },
+  { key: "hb", name: "Vodovody a kanalizace Havlíčkův Brod", nameEn: "Havlíčkův Brod water company", utility: "voda", providers: ["vakhb"], every: 20, offset: 16, load: loadHb, url: HB_URL },
   { key: "bv", name: "Vodovody a kanalizace Břeclav", nameEn: "Břeclav water company", utility: "voda", providers: ["vakbv"], every: 20, offset: 6, load: loadBv, url: "https://www.vak-bv.cz/" },
   { key: "pce", name: "Vodovody a kanalizace Pardubice", nameEn: "Pardubice water company", utility: "voda", providers: ["vakpce"], every: 10, offset: 2, load: loadPce, url: PCE_URL },
   { key: "spvs", name: "Šumperská provozní vodohospodářská", nameEn: "Šumperk water company (ŠPVS)", utility: "voda", providers: ["spvs"], every: 10, offset: 4, load: loadSpvs, url: SPVS_WEB },

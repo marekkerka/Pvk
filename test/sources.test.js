@@ -386,3 +386,11 @@ test("VaK Břeclav: oznámení s obcemi v titulku, akcie a úpis se přeskočí"
   const p = parseBv([posts[2]], "2026-10-13T08:00");
   assert.deepEqual([p[0].obec, p[0].streets, p[0].kind], ["Břeclav", ["Na Pěšině"], "porucha"]);
 });
+
+test("VaK Havlíčkův Brod: bloky odstávek z ručně psané stránky, přeškrtnuté a obecné upozornění vynechá", async () => {
+  const { parseHb } = await import("../src/sources.js");
+  const html = `<div class="item-page"><h1>Poruchy, odstávky, opravy</h1><p><span><strong>Odstávka pitné vody v obci  Novotnův Dvůr 1.12.2026</strong></span></p><p>Dobrý den, 1.12.2026 bude odstávka pitné vody v Novotnově Dvoře č.p.110,103.</p><p>Odstávka pitné vody bude od 8-11 hod z důvodu opravy vodovodu.</p><p><strong>-------------------------</strong></p><p><strong>Důležité upozornění</strong></p><p>Od října do prosince 2026 může docházet k výpadkům.</p><p><span style="text-decoration: line-through;"><strong>Odstávka v obci Lípa 2.12.2026</strong> od 8-9 hod</span></p></div><div class="span4 content-sidebar"></div>`;
+  const l = parseHb(html, "2026-11-30T17:00");
+  assert.deepEqual(l.map((o) => [o.obec, o.start, o.endEst, o.kind]), [["Novotnův Dvůr", "2026-12-01T08:00", "2026-12-01T11:00", "planovana"]]);
+  assert.match(l[0].description, /^Dobrý den/);
+});
