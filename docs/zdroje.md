@@ -131,6 +131,10 @@ distributory.
 | SmVaK | `smvak` | voda | 10 min | poloha obce/ulice z RÚIAN (v okolí) |
 | Plzeňská teplárenská | `pltep` | teplo | 30 min | každá adresa z RÚIAN |
 | EOP (Pardubice, HK) | `eop` | teplo | 30 min | každá adresa z RÚIAN |
+| Teplárny Brno | `tb` | teplo | 30 min | adresa z titulku (RÚIAN) |
+| ČEZ Teplárenská | `cezt` | teplo | 30 min | obec + číslo popisné |
+| KHP (Hradecko) | `khp` | voda | 10 min | obec + ulice (v okolí) |
+| Cisterny z mapy Veolie (`nzv_movo`) | `nzv` | voda – cisterny | 6 min | vzdálenost |
 | PREdistribuce | `pre` | elektřina | 30 min | ulice a č. p. (+ poloha první adresy) |
 | ČEZ Distribuce | – | elektřina | – | čeká na schválení (docs/ke-schvaleni.md) |
 

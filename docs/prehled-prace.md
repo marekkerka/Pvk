@@ -16,6 +16,7 @@ Věci, které potřebují vaše rozhodnutí, jsou v [ke-schvaleni.md](ke-schvale
 | Elektřina | PREdistribuce – plánovaná vypínání (bez jmen a telefonů zhotovitelů) | Praha |
 | Teplo | Veolia Energie vč. Pražské teplárenské a OLTERM | Praha, Olomouc, Ostravsko… |
 | Teplo | Plzeňská teplárenská, Teplárny Brno, EOP | Plzeň, Brno, Pardubice, Hradec Králové |
+| Teplo | ČEZ Teplárenská (jen čísla popisná – párování obec + č. p.) | Chomutov, Ústí, Hodonín, Mělník… |
 
 Každý zdroj má vlastní rozvrh (6–30 min), mezi staženími se bere z uloženého stavu, chyba zdroje nechá
 minulá data. Poloha adres z RÚIAN (nejvýš 12 dotazů na běh, paměť mezi běhy). Limit 50 požadavků na běh hlídán.
