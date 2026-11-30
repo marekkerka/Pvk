@@ -335,3 +335,31 @@ test("VAS: ulice z titulku jen tam, kde je zdroj jmenuje", async () => {
   assert.deepEqual(vasStreets("celá ul. Vinohrady, bytové domy na ul. Loucká v horní části"), ["Vinohrady", "Loucká"]);
   assert.deepEqual(vasStreets("Objekty na přivaděči Dyje - Hodonice, č.p. 75"), []);
 });
+
+test("nové vodárny: ŠPVS (JSON), VaK Kroměříž (tabulka), VaK Mladá Boleslav (karty)", async () => {
+  const { parseSpvs, parseKm, parseMb, kmTimes } = await import("../src/sources.js");
+  const spvs = parseSpvs(
+    [
+      { id: 86, type: "porucha", start_at: "2026-11-29 10:30:00", estimated_end_at: "2026-11-29 15:00:00", nahradni_zasobovani: true, obec_nazev: "Šumperk", cast_obce_nazev: null, ulice: [{ nazev: "Zborovská", cisla_poznamka: "část" }] },
+      { id: 85, type: "odstavka", start_at: "2026-11-24 08:30:00", estimated_end_at: "2026-11-24 12:00:00", obec_nazev: "Velké Losiny", ulice: [] },
+    ],
+    "2026-11-29T11:00",
+  );
+  assert.equal(spvs.length, 1); // skončená vynechána
+  assert.deepEqual([spvs[0].uid, spvs[0].kind, spvs[0].obec, spvs[0].streets, spvs[0].start, spvs[0].endEst, spvs[0].relief?.nahradniZasobovani], ["spvs:86", "porucha", "Šumperk", ["Zborovská"], "2026-11-29T10:30", "2026-11-29T15:00", true]);
+
+  assert.deepEqual(kmTimes("15.11.2026", "22:30 - 16.11.2026 15:00 hod."), { start: "2026-11-15T22:30", end: "2026-11-16T15:00" });
+  const km = parseKm(
+    `<table><tr><th>Datum</th></tr><tr><td>27.11.2026</td><td><p>Kroměříž, Havlíčkova 3931/116</p></td><td><p>7:30 - 11:00 hod.</p></td><td>Porucha na vodovodním řadu.</td><td><p>Přerušeno</p></td></tr>
+     <tr><td>26.11.2026</td><td><p>Kroměříž, Kotojedy</p></td><td><p>10:15 - 15:00 hod.</p></td><td>Montážní práce</td><td></td></tr>
+     <tr><td>25.11.2026</td><td><p>Podhradní Lhota 70</p></td><td><p>9:15 - 13:00 hod.</p></td><td>Porucha</td><td></td></tr></table>`,
+    "2026-11-20T00:00",
+  );
+  assert.deepEqual(km.map((o) => [o.obec, o.castObce, o.streets, o.kind]), [["Kroměříž", null, ["Havlíčkova"], "porucha"], ["Kroměříž", "Kotojedy", [], "planovana"], ["Podhradní Lhota", null, [], "porucha"]]);
+
+  const mb = parseMb(
+    `<div class="c-Card c-Card--alt x"><span class="c-Pill d"><span>Havárie</span></span><div class="c-Card-term fw-normal">Datum a čas:</div><div class="c-Card-desc"><span class="h5">02.12.2026 08:00-18:00</span></div><span class="c-Card-term fw-normal">Číslo:</span><span class="h5 ps-16">8381</span><div class="c-Card-term fw-normal">Místo:</div><div class="c-Card-desc"><span class="h5">Zdětín<br></span></div><div class="c-Card-term fw-normal">Důvod:</div><div class="c-Card-desc"><span class="h5">Havárie vodovodního řadu</span></div><div class="c-Card-term fw-normal">Náhradní zásobování:</div><div class="c-Card-desc"><span class="h5">Ne</span></div><div class="c-Wysiwyg"><p>Předzásobte se.</p></div></div>`,
+    "2026-12-01T00:00",
+  );
+  assert.deepEqual([mb[0].uid, mb[0].obec, mb[0].kind, mb[0].start, mb[0].endEst, mb[0].relief], ["mb:8381", "Zdětín", "porucha", "2026-12-02T08:00", "2026-12-02T18:00", null]);
+});

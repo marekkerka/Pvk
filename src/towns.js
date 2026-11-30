@@ -217,7 +217,7 @@ export function utilityPage({ origin, lang = "cs", utility, rows }) {
     { name: L(`Výpadky ${g}`, `${u.name[1]} outages`), url: path },
   ]);
   const sources = {
-    voda: L("PVK, mapa vodáren skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP a VaK Vyškov, Přerov, Náchod, Rychnov", "PVK, the Veolia water map, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP and the Vyškov, Přerov, Náchod and Rychnov water companies"),
+    voda: L("PVK, mapa vodáren skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, ŠPVS a VaK Vyškov, Přerov, Náchod, Rychnov, Kroměříž, Mladá Boleslav", "PVK, the Veolia water map, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, ŠPVS and the Vyškov, Přerov, Náchod, Rychnov, Kroměříž and Mladá Boleslav water companies"),
     elektrina: L("PREdistribuce (Praha) a ČEZ Distribuce (větší města v 10 krajích); EG.D připravujeme", "PREdistribuce (Prague) and ČEZ Distribuce (larger towns in 10 regions); EG.D is coming"),
     teplo: L("Veolia Energie (vč. Pražské teplárenské a OLTERM), Plzeňská teplárenská, Teplárny Brno, EOP (Pardubice, Hradec Králové), ČEZ Teplárenská", "Veolia Energie (incl. Pražská teplárenská and OLTERM), Plzeňská teplárenská, Teplárny Brno, EOP (Pardubice, Hradec Králové), ČEZ Teplárenská"),
   }[utility];

@@ -1325,6 +1325,161 @@ export async function loadPrerov(ctx = {}) {
   return locateByQuery(parsePrerov(await fetchText(PREROV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.prerov, 4, ctx.geo);
 }
 
+// ---------- voda: menší vodárny z průzkumu 30. 11. (ŠPVS, VaK Kroměříž, VaK Mladá Boleslav) ----------
+
+/** „2026-11-29 10:30:00“ -> „2026-11-29T10:30“ */
+const sqlLocal = (s) => (s ? String(s).replace(" ", "T").slice(0, 16) : null);
+
+// Šumperská provozní vodohospodářská: veřejné JSON API jejich webu (poruchy i odstávky, ulice bez čísel domů)
+export const SPVS_URL = "https://www.spvs.cz/new/api/poruchy";
+const SPVS_WEB = "https://www.spvs.cz/";
+export function parseSpvs(list, nowLocal) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    const start = sqlLocal(x.start_at);
+    const end = sqlLocal(x.estimated_end_at);
+    if (end && end <= nowLocal) continue; // zdroj vrací i nedávno skončené
+    const obec = String(x.obec_nazev || "").trim();
+    if (!obec) continue;
+    const streets = (x.ulice || []).map((u) => String(u.nazev || "").trim()).filter(Boolean);
+    const notes = (x.ulice || []).filter((u) => u.cisla_poznamka).map((u) => `${u.nazev} (${u.cisla_poznamka})`);
+    out.push(
+      smallWater({
+        uid: `spvs:${x.id}`,
+        provider: "spvs",
+        src: "spvs",
+        kind: x.type === "odstavka" ? "planovana" : "porucha",
+        place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), x.cast_obce_nazev, obec].filter(Boolean).join(" · "),
+        obec,
+        castObce: x.cast_obce_nazev || null,
+        streets,
+        start,
+        endEst: end,
+        relief: x.nahradni_zasobovani ? { nahradniZasobovani: true } : null,
+        description: [cleanNote(x.description || ""), notes.length ? `Upřesnění: ${notes.join(", ")}` : ""].filter(Boolean).join(" – ").slice(0, 400) || null,
+        company: "Šumperská provozní vodohospodářská",
+        sourceUrl: SPVS_WEB,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+        geoNear: [49.97, 16.97],
+      }),
+    );
+  }
+  return out;
+}
+
+// VaK Kroměříž: HTML tabulka Datum | Místo | Odhadovaný čas | Důvod | Poznámka (zpětně ~3 týdny)
+export const KM_URL = "https://www.vak-km.cz/havarie-a-odstavky-vody";
+/** „27.11.2026“ + „7:30 - 11:00 hod.“ / „22:30 - 16.11.2026 15:00 hod.“ -> {start, end} */
+export function kmTimes(day, text) {
+  const d = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(day || "");
+  if (!d) return null;
+  const iso = (dd, mm, yy) => `${yy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+  const date = iso(d[1], d[2], d[3]);
+  const hm = (h, m) => `${String(h).padStart(2, "0")}:${m}`;
+  const m = /(\d{1,2})[:.](\d{2})\s*[-–]\s*(?:(\d{1,2})\.(\d{1,2})\.(\d{4})\s+)?(\d{1,2})[:.](\d{2})/.exec(text || "");
+  if (!m) {
+    const one = /(\d{1,2})[:.](\d{2})/.exec(text || "");
+    return { start: `${date}T${one ? hm(one[1], one[2]) : "00:00"}`, end: `${date}T23:59` };
+  }
+  const endDate = m[5] ? iso(m[3], m[4], m[5]) : date;
+  return { start: `${date}T${hm(m[1], m[2])}`, end: `${endDate}T${hm(m[6], m[7])}` };
+}
+export function parseKm(html, nowLocal) {
+  const out = [];
+  const i = html.indexOf("<table");
+  if (i < 0) throw new Error("VaK Kroměříž: tabulka nenalezena");
+  const table = html.slice(i, html.indexOf("</table>", i));
+  for (const row of table.match(/<tr[\s\S]*?<\/tr>/g) || []) {
+    const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => cellText(c[1]));
+    if (cells.length < 4) continue;
+    const [day, place, time, reason, note = ""] = cells;
+    const t = kmTimes(day, time);
+    if (!t || t.end <= nowLocal) continue;
+    // „Kroměříž, Havlíčkova 3931/116“, „Kroměříž, Kotojedy“ (místní část), „Podhradní Lhota 70“
+    const [first, ...rest] = place.split(/\s*,\s*/);
+    const obec = first.replace(/\s+\d+[\w/]*$/, "").trim();
+    const second = rest.join(", ");
+    const hasNo = /\s\d+[\w/]*$/.test(second);
+    const street = hasNo ? second.replace(/\s+\d+[\w/]*$/, "").trim() : "";
+    const cast = !hasNo && second ? second : null;
+    out.push(
+      smallWater({
+        uid: `km:${hashKey(`${day}|${place}|${time}`)}`,
+        provider: "vakkm",
+        src: "km",
+        kind: /porucha|havári/i.test(reason) ? "porucha" : "planovana",
+        place: [street, cast, obec].filter(Boolean).join(" · "),
+        obec,
+        castObce: cast,
+        streets: street ? [street] : [],
+        start: t.start,
+        endEst: t.end,
+        description: [reason, note].filter(Boolean).join(" – ").slice(0, 400) || null,
+        company: "Vodovody a kanalizace Kroměříž",
+        sourceUrl: KM_URL,
+        geoQuery: street ? `${street}, ${obec}` : cast ? `${cast}, ${obec}` : obec,
+        geoNear: [49.3, 17.39],
+      }),
+    );
+  }
+  return out;
+}
+
+// VaK Mladá Boleslav: karty havárií a plánovaných odstávek (stabilní číslo, náhradní zásobování)
+export const MB_URL = "https://www.vakmb.cz/havarie-a-odstavky/";
+export function parseMb(html, nowLocal) {
+  const out = [];
+  const cards = html.split(/<div class="c-Card c-Card--alt/).slice(1);
+  for (const c of cards) {
+    const field = (label) => cellText((new RegExp(`${label}:</(?:div|span)>[\\s\\S]*?<span class="h5[^"]*">([\\s\\S]*?)</span>`).exec(c) || [])[1] || "");
+    const pill = cellText((/<span class="c-Pill[^>]*>\s*<span>([\s\S]*?)<\/span>/.exec(c) || [])[1] || "");
+    const when = field("Datum a čas");
+    const no = field("Číslo");
+    const place = field("Místo");
+    const reason = field("Důvod");
+    const relief = /^ano/i.test(field("Náhradní zásobování"));
+    const text = cellText((/<div class="c-Wysiwyg">([\s\S]*?)<\/div>/.exec(c) || [])[1] || "");
+    // „02.12.2026 08:00-18:00“ nebo „02.12.2026 08:00 - 03.12.2026 12:00“
+    const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})\s*[-–]\s*(?:(\d{1,2})\.(\d{1,2})\.(\d{4})\s+)?(\d{1,2}):(\d{2})/.exec(when);
+    if (!m || !place) continue;
+    const iso = (d, mo, y) => `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    const start = `${iso(m[1], m[2], m[3])}T${m[4].padStart(2, "0")}:${m[5]}`;
+    const end = `${m[6] ? iso(m[6], m[7], m[8]) : iso(m[1], m[2], m[3])}T${m[9].padStart(2, "0")}:${m[10]}`;
+    if (end <= nowLocal) continue;
+    const [obec, ...streets] = place.split(/\s*[,;]\s*/).map((x) => x.replace(/\s+\d+[\w/]*$/, "").trim()).filter(Boolean);
+    out.push(
+      smallWater({
+        uid: `mb:${no || hashKey(when + place)}`,
+        provider: "vakmb",
+        src: "mb",
+        kind: /havári|porucha/i.test(pill + " " + reason) ? "porucha" : "planovana",
+        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+        obec,
+        streets,
+        start,
+        endEst: end,
+        relief: relief ? { nahradniZasobovani: true } : null,
+        description: [reason, text].filter(Boolean).join(" – ").slice(0, 400) || null,
+        company: "Vodovody a kanalizace Mladá Boleslav",
+        sourceUrl: MB_URL,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+        geoNear: [50.41, 14.9],
+      }),
+    );
+  }
+  return out;
+}
+
+export async function loadSpvs(ctx = {}) {
+  return locateByQuery(parseSpvs(await fetchJson(SPVS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.spvs, 4, ctx.geo);
+}
+export async function loadKm(ctx = {}) {
+  return locateByQuery(parseKm(await fetchText(KM_URL, { timeoutMs: 15000, accept: "text/html" }), pragueLocalNow()), ctx.prev?.km, 4, ctx.geo);
+}
+export async function loadMb(ctx = {}) {
+  return locateByQuery(parseMb(await fetchText(MB_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.mb, 4, ctx.geo);
+}
+
 // ---------- elektřina: ČEZ Distribuce (src/cez.js, ADR 0012) ----------
 
 export async function loadCez(ctx = {}) {
@@ -1354,6 +1509,9 @@ export const SOURCES = [
   { key: "rychnov", name: "Vodovody a kanalizace Rychnov nad Kněžnou", nameEn: "Rychnov nad Kněžnou water company", utility: "voda", providers: ["vakrk"], every: 20, offset: 8, load: loadRychnov, url: "https://vakrk.cz/" },
   { key: "nachod", name: "Vodovody a kanalizace Náchod", nameEn: "Náchod water company", utility: "voda", providers: ["vakna"], every: 10, offset: 6, load: loadNachod, url: NACHOD_URL },
   { key: "prerov", name: "Vodovody a kanalizace Přerov", nameEn: "Přerov water company", utility: "voda", providers: ["vakprerov"], every: 20, offset: 14, load: loadPrerov, url: PREROV_URL },
+  { key: "spvs", name: "Šumperská provozní vodohospodářská", nameEn: "Šumperk water company (ŠPVS)", utility: "voda", providers: ["spvs"], every: 10, offset: 4, load: loadSpvs, url: SPVS_WEB },
+  { key: "km", name: "Vodovody a kanalizace Kroměříž", nameEn: "Kroměříž water company", utility: "voda", providers: ["vakkm"], every: 10, offset: 8, load: loadKm, url: KM_URL },
+  { key: "mb", name: "Vodovody a kanalizace Mladá Boleslav", nameEn: "Mladá Boleslav water company", utility: "voda", providers: ["vakmb"], every: 10, offset: 0, load: loadMb, url: MB_URL },
   { key: "cez", name: "ČEZ Distribuce (elektřina)", nameEn: "ČEZ Distribuce (power)", utility: "elektrina", providers: ["cezd"], every: 2, offset: 0, load: loadCez, url: CEZ_PLANNED_WEB },
   { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];

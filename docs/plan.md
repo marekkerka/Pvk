@@ -16,7 +16,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
-- [~] Nové vodárny z průzkumu: ŠPVS Šumperk (JSON), VaK Kroměříž, VaK Mladá Boleslav, ChVaK Domažlice (Claude, 30. 11.)
 
 ## Na řadě (priorita shora)
 
@@ -31,7 +30,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   PVK: konec z upřesnění („předpoklad do 16:00“) u událostí mapy bez konce; místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
 - [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
-- [ ] Další vodárny: Vsetín, Hodonín, Mladá Boleslav (až budou mít data), Břeclav (vyžaduje detail)
+- [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON), Hodonín, VODAKVA – až budou mít data; Pardubice, CHEVAK, Břeclav, Havlíčkův Brod – volný text (M)
 - [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.); zkusit úřední desky obcí (OFN open data) jako částečný zdroj
 - [ ] Teplo: další teplárny (Olomouc mimo Veolii, Liberec, Zlín…)
 
@@ -52,6 +51,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. Nové vodárny: ŠPVS Šumperk, VaK Kroměříž, VaK Mladá Boleslav (průzkum 25 provozovatelů v zdroje.md)
+- [x] 30. 11. Stránky krajů, plánované odstávky po dnech, drobečková navigace obce › kraj
 - [x] 30. 11. Stránky krajů `/kraje`, `/kraj/<slug>` (+ EN): kraj podle obce (sídla ORP) nebo nejbližšího sídla ORP (`src/kraje.js`), v sitemap, odkazy z obcí a přehledů
 - [x] 30. 11. Stránky obcí s elektřinou ČEZ (odkazy z /vypadky-proudu, sitemap 1027 URL), titulek „Odstávky elektřiny <obec>“
 - [x] 30. 11. Sdílení `?q=`: plná adresa v odkazu, shoda „ulice číslo, obec“; gramatika „jsou teď hlášeny 4 výpadky“; ČEZ pro hledané adresy (`/api/cez`)
