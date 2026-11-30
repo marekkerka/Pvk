@@ -400,7 +400,7 @@ async function route(request, env, ctx) {
     let town = towns.find((t) => t.slug === townM[2]);
     if (!town) {
       // obec mohla přibýt po načtení seznamu (cache 5 min) – zkusit čerstvý seznam
-      towns = await loadTowns(env.DB);
+      towns = (await cached("towns-fresh", 60 * 1000, 60 * 1000, () => loadTowns(env.DB))).value; // nejvýš 1× za minutu (ochrana před náhodnými adresami)
       town = towns.find((t) => t.slug === townM[2]);
     }
     if (!town) return notFound(env, url);
