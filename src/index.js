@@ -553,8 +553,8 @@ export default {
     // jednotný model výpadků (podklad pro články)
     let outages;
     try {
-      const { outages: list, providers } = collectOutages(data);
-      outages = await recordOutages(env.DB, list, { providers });
+      const { outages: list, providers, keepStreets } = collectOutages(data);
+      outages = await recordOutages(env.DB, list, { providers, keepStreets });
     } catch (err) {
       outages = { error: String(err.message || err) };
     }

@@ -82,9 +82,12 @@ export async function loadIndex(db, live = []) {
 }
 
 /** Kam patří plánovaná výluka: čtvrť podle rejstříku (Zbraslav -> Praha-Zbraslav), jinak číslo obvodu z PVK. */
+// PVK někdy uvádí čtvrť pod jiným obvodem, než do kterého patří (Zbraslav = Praha 16, Sobín = Praha 17)
+const CAST_FIX = { zbraslav: "praha-16", sobin: "praha-17", lipence: "praha-16", radotin: "praha-16" };
+
 export function plannedPlace(p, index) {
   const co = slugify(p.cast || "");
-  const mc = index.castToHub.get(co) || slugify(p.obvod || "");
+  const mc = CAST_FIX[co] || index.castToHub.get(co) || slugify(p.obvod || "");
   return { mc, co };
 }
 

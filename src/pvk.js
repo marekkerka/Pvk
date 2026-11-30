@@ -123,7 +123,15 @@ export function parseImpacts(html) {
 /** Stáhne přehled a ke každé havárii s NZV i detail cisteren. */
 export async function loadHavarie() {
   const html = await fetchText(PVK_HAVARIE);
-  const { snapshot, havarie } = parseHavarieList(html);
+  const parsed = parseHavarieList(html);
+  const snapshot = parsed.snapshot;
+  // PVK občas uvede stejnou havárii dvakrát (jednou s odkazem na dotčené adresy, jednou bez) – necháme úplnější
+  const byId = new Map();
+  for (const h of parsed.havarie) {
+    const prev = byId.get(h.id);
+    if (!prev || (!prev.impactsUrl && h.impactsUrl) || (!prev.supplyUrl && h.supplyUrl)) byId.set(h.id, h);
+  }
+  const havarie = [...byId.values()];
 
   const withSupply = havarie.filter((h) => h.supplyUrl);
   await mapLimit(withSupply, 4, async (h) => {
@@ -173,5 +181,10 @@ export function parsePlannedList(html) {
 }
 
 export async function loadPlanned() {
-  return parsePlannedList(await fetchText(PVK_PLANOVANE));
+  // dvě strany (na druhé bývají další dny); druhá strana je nepovinná
+  const [p1, p2] = await Promise.allSettled([fetchText(PVK_PLANOVANE), fetchText(`${PVK_PLANOVANE}?page=2`)]);
+  if (p1.status === "rejected") throw p1.reason;
+  const list = parsePlannedList(p1.value);
+  if (p2.status === "fulfilled") for (const x of parsePlannedList(p2.value)) if (!list.some((y) => y.url === x.url)) list.push(x);
+  return list;
 }

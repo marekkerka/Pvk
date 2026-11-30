@@ -117,7 +117,7 @@ const tankerCount = (relief) => {
  * (jen u nich smíme výpadek, který zmizel, označit za ukončený).
  * Vrací {nove: [{id,uid}], ukoncene: [{id,uid}], zapsano}.
  */
-export async function recordOutages(db, outages, { providers, now = new Date() } = {}) {
+export async function recordOutages(db, outages, { providers, now = new Date(), keepStreets = [] } = {}) {
   if (!db) return { skipped: "no DB" };
   const nowIso = now.toISOString();
   const nowLocal = pragueLocal(now);
@@ -196,6 +196,16 @@ export async function recordOutages(db, outages, { providers, now = new Date() }
   // zmizelo ze zdroje -> ukončeno (nebo zrušeno, když plánovaná odstávka ještě nezačala)
   for (const r of active) {
     if (seen.has(r.uid) || rekeyed.has(r.id) || !fed.has(r.provider)) continue;
+    // PVK výpadek zmizel z mapy Veolie, ale havárie s omezením je dál v přehledu PVK -> zatím neukončovat
+    if (r.provider === "pvk" && r.kind !== "planovana" && keepStreets.length) {
+      let st = [];
+      try {
+        st = JSON.parse(r.streets || "[]");
+      } catch {
+        /* nic */
+      }
+      if (st.some((x) => keepStreets.includes(x))) continue;
+    }
     const cancelled = r.status === "planovana" && r.start && r.start > nowLocal;
     const status = cancelled ? "zrusena" : "ukoncena";
     stmts.push(db.prepare("UPDATE vypadky SET status = ?, ended_at = ?, updated_at = ? WHERE id = ?").bind(status, nowIso, nowIso, r.id));
@@ -234,5 +244,7 @@ export function collectOutages(data) {
     outages.push(...(data.extra.outages || []).filter((o) => o.src === src.key));
     providers.push(...src.providers);
   }
-  return { outages, providers: [...new Set(providers)] };
+  // ulice havárií, které PVK pořád hlásí s omezením dodávky (výpadek z mapy Veolie podle nich neukončíme)
+  const keepStreets = fresh(data.sources?.havarie) ? (data.havarie || []).filter((h) => h.impactsUrl || h.supplyUrl).map((h) => streetOf(h.adresa)).filter(Boolean) : [];
+  return { outages, providers: [...new Set(providers)], keepStreets };
 }

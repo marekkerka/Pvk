@@ -107,3 +107,14 @@ test("Atom feed", async () => {
   assert.match(xml, /https:\/\/vypadlo.cz\/vypadek\/7-/);
   assert.match(xml, /Plánovaná odstávka elektřiny/);
 });
+
+test("PVK výpadek mimo mapu Veolie, ale s havárií v přehledu PVK, se neukončí", async (t) => {
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const o = { uid: "veolia:h9", provider: "pvk", utility: "voda", kind: "porucha", status: "probiha", place: "Odlehlá · Praha", obec: "Praha", streets: ["Odlehlá"], addressesCount: 69, start: "2026-11-30T08:00", endEst: null };
+  await recordOutages(db, [o], { providers: ["pvk"], now: new Date("2026-11-30T09:00:00Z") });
+  const r = await recordOutages(db, [], { providers: ["pvk"], now: new Date("2026-11-30T09:10:00Z"), keepStreets: ["Odlehlá"] });
+  assert.equal(r.ukoncene.length, 0);
+  const r2 = await recordOutages(db, [], { providers: ["pvk"], now: new Date("2026-11-30T09:20:00Z"), keepStreets: [] });
+  assert.equal(r2.ukoncene.length, 1);
+});
