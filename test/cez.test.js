@@ -129,3 +129,10 @@ test("starší odběr bez plné adresy: doplní se z RÚIAN podle polohy", async
   const d = JSON.parse((await db.prepare("SELECT data FROM odbery WHERE id = 'p'").first()).data);
   assert.equal(d.plna, "Dykova 53/10, Vinohrady, 10100 Praha 10");
 });
+
+test("ČEZ: rozsahy čísel domů se rozvinou", async () => {
+  const { nums } = await import("../src/cez.js");
+  assert.deepEqual(nums("3, 5-9, 11a"), ["3", "5", "6", "7", "8", "9", "11a"]);
+  assert.deepEqual(nums("23-40").length, 18);
+  assert.deepEqual(nums("9-5, 1-500"), [], "obrácený nebo nesmyslně dlouhý rozsah ne");
+});

@@ -27,11 +27,17 @@ export function cezTownsDue(now = Date.now(), perRun = CEZ_PER_RUN, towns = CEZ_
 }
 
 const local = (iso) => (iso ? pragueNow(new Date(iso)) : null);
-const nums = (s) =>
+/** „3, 5-9, 11a“ -> [3, 5, 6, 7, 8, 9, 11a]; rozsah rozvineme celý (nevíme, jestli jen jedna strana ulice), nejvýš 60 čísel. */
+export const nums = (s) =>
   String(s || "")
     .split(/[,;]\s*/)
     .map((x) => x.trim())
-    .filter((x) => /^\d+[a-zA-Z]?$/.test(x));
+    .flatMap((x) => {
+      if (/^\d+[a-zA-Z]?$/.test(x)) return [x];
+      const r = /^(\d+)\s*[-–]\s*(\d+)$/.exec(x);
+      if (!r || Number(r[2]) < Number(r[1]) || Number(r[2]) - Number(r[1]) > 60) return [];
+      return Array.from({ length: Number(r[2]) - Number(r[1]) + 1 }, (_, i) => String(Number(r[1]) + i));
+    });
 
 /**
  * Odpověď inspecttown -> Outage[] (jeden výpadek na každou obec v odstávce).
