@@ -149,9 +149,10 @@ function sameTown(ev, h) {
   if (!d) return true;
   const full = h.plna || h.nazev;
   const cp = cpOf(full) || (/^č\.\s?p\.\s?(\d+)/i.exec(String(full)) || [])[1] || null;
-  const nums = /č\.?\s?p\.?\s*((?:\d+[a-z]?(?:\s*(?:,|a|;)\s*)?)+)/i.exec(d);
+  const nums = /(?:č\.?\s?p\.?|č\.)\s*((?:\d+[a-z]?(?:\s*(?:,|a|;)\s*)?)+)/i.exec(d);
   if (nums) return Boolean(cp) && nums[1].split(/\s*(?:,|a|;)\s*/).includes(cp);
-  const street = /^č\.\s?p\./i.test(String(h.nazev)) ? "" : normStreet(streetOf(h.nazev));
+  let street = /^č\.\s?(p|ev)\./i.test(String(h.nazev)) ? "" : normStreet(streetOf(h.nazev));
+  if ([ev.obec, ev.castObce].filter(Boolean).some((x) => normStreet(x) === street)) street = "";
   if (street.length >= 3 && normStreet(d).includes(street)) return true;
   return !/\bul\.|\bulic|\bnám\.|náměstí|\btřída\b|\btř\./.test(d);
 }

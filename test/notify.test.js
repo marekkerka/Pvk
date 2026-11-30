@@ -297,3 +297,12 @@ test("ulice se zkratkou jména ze zdroje", async () => {
   assert.equal(sameStreetName("M. Pujmanové", "marie a jana pujmanové"), false);
   assert.equal(sameStreetName("nám. Míru", "náměstí míru"), true);
 });
+
+test("popis výpadku obce: adresa bez ulice, čísla „č. 26, 27“", async () => {
+  const { descriptionAllows } = await import("../src/notify.js");
+  const vp = "k výpadku dodávky vody pro část obce Velké Poříčí (ul. Na Ostrově a přilehlé čp).";
+  assert.equal(descriptionAllows(vp, { nazev: "Velké Poříčí, 1" }, ["Velké Poříčí"]), false, "název obce není ulice");
+  assert.equal(descriptionAllows(vp, { nazev: "Na Ostrově 5, 54932 Velké Poříčí" }, ["Velké Poříčí"]), true);
+  assert.equal(descriptionAllows("Ždírec č. 26, 27, 28, 33", { nazev: "č.p. 27, 58263 Ždírec" }), true);
+  assert.equal(descriptionAllows("Ždírec č. 26, 27, 28, 33", { nazev: "č.p. 2, 58263 Ždírec" }), false);
+});

@@ -186,22 +186,25 @@ export function townLevelHit(o, sub) {
   const part = segs.length >= 3 ? segs[segs.length - 2] : null;
   if (o.castObce ? part !== o.castObce.toLowerCase() : part && part !== k.town) return false;
   if (distanceM({ lat: sub.lat, lon: sub.lon }, { lat: o.lat, lon: o.lon }) >= 12000) return false;
-  return descriptionAllows(o.description, sub);
+  return descriptionAllows(o.description, sub, [o.obec, o.castObce]);
 }
 
 /**
  * Popis výpadku hlášeného pro obec často upřesní rozsah („Komenského ulice“, „zejména čp 90, 47“):
  * pak musí sedět ulice nebo č. p. adresy. Bez takového upřesnění platí pro celou obec.
  */
-export function descriptionAllows(description, sub) {
+export function descriptionAllows(description, sub, places = []) {
   const d = String(description || "").toLowerCase();
   if (!d) return true;
   const full = sub.plna || sub.nazev;
   const cp = cpOf(full) || (/^č\.\s?p\.\s?(\d+)/i.exec(String(full)) || [])[1] || null;
   // seznam čísel popisných („čp 90, 47, 85“, „č. p. 12 a 14“)
-  const nums = /č\.?\s?p\.?\s*((?:\d+[a-z]?(?:\s*(?:,|a|;)\s*)?)+)/i.exec(d);
+  const nums = /(?:č\.?\s?p\.?|č\.)\s*((?:\d+[a-z]?(?:\s*(?:,|a|;)\s*)?)+)/i.exec(d);
   if (nums) return Boolean(cp) && nums[1].split(/\s*(?:,|a|;)\s*/).includes(cp);
-  const street = /^č\.\s?p\./i.test(String(sub.nazev)) ? "" : normStreet(streetOf(sub.nazev));
+  // adresa bez ulice („Velké Poříčí, 1“, „č.p. 41, …“) – název obce není ulice
+  const own = new Set(places.filter(Boolean).map((x) => normStreet(x)));
+  let street = /^č\.\s?(p|ev)\./i.test(String(sub.nazev)) ? "" : normStreet(streetOf(sub.nazev));
+  if (own.has(street)) street = "";
   if (street.length >= 3 && normStreet(d).includes(street)) return true;
   // jmenuje ulice, ale ne tu naši
   if (/\bul\.|\bulic|\bnám\.|náměstí|\btřída\b|\btř\./.test(d)) return false;
