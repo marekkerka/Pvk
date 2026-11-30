@@ -38,6 +38,16 @@ const PROVIDER = {
   tb: { cs: "Teplárny Brno", en: "Teplárny Brno (Brno district heating)", short: "Teplárny Brno" },
   vecr: { cs: "Veolia Energie ČR", en: "Veolia Energie ČR (district heating)", short: "Veolia Energie" },
   ptas: { cs: "Pražská teplárenská", en: "Pražská teplárenská (Prague district heating)", short: "Pražská teplárenská" },
+  // vodárny skupiny Veolia na společné mapě (kódy zdroje ve WFS, viz docs/zdroje.md)
+  "veolia-scv": { cs: "1. SčV (Veolia)", en: "1. SčV (Veolia water)", short: "1. SčV" },
+  "veolia-svas": { cs: "Středočeské vodárny (Veolia)", en: "Středočeské vodárny (Veolia water)", short: "Středočeské vodárny" },
+  "veolia-vz": { cs: "Vodárna Zlín (Veolia)", en: "Vodárna Zlín (Veolia water)", short: "Vodárna Zlín" },
+  "veolia-vodasok": { cs: "VODA Sokolov (Veolia)", en: "VODA Sokolov (Veolia water)", short: "VODA Sokolov" },
+  "veolia-pribram": { cs: "vodárna Příbram (Veolia)", en: "Příbram water (Veolia)", short: "vodárna Příbram" },
+  "veolia-vosrok": { cs: "VOS Rokycany (Veolia)", en: "VOS Rokycany (Veolia water)", short: "VOS Rokycany" },
+  "veolia-ravos": { cs: "RAVOS (Veolia)", en: "RAVOS (Veolia water)", short: "RAVOS" },
+  "veolia-movo": { cs: "Moravská vodárenská (Veolia)", en: "Moravská vodárenská (Veolia water)", short: "Moravská vodárenská" },
+  "veolia-khp": { cs: "Královéhradecká provozní (KHP)", en: "KHP (Hradec Králové water)", short: "KHP" },
 };
 
 /** Rady „Co dělat“ podle služby: [plánovaná, probíhá, po obnovení] × [cs, en]. */

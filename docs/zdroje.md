@@ -49,7 +49,7 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 | PVK (`pvk`) | Praha 1,3 mil. | WFS `mapy.veoliavoda.cz/geom/wfs` `ppu_pu_om`, zdroj=PVK + HTML pvk.cz (havárie, plánované výluky, cisterny) | WFS GeoJSON + HTML | ulice + č.o., polygon | ✅ HTML pvk.cz | 🟢 | – |
 | Veolia – 1.SčV (`SCV`), Středočeské vodárny (`SVAS`), Vodárna Zlín (`VZ`), VODA Sokolov (`VODASOK`), Příbram (`PRIBRAM`), VOS Rokycany (`VOSROK`), RAVOS (`RAVOS`) | střední Čechy, Zlínsko, Sokolovsko… | stejný WFS, filtr `zdroj` (OGC `<Filter>`, ne CQL) | WFS | ulice + č.o. / „Obec, č.p.“ | ⚠️ vrstva `nzv_movo` (VZ) | 🟢 | – |
 | Veolia – **MOVO** (Moravská vodárenská, Olomoucko), **KHP** (Královéhradecká provozní) | ~400 tis. | stejný WFS – kódy z JS aplikace mapy, dnes 0 záznamů | WFS | | | ✅ přidat kódy | S |
-| **SčVK** (`scvk`) | Ústecký a Liberecký kraj ~1,1 mil. | `uap.scvk.cz/geom/wfs?…typeName=PPU_PU_OM` (funguje i bez filtru), cisterny `NZV_POZICE` | WFS, schéma Veolie s VELKÝMI názvy polí | ulice + č. | ✅ vozidla s polohou | ✅ | S |
+| **SčVK** (`scvk`) | Ústecký a Liberecký kraj ~1,1 mil. | `uap.scvk.cz/geom/wfs?…typeName=PPU_PU_OM` (funguje i bez filtru) | WFS, schéma Veolie s VELKÝMI názvy polí | ulice + č. | ❌ `NZV_POZICE` **nepoužívat**: živé polohy vozidel s SPZ, `PUBLIKACE: 0` – SčVK je samo nezveřejňuje (ADR 0002, kontrola 30. 11.) | ✅ | S |
 | **Vodárna Plzeň** (`vodarna-plzen`) | Plzeň ~200 tis. | `mapy.vodarna.cz/geom/wfs?…typeName=PPU_PU_OM` (jen HTTPS), `ZDROJ=VP` | WFS (schéma Veolie) | ulice + č. | v HTML článcích | ✅ | S |
 | **BVK** (`bvk`) | Brno ~400 tis. | `mapy.bvk.cz/vyluky` (GeoJSON), `mapy.bvk.cz/nzv` (cisterny); také ArcGIS z NKOD (`services6.arcgis.com/…/havarie_polygony/FeatureServer/0/query`) | GeoJSON (CISLO, TYP, ULICE, OBEC, DATUM_*, NAHR_ZASOBOVANI, UPRESNENI) | ulice, polygon | ✅ | ✅ | S |
 | **OVAK** (`ovak`) | Ostrava ~280 tis. | `www.ovak.cz/api/work-map-data?t[]=accident&t[]=plannedShutdown` | JSON s **kódy RÚIAN adres** a polygonem | RÚIAN | ano/ne | ✅ | S |
@@ -108,7 +108,7 @@ distributory.
 
 1. 🟢 Model `Outage`, zapisovač, články (hotovo) – adaptér Veolia/PVK.
 2. **WFS rodina** (téměř jen konfigurace): přidat kódy MOVO, KHP; nové servery SčVK a Vodárna Plzeň
-   (parametr základní URL + převod VELKÝCH názvů polí); cisterny z `nzv_movo` a `NZV_POZICE`.
+   (parametr základní URL + převod VELKÝCH názvů polí); cisterny z `nzv_movo` (vrstvu SčVK `NZV_POZICE` ne – neveřejné polohy vozidel).
 3. **Teplo: Veolia Energie** (`udalosti.vecr.cz/udalosti/vyluky`) – Praha (PTAS) a Morava jedním požadavkem.
 4. **Elektřina: PREdistribuce** (HTML) a **ČEZ** (lookup podle obcí, kde máme odběratele / pro články
    po krajských městech).
