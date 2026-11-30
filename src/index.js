@@ -1,8 +1,8 @@
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
-import { slimStringify, compactForClient } from "./http.js";
+import { slimStringify, compactForClient, fetchJson } from "./http.js";
 import { hashKey } from "./sources.js";
-import { refreshCezExtra } from "./cez.js";
+import { refreshCezExtra, obecForPoint, parseCez, CEZ_API } from "./cez.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
@@ -170,6 +170,21 @@ async function route(request, env, ctx) {
       }
     });
     return json({ results: r.value }, { maxAge: 3600, headers: { "Server-Timing": `search;dur=${Date.now() - t0}` } });
+  }
+
+  // výpadky ČEZ v obci adresy (dohledání hned po výběru adresy; obec max. 1× za 15 min, ADR 0012)
+  if (path === "/api/cez") {
+    const lat = Number(url.searchParams.get("lat"));
+    const lon = Number(url.searchParams.get("lon"));
+    if (!(lat > 48.5 && lat < 51.1 && lon > 12 && lon < 18.9)) return json({ outages: [] }, { maxAge: 3600 });
+    try {
+      const obec = await cached(`obec:${lat.toFixed(3)},${lon.toFixed(3)}`, 7 * 24 * 3600 * 1000, 7 * 24 * 3600 * 1000, async () => (await obecForPoint(lat, lon)) || false);
+      if (!obec.value?.cez) return json({ outages: [], obec: obec.value || null }, { maxAge: 3600 });
+      const r = await cached(`cezTown:${obec.value.kod}`, 15 * 60 * 1000, 15 * 60 * 1000, async () => parseCez(await fetchJson(CEZ_API + obec.value.kod, { timeoutMs: 8000 }), obec.value.kod));
+      return json({ outages: r.value.map(({ geoQuery, geoNear, qt, ...o }) => o), obec: obec.value }, { maxAge: 600, slim: true });
+    } catch {
+      return json({ outages: [] }, { maxAge: 60 });
+    }
   }
 
   if (path === "/api/address") {
@@ -636,9 +651,7 @@ export default {
     }
     try {
       const res = withSecurityHeaders(await route(request, env, ctx));
-      // jednou za 30 minut doplnit hlídaným adresám obec (pro ČEZ mimo základní seznam obcí)
-    if (env.DB && minute % 30 === 8) ctx.waitUntil(refreshCezExtra(env.DB).catch((err) => console.log(JSON.stringify({ cezExtra: String(err.message || err) }))));
-    const bg = drainBackground();
+      const bg = drainBackground();
       if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
       const path = new URL(request.url).pathname;
       if (path.startsWith("/api/") || path === "/" || path === "/mcp") {

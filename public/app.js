@@ -208,6 +208,7 @@ const utilOf = (ev) => ev.utility || "voda";
 function extraToEvent(o) {
   const pts = (o.addresses || []).filter((a) => typeof a.lat === "number");
   return {
+    uid: o.uid,
     utility: o.utility,
     subUtility: o.subUtility,
     kind: o.status === "planovana" ? "planovana" : "probiha",
@@ -238,7 +239,33 @@ function ingest(data) {
   // kompaktní adresy [adresa, lat, lon] -> objekty
   for (const ev of data.events || []) if (ev.a && !ev.addresses) ev.addresses = ev.a.map(([adresa, lat, lon]) => ({ adresa, lat, lon }));
   data.events = [...(data.events || []), ...(data.extra?.outages || []).map(extraToEvent)];
+  return withHomeExtra(data);
+}
+/** Výpadky ČEZ v obci hlídané adresy (dohledané zvlášť, /api/cez) – přidat, pokud je data ještě nemají. */
+function withHomeExtra(data) {
+  if (!data || !state.homeExtra?.length) return data;
+  const have = new Set(data.events.map((e) => e.uid).filter(Boolean));
+  data.events = data.events.concat(state.homeExtra.filter((o) => !have.has(o.uid)).map(extraToEvent));
   return data;
+}
+async function loadHomeExtra(h) {
+  state.homeExtra = [];
+  if (!h || inPrague(h)) return;
+  try {
+    const r = await fetch(`/api/cez?lat=${h.lat.toFixed(5)}&lon=${h.lon.toFixed(5)}`);
+    const j = await r.json();
+    if (state.home !== h || !j.outages?.length) return;
+    state.homeExtra = j.outages;
+    if (state.data) {
+      state.data.events = state.data.events.filter((e) => !e._homeExtra);
+      const before = new Set(state.data.events);
+      withHomeExtra(state.data);
+      for (const e of state.data.events) if (!before.has(e)) e._homeExtra = true;
+      renderAll();
+    }
+  } catch {
+    /* nevadí – data ČEZ přijdou s dalším během */
+  }
 }
 /** Kdo výpadek hlásí: PVK, jinak obecně vodárna. */
 const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : T("vodárna", "the water company"));
@@ -1037,6 +1064,7 @@ async function choose(a) {
   saveHome(state.home);
   input.value = homeLabel(state.home);
   renderAll();
+  loadHomeExtra(state.home);
   if (!fitHomeAndTanker()) map.setView([a.lat, a.lon], 16);
   $("#mine").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -1115,6 +1143,7 @@ function locate() {
       input.value = home.nazev === "Moje poloha" ? "" : homeLabel(home);
       map.setView([home.lat, home.lon], 16);
       renderAll();
+      loadHomeExtra(home);
       renderStatus();
     },
     (err) => {
@@ -1155,6 +1184,7 @@ document.addEventListener("click", (e) => {
       input.value = homeLabel(h);
       map.setView([h.lat, h.lon], 16);
       renderAll();
+      loadHomeExtra(h);
       renderSubscribe();
       syncSubscription();
       $("#mine").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1219,6 +1249,7 @@ async function searchFromUrl() {
 if (state.home) {
   input.value = homeLabel(state.home);
   map.setView([state.home.lat, state.home.lon], 16);
+  loadHomeExtra(state.home);
 }
 if (window.__INITIAL_DATA__) {
   // data vložená serverem do HTML – mapa a stav adresy hned bez dalšího požadavku
