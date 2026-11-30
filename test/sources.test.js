@@ -308,3 +308,11 @@ test("Vyškov: článek bez titulku – místo z názvu přílohy", async () => 
   const r = parseVyskov(html, "2026-11-30T16:00");
   assert.deepEqual(r.map((o) => [o.uid, o.obec, o.kind, o.start, o.endEst]), [["vyskov:4313", "Pustiměř", "porucha", "2026-12-01T07:30", "2026-12-01T12:00"]]);
 });
+
+test("BVK „sudá/lichá“ a Náchod „Dopravní omezení“", async () => {
+  const { bvkStreets, parseNachod } = await import("../src/sources.js");
+  assert.deepEqual(bvkStreets("Drobného sudá č. 48 -76, lichá 43 - 51<br>Nálepkova, lichá č.59-139"), ["Drobného", "Nálepkova"]);
+  const html = `<div id="aktualita_1"><h3>Rekontrukce - 15.10.-12.12.2026 - Velké Poříčí - Dopravní omezení</h3><div class="text">Uzavírka.</div></div>
+<div id="aktualita_2"><h3>Havárie - 1.12.2026 - Velké poříčí, U Rubeny - Přerušení dodávky vody</h3><div class="text">Od 8:30 do 12:00.</div></div>`;
+  assert.deepEqual(parseNachod(html, "2026-11-30T10:00").map((o) => [o.uid, o.obec]), [["nachod:2", "Velké Poříčí"]]);
+});

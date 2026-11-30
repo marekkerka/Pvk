@@ -328,10 +328,10 @@ const cleanNote = (s) =>
     .trim();
 
 /** Ulice z upřesnění BVK: „Nálepkova, lichá č.59-139<br>Tyršovo návrší, celá ulice“ -> první část každého řádku. */
-const bvkStreets = (s) =>
+export const bvkStreets = (s) =>
   String(s || "")
     .split(/<br\s*\/?>|[\r\n]+/i)
-    .map((l) => decode(l).split(/,|\s+č\.|\s+(?:lichá|sudá)\b/)[0].replace(/\s*\([^)]*\)/g, "").trim())
+    .map((l) => decode(l).split(/,|\s+č\.|\s+(?:lichá|sudá)(?=[\s,]|$)/)[0].replace(/\s*\([^)]*\)/g, "").trim())
     .filter((x) => x && x.length < 40 && !/\d|:|bez vody|snížení|tlak/i.test(x));
 
 export function parseBvk(gj) {
@@ -878,9 +878,10 @@ export function applyTbDetail(o, html) {
   o.description = (body.charAt(0).toUpperCase() + body.slice(1)).slice(0, 400);
   const st = /od\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*(?:od\s*)?(\d{1,2}):(\d{2})/.exec(body);
   if (st) o.start = `${st[3]}-${st[2].padStart(2, "0")}-${st[1].padStart(2, "0")}T${st[4].padStart(2, "0")}:${st[5]}`;
-  if (/teplé (užitkové )?vody|\bTUV\b/i.test(body) && !/vytápění|topení|ústřední|\bÚT\b|tepla a teplé/i.test(body)) o.subUtility = "tepla-voda";
+  if (tbHotWaterOnly(body)) o.subUtility = "tepla-voda";
   return o;
 }
+const tbHotWaterOnly = (t) => /teplé (užitkové )?vody|\bTUV\b/i.test(t) && !/vytápění|topení|ústřední|\bÚT\b|tepla a teplé/i.test(t);
 
 export async function loadTb(ctx = {}) {
   const list = parseTbList(await fetchText(TB_URL, { timeoutMs: 15000 }));
@@ -889,7 +890,8 @@ export async function loadTb(ctx = {}) {
   for (const o of list) {
     const p = prev.get(o.uid);
     if (p?.detailed) {
-      Object.assign(o, { description: p.description, start: p.start, subUtility: p.subUtility, detailed: true });
+      // druh (teplo / teplá voda) znovu z popisu – oprava pravidla se tak projeví i u starších výpadků
+      Object.assign(o, { description: p.description, start: p.start, subUtility: tbHotWaterOnly(p.description || "") ? "tepla-voda" : o.subUtility, detailed: true });
       continue;
     }
     if (details-- <= 0) continue;
@@ -1186,6 +1188,9 @@ export function parseNachod(html, nowLocal) {
     const text = cellText((/class="text">([\s\S]*?)<\/div>/.exec(body) || [])[1] || "").replace(/Vodárenský dispečink.*$/i, "").trim();
     const tp = title.split(/\s+-\s+/);
     if (tp.length < 3) continue;
+    if (tp[3] && !/přerušení|odstávk|výpadek/i.test(tp[3])) continue; // „Dopravní omezení“ apod. není výpadek vody
+    // „Velké poříčí“ -> „Velké Poříčí“ (předložky malými)
+    tp[2] = tp[2].replace(/(^|[\s-])(\p{Ll})/gu, (m, a, c, i, str) => (/^(nad|pod|na|u|v)\b/.test(str.slice(i + a.length)) ? m : a + c.toUpperCase()));
     const tm = timesFromText(`${tp[1]} ${text}`);
     if (!tm || tm.end <= nowLocal) continue;
     const [obec, ...streets] = tp[2].split(/\s*,\s*/);
