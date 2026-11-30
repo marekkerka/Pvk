@@ -1204,6 +1204,52 @@ export async function loadNachod(ctx = {}) {
   return locateByQuery(parseNachod(await fetchText(NACHOD_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.nachod, 4, ctx.geo);
 }
 
+// VaK Přerov: jedna stránka s oznámeními oddělenými <hr>: „Přerov 26.11.2026“, tučný titulek, text.
+// Podpisy (jména pracovníků) a telefonní čísla se neukládají.
+export const PREROV_URL = "https://vakprerov.cz/aktualni-provozni-informace/";
+export function parsePrerov(html, nowLocal) {
+  const i = html.indexOf("entry-content");
+  const body = i >= 0 ? html.slice(i, html.indexOf("</article", i) > 0 ? html.indexOf("</article", i) : undefined) : html;
+  const out = [];
+  for (const block of body.split(/<hr[^>]*>/i)) {
+    const ps = [...block.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((x) => x[1]);
+    const titleP = ps.find((p) => /^\s*<strong>/.test(p) && !/oznamují/i.test(p));
+    const textP = ps.find((p) => /oznamují|bude přerušena|přerušena dodávka|dojde/i.test(p));
+    if (!titleP || !textP) continue;
+    const title = cellText(titleP);
+    const text = cellText(textP).replace(/\s*Podrobnější informace[^.]*\.?/i, "").replace(/\d{3}\s?\d{3}\s?\d{3}/g, "").trim();
+    const tm = timesFromText(text.replace(/^.*?(?=dne\s+\d|\d{1,2}\.\s?\d{1,2}\.\s?\d{4})/i, ""));
+    if (!tm || tm.end <= nowLocal) continue;
+    const rest = title.replace(/^(oznámení\s*[-–]?\s*)?(odstávka|havárie|porucha|přerušení dodávky( pitné)? vody)?\s*[-–]?\s*/i, "");
+    const streets = [...title.matchAll(/ul\.\s*([^,–-]+)/gi)].map((x) => x[1].trim());
+    let where = rest.split(/\s+[-–]\s+/)[0].split(/\s*,\s*|\s+a\s+/)[0].trim();
+    if (!where || /^[a-zěščřžýáíéůú]/.test(where) || /ul\./.test(where)) where = "Přerov";
+    out.push(
+      smallWater({
+        uid: `prerov:${hashKey(title + tm.day)}`,
+        provider: "vakprerov",
+        src: "prerov",
+        kind: /havári|porucha/i.test(title + " " + text.slice(0, 120)) ? "porucha" : "planovana",
+        place: streets.length ? `${streets.join(", ")} · ${where}` : rest && rest !== where ? (where === "Přerov" && /^[a-zěščřžýáíéůú]/.test(rest) ? `${rest} · ${where}` : rest) : where,
+        obec: where,
+        streets,
+        start: tm.start,
+        endEst: tm.end,
+        relief: /budou .*přistaveny cisterny|cisterna (bude )?přistavena/i.test(text) ? { nahradniZasobovani: true } : null,
+        description: text.slice(0, 400) || null,
+        company: "Vodovody a kanalizace Přerov",
+        sourceUrl: PREROV_URL,
+        geoQuery: streets[0] ? `${streets[0]}, ${where}` : where,
+        geoNear: [49.45, 17.45],
+      }),
+    );
+  }
+  return out;
+}
+export async function loadPrerov(ctx = {}) {
+  return locateByQuery(parsePrerov(await fetchText(PREROV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.prerov, 4, ctx.geo);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -1225,6 +1271,7 @@ export const SOURCES = [
   { key: "vyskov", name: "Vodovody a kanalizace Vyškov", nameEn: "Vyškov water company", utility: "voda", providers: ["vakvyskov"], every: 10, offset: 2, load: loadVyskov, url: VYSKOV_URL },
   { key: "rychnov", name: "Vodovody a kanalizace Rychnov nad Kněžnou", nameEn: "Rychnov nad Kněžnou water company", utility: "voda", providers: ["vakrk"], every: 20, offset: 8, load: loadRychnov, url: "https://vakrk.cz/" },
   { key: "nachod", name: "Vodovody a kanalizace Náchod", nameEn: "Náchod water company", utility: "voda", providers: ["vakna"], every: 10, offset: 6, load: loadNachod, url: NACHOD_URL },
+  { key: "prerov", name: "Vodovody a kanalizace Přerov", nameEn: "Přerov water company", utility: "voda", providers: ["vakprerov"], every: 20, offset: 14, load: loadPrerov, url: PREROV_URL },
   { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 

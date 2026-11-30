@@ -261,3 +261,14 @@ test("voda: Vyškov, Rychnov, Náchod a časy z textu", async () => {
   assert.deepEqual(na[0].streets, ["U Rubeny"]);
   assert.ok(!/dispečink/.test(na[0].description));
 });
+
+test("voda: VaK Přerov bez podpisů a telefonů", async () => {
+  const { parsePrerov } = await import("../src/sources.js");
+  const html = `<div class="entry-content"><p>Přerov 26.11.2026</p><p><strong>Odstávka Přerov – ul. 9. května</strong></p><p>Vodovody a kanalizace Přerov, a.s. oznamují, že <strong>v sobotu dne 12.12.2026 bude v době od 8:00 do 12:00 přerušena dodávka pitné vody</strong>. <strong>Podrobnější informace na lince 800 167 427.</strong></p><p><em>Ing. Jan Novák<br>vedoucí provozu</em></p><hr/></div></article>`;
+  const [o] = parsePrerov(html, "2026-12-01T00:00");
+  assert.equal(o.obec, "Přerov");
+  assert.deepEqual(o.streets, ["9. května"]);
+  assert.equal(o.start, "2026-12-12T08:00");
+  assert.equal(o.endEst, "2026-12-12T12:00");
+  assert.ok(!/Novák|800 167/.test(JSON.stringify(o)));
+});

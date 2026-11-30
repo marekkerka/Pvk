@@ -30,6 +30,7 @@ const PROVIDER = {
   eop: { cs: "Elektrárny Opatovice (EOP)", en: "EOP (Pardubice and Hradec Králové district heating)", short: "EOP" },
   vakvyskov: { cs: "Vodovody a kanalizace Vyškov", en: "Vyškov water company", short: "VaK Vyškov" },
   vakrk: { cs: "Vodovody a kanalizace Rychnov nad Kněžnou", en: "Rychnov nad Kněžnou water company", short: "VaK Rychnov" },
+  vakprerov: { cs: "Vodovody a kanalizace Přerov", en: "Přerov water company", short: "VaK Přerov" },
   vakna: { cs: "Vodovody a kanalizace Náchod", en: "Náchod water company", short: "VaK Náchod" },
   cezt: { cs: "ČEZ Teplárenská", en: "ČEZ Teplárenská (district heating)", short: "ČEZ Teplárenská" },
   khp: { cs: "Královéhradecká provozní (KHP)", en: "KHP (Hradec Králové water)", short: "KHP" },
