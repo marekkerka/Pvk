@@ -75,3 +75,13 @@ test("stav adresy: vodárna s vlastním zdrojem jako voda, teplo a proud v ostat
   assert.equal(s.ostatniSluzby.length, 1);
   assert.equal(s.ostatniSluzby[0].sluzba, "elektrina");
 });
+
+test("stav adresy: cisterny i mimo Prahu, ale jen do 5 km", async () => {
+  const { addressStatus } = await import("../src/agents.js");
+  const tanker = (lat, lon) => ({ id: `t${lat}`, typ: "Cisterna", adresa: "Olomouc - Droždín", instalovano: true, lat, lon });
+  const data = { events: [], havarie: [], extra: { outages: [], tankers: [tanker(49.6165, 17.3272), tanker(49.7, 17.5)] } };
+  const near = addressStatus({ nazev: "Hany Kvapilové 200/1, Olomouc", lat: 49.6175, lon: 17.3275 }, data);
+  assert.equal(near.nejblizsiCisterny.length, 1);
+  const praha = addressStatus({ nazev: "Kladrubská 310, Praha", lat: 50.1397, lon: 14.511 }, data);
+  assert.equal(praha.nejblizsiCisterny.length, 0);
+});
