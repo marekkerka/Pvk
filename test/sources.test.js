@@ -118,3 +118,23 @@ test("voda Brno: BVK GeoJSON", async () => {
   assert.equal(o.status, "planovana");
   assert.equal(o.relief, null);
 });
+
+test("voda: OVAK a VAS", async () => {
+  const { parseOvak, parseVas, refreshStatus } = await import("../src/sources.js");
+  const [o] = parseOvak([{ type: "accident", cisterns: true, title: "Poruba", subtitle: "Hlavní třída: 547/29, 368\r\nOpavská: 1", from: "30.11.2026 7:15", to: "30.11.2026 15:00", gps: [49.8, 18.1], currentDateIsBetweenFromAndTo: true }]);
+  assert.equal(o.kind, "porucha");
+  assert.equal(o.castObce, "Poruba");
+  assert.equal(o.start, "2026-11-30T07:15");
+  assert.deepEqual(o.addresses.map((a) => [a.s, a.cp, a.co]), [["Hlavní třída", "547", "29"], ["Hlavní třída", "368", null], ["Opavská", "1", null]]);
+  assert.deepEqual(o.relief, { nahradniZasobovani: true });
+  const v = parseVas({ markers: [
+    { type: "info", title: "hydrant", details: {} },
+    { type: "danger", position: ["48.8", "16.0"], title: "Oblekovice Nová", details: { "Místo": "Znojmo - Oblekovice", "Začátek": "02.12.2026, 08:00", "Ukončení": "02.12.2026, 15:00" }, link: "/odstavky-a-havarie/x~ws49544083" },
+  ] });
+  assert.equal(v.length, 1);
+  assert.equal(v[0].uid, "vas:49544083");
+  assert.equal(v[0].obec, "Znojmo");
+  assert.equal(v[0].castObce, "Oblekovice");
+  assert.equal(refreshStatus(v, "2026-11-30T09:00")[0].status, "planovana");
+  assert.equal(refreshStatus(v, "2026-12-02T09:00")[0].status, "probiha");
+});

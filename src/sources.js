@@ -340,6 +340,115 @@ export async function loadBvk() {
   return parseBvk(await fetchJson(BVK_URL, { timeoutMs: 15000 }));
 }
 
+// ---------- voda: Ostravské vodárny a kanalizace (OVAK) ----------
+// JSON veřejné mapy prací: havárie (accident) a plánované odstávky (plannedShutdown).
+// subtitle: „Ostravská: 547/29, 368/31\r\nTomáškova: 367/3“, title = část obce.
+
+export const OVAK_URL = "https://www.ovak.cz/api/work-map-data?t[]=accident&t[]=plannedShutdown";
+const OVAK_WEB = "https://www.ovak.cz/";
+
+/** „Ostravská: 547/29, 368/31“ řádky -> adresy [{t, s, cp, co}] */
+export function parseStreetLines(text) {
+  const addresses = [];
+  for (const line of String(text || "").split(/[\r\n]+/)) {
+    const m = /^\s*([^:]+):\s*(.+)$/.exec(line);
+    if (!m) continue;
+    const street = m[1].trim();
+    for (const n of m[2].split(/\s*,\s*/)) {
+      const mm = /^(\d+)(?:\/(\d+[a-zA-Z]?))?$/.exec(n.trim());
+      if (mm) addresses.push({ t: `${street} ${n.trim()}`, s: street, cp: mm[1], co: mm[2] || null });
+    }
+  }
+  return addresses;
+}
+
+export function parseOvak(list) {
+  return (Array.isArray(list) ? list : []).map((x) => {
+    const addresses = parseStreetLines(x.subtitle);
+    const streets = [...new Set(addresses.map((a) => a.s))];
+    const accident = x.type === "accident";
+    const start = czDateTime(x.from);
+    return {
+      uid: `ovak:${hashKey(`${x.type}|${x.title}|${start}|${addresses[0]?.t || x.subtitle || ""}`)}`,
+      provider: "ovak",
+      src: "ovak",
+      utility: "voda",
+      kind: accident ? "porucha" : "planovana",
+      status: accident || x.currentDateIsBetweenFromAndTo ? "probiha" : "planovana",
+      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), x.title ? `Ostrava – ${x.title}` : "Ostrava"].filter(Boolean).join(" · "),
+      obec: "Ostrava",
+      castObce: x.title || null,
+      mestskaCast: null,
+      streets,
+      addressesCount: addresses.length,
+      addresses,
+      ruian: Array.isArray(x.ruianCodes) ? x.ruianCodes.slice(0, 500) : [],
+      lat: Array.isArray(x.gps) ? x.gps[0] : null,
+      lon: Array.isArray(x.gps) ? x.gps[1] : null,
+      start,
+      endEst: czDateTime(x.to),
+      relief: x.cisterns ? { nahradniZasobovani: true } : null,
+      description: null,
+      company: "Ostravské vodárny a kanalizace",
+      sourceUrl: OVAK_WEB,
+    };
+  });
+}
+
+export async function loadOvak() {
+  return parseOvak(await fetchJson(OVAK_URL, { timeoutMs: 15000 }));
+}
+
+// ---------- voda: Vodárenská akciová společnost (VAS) – Brno-venkov, Znojmo, Třebíč, Žďár… ----------
+// JSON mapy odstávek a havárií: markery danger (havárie), warning (odstávka); info jsou hydranty.
+
+export const VAS_URL = "https://www.vodarenska.cz/get-water-shutdown-map-data";
+const VAS_ORIGIN = "https://www.vodarenska.cz";
+
+/** „03.12.2026, 07:00“ -> „2026-12-03T07:00“ */
+const czDateTimeComma = (s) => czDateTime(String(s || "").replace(",", ""));
+
+export function parseVas(data) {
+  const out = [];
+  for (const m of data?.markers || []) {
+    if (m.type !== "danger" && m.type !== "warning") continue;
+    const d = m.details || {};
+    const id = (/~ws(\d+)/.exec(m.link || "") || [])[1];
+    const misto = String(d["Místo"] || "").trim();
+    const [obec, cast] = misto.split(/\s+-\s+/);
+    const title = cleanNote(m.title);
+    const start = czDateTimeComma(d["Začátek"]);
+    out.push({
+      uid: `vas:${id || hashKey(`${title}|${start}|${misto}`)}`,
+      provider: "vas",
+      src: "vas",
+      utility: "voda",
+      kind: m.type === "danger" ? "porucha" : "planovana",
+      status: "probiha", // podle času upraví refreshStatus
+      place: misto.replace(/\s+-\s+/, " – ") || title.slice(0, 90),
+      obec: obec || null,
+      castObce: cast && cast !== "město" ? cast : null,
+      mestskaCast: null,
+      streets: [],
+      addressesCount: 0,
+      addresses: [],
+      lat: Number(m.position?.[0]) || null,
+      lon: Number(m.position?.[1]) || null,
+      start,
+      endEst: czDateTimeComma(d["Ukončení"]),
+      relief: null,
+      description: title || null,
+      company: "Vodárenská akciová společnost",
+      sourceUrl: m.link ? VAS_ORIGIN + m.link : VAS_ORIGIN + "/odstavky-a-havarie",
+    });
+  }
+  return out;
+}
+
+export async function loadVas() {
+  return parseVas(await fetchJson(VAS_URL, { timeoutMs: 15000 }));
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -349,13 +458,21 @@ export async function loadBvk() {
 export const SOURCES = [
   { key: "vecr", name: "Veolia Energie (teplo)", utility: "teplo", providers: ["vecr", "ptas"], every: 10, offset: 2, load: loadVecr, url: VECR_WEB },
   { key: "bvk", name: "Brněnské vodárny a kanalizace", utility: "voda", providers: ["bvk"], every: 6, offset: 2, load: loadBvk, url: BVK_WEB },
+  { key: "ovak", name: "Ostravské vodárny a kanalizace", utility: "voda", providers: ["ovak"], every: 6, offset: 4, load: loadOvak, url: OVAK_WEB },
+  { key: "vas", name: "Vodárenská akciová společnost", utility: "voda", providers: ["vas"], every: 10, offset: 6, load: loadVas, url: VAS_ORIGIN + "/odstavky-a-havarie" },
   { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 
 /** Plánované odstávky: po konci zmizí (zdroj je maže se zpožděním), po začátku „probíhá“. */
 export function refreshStatus(list, nowLocal) {
   return list.filter((o) => {
-    if (o.kind !== "planovana" || !o.start) return true;
+    if (!o.start) return true;
+    if (o.kind !== "planovana") {
+      // havárie ohlášená dopředu (VAS) je do začátku „plánovaná“, pak probíhá až do zmizení
+      if (o.start > nowLocal) o.status = "planovana";
+      else if (o.status === "planovana") o.status = "probiha";
+      return true;
+    }
     if (o.endEst && o.endEst <= nowLocal) return false;
     o.status = o.start <= nowLocal ? "probiha" : "planovana";
     return true;

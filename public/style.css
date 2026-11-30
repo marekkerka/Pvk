@@ -298,3 +298,4 @@ footer nav a { font-weight: 650; }
 .chips .chip .ic { width: 15px; height: 15px; }
 .chips .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .chips .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row-note { margin-top: 2px; }

@@ -23,6 +23,8 @@ const PROVIDER = {
   scvk: { cs: "Severočeské vodovody a kanalizace (SčVK)", en: "SčVK (North Bohemian Water)", short: "SčVK" },
   "vodarna-plzen": { cs: "Vodárna Plzeň", en: "Vodárna Plzeň (Pilsen water)", short: "Vodárna Plzeň" },
   bvk: { cs: "Brněnské vodárny a kanalizace (BVK)", en: "BVK (Brno Water)", short: "BVK" },
+  ovak: { cs: "Ostravské vodárny a kanalizace (OVAK)", en: "OVAK (Ostrava Water)", short: "OVAK" },
+  vas: { cs: "Vodárenská akciová společnost (VAS)", en: "VAS (water company)", short: "VAS" },
   vecr: { cs: "Veolia Energie ČR", en: "Veolia Energie ČR (district heating)", short: "Veolia Energie" },
   ptas: { cs: "Pražská teplárenská", en: "Pražská teplárenská (Prague district heating)", short: "Pražská teplárenská" },
 };

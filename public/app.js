@@ -134,6 +134,10 @@ const zdrojUrl = (z) => SRC_WEB[z] || `https://mapy.veoliavoda.cz/udalosti/?bran
 const srcLabel = (z) => SRC_LABEL[z] || T("mapa Veolie", "Veolia map");
 SRC_LABEL.vecr = "Veolia Energie";
 SRC_LABEL.bvk = "BVK";
+SRC_LABEL.ovak = "OVAK";
+SRC_LABEL.vas = "VAS";
+SRC_WEB.vas = "https://www.vodarenska.cz/odstavky-a-havarie";
+SRC_WEB.ovak = "https://www.ovak.cz/";
 SRC_LABEL.pre = "PREdistribuce";
 SRC_WEB.bvk = "https://mapy.bvk.cz/havarie-odstavky/";
 SRC_WEB.pre = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
@@ -228,7 +232,7 @@ function renderMap() {
 function eventPopup(ev) {
   const label = kindLabel(ev);
   return `${esc(label)}<br>${T("od", "from")} ${esc(ev.kind === "planovana" ? fmtTime(ev.start) : ev.startText === "Zahájeno" ? T("probíhá", "ongoing") : fmtTime(ev.start))}
-    ${T("do", "to")} ${esc(fmtTime(ev.end))}${ev.nzv ? `<br>${T("Náhradní zásobování: ano", "Alternative supply: yes")}` : ""}${ev.clanek ? `<br><a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${T("Podrobnosti", "Details")}</a>` : ""}
+    ${T("do", "to")} ${esc(fmtTime(ev.end))}${ev.description ? `<br><span class="muted">${esc(ev.description.slice(0, 200))}</span>` : ""}${ev.nzv ? `<br>${T("Náhradní zásobování: ano", "Alternative supply: yes")}` : ""}${ev.clanek ? `<br><a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${T("Podrobnosti", "Details")}</a>` : ""}
     <br><a href="${esc(zdrojUrl(ev.zdroj))}" target="_blank" rel="noopener">${T("Zdroj", "Source")}: ${srcLabel(ev.zdroj)}</a>`;
 }
 
@@ -293,7 +297,7 @@ function outageRow(ev) {
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned && u === "voda" ? "calendar" : UTIL[u]?.icon || "alert")}</span>
     <div class="row-main"><div class="row-kind">${esc(kindLabel(ev))}</div>
     <div class="row-title">${ev.clanek ? `<a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
-    <div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${esc(srcLabel(ev.zdroj))}</div></div>
+    ${ev.description && u !== "voda" || ev.description && !ev.addresses.length ? `<div class="row-note meta">${esc(ev.description.length > 140 ? ev.description.slice(0, 137) + "…" : ev.description)}</div>` : ""}<div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${esc(srcLabel(ev.zdroj))}</div></div>
     ${where ? `<button class="go" type="button" data-fly="${where}" aria-label="${T("Ukázat na mapě", "Show on map")}">${ic("map")}</button>` : ""}</li>`;
 }
 
@@ -461,7 +465,7 @@ function renderMine() {
     cls = "s-unknown";
     iconName = "info";
     verdict = T("Pro tuto adresu zatím data nemáme", "We have no data for this address yet");
-    parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně a v oblastech vodáren skupiny Veolia, SčVK a Vodárny Plzeň; teplo u Veolia Energie a Pražské teplárenské, elektřinu u PREdistribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno and the areas of Veolia group, SčVK and Vodárna Plzeň; heating from Veolia Energie and Pražská teplárenská; power from PREdistribuce. More sources are coming – you can turn on alerts already.")}</p>`);
+    parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně, Ostravě a v oblastech vodáren skupiny Veolia, SčVK, VAS a Vodárny Plzeň; teplo u Veolia Energie a Pražské teplárenské, elektřinu u PREdistribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno, Ostrava and the areas of Veolia group, SčVK, VAS and Vodárna Plzeň; heating from Veolia Energie and Pražská teplárenská; power from PREdistribuce. More sources are coming – you can turn on alerts already.")}</p>`);
   }
 
   if (otherHits.length) {
