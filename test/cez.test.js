@@ -113,3 +113,19 @@ test("ČEZ: obce navíc podle hlídaných adres", async () => {
   assert.equal(seen.size, 30);
   assert.ok(Array.from({ length: 15 }, (_, i) => cezExtraDue(many, i * 120000)).every((x) => x.length === 2));
 });
+
+test("starší odběr bez plné adresy: doplní se z RÚIAN podle polohy", async () => {
+  const { refreshCezExtra } = await import("../src/cez.js");
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  await db.prepare("INSERT INTO odbery (id, token, channel, confirmed, created, data) VALUES ('p', 't', 'push', 1, 'x', ?)").bind(JSON.stringify({ nazev: "Dykova 10, Praha", lat: 50.0755, lon: 14.4489, obec: { kod: 554782, nazev: "Praha", cez: false } })).run();
+  const fetcher = async (url) => {
+    if (url.includes("/suggest")) return { suggestions: [{ type: "AdresniMisto", magicKey: "1_1", text: "Dykova 53/10, Vinohrady, 10100 Praha 10" }] };
+    if (url.includes("findAddressCandidates")) return { candidates: [{ address: "Dykova 53/10, Vinohrady, 10100 Praha 10", location: { x: 14.44892, y: 50.07551 } }] };
+    throw new Error("neočekávaný dotaz " + url);
+  };
+  await refreshCezExtra(db, { fetcher });
+  const d = JSON.parse((await db.prepare("SELECT data FROM odbery WHERE id = 'p'").first()).data);
+  assert.equal(d.plna, "Dykova 53/10, Vinohrady, 10100 Praha 10");
+});

@@ -86,6 +86,26 @@ export async function resolveSuggestion(key, text) {
   };
 }
 
+/**
+ * Plná adresa z RÚIAN pro starší odběr, který ji nemá (jen název ve tvaru Veolie „Dykova 10, Praha“
+ * s č. o.): kandidát z našeptávače, jehož bod leží do 30 m od uložené polohy. -> text nebo null.
+ */
+export async function fullAddressNear(nazev, lat, lon, fetcher = fetchJson) {
+  const q = String(nazev || "").replace(/,\s*Praha$/, " Praha");
+  const p = new URLSearchParams({ text: q, f: "json", maxSuggestions: "5" });
+  const s = await fetcher(`${SOE}/suggest?${p}`, { timeoutMs: 6000 });
+  const list = (s.suggestions || []).filter((x) => x.type === "AdresniMisto" && /^1_\d+$/.test(x.magicKey)).slice(0, 2);
+  for (const x of list) {
+    const c = await fetcher(`${SOE}/findAddressCandidates?${new URLSearchParams({ magicKey: x.magicKey, SingleLine: x.text, f: "json", outSR: "4326", maxLocations: "1" })}`, { timeoutMs: 6000 });
+    const cand = (c.candidates || [])[0];
+    if (!cand) continue;
+    const dLat = (cand.location.y - lat) * 111320;
+    const dLon = (cand.location.x - lon) * 111320 * Math.cos((lat * Math.PI) / 180);
+    if (Math.hypot(dLat, dLon) < 30) return cand.address || x.text;
+  }
+  return null;
+}
+
 /** Volný text („Masarykova 12 Brno“) -> nejlepší adresa (pro API a agenty). */
 export async function findAddress(q) {
   const s = (await suggestAddresses(q, 3))[0];

@@ -7,6 +7,7 @@
 import { fetchJson } from "./http.js";
 import { pragueNow } from "./wfs.js";
 import { CEZ_TOWNS } from "./cez-towns.js";
+import { fullAddressNear } from "./ruian.js";
 
 export const CEZ_API = "https://api.bezstavy.cz/cezd/api/inspecttown/";
 export const CEZ_PLANNED_WEB = "https://www.cezdistribuce.cz/cs/pro-zakazniky/potrebuji-vyresit/stavajici-pripojeni/overeni-planovane-odstavky";
@@ -180,6 +181,7 @@ export async function refreshCezExtra(db, { budget = 3, fetcher = fetchJson } = 
   const { results } = await db.prepare("SELECT id, data FROM odbery WHERE confirmed = 1").all();
   const towns = new Map();
   let asked = 0;
+  let plnaDone = false;
   for (const r of results) {
     let d;
     try {
@@ -193,6 +195,20 @@ export async function refreshCezExtra(db, { budget = 3, fetcher = fetchJson } = 
       try {
         const o = await obecForPoint(d.lat, d.lon, fetcher);
         d.obec = o ? { kod: o.kod, nazev: o.nazev, cez: o.cez } : null;
+        await db.prepare("UPDATE odbery SET data = ? WHERE id = ?").bind(JSON.stringify(d), r.id).run();
+      } catch {
+        /* příště */
+      }
+    }
+    // starší odběry bez plné adresy z RÚIAN (č. p., část obce) – bez ní párování elektřiny a tepla
+    // porovnává č. o. z názvu Veolie místo č. p.; jen v běhu bez dotazů na obce, nejvýš jeden odběr
+    // (≤ 3 požadavky – rezerva rozpočtu cronu, ADR 0014)
+    if (!d.plna && d.plnaTried === undefined && d.nazev && d.nazev !== "Moje poloha" && asked === 0 && !plnaDone) {
+      plnaDone = true;
+      try {
+        const plna = await fullAddressNear(d.nazev, d.lat, d.lon, fetcher);
+        if (plna) d.plna = plna;
+        else d.plnaTried = true;
         await db.prepare("UPDATE odbery SET data = ? WHERE id = ?").bind(JSON.stringify(d), r.id).run();
       } catch {
         /* příště */
