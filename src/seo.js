@@ -94,10 +94,28 @@ export function outageRowHtml(ev, lang = "cs") {
 <div class="row-when meta">${esc(when)}${nTxt} · ${who}</div></div></li>`;
 }
 
+const EXTRA_ICON = { voda: "drop-off", teplo: "flame", elektrina: "bolt", plyn: "flame" };
+const EXTRA_NAME = { voda: ["Voda", "Water"], teplo: ["Teplo", "Heating"], elektrina: ["Elektřina", "Power"], plyn: ["Plyn", "Gas"] };
+const EXTRA_WHO = { bvk: "BVK", ovak: "OVAK", vas: "VAS", pre: "PREdistribuce", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
+
+/** Řádek výpadku z dalších zdrojů (teplo, elektřina, vodárny s vlastním zdrojem). */
+export function extraRowHtml(o, lang = "cs") {
+  const en = lang === "en";
+  const i = en ? 1 : 0;
+  const name = o.subUtility === "tepla-voda" ? (en ? "Hot water" : "Teplá voda") : (EXTRA_NAME[o.utility] || ["Služba", "Service"])[i];
+  const kind = o.kind === "planovana" ? (en ? "planned shutdown" : "plánovaná odstávka") : en ? "fault" : "porucha";
+  const when = `${o.start ? `${en ? "since" : "od"} ${shortTime(o.start, lang)}` : en ? "ongoing" : "probíhá"} · ${en ? "end" : "konec"} ${shortTime(o.endEst, lang) || (en ? "not given yet" : "zatím neuveden")}`;
+  const link = en ? o.clanekEn : o.clanek;
+  return `<li class="row out"><span class="badge-ic">${icon(EXTRA_ICON[o.utility] || "alert")}</span><div class="row-main">
+<div class="row-kind">${esc(`${name} – ${kind}`)}</div><div class="row-title">${link ? `<a href="${esc(link)}">${esc(o.place || "")}</a>` : esc(o.place || "")}</div>
+<div class="row-when meta">${esc(when)} · ${esc(EXTRA_WHO[o.provider] || o.provider)}</div></div></li>`;
+}
+
 export function outagesListHtml(data, lang = "cs") {
   const now = data.events.filter((e) => e.kind !== "planovana");
-  if (!now.length) return `<li class="empty">${lang === "en" ? "No water outage is reported right now." : "Teď není hlášený žádný výpadek vody."}</li>`;
-  return now.map((e) => outageRowHtml(e, lang)).join("");
+  const extra = (data.extra?.outages || []).filter((o) => o.status === "probiha");
+  if (!now.length && !extra.length) return `<li class="empty">${lang === "en" ? "No outage is reported right now." : "Teď není hlášený žádný výpadek."}</li>`;
+  return now.map((e) => outageRowHtml(e, lang)).join("") + extra.map((o) => extraRowHtml(o, lang)).join("");
 }
 
 /** Obohatí index.html o aktuální obsah. */
@@ -140,13 +158,13 @@ class SetHtml {
 
 const HOME = {
   cs: {
-    title: "Výpadky vody v Česku – havárie, odstávky, cisterny | vypadlo.cz",
-    desc: "Neteče vám voda? Zadejte adresu a zjistěte, jestli je hlášená havárie nebo plánovaná odstávka, kdy poteče voda a kde je cisterna. Upozornění na výpadek přímo do telefonu.",
+    title: "Výpadky vody, proudu a tepla v Česku – havárie, odstávky, cisterny | vypadlo.cz",
+    desc: "Neteče vám voda nebo nejde proud? Zadejte adresu a zjistěte, jestli je hlášená havárie nebo plánovaná odstávka vody, elektřiny či tepla, kdy skončí a kde je cisterna. Upozornění přímo do telefonu.",
     og: "Zadejte adresu a zjistěte, jestli vám teče voda, do kdy potrvá výpadek a kde je nejbližší cisterna. Upozornění do telefonu.",
   },
   en: {
-    title: "Water outages in Czechia – incidents, shutdowns, tankers | vypadlo.cz",
-    desc: "No water? Enter your address to see whether an incident or planned shutdown is reported, when the water will be back and where the nearest tanker is. Outage alerts on your phone.",
+    title: "Water, power and heating outages in Czechia – incidents, shutdowns, tankers | vypadlo.cz",
+    desc: "No water or power? Enter your address to see whether an incident or a planned water, power or heating shutdown is reported, when it ends and where the nearest tanker is. Alerts on your phone.",
     og: "Enter your address to see whether you have water, how long an outage will last and where the nearest tanker is. Alerts on your phone.",
   },
 };
