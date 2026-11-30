@@ -220,3 +220,21 @@ test("ulice z textu poruchy a seznamy ulic", async () => {
   assert.deepEqual(splitStreets("Pražská a Gočárova"), ["Pražská", "Gočárova"]);
   assert.deepEqual(splitStreets("ul. Na Břehách, Hradecká"), ["Na Břehách", "Hradecká"]);
 });
+
+test("teplo: ČEZ Teplárenská (jen čísla popisná) a párování obec + č. p.", async () => {
+  const { parseCezTeplo, expandCpList } = await import("../src/sources.js");
+  const { hitsOutage } = await import("../src/notify.js");
+  assert.deepEqual(expandCpList("3916, 3917-18, 3910-12"), ["3916", "3917", "3918", "3910", "3911", "3912"]);
+  const [o] = parseCezTeplo('<h3>Chomutov </h3><p>bude dne <strong>30.11.2026 od 9:00 do 15:00 hod.</strong> přerušena dodávka tepla a teplé vody do objektů napojených z <strong>VS 53 Čechova, Chomutov.</strong></p><p> Odstávka se týká objektů: <strong>3916, 3917-18</strong></p><p>Kontakt: dispečink - 603 853 865</p>');
+  assert.equal(o.obec, "Chomutov");
+  assert.equal(o.start, "2026-11-30T09:00");
+  assert.equal(o.endEst, "2026-11-30T15:00");
+  assert.deepEqual(o.addresses.map((a) => a.cp), ["3916", "3917", "3918"]);
+  assert.ok(!/603/.test(o.description || ""), "bez kontaktů");
+  o.lat = 50.4547;
+  o.lon = 13.4155;
+  const sub = { nazev: "Čechova 3917, Chomutov", plna: "Čechova 3917/5, 43001 Chomutov", lat: 50.455, lon: 13.416 };
+  assert.equal(hitsOutage(o, sub), true);
+  assert.equal(hitsOutage(o, { ...sub, plna: "Čechova 3917/5, 43001 Jirkov" }), false, "jiná obec");
+  assert.equal(hitsOutage(o, { ...sub, nazev: "Čechova 1, Chomutov", plna: "Čechova 1/5, 43001 Chomutov" }), false, "jiné č. p.");
+});

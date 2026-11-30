@@ -916,6 +916,77 @@ export async function loadKhp(ctx = {}) {
   return locateByQuery(list.filter((o) => (seen.has(o.uid) ? false : seen.add(o.uid))), ctx.prev?.khp, 6, ctx.geo);
 }
 
+// ---------- teplo: ČEZ Teplárenská (Chomutov, Ústí-Trmice, Hodonín, Mělník…) ----------
+// Stránka „Odstávky a poruchy“: oddíl <h3>Obec</h3> s textem; dotčené objekty jen jako čísla popisná.
+
+export const CEZT_URL = "https://www.cezteplarenska.cz/cs/podpora/poruchy";
+
+/** „3916, 3917-18, 3910-12“ -> ["3916", "3917", "3918", "3910", "3911", "3912"] */
+export function expandCpList(text) {
+  const out = [];
+  for (const part of String(text || "").split(/\s*,\s*/)) {
+    const m = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(part.trim());
+    if (!m) continue;
+    const from = Number(m[1]);
+    let to = from;
+    if (m[2]) to = m[2].length < m[1].length ? Number(m[1].slice(0, m[1].length - m[2].length) + m[2]) : Number(m[2]);
+    if (!(to >= from && to - from <= 40)) to = from;
+    for (let n = from; n <= to; n++) out.push(String(n));
+  }
+  return [...new Set(out)];
+}
+
+export function parseCezTeplo(html) {
+  const out = [];
+  const parts = html.split(/<h3[^>]*>/i).slice(1);
+  for (const part of parts) {
+    const [head, rest = ""] = part.split(/<\/h3>/i);
+    const obec = decode(head).replace(/\s+$/, "");
+    const text = decode(rest.split(/<h[1-3][\s>]/i)[0].slice(0, 6000).replace(/<\/p>|<br\s*\/?>/gi, " "));
+    const dm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*od\s*(\d{1,2})[:.](\d{2})\s*(?:hod\.?\s*)?do\s*(?:(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*)?(\d{1,2})[:.](\d{2})/.exec(text);
+    if (!obec || !dm || obec.length > 40) continue;
+    const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
+    const endDay = dm[8] ? `${dm[8]}-${dm[7].padStart(2, "0")}-${dm[6].padStart(2, "0")}` : day;
+    const objs = expandCpList((/objektů:\s*(\d[\d,\s–-]*)/.exec(text) || [])[1]);
+    const vs = /napojených\s+z\s*(?:[A-ZÚ]{1,4}\s*\d*\s+)?([^,.]+),\s*([^.]+)\./.exec(text);
+    const street = vs ? vs[1].trim() : null;
+    const start = `${day}T${dm[4].padStart(2, "0")}:${dm[5]}`;
+    const what = /teplé vody/i.test(text) && !/tepla a teplé/i.test(text) ? "tepla-voda" : "teplo";
+    out.push({
+      uid: `cezt:${hashKey(`${obec}|${start}|${objs[0] || street || ""}`)}`,
+      provider: "cezt",
+      src: "cezt",
+      utility: "teplo",
+      subUtility: what,
+      kind: /poruch|havári/i.test(text) && !/odstávk/i.test(text) ? "porucha" : "planovana",
+      status: "planovana",
+      place: [street ? `okolí ulice ${street}` : null, obec].filter(Boolean).join(" · "),
+      obec,
+      castObce: null,
+      mestskaCast: null,
+      streets: street ? [street] : [],
+      addressesCount: objs.length,
+      addresses: objs.map((cp) => ({ t: `č. p. ${cp}`, s: null, cp, co: null })),
+      lat: null,
+      lon: null,
+      start,
+      endEst: `${endDay}T${dm[9].padStart(2, "0")}:${dm[10]}`,
+      relief: null,
+      // jen věta o odstávce, bez kontaktů
+      description: (text.split(/Za vzniklé|V případě dotazů|Kontakt/i)[0] || "").replace(/\s*Odstávka se týká objektů:.*$/i, "").trim().slice(0, 300) || null,
+      company: "ČEZ Teplárenská",
+      sourceUrl: CEZT_URL,
+      geoQuery: street ? `${street}, ${obec}` : obec,
+      geoNear: [50.0, 14.5],
+    });
+  }
+  return out;
+}
+
+export async function loadCezTeplo(ctx = {}) {
+  return locateByQuery(parseCezTeplo(await fetchText(CEZT_URL, { timeoutMs: 15000 })), ctx.prev?.cezt, 4, ctx.geo);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -933,6 +1004,7 @@ export const SOURCES = [
   { key: "tb", name: "Teplárny Brno", utility: "teplo", providers: ["tb"], every: 30, offset: 20, load: loadTb, url: TB_URL },
   { key: "nzv", name: "Cisterny vodáren Veolie mimo Prahu", utility: "voda", providers: [], tankers: true, every: 6, offset: 2, load: loadNzv, url: "https://mapy.veoliavoda.cz/udalosti/" },
   { key: "khp", name: "Královéhradecká provozní", utility: "voda", providers: ["khp"], every: 10, offset: 4, load: loadKhp, url: KHP_URL },
+  { key: "cezt", name: "ČEZ Teplárenská", utility: "teplo", providers: ["cezt"], every: 30, offset: 24, load: loadCezTeplo, url: CEZT_URL },
   { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 

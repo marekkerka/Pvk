@@ -142,7 +142,13 @@ function sameStreetTown(ev, h) {
 }
 /** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
 function sameHouse(a, ev, h) {
-  if (!a.cp || !a.s || a.cp !== cpOf(h.plna || h.nazev) || streetOf(h.nazev).toLowerCase() !== a.s.toLowerCase()) return false;
+  if (!a.cp || a.cp !== cpOf(h.plna || h.nazev)) return false;
+  if (!a.s) {
+    // jen číslo popisné (ČEZ Teplárenská): stejná obec a do 5 km
+    const town = String(h.plna || h.nazev || "").toLowerCase().split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
+    return Boolean(ev.obec) && town === ev.obec.toLowerCase() && (!ev.centroid || distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 5000);
+  }
+  if (streetOf(h.nazev).toLowerCase() !== a.s.toLowerCase()) return false;
   if (typeof a.lat === "number") return distanceM(h, a) < 400;
   if (ev.obec === "Praha" && !inPrague(h)) return false;
   return !ev.castObce || !h.plna || h.plna.includes(ev.castObce);
@@ -162,6 +168,8 @@ SRC_LABEL.pltep = "Plzeňská teplárenská";
 SRC_LABEL.eop = "EOP";
 SRC_LABEL.tb = "Teplárny Brno";
 SRC_LABEL.khp = "KHP";
+SRC_LABEL.cezt = "ČEZ Teplárenská";
+SRC_WEB.cezt = "https://www.cezteplarenska.cz/cs/podpora/poruchy";
 SRC_WEB.khp = "https://www.khp.cz/aktuality/aktualni-havarie/";
 SRC_WEB.tb = "https://www.teplarny.cz/cs/odstavky-a-poruchy";
 SRC_WEB.pltep = "https://www.pltep.cz/odstavky/";

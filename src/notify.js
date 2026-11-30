@@ -118,7 +118,7 @@ export async function sendNotification(env, sub, msg) {
   return sendNtfy(sub, msg);
 }
 
-const WHO = { PVK: "PVK", pvk: "PVK", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", khp: "KHP", SCVK: "SčVK", VP: "Vodárna Plzeň", pre: "PRE", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
+const WHO = { PVK: "PVK", pvk: "PVK", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", SCVK: "SčVK", VP: "Vodárna Plzeň", pre: "PRE", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
 /** Kdo výpadek hlásí (do vět): „PVK“, „BVK“…, jinak obecně „vodárna“. */
 export const who = (zdroj, lang = "cs") => (!zdroj ? "PVK" : WHO[zdroj] || (lang === "en" ? "The water company" : "Vodárna"));
 
@@ -181,16 +181,18 @@ export function hitsOutage(o, sub) {
   if (!addrs.length) return streetLevelHit(o, sub);
   const cp = cpOf(sub.plna || sub.nazev);
   const street = streetOf(sub.nazev).toLowerCase();
-  if (!cp || !street) return false;
+  if (!cp) return false;
   const near = typeof o.lat === "number" ? distanceM(here, { lat: o.lat, lon: o.lon }) < 5000 : o.obec === "Praha" && inPrague(here);
   if (!near) return false;
+  const castOk = !o.castObce || !sub.plna || sub.plna.includes(o.castObce);
   return addrs.some(
     (a) =>
       a.cp === cp &&
-      a.s &&
-      a.s.toLowerCase() === street &&
-      (typeof a.lat !== "number" || distanceM(here, a) < 400) &&
-      (!o.castObce || !sub.plna || sub.plna.includes(o.castObce)),
+      castOk &&
+      (a.s
+        ? street && a.s.toLowerCase() === street && (typeof a.lat !== "number" || distanceM(here, a) < 400)
+        : // jen číslo popisné (ČEZ Teplárenská): stejná obec
+          Boolean(o.obec) && subKey(sub).town === o.obec.toLowerCase()),
   );
 }
 

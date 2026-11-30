@@ -28,6 +28,7 @@ const PROVIDER = {
   vas: { cs: "Vodárenská akciová společnost (VAS)", en: "VAS (water company)", short: "VAS" },
   pltep: { cs: "Plzeňská teplárenská", en: "Plzeňská teplárenská (Pilsen district heating)", short: "Plzeňská teplárenská" },
   eop: { cs: "Elektrárny Opatovice (EOP)", en: "EOP (Pardubice and Hradec Králové district heating)", short: "EOP" },
+  cezt: { cs: "ČEZ Teplárenská", en: "ČEZ Teplárenská (district heating)", short: "ČEZ Teplárenská" },
   khp: { cs: "Královéhradecká provozní (KHP)", en: "KHP (Hradec Králové water)", short: "KHP" },
   tb: { cs: "Teplárny Brno", en: "Teplárny Brno (Brno district heating)", short: "Teplárny Brno" },
   vecr: { cs: "Veolia Energie ČR", en: "Veolia Energie ČR (district heating)", short: "Veolia Energie" },
