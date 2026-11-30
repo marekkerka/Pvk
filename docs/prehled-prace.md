@@ -53,6 +53,11 @@ minulá data. Poloha adres z RÚIAN (nejvýš 12 dotazů na běh, paměť mezi b
 - Dvě nezávislé revize kódu (server i klient) → opraveno párování podle ulice (stejnojmenné obce, části
   obce, poloha jen obce), náhradní zásobování u nových vodáren, MCP instrukce a ošetření neplatných dávek.
 
+## Výkon a škálování
+
+- Upozornění: předvýběr výpadků podle oblasti (16× rychlejší pro tisíce odběrů), přepočet jen při změně
+  dat nebo po 10 minutách (méně čtení D1), výchozí stav nového odběru se uloží hned při potvrzení.
+
 ## Pro agenty
 
 - MCP `list_outages` umí elektřinu a teplo a filtr podle obce a služby; `check_address` / `/api/status`

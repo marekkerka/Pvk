@@ -30,7 +30,7 @@ export function sourcesPage({ origin, data, lang = "cs" }) {
       const m = data.extra?.meta?.[src.key] || {};
       // načteno dávno (víc než 3 intervaly) = zdroj teď nejde, ukazujeme poslední stav
       const fresh = m.fetchedAt && Date.now() - Date.parse(m.fetchedAt) < src.every * 3 * 60 * 1000 + 5 * 60 * 1000;
-      return { name: src.name, utility: src.utility, url: src.url, ok: m.ok && fresh, at: m.fetchedAt, count: m.count ?? null, every: src.every, tankers: src.tankers };
+      return { name: lang === "en" && src.nameEn ? src.nameEn : src.name, utility: src.utility, url: src.url, ok: m.ok && fresh, at: m.fetchedAt, count: m.count ?? null, every: src.every, tankers: src.tankers };
     }),
   ];
   const body = `<nav class="crumbs" aria-label="${L("Drobečková navigace", "Breadcrumb")}"><a href="${lang === "en" ? "/en/" : "/"}">${L("Mapa", "Map")}</a> › <span aria-current="page">${L("Zdroje dat", "Data sources")}</span></nav>

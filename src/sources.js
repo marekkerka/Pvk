@@ -994,18 +994,18 @@ export async function loadCezTeplo(ctx = {}) {
  * offset musí být sudý). load(ctx) -> Outage[].
  */
 export const SOURCES = [
-  { key: "vecr", name: "Veolia Energie (teplo)", utility: "teplo", providers: ["vecr", "ptas"], every: 10, offset: 2, load: loadVecr, url: VECR_WEB },
-  { key: "bvk", name: "Brněnské vodárny a kanalizace", utility: "voda", providers: ["bvk"], every: 6, offset: 2, load: loadBvk, url: BVK_WEB },
-  { key: "ovak", name: "Ostravské vodárny a kanalizace", utility: "voda", providers: ["ovak"], every: 6, offset: 4, load: loadOvak, url: OVAK_WEB },
-  { key: "vas", name: "Vodárenská akciová společnost", utility: "voda", providers: ["vas"], every: 10, offset: 6, load: loadVas, url: VAS_ORIGIN + "/odstavky-a-havarie" },
-  { key: "smvak", name: "Severomoravské vodovody a kanalizace", utility: "voda", providers: ["smvak"], every: 10, offset: 8, load: loadSmvak, url: SMVAK + "TroubleView.aspx" },
-  { key: "pltep", name: "Plzeňská teplárenská", utility: "teplo", providers: ["pltep"], every: 30, offset: 12, load: loadPltep, url: PLTEP_URL },
-  { key: "eop", name: "Elektrárny Opatovice (teplo)", utility: "teplo", providers: ["eop"], every: 30, offset: 16, load: loadEop, url: EOP_URL },
-  { key: "tb", name: "Teplárny Brno", utility: "teplo", providers: ["tb"], every: 30, offset: 20, load: loadTb, url: TB_URL },
-  { key: "nzv", name: "Cisterny vodáren Veolie mimo Prahu", utility: "voda", providers: [], tankers: true, every: 6, offset: 2, load: loadNzv, url: "https://mapy.veoliavoda.cz/udalosti/" },
-  { key: "khp", name: "Královéhradecká provozní", utility: "voda", providers: ["khp"], every: 10, offset: 4, load: loadKhp, url: KHP_URL },
-  { key: "cezt", name: "ČEZ Teplárenská", utility: "teplo", providers: ["cezt"], every: 30, offset: 24, load: loadCezTeplo, url: CEZT_URL },
-  { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
+  { key: "vecr", name: "Veolia Energie (teplo)", nameEn: "Veolia Energie (heating)", utility: "teplo", providers: ["vecr", "ptas"], every: 10, offset: 2, load: loadVecr, url: VECR_WEB },
+  { key: "bvk", name: "Brněnské vodárny a kanalizace", nameEn: "Brno water company (BVK)", utility: "voda", providers: ["bvk"], every: 6, offset: 2, load: loadBvk, url: BVK_WEB },
+  { key: "ovak", name: "Ostravské vodárny a kanalizace", nameEn: "Ostrava water company (OVAK)", utility: "voda", providers: ["ovak"], every: 6, offset: 4, load: loadOvak, url: OVAK_WEB },
+  { key: "vas", name: "Vodárenská akciová společnost", nameEn: "Vodárenská akciová společnost (VAS, water)", utility: "voda", providers: ["vas"], every: 10, offset: 6, load: loadVas, url: VAS_ORIGIN + "/odstavky-a-havarie" },
+  { key: "smvak", name: "Severomoravské vodovody a kanalizace", nameEn: "North Moravian water company (SmVaK)", utility: "voda", providers: ["smvak"], every: 10, offset: 8, load: loadSmvak, url: SMVAK + "TroubleView.aspx" },
+  { key: "pltep", name: "Plzeňská teplárenská", nameEn: "Plzeňská teplárenská (Pilsen heating)", utility: "teplo", providers: ["pltep"], every: 30, offset: 12, load: loadPltep, url: PLTEP_URL },
+  { key: "eop", name: "Elektrárny Opatovice (teplo)", nameEn: "EOP (Pardubice and Hradec Králové heating)", utility: "teplo", providers: ["eop"], every: 30, offset: 16, load: loadEop, url: EOP_URL },
+  { key: "tb", name: "Teplárny Brno", nameEn: "Teplárny Brno (Brno heating)", utility: "teplo", providers: ["tb"], every: 30, offset: 20, load: loadTb, url: TB_URL },
+  { key: "nzv", name: "Cisterny vodáren Veolie mimo Prahu", nameEn: "Veolia water tankers outside Prague", utility: "voda", providers: [], tankers: true, every: 6, offset: 2, load: loadNzv, url: "https://mapy.veoliavoda.cz/udalosti/" },
+  { key: "khp", name: "Královéhradecká provozní", nameEn: "Hradec Králové water company (KHP)", utility: "voda", providers: ["khp"], every: 10, offset: 4, load: loadKhp, url: KHP_URL },
+  { key: "cezt", name: "ČEZ Teplárenská", nameEn: "ČEZ Teplárenská (heating)", utility: "teplo", providers: ["cezt"], every: 30, offset: 24, load: loadCezTeplo, url: CEZT_URL },
+  { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 
 /** Plánované odstávky: po konci zmizí (zdroj je maže se zpožděním), po začátku „probíhá“. */

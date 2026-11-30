@@ -627,7 +627,15 @@ function renderStatus() {
   const s = state.data.sources;
   const now = state.data.events.filter((e) => e.kind !== "planovana").length;
   const planned = state.data.events.length - now;
-  if (live) live.innerHTML = `<strong>${plural(now, "výpadek", "výpadky", "výpadků", ["outage", "outages"])}</strong> ${T("teď", "now")} · <strong>${planned}</strong> ${T("plánovaných", "planned")}`;
+  if (live) {
+    // teď podle služby: „voda 21 · teplo 1 · proud 0“
+    const by = {};
+    for (const e of state.data.events) if (e.kind !== "planovana") by[utilOf(e)] = (by[utilOf(e)] || 0) + 1;
+    const parts = Object.keys(UTIL)
+      .filter((k) => k !== "plyn" || by[k])
+      .map((k) => `${ic(UTIL[k].icon)}<strong>${by[k] || 0}</strong> ${T(UTIL[k].cs.toLowerCase(), UTIL[k].en.toLowerCase())}`);
+    live.innerHTML = `${T("Teď", "Now")}: ${parts.join(" · ")} · <strong>${planned}</strong> ${T("plánovaných", "planned")}`;
+  }
   const problems = [];
   if (!s.havarie?.ok) problems.push(T("přehled PVK se nepodařilo načíst", "could not load the PVK list"));
   else if (s.havarie.stale) problems.push(T("přehled PVK je dočasně neaktuální", "the PVK list is temporarily out of date"));
