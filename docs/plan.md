@@ -16,13 +16,14 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
-- [~] Datová vrstva a upozornění: audit čerstvosti a správnosti dat, doručení Web Push (stabilní ID výluk Veolie, limit požadavků při rozesílání, výpadek dílčího zdroje, ČEZ u hlídaných obcí, výpadky celé obce) (Claude – data, 30. 11.)
 - [~] Diagnostika otisku dat: proč cron často nepřeskočí běh beze změny (log `zmena`) → stabilizovat
   pole, snížit CPU lehkých běhů ([ADR 0008](adr/0008-otisk-dat-cron.md)) (Claude, 30. 11.)
 
 ## Na řadě (priorita shora)
 
 ### Data
+- [ ] VAS a další zdroje bez ulic: vytáhnout ulice z popisu („Komenského ulice“, „celá ul. Vinohrady“) do `streets` – přesnější než párování podle obce (ADR 0014)
+- [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
 - [ ] ČEZ: obce mimo 152 ORP i pro adresy hledané na webu (zatím jen hlídané adresy – hotovo)
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
 - [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
@@ -49,6 +50,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. Audit dat a upozornění (ADR 0014): stabilní klíč výluk Veolie, rozpočet požadavků s odkladem a opakováním, výpadek dílčího zdroje, výpadky celé obce, ČEZ u hlídaných obcí, plná adresa starých odběrů
 - [x] 30. 11. ČEZ: obce hlídaných adres mimo základní seznam (obec z RÚIAN podle polohy, meta `cezExtra`, ~1× za 16 min)
 - [x] 30. 11. Otisk dat bez ID událostí Veolie (SčVK mění ID každých 6 min)
 - [x] 30. 11. UX: anglické formáty, „Voda – …“ v seznamu, počty v obci jako na stránce obce, /zdroje jako karty na mobilu, patička 24 px

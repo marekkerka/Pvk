@@ -103,3 +103,20 @@ duplicitních adres (událost s 1 736 adresami) a pomalé řazení – zpracová
   opraveno (cron teď opravdu přeskakuje běhy beze změny; log `zmena` ukazuje, co se změnilo).
 - **Incident ~11:32–11:35 UTC:** web vracel 500 (řádek z cronu omylem i v obsluze webu). Opraveno do 3 minut,
   přidán kouřový test `test/smoke.test.js`.
+
+## 30. 11. večer – audit dat a upozornění (Claude – data, [ADR 0014](adr/0014-spolehlive-upozorneni.md))
+
+Ověřeno na produkci: všechny zdroje `ok`, stáří dat odpovídá rozvrhu; párování adres na živých datech
+(35 vzorků z 18 zdrojů dohledaných jako na webu) – bez skutečné chyby. Opraveno:
+
+- **Opakovaná „Plánovaná výluka“**: mapa Veolie mění ID událostí, stav odběru je teď páruje podle
+  čísla hlášenky. Starý stav se po nasazení převedl bez odeslání zpráv.
+- **Ztracené zprávy při limitu 50 požadavků**: rozesílání dostane zbytek rozpočtu běhu, co se nevejde,
+  odejde o 2 minuty později; neodeslané zprávy se zkusí znovu (max. 3×). Log cronu: `subreq`, `deferred`, `failed`.
+- **Falešné „voda teče“** při výpadku serveru SčVK / Vodárny Plzeň / mapy Veolie – stav se převezme z minula.
+- **Výpadky vody jen pro obec** (VAS, SmVaK, Náchod, Vyškov… ~20 z ~50 regionálních) dřív nikoho
+  neupozornily; teď „⚠️ Možný výpadek vody“, když adresa leží v té obci/části (popis s ulicemi či č. p. musí sedět).
+- **ČEZ u hlídaných adres**: obec se obnovuje každých 8–40 min (dřív až ~100 min); porucha nezmizí jen
+  proto, že uplynul odhad opravy.
+- Drobnosti: SmVaK „Berounská 353: neteče voda*“ → Berounská; „M. Pujmanové“ = Marie Pujmanové;
+  přesný letní čas u připomínek; jazyk push notifikace; starší odběry dostanou plnou adresu z RÚIAN.
