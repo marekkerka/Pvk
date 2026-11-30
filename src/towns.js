@@ -149,7 +149,10 @@ ${prague}
 <section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")} – ${esc(name)}</h2>${list(lang, planned, L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."))}</section>
 <section class="card"><h2>${L("Nedávno skončené", "Recently ended")} – ${esc(name)}</h2>${list(lang, ended.slice(0, 40), L("Zatím tu nemáme zaznamenaný žádný skončený výpadek.", "No ended outage recorded here yet."))}
 <p class="meta">${L("Celkem evidujeme", "In total we have recorded")} ${nf(lang, rows.length)} ${L("výpadků a odstávek v této obci.", "outages and shutdowns in this town.")}</p></section>
-<section class="card"><h2>${L("Další obce a služby", "Other towns and services")}</h2>${utilLinks(lang)}${nearby ? `<p class="links">${nearby}</p>` : ""}</section>`;
+<section class="card"><h2>${L("Další obce a služby", "Other towns and services")}</h2>${utilLinks(lang)}${nearby ? `<p class="links">${nearby}</p>` : ""}</section>
+<section class="card"><h2>${L("Přehled na web obce", "Embed on a town website")}</h2>
+<p class="meta">${L("Obec, spolek nebo správce domu si může aktuální výpadky vložit na svůj web – zdarma, obnovuje se samo:", "Towns, associations or building managers can embed current outages on their website – free and always up to date:")}</p>
+<pre class="embed"><code>${esc(`<iframe src="${origin}/widget/obec/${town.slug}${lang === "en" ? "?lang=en" : ""}" title="${L("Výpadky", "Outages")} – ${town.obec}" width="100%" height="320" style="border:1px solid #dbe2ea;border-radius:8px" loading="lazy"></iframe>`)}</code></pre></section>`;
   return pageShell({
     lang,
     origin,
@@ -239,4 +242,33 @@ ${searchForm(lang)}${utilLinks(lang)}</section>
     nav: "",
     ld: [c.ld],
   });
+}
+
+/** Vložitelný widget pro web obce (iframe): probíhající a nejbližší plánované výpadky. */
+export function townWidget({ origin, town, rows, lang = "cs" }) {
+  const L = mkL(lang);
+  const { running, planned } = split(rows);
+  const items = [...running, ...planned].slice(0, 6);
+  const url = origin + townUrl(town.slug, lang);
+  const li = (r) => {
+    const u = UTIL_PAGES[r.utility] || UTIL_PAGES.voda;
+    const when = r.status === "probiha" ? L("probíhá", "ongoing") + (r.end_est ? ` · ${L("konec", "end")} ${fmtLocal(lang, r.end_est)}` : "") : `${fmtLocal(lang, r.start) || "?"} – ${fmtLocal(lang, r.end_est) || "?"}`;
+    return `<li class="${r.status === "probiha" ? "out" : "plan"}"><span class="u">${esc(u.name[lang === "en" ? 1 : 0])}</span><a href="${esc(origin + articleUrl(r, lang))}" target="_blank" rel="noopener">${esc(r.place || town.obec)}</a><small>${esc(when)}</small></li>`;
+  };
+  const body = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>${esc(L(`Výpadky – ${town.obec}`, `Outages – ${town.obec}`))}</title>
+<style>
+:root{color-scheme:light dark;--ink:#102335;--muted:#586a7d;--line:#dbe2ea;--out:#c4352b;--plan:#a35c00;--bg:#fff;--a:#0868a8}
+@media (prefers-color-scheme:dark){:root{--ink:#e5edf5;--muted:#95a7b9;--line:#233649;--out:#ff7466;--plan:#f0a845;--bg:#121e2b;--a:#5ab4f0}}
+body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+.w{padding:12px 14px}h1{font-size:15px;margin:0 0 8px}ul{list-style:none;margin:0;padding:0}
+li{display:grid;gap:1px;padding:7px 0 7px 10px;border-left:3px solid var(--line);margin:0 0 6px}li.out{border-color:var(--out)}li.plan{border-color:var(--plan)}
+.u{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}a{color:var(--a)}small{color:var(--muted)}
+.empty{color:var(--muted);margin:0 0 6px}.f{margin-top:8px;font-size:12px;color:var(--muted)}
+</style></head><body><div class="w">
+<h1>${esc(L(`Výpadky vody, proudu a tepla – ${town.obec}`, `Water, power and heating outages – ${town.obec}`))}</h1>
+${items.length ? `<ul>${items.map(li).join("")}</ul>` : `<p class="empty">${L("Teď není hlášený žádný výpadek ani plánovaná odstávka.", "No outage or planned shutdown is reported right now.")}</p>`}
+<p class="f"><a href="${esc(url)}" target="_blank" rel="noopener">${L("Všechny výpadky a upozornění na vaši adresu", "All outages and alerts for your address")}</a> · vypadlo.cz</p>
+</div></body></html>`;
+  return new Response(body, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120", "X-Embeddable": "1" } });
 }

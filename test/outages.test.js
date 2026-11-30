@@ -70,3 +70,12 @@ test("statistiky ze všech zdrojů", async () => {
     assert.match(html, /BVK/);
   }
 });
+
+test("widget pro web obce", async () => {
+  const { townWidget } = await import("../src/towns.js");
+  const res = townWidget({ origin: "https://vypadlo.cz", town: { obec: "Brno", slug: "brno" }, rows: [{ id: 5, utility: "voda", kind: "porucha", status: "probiha", place: "Pohankova · Brno", obec: "Brno", start: "2026-11-30T08:00", end_est: "2026-11-30T15:00", first_seen: "2026-11-30T07:00:00Z" }] });
+  assert.equal(res.headers.get("X-Embeddable"), "1");
+  const html = await res.text();
+  assert.match(html, /Pohankova/);
+  assert.match(html, /https:\/\/vypadlo\.cz\/obec\/brno/);
+});

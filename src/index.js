@@ -13,7 +13,7 @@ import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
 import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
 import { collectOutages, recordOutages } from "./outages.js";
 import { articleUrl, articlePage } from "./articles.js";
-import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, UTIL_PAGES } from "./towns.js";
+import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES } from "./towns.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
@@ -396,6 +396,15 @@ async function route(request, env, ctx) {
     if (path.endsWith("/")) return Response.redirect(origin + townUrl(town.slug, lang), 301);
     return townPage({ origin, lang, town, rows: await townRows(env.DB, town.obec), towns });
   }
+  // widget pro weby obcí: /widget/obec/<slug>
+  const widgetM = /^\/widget\/obec\/([a-z0-9-]{1,80})$/.exec(path);
+  if (env.DB && widgetM) {
+    const towns = await townsCached(env.DB);
+    const town = towns.find((t) => t.slug === widgetM[1]);
+    if (!town) return notFound(env, url);
+    const r = await cached(`widget:${town.slug}`, 60 * 1000, 10 * 60 * 1000, () => townRows(env.DB, town.obec));
+    return townWidget({ origin, town, rows: r.value, lang: url.searchParams.get("lang") === "en" ? "en" : "cs" });
+  }
   const utilKey = Object.keys(UTIL_PAGES).find((k) => UTIL_PAGES[k].cs === path || UTIL_PAGES[k].en === path);
   if (env.DB && utilKey) {
     const lang = path.startsWith("/en/") ? "en" : "cs";
@@ -450,6 +459,12 @@ function withSecurityHeaders(res) {
   if (!(res.headers.get("Content-Type") || "").includes("text/html")) return res;
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  // widget pro weby obcí se smí vložit do cizí stránky (iframe)
+  if (res.headers.get("X-Embeddable") === "1") {
+    out.headers.delete("X-Frame-Options");
+    out.headers.delete("X-Embeddable");
+    out.headers.set("Content-Security-Policy", "frame-ancestors *");
+  }
   return out;
 }
 

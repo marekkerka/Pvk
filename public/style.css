@@ -301,3 +301,4 @@ footer nav a { font-weight: 650; }
 .row-note { margin-top: 2px; }
 .map-ic.util { width: 26px; height: 26px; } .map-ic.util .ic { width: 14px; height: 14px; }
 .map-ic.util.out { background: var(--out); } .map-ic.util.plan { background: var(--plan); }
+.embed { white-space: pre-wrap; word-break: break-all; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 13px; }
