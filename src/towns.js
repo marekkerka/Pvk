@@ -202,6 +202,7 @@ export function utilityPage({ origin, lang = "cs", utility, rows }) {
 <section class="card place-status ${running.length ? "bad" : planned.length ? "plan" : "ok"}">
 <div class="status-line"><span class="badge-ic">${icon(u.icon)}</span><h1>${esc(headline)}</h1></div>
 <p class="meta">${L("Zdroje", "Sources")}: ${esc(sources)}. ${L("Kontrolujeme průběžně, neoficiální přehled.", "Checked continuously; unofficial overview.")}</p>
+<p class="meta"><a href="${{ voda: L("/netece-voda-co-delat", "/en/no-water-what-to-do"), elektrina: L("/nejde-proud-co-delat", "/en/power-outage-what-to-do"), teplo: L("/netopi-teplo-co-delat", "/en/no-heating-what-to-do") }[utility]}">${L("Co dělat při výpadku", "What to do during an outage")} →</a></p>
 ${searchForm(lang)}
 ${towns.length ? `<p class="links">${towns.slice(0, 40).map(([t, n]) => `<a href="${esc(townUrl(slugify(t), lang))}">${esc(t)}</a> <span class="muted">(${n})</span>`).join(" · ")}</p>` : ""}
 </section>

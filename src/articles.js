@@ -241,7 +241,13 @@ ${row.description ? `<p class="meta" style="margin-top:8px">${L("Upřesnění zd
 
 <section class="card"><h2>${active ? L("Co dělat", "What to do") : L("Po obnovení dodávky", "After the supply is restored")}</h2><ul class="checklist">
 ${(TIPS[row.utility] || TIPS.jine)[row.kind === "planovana" && active ? 0 : active ? 1 : 2][lang === "en" ? 1 : 0]}
-</ul>${row.utility === "voda" ? `<p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/no-water-what-to-do" : "/netece-voda-co-delat"}">${L("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")}</a></p>` : ""}</section>
+</ul>${
+  {
+    voda: `<p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/no-water-what-to-do" : "/netece-voda-co-delat"}">${L("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")}</a></p>`,
+    elektrina: `<p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/power-outage-what-to-do" : "/nejde-proud-co-delat"}">${L("Celý postup, co dělat, když nejde proud", "Full guide: what to do in a power outage")}</a></p>`,
+    teplo: `<p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/no-heating-what-to-do" : "/netopi-teplo-co-delat"}">${L("Celý postup, co dělat, když netopí topení", "Full guide: what to do without heating")}</a></p>`,
+  }[row.utility] || ""
+}</section>
 
 <section class="card"><h2>${L("V souvislostech", "In context")}</h2><p>${esc(context.join(" "))}</p>
 ${ctx.related?.length ? `<h3 style="margin-top:14px">${L("Další výpadky v okolí", "Other outages nearby")}</h3><ul class="hist">${ctx.related.map((r) => `<li><a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang))}</a></li>`).join("")}</ul>` : ""}

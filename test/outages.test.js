@@ -79,3 +79,12 @@ test("widget pro web obce", async () => {
   assert.match(html, /Pohankova/);
   assert.match(html, /https:\/\/vypadlo\.cz\/obec\/brno/);
 });
+
+test("návody proud a teplo", async () => {
+  const { utilityGuidePage } = await import("../src/guides.js");
+  for (const u of ["elektrina", "teplo"]) for (const lang of ["cs", "en"]) {
+    const html = await utilityGuidePage({ origin: "https://vypadlo.cz", utility: u, lang, rows: [{ status: "probiha" }, { status: "planovana" }] }).text();
+    assert.match(html, /<h1>/);
+    assert.match(html, lang === "cs" ? /1 probíhající výpadek/ : /1 ongoing outage/);
+  }
+});
