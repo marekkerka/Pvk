@@ -54,7 +54,8 @@ export function parseVecr(gj) {
       const g = f.geometry;
       if (q.FORMAT === "C" && g?.type === "Point") centroid = [g.coordinates[1], g.coordinates[0]];
       if (q.FORMAT === "S") {
-        const h = parseHouse(q.OM_ADRESY || q.ULICE);
+        const h = parseHouse(String(q.OM_ADRESY || q.ULICE || "").replace(/,?\s*9999\/\s*,?/, ", "));
+        if (h.cp === "9999") h.cp = null;
         const a = { t: q.OM_ADRESY || q.ULICE || "", s: h.s || q.ULICE || null, cp: h.cp, co: h.co };
         if (g?.type === "Point") Object.assign(a, { lat: g.coordinates[1], lon: g.coordinates[0] });
         if (!addresses.some((x) => x.t === a.t)) addresses.push(a);
@@ -139,25 +140,38 @@ const LINE_RE = new RegExp(`^(.+?)\\s+(${NUM}(?:\\s*,\\s*${NUM})*)\\s*,?\\s*(.*)
 
 /** Řádky lokality PRE -> adresy [{t, s, cp, co}] a poznámky (rozvaděče, parcely…). */
 export function parsePreLines(lines) {
-  // pokračování seznamu čísel na dalším řádku („842, 968“) připojíme k předchozí ulici
+  const NUMS = /^(?:č\.\s?p\.\s?|čp\.\s?)?(\d+(?:\/\d+\w?)?\w?(?:[\s,]+\d+(?:\/\d+\w?)?\w?)*)/;
   const merged = [];
-  for (const l of lines) {
-    if (/^\d/.test(l) && merged.length && /^\d+(?:\/\d+\w?)?(?:\s*,\s*\d+(?:\/\d+\w?)?)*,?$/.test(l)) merged[merged.length - 1] = merged[merged.length - 1].replace(/,?\s*$/, ", ") + l;
-    else merged.push(l);
+  for (const raw of lines) {
+    const l = raw.trim();
+    // pokračování seznamu čísel na dalším řádku („842, 968“, „2220, parc. č. …“, „čp. 3383“)
+    const cont = /^(?:č\.\s?p\.\s?|čp\.\s?)?\d/.test(l) ? NUMS.exec(l) : null;
+    if (cont && merged.length && !/^\d+\.\s/.test(l)) {
+      const nums = cont[1];
+      const rest = l.slice(cont[0].length).replace(/^[\s,]+/, "");
+      merged[merged.length - 1] = merged[merged.length - 1].replace(/,?\s*$/, ", ") + nums + (rest ? `, ${rest}` : "");
+    } else merged.push(l);
   }
   const addresses = [];
   const notes = [];
+  // falešné „ulice“: technické poznámky, objekty, zastávky…
+  const NOT_STREET = /\b(ZBVO|ZNBO|TS|SP\d*|parc|ID|zastávk\w*|objekt\w*|křižovatk\w*|garáž\w*|areál\w*)\b|\sx\s|^(č\.|ev\.)/i;
   for (const raw of merged) {
-    const l = raw.replace(/,\s*$/, "").trim();
-    const m = LINE_RE.exec(l);
-    if (!m || /^(zbvo|znbo|sp\d|ts\b|parc|ev\.)/i.test(l) || /\d$/.test(m[1]) || /\b(ZBVO|ZNBO|TS|SP\d*|č\.|parc)\b|\sx\s/i.test(m[1]) || /^0/.test(m[2])) {
+    let l = raw.replace(/,\s*$/, "").trim();
+    // „Werichova č.p.1184 (SP5 …)“ -> „Werichova 1184 (SP5 …)“
+    l = l.replace(/\s+(?:č\.\s?p\.|čp\.)\s*(?=\d)/gi, " ");
+    // „Františky Zelenkové objekt - A1, B1, C1, 3383“ -> ulice + čísla popisná na konci (označení objektů vynecháme)
+    const obj = /^(.+?)\s+objekt\w*\b.*?((?:,\s*\d{2,5}(?:\/\d+\w?)?)+)\s*$/i.exec(l);
+    if (obj && !/\d/.test(obj[1])) l = `${obj[1].trim()} ${obj[2].replace(/^,\s*/, "")}`;
+    const m = /^(.+?)\s+(\d+(?:\/\d+[a-zA-Z]?)?[a-zA-Z]?(?:[\s,]+\d+(?:\/\d+[a-zA-Z]?)?[a-zA-Z]?)*)\s*,?\s*(.*)$/.exec(l);
+    if (!m || /^(zbvo|znbo|sp\d|ts\b|parc|ev\.)/i.test(l) || /\d$/.test(m[1]) || NOT_STREET.test(m[1]) || /^0/.test(m[2])) {
       notes.push(l);
       continue;
     }
-    const street = m[1].replace(/,$/, "").trim();
-    for (const n of m[2].split(/\s*,\s*/)) {
+    const street = m[1].replace(/[,\s]+$/, "").trim();
+    for (const n of m[2].split(/[\s,]+/).filter(Boolean)) {
       const [cp, co] = n.split("/");
-      if (!addresses.some((a) => a.s === street && a.cp === cp)) addresses.push({ t: `${street} ${n}`, s: street, cp, co: co || null });
+      if (!addresses.some((a) => a.s === street && a.cp === cp && (a.co || null) === (co || null))) addresses.push({ t: `${street} ${n}`, s: street, cp, co: co || null });
     }
     if (m[3]) notes.push(`${street}: ${m[3].replace(/^[-–]\s*/, "")}`);
   }
@@ -685,7 +699,11 @@ function groupHeat(rows, { provider, company, sourceUrl }) {
   for (const r of rows) {
     const key = [r.obec, r.start, r.end, r.info || ""].join("|");
     if (!groups.has(key)) groups.set(key, { ...r, addresses: [] });
-    for (const a of expandHouse(r.addr)) if (!groups.get(key).addresses.some((x) => x.t === a.t)) groups.get(key).addresses.push(a);
+    for (const a of expandHouse(r.addr.trim())) {
+      a.t = a.t.trim();
+      a.s = a.s ? a.s.trim() : a.s;
+      if (!groups.get(key).addresses.some((x) => x.t === a.t)) groups.get(key).addresses.push(a);
+    }
   }
   return [...groups.values()].map((g) => {
     const streets = [...new Set(g.addresses.map((a) => a.s).filter(Boolean))];
@@ -729,11 +747,16 @@ export function parsePltep(html) {
 
 export function parseEop(html) {
   const rows = [];
-  for (const c of tableRows(html)) {
-    if (c.length < 4) continue;
-    const start = czLooseDateTime(c[2]);
+  // komentáře pryč (EOP má v řádku zakomentovanou buňku s obcí – nesmí na ní záviset počet sloupců)
+  for (const c of tableRows(html.replace(/<!--[\s\S]*?-->/g, ""))) {
+    if (c.length < 3) continue;
+    const start = czLooseDateTime(c[c.length - 2]);
     if (!start) continue;
-    rows.push({ addr: c[0].replace(/,\s*[^,]+$/, ""), obec: c[1] || c[0].split(",").pop().trim(), start, end: czLooseDateTime(c[3]), info: "" });
+    const full = c[0].replace(/\s+,/g, ",").trim();
+    const parts = full.split(/\s*,\s*/);
+    const obec = parts.length > 1 ? parts[parts.length - 1] : "Pardubice";
+    const addr = (parts.length > 1 ? parts.slice(0, -1).join(", ") : full).trim();
+    rows.push({ addr, obec, start, end: czLooseDateTime(c[c.length - 1]), info: "" });
   }
   return groupHeat(rows, { provider: "eop", company: "Elektrárny Opatovice (EOP)", sourceUrl: EOP_URL });
 }
@@ -802,7 +825,8 @@ export function parseTbList(html) {
     const range = parseCzRange(cellText(/news__date">([\s\S]*?)<\/div>/.exec(body)?.[1] || ""));
     if (!title || !range?.from) continue;
     const addr = title.replace(/^(havarijní|plánovaná|neplánovaná)?\s*(odstávka|porucha|havárie)\s*(tepla|teplé vody|TUV|ÚT|vytápění)?\s*[-–:,]?\s*/i, "").trim();
-    const h = expandHouse(addr)[0];
+    const houses = addr ? expandHouse(addr) : [];
+    const h = houses[0] || {};
     out.push({
       uid: `tb:${(/\/cs\/([a-z0-9-]+)/.exec(m[1]) || [])[1] || hashKey(title + range.from)}`,
       provider: "tb",
@@ -816,8 +840,8 @@ export function parseTbList(html) {
       castObce: null,
       mestskaCast: null,
       streets: h.s ? [h.s] : [],
-      addressesCount: addr ? 1 : 0,
-      addresses: addr ? [{ t: addr, s: h.s, cp: h.cp, co: h.co }] : [],
+      addressesCount: houses.length,
+      addresses: houses.map((x) => ({ t: x.t, s: x.s, cp: x.cp, co: x.co })),
       lat: null,
       lon: null,
       start: `${range.from}T00:00`,
@@ -840,7 +864,7 @@ export function applyTbDetail(o, html) {
   o.description = (body.charAt(0).toUpperCase() + body.slice(1)).slice(0, 400);
   const st = /od\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*(?:od\s*)?(\d{1,2}):(\d{2})/.exec(body);
   if (st) o.start = `${st[3]}-${st[2].padStart(2, "0")}-${st[1].padStart(2, "0")}T${st[4].padStart(2, "0")}:${st[5]}`;
-  if (/teplé vody|TUV/i.test(body) && !/vytápění|topení|ústřední|\bÚT\b|tepla a teplé/i.test(body)) o.subUtility = "tepla-voda";
+  if (/teplé (užitkové )?vody|\bTUV\b/i.test(body) && !/vytápění|topení|ústřední|\bÚT\b|tepla a teplé/i.test(body)) o.subUtility = "tepla-voda";
   return o;
 }
 
