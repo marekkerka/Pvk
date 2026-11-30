@@ -207,12 +207,46 @@ export function hitsAddress(ev, sub) {
 }
 
 /** Stav jedné adresy vůči aktuálním datům. */
+// Předvýběr podle oblasti: obdélník kolem adres každého výpadku (počítá se jednou za běh pro data),
+// odběr mimo obdélník + rezervu se vůbec neporovnává s jednotlivými adresami.
+const BOXES = new WeakMap();
+function boxOf(points, margin) {
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  for (const p of points) {
+    if (typeof p.lat !== "number" || typeof p.lon !== "number") continue;
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lon < minLon) minLon = p.lon;
+    if (p.lon > maxLon) maxLon = p.lon;
+  }
+  return minLat === Infinity ? null : [minLat - margin, maxLat + margin, minLon - margin * 1.5, maxLon + margin * 1.5];
+}
+function prepared(data) {
+  let p = BOXES.get(data);
+  if (!p) {
+    // voda z mapy Veolie: shoda do 40 m -> rezerva ~1 km
+    const events = (data.events || []).map((ev) => ({ ev, box: boxOf(ev.addresses || [], 0.01) }));
+    // další zdroje: s adresami bez polohy nebo jen podle ulice (okruh až 12 km) -> rezerva ~15 km; bez polohy vždy
+    const extra = (data.extra?.outages || []).map((o) => {
+      const pts = [...(o.addresses || []), { lat: o.lat, lon: o.lon }];
+      const allCoords = (o.addresses || []).length > 0 && o.addresses.every((a) => typeof a.lat === "number");
+      return { o, box: boxOf(pts, allCoords ? 0.01 : 0.14) };
+    });
+    p = { events, extra };
+    BOXES.set(data, p);
+  }
+  return p;
+}
+const inBox = (b, here) => !b || (here.lat >= b[0] && here.lat <= b[1] && here.lon >= b[2] && here.lon <= b[3]);
+
 export function computeState(sub, data) {
   const here = { lat: sub.lat, lon: sub.lon };
+  const prep = prepared(data);
 
   let running = null;
   const planned = [];
-  for (const ev of data.events || []) {
+  for (const { ev, box } of prep.events) {
+    if (!box || !inBox(box, here)) continue;
     if (!hitsAddress(ev, sub)) continue;
     if (ev.kind === "planovana") planned.push({ id: ev.id, start: ev.start, end: ev.end, zdroj: ev.zdroj });
     else if (!running) running = { id: ev.id, end: ev.end, nzv: ev.nzv, kind: ev.kind, zdroj: ev.zdroj };
@@ -236,7 +270,8 @@ export function computeState(sub, data) {
 
   // další zdroje: vodárny s vlastním zdrojem doplní vodu, ostatní služby zvlášť podle uid
   const util = {};
-  for (const o of data.extra?.outages || []) {
+  for (const { o, box } of prep.extra) {
+    if (!inBox(box, here)) continue;
     if (!hitsOutage(o, sub)) continue;
     const approx = !(o.addresses || []).length || undefined; // jen podle ulice (zdroj neuvádí čísla domů)
     if (o.utility === "voda") {

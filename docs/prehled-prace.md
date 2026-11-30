@@ -30,6 +30,7 @@ minulá data. Poloha adres z RÚIAN (nejvýš 12 dotazů na běh, paměť mezi b
   městské části Prahy ukazují i proud a teplo; odkazy z patičky, článků a úvodní stránky.
 - Návody „Nejde proud – co dělat“ a „Netopí topení – co dělat“ (cs/en) s aktuálním počtem výpadků.
 - Hlídané adresy: víc adres s upozorněním, přepínání jedním klepnutím na kartě adresy.
+- Stránka „Zdroje dat“ `/zdroje` (stav všech zdrojů); v menu „Obce“ místo „Praha“.
 - Widget pro weby obcí `/widget/obec/<slug>` (kód pro vložení je na stránce obce) – zpětné odkazy pro SEO.
 - Obrázek pro sdílení na sociálních sítích (og:image, česky i anglicky).
 - Statistiky: sekce „Voda, proud a teplo v celém Česku“ (služby, obce, provozovatelé, kdy začínají poruchy).
