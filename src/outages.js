@@ -80,7 +80,7 @@ export function fromVeoliaEvents(events, havarie = []) {
 const COLS = ["provider", "utility", "kind", "status", "place", "obec", "cast_obce", "mestska_cast", "streets", "addresses_count", "lat", "lon", "start", "end_est", "relief", "description", "source_url"];
 
 function toRow(o) {
-  return {
+  const row = {
     provider: o.provider,
     utility: o.utility,
     kind: o.kind,
@@ -99,6 +99,9 @@ function toRow(o) {
     description: o.description,
     source_url: o.sourceUrl,
   };
+  // D1 neumí navázat undefined
+  for (const k of Object.keys(row)) if (row[k] === undefined) row[k] = null;
+  return row;
 }
 
 const tankerCount = (relief) => {
@@ -140,6 +143,24 @@ export async function recordOutages(db, outages, { providers, now = new Date() }
   const ukoncene = [];
   const seen = new Set();
 
+  // Některé vodárny při přegenerování mapy mění i číslo hlášenky (VZ) – stejný výpadek pak má nové uid.
+  // Aktivní záznam, který v datech chybí a má stejného poskytovatele, druh, začátek, konec a místo,
+  // proto převezme nové uid (článek i jeho adresa zůstanou).
+  const sig = (r) => [r.provider, r.kind, r.start, r.end_est, r.place].join("|");
+  const curUids = new Set(outages.map((o) => o.uid));
+  const orphans = new Map();
+  for (const r of active) if (!curUids.has(r.uid) && fed.has(r.provider)) orphans.set(sig(r), r);
+  const rekeyed = new Set();
+  for (const o of outages) {
+    if (byUid.has(o.uid)) continue;
+    const r = orphans.get(sig(toRow(o)));
+    if (!r) continue;
+    orphans.delete(sig(r));
+    rekeyed.add(r.id);
+    stmts.push(db.prepare("UPDATE vypadky SET uid = ? WHERE id = ?").bind(o.uid, r.id));
+    byUid.set(o.uid, { ...r, uid: o.uid });
+  }
+
   for (const o of outages) {
     if (seen.has(o.uid)) continue;
     seen.add(o.uid);
@@ -174,7 +195,7 @@ export async function recordOutages(db, outages, { providers, now = new Date() }
 
   // zmizelo ze zdroje -> ukončeno (nebo zrušeno, když plánovaná odstávka ještě nezačala)
   for (const r of active) {
-    if (seen.has(r.uid) || !fed.has(r.provider)) continue;
+    if (seen.has(r.uid) || rekeyed.has(r.id) || !fed.has(r.provider)) continue;
     const cancelled = r.status === "planovana" && r.start && r.start > nowLocal;
     const status = cancelled ? "zrusena" : "ukoncena";
     stmts.push(db.prepare("UPDATE vypadky SET status = ?, ended_at = ?, updated_at = ? WHERE id = ?").bind(status, nowIso, nowIso, r.id));

@@ -144,6 +144,27 @@ export async function recordHistory(db, data, now = new Date()) {
         .all();
       for (const r of results) known.set(r.event_id, r);
     }
+    // nové číslo hlášenky u stejné výluky (VZ mění hlášenky při přegenerování) -> přejmenovat starý záznam
+    const fresh1h = new Date(now - 3600 * 1000).toISOString();
+    const unknown = events.filter((ev) => !known.has(veoliaKey(ev)) && ev.start);
+    if (unknown.length) {
+      const starts = [...new Set(unknown.map((ev) => ev.start))].slice(0, 90);
+      const { results: cand } = await db
+        .prepare(`SELECT event_id, kind, start, end, adres, nzv, last_seen FROM vyluky WHERE last_seen > ? AND start IN (${starts.map(() => "?").join(",")})`)
+        .bind(fresh1h, ...starts)
+        .all();
+      const allKeys = new Set(ids);
+      const pool = new Map();
+      for (const r of cand) if (!allKeys.has(r.event_id)) pool.set([r.kind, r.start, r.end, r.adres].join("|"), r);
+      for (const ev of unknown) {
+        const k = [ev.kind, ev.start, ev.end, ev.addresses.length].join("|");
+        const r = pool.get(k);
+        if (!r) continue;
+        pool.delete(k);
+        stmts.push(db.prepare("UPDATE vyluky SET event_id = ? WHERE event_id = ?").bind(veoliaKey(ev), r.event_id));
+        known.set(veoliaKey(ev), { ...r, event_id: veoliaKey(ev) });
+      }
+    }
     const done = new Set();
     for (const ev of events) {
       const key = veoliaKey(ev);
