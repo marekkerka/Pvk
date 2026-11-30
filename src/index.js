@@ -370,7 +370,7 @@ async function route(request, env, ctx) {
     const [logs, obecCount, streetCount, avg, related] = await env.DB.batch([
       env.DB.prepare("SELECT at, typ, data FROM vypadky_log WHERE vypadek_id = ? ORDER BY at, id").bind(row.id),
       env.DB.prepare("SELECT count(*) + 1 AS n FROM vypadky WHERE obec = ? AND utility = ? AND first_seen < ?").bind(row.obec, row.utility, row.first_seen),
-      env.DB.prepare("SELECT count(*) + 1 AS n FROM vypadky WHERE obec = ? AND utility = ? AND first_seen < ? AND streets LIKE ?").bind(row.obec, row.utility, row.first_seen, `%"${street}"%`),
+      env.DB.prepare("SELECT count(*) + 1 AS n FROM vypadky WHERE obec = ? AND utility = ? AND first_seen < ? AND EXISTS (SELECT 1 FROM json_each(vypadky.streets) WHERE json_each.value = ?)").bind(row.obec, row.utility, row.first_seen, street),
       env.DB.prepare("SELECT avg((julianday(ended_at) - julianday(first_seen)) * 24) AS h FROM vypadky WHERE obec = ? AND utility = ? AND status = 'ukoncena' AND kind != 'planovana'").bind(row.obec, row.utility),
       env.DB.prepare("SELECT id, place, obec, utility, kind, status, start, first_seen FROM vypadky WHERE id != ? AND obec = ? ORDER BY first_seen DESC LIMIT 6").bind(row.id, row.obec),
     ]);

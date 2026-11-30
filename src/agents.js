@@ -6,7 +6,7 @@
 
 import { getData, allTankers } from "./data.js";
 import { searchAddresses, normalizeQuery } from "./wfs.js";
-import { distanceM, hitsAddress, hitsOutage } from "./notify.js";
+import { distanceM, hitsAddress, hitsOutage, streetOf } from "./notify.js";
 import { findAddress } from "./ruian.js";
 
 // pokrytí počítá index.js (potřebuje data a D1); nastaví se při startu, aby nevznikl cyklický import
@@ -67,9 +67,9 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     if (o.utility === "voda") (o.status === "planovana" ? planned : running).push({ typ: o.status === "planovana" ? KIND_LABEL.planovana : KIND_LABEL.probiha, provozovatel: o.provider, od: o.start, do: o.endEst, nahradniZasobovani: Boolean(o.relief?.nahradniZasobovani) });
     else ostatniSluzby.push(item);
   }
-  const street = addr.nazev.replace(/\s+\d+[a-zA-Z]?,.*$/, "");
-  const streetAffected = data.events.some(
-    (ev) => ev.kind !== "planovana" && ev.addresses.some((a) => a.adresa.startsWith(street + " ") && a.adresa !== addr.nazev),
+  const street = streetOf(addr.nazev);
+  const streetAffected = Boolean(street) && data.events.some(
+    (ev) => ev.kind !== "planovana" && ev.addresses.some((a) => streetOf(a.adresa) === street && a.adresa !== addr.nazev && distanceM(here, a) < 2000),
   );
   const tankers = allTankers(data)
     .filter((t) => typeof t.lat === "number")
@@ -245,7 +245,8 @@ const META_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_CAPS = "io.modelcontextprotocol/clientCapabilities";
 const SERVER_INFO = { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Česku", version: VERSION, websiteUrl: "https://vypadlo.cz" };
 const INSTRUCTIONS =
-  "Neoficiální data o výpadcích vody v Česku (Praha – PVK – a vodárny skupiny Veolia; elektřina, plyn a teplo se připravují). " +
+  "Neoficiální data o výpadcích vody, elektřiny a tepla v Česku: voda (PVK, vodárny skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP), elektřina (PREdistribuce – Praha), teplo (Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP); plyn a ČEZ zatím ne. " +
+  "check_address vrací vodu v polích vypadek/planovaneVyluky a teplo a elektřinu v poli ostatniSluzby; list_outages umí filtr obce a služby. " +
   "Pro konkrétní adresu použij check_address. Když vrátí pokryti: false, pro danou oblast data nemáme. Časy jsou místní (Europe/Prague). " +
   "Unofficial Czech utility outage data; use check_address for a specific address.";
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
@@ -263,7 +264,7 @@ const MCP_TOOLS = [
     name: "check_address",
     title: "Stav vody na adrese",
     description:
-      "Zjistí, jestli na adrese v Česku teče voda: probíhající výpadek a jeho předpokládaný konec, plánované výluky a nejbližší cisterny s pitnou vodou. / Checks whether tap water is available at an address in Czechia.",
+      "Zjistí stav adresy v Česku: jestli teče voda (probíhající výpadek, předpokládaný konec, plánované výluky, nejbližší cisterny) a výpadky tepla a elektřiny (ostatniSluzby). / Checks water, power and heating outages at an address in Czechia.",
     inputSchema: {
       type: "object",
       properties: { adresa: { type: "string", description: "Adresa, např. „Bellušova 50, Praha“ nebo „Masarykova 12, Brno“" } },
@@ -345,7 +346,8 @@ const rpc = (id, result) => ({ jsonrpc: "2.0", id, result });
 
 /** Zpracuje jednu zprávu. Vrací {reply, http} nebo null pro notifikace. */
 async function handleRpc(msg, env, headers) {
-  const { id, method, params } = msg || {};
+  if (!msg || typeof msg !== "object" || Array.isArray(msg)) return { reply: { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } }, http: 400 };
+  const { id, method, params } = msg;
   if (id === undefined || id === null) return null; // notifikace – bez odpovědi
   try {
     if (!msg || msg.jsonrpc !== "2.0" || typeof method !== "string") throw new RpcError(-32600, "Invalid Request", 400);

@@ -131,8 +131,9 @@ const hitsHome = (ev, h) =>
 /** Zdroj bez čísel domů (SmVaK, KHP…): stejná obec a ulice, do 3 km. */
 const normStreet = (x) => String(x || "").toLowerCase().replace(/^nám\.\s*/, "náměstí ").replace(/\s+/g, " ").trim();
 function sameStreetTown(ev, h) {
-  if ((ev.match || []).length || !(ev.streets || []).length || !ev.obec || !h.plna || isPoint(h) || !ev.centroid) return false;
-  const plna = String(h.plna).toLowerCase();
+  const full = h.plna || h.nazev; // „Moje poloha“ přes /api/reverse má jen „Ulice č, Obec“
+  if ((ev.match || []).length || !(ev.streets || []).length || !ev.obec || !full || isPoint(h) || !ev.centroid) return false;
+  const plna = String(full).toLowerCase();
   const street = normStreet(streetOf(h.nazev));
   const town = plna.split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
   if (!street || town !== ev.obec.toLowerCase() || !ev.streets.some((x) => normStreet(x) === street)) return false;
@@ -200,6 +201,7 @@ function extraToEvent(o) {
     match: o.addresses || [],
     streets: o.streets || [],
     geoCoarse: o.geoCoarse,
+    nzv: Boolean(o.relief?.nahradniZasobovani),
     obec: o.obec,
     castObce: o.castObce,
     addressesCount: o.addressesCount,
@@ -456,8 +458,12 @@ function renderMine() {
   const street = isPoint(h) ? "" : streetOf(h.nazev);
   const exact = [];
   const sameStreet = [];
+  const approxHits = new Set(); // shoda jen podle ulice (zdroj neuvádí čísla domů)
   for (const ev of state.data.events) {
-    if (hitsHome(ev, h)) exact.push(ev);
+    if (hitsHome(ev, h)) {
+      exact.push(ev);
+      if (!ev.addresses.length && !(ev.match || []).length) approxHits.add(ev);
+    }
     else if (street && ev.addresses.some((a) => streetOf(a.adresa) === street && distanceM(h, a) < 1500)) sameStreet.push(ev);
   }
   const isW = (e) => utilOf(e) === "voda";
@@ -519,6 +525,9 @@ function renderMine() {
     parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně, Ostravě a v oblastech vodáren skupiny Veolia, SčVK, SmVaK, VAS, KHP a Vodárny Plzeň; teplo u Veolia Energie, Pražské teplárenské, Plzeňské teplárenské, Tepláren Brno a EOP, elektřinu u PREdistribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno, Ostrava and the areas of Veolia group, SčVK, SmVaK, VAS, KHP and Vodárna Plzeň; heating from Veolia Energie, Pražská teplárenská, Plzeňská teplárenská, Teplárny Brno and EOP; power from PREdistribuce. More sources are coming – you can turn on alerts already.")}</p>`);
   }
 
+  if ([...running, ...planned, ...otherHits].some((e) => approxHits.has(e))) {
+    parts.push(`<p class="meta">${ic("info")} ${T("Výpadek se týká vaší ulice – zdroj neuvádí čísla domů, rozsah si ověřte v odkazu.", "The outage affects your street – the source lists no house numbers, check the extent via the link.")}</p>`);
+  }
   if (otherHits.length) {
     parts.push(`${running.length || planned.length ? `<p class="meta">${T("Na adrese je hlášené i:", "Also reported at this address:")}</p>` : ""}<ul class="rows">${otherHits.map(outageRow).join("")}</ul>`);
   }

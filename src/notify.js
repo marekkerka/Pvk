@@ -137,7 +137,7 @@ const inPrague = (p) => p.lat > 49.94 && p.lat < 50.18 && p.lon > 14.22 && p.lon
  * Obec ověříme v plné adrese z RÚIAN („…, 73801 Frýdek-Místek“).
  */
 export function streetLevelHit(o, sub) {
-  if (!o.obec || !(o.streets || []).length || !sub.plna) return false;
+  if (!o.obec || !(o.streets || []).length || !(sub.plna || sub.nazev)) return false;
   // bez polohy výpadku nepárujeme (stejnojmenné obce a ulice v jiném kraji)
   if (typeof o.lat !== "number") return false;
   const k = subKey(sub);
@@ -161,7 +161,7 @@ const SUB_KEYS = new WeakMap();
 function subKey(sub) {
   let k = SUB_KEYS.get(sub);
   if (!k) {
-    const plna = String(sub.plna || "").toLowerCase();
+    const plna = String(sub.plna || sub.nazev || "").toLowerCase(); // bez plné adresy aspoň „Ulice č, Obec“
     k = { street: normStreet(streetOf(sub.nazev)), town: plna.split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim(), plna };
     SUB_KEYS.set(sub, k);
   }

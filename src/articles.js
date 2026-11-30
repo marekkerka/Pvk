@@ -87,7 +87,14 @@ const listJoin = (lang, items) => {
 };
 const hoursBetween = (a, b) => (Date.parse(b) - Date.parse(a)) / 3600000;
 /** Místní „YYYY-MM-DDTHH:MM“ (Praha) -> ISO (přibližně, pro výpočet délky). */
-const localToIso = (local) => (local ? new Date(`${local}:00+01:00`).toISOString() : null);
+const localToIso = (local) => {
+  if (!local) return null;
+  // letní čas zhruba od konce března do konce října
+  const m = Number(local.slice(5, 7));
+  const d = Number(local.slice(8, 10));
+  const summer = (m > 3 && m < 10) || (m === 3 && d >= 25) || (m === 10 && d < 25);
+  return new Date(`${local.slice(0, 16)}:00${summer ? "+02:00" : "+01:00"}`).toISOString();
+};
 
 /** Titulek článku podle stavu. */
 export function articleTitle(row, lang) {
@@ -139,7 +146,7 @@ export function articleLead(row, lang, now = new Date()) {
     const dur = row.ended_at && s ? fmtDuration(lang, Math.max(0, hoursBetween(s, row.ended_at))) : null;
     return `Dodávka ${u.cs[0]} v lokalitě ${loc}${streetTxt ? ` (${streetTxt})` : ""} by už měla být obnovena. ${row.kind === "planovana" ? "Plánovaná odstávka" : "Výpadek"} začal ${start || fmtIso(lang, row.first_seen)} a z přehledu (${who}) zmizel ${fmtIso(lang, row.ended_at)}${dur ? `, trval tedy asi ${dur}` : ""}.`;
   }
-  return `${row.kind === "kvalita" ? `${cap(who)} hlásí problém s kvalitou ${u.cs[0]}` : `Dodávka ${u.cs[0]} je přerušená`} v lokalitě ${loc} pro ${n}${streetTxt ? ` v ulicích ${streetTxt}` : ""}${start ? ` od ${start}` : ""}. ${end ? (row.end_est < pragueLocal(now) ? `Předpokládaný konec (${end}) už uplynul a obnovení zatím ohlášené není.` : `Konec se předpokládá ${end}.`) : "Předpokládaný konec zatím nebyl zveřejněn."}${relief?.cisterny?.length ? ` V okolí ${plural(lang, relief.cisterny.length, ["je cisterna", "jsou cisterny", "je cisteren"], [])} s pitnou vodou.` : relief?.nahradniZasobovani ? " Náhradní zásobování je zajištěno." : ""}`;
+  return `${row.kind === "kvalita" ? `${cap(who)} hlásí problém s kvalitou ${u.cs[0]}` : `Dodávka ${u.cs[0]} je přerušená`} v lokalitě ${loc} pro ${n}${streetTxt ? ` v ulicích ${streetTxt}` : ""}${start ? ` od ${start}` : ""}. ${end ? (row.end_est < pragueLocal(now) ? `Předpokládaný konec (${end}) už uplynul a obnovení zatím ohlášené není.` : `Konec se předpokládá ${end}.`) : "Předpokládaný konec zatím nebyl zveřejněn."}${relief?.cisterny?.length ? ` V okolí ${relief.cisterny.length >= 2 && relief.cisterny.length <= 4 ? "jsou" : "je"} ${plural(lang, relief.cisterny.length, ["cisterna", "cisterny", "cisteren"], [])} s pitnou vodou.` : relief?.nahradniZasobovani ? " Náhradní zásobování je zajištěno." : ""}`;
 }
 
 /** Text položky časové osy. */
