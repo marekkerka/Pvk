@@ -5,7 +5,7 @@
 import { allTankers } from "./data.js";
 import { SPRITE, icon, siteHeader, siteFooter } from "./icons.js";
 import { fmtLocal } from "./i18n.js";
-import { slimStringify } from "./http.js";
+import { slimStringify, compactForClient } from "./http.js";
 
 export const SITE_NAME = "vypadlo.cz – výpadky vody v Česku";
 
@@ -187,7 +187,7 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
     `<link rel="alternate" type="application/json" href="/api/data" title="Aktuální data (JSON)" />`,
   ];
   if (data) head.push(`<script type="application/ld+json">${jsonLd(origin, data)}</script>`);
-  if (data) head.push(`<script>window.__INITIAL_DATA__=${slimStringify(data).replace(/</g, "\\u003c")}</script>`);
+  if (data) head.push(`<script>window.__INITIAL_DATA__=${slimStringify(compactForClient(data)).replace(/</g, "\\u003c")}</script>`);
   if (env.CF_BEACON_TOKEN) {
     head.push(
       `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: env.CF_BEACON_TOKEN })}'></script>`,

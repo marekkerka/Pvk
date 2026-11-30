@@ -48,3 +48,14 @@ export function slimStringify(data) {
     return typeof v === "number" && !Number.isInteger(v) ? Math.round(v * 1e5) / 1e5 : v;
   });
 }
+
+/**
+ * Kompaktní tvar pro vlastní web (/api/data?compact=1 a data v HTML): adresy událostí jako
+ * pole [adresa, lat, lon] místo objektů. Veřejné /api/data zůstává beze změny.
+ */
+export function compactForClient(data) {
+  return {
+    ...data,
+    events: (data.events || []).map(({ addresses, ...ev }) => ({ ...ev, a: (addresses || []).map((x) => [x.adresa, x.lat, x.lon]) })),
+  };
+}

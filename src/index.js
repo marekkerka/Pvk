@@ -1,6 +1,6 @@
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
-import { slimStringify } from "./http.js";
+import { slimStringify, compactForClient } from "./http.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
@@ -148,7 +148,7 @@ async function route(request, env, ctx) {
   if (path === "/api/data") {
     const raw = await getData();
     const { data } = await dataWithLinks(env, raw);
-    return json(data, { maxAge: 30, slim: true, headers: { "Server-Timing": serverTiming(raw) } });
+    return json(url.searchParams.get("compact") === "1" ? compactForClient(data) : data, { maxAge: 30, slim: true, headers: { "Server-Timing": serverTiming(raw) } });
   }
 
   if (path === "/api/search") {

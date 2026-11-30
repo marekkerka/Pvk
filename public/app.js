@@ -197,6 +197,8 @@ function extraToEvent(o) {
 }
 /** Data ze serveru: výpadky z dalších zdrojů převedeme na stejný tvar jako události vodáren. */
 function ingest(data) {
+  // kompaktní adresy [adresa, lat, lon] -> objekty
+  for (const ev of data.events || []) if (ev.a && !ev.addresses) ev.addresses = ev.a.map(([adresa, lat, lon]) => ({ adresa, lat, lon }));
   data.events = [...(data.events || []), ...(data.extra?.outages || []).map(extraToEvent)];
   return data;
 }
@@ -850,7 +852,7 @@ fetch("/api/config")
 // ---------- data ----------
 async function refresh() {
   try {
-    const res = await fetch("/api/data", { cache: "no-store" });
+    const res = await fetch("/api/data?compact=1", { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const first = !state.data;
     state.data = ingest(await res.json());
