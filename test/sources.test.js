@@ -177,3 +177,18 @@ test("teplo: Plzeňská teplárenská a EOP", async () => {
   assert.deepEqual(eop[0].addresses.map((a) => a.t), ["Nerudova 1668", "Macanova 2424", "Macanova 2425"]);
   assert.equal(eop[0].endEst, "2026-11-30T13:00");
 });
+
+test("teplo: Teplárny Brno", async () => {
+  const { parseTbList, applyTbDetail, parseCzRange } = await import("../src/sources.js");
+  assert.deepEqual(parseCzRange("27. lis 2026 - 1. pro 2026"), { from: "2026-11-27", to: "2026-12-01" });
+  const [o] = parseTbList(`<a href="https://www.teplarny.cz/cs/havarijni-odstavka-malinovskeho-namesti-2" class="news__item"><div class="news__date">27. lis 2026 - 1. pro 2026</div><div class="news__category"> Odstávky </div><h3>Havarijní odstávka Malinovského náměstí 2</h3></a>
+<a href="https://www.teplarny.cz/cs/vykop-x" class="news__item"><div class="news__date">1. pro 2026</div><div class="news__category"> Výkopové práce </div><h3>Výkop Lidická</h3></a>`);
+  assert.equal(o.uid, "tb:havarijni-odstavka-malinovskeho-namesti-2");
+  assert.equal(o.kind, "porucha");
+  assert.equal(o.addresses[0].t, "Malinovského náměstí 2");
+  assert.equal(o.endEst, "2026-12-01T23:59");
+  applyTbDetail(o, "<p>Vážení občané,</p><p>je od 27. 11. 2026 od 16:00 hodin přerušena dodávka teplé vody z důvodu havárie na rozvodech TUV.</p><p>Zákaznická linka</p>");
+  assert.equal(o.start, "2026-11-27T16:00");
+  assert.equal(o.subUtility, "tepla-voda");
+  assert.match(o.description, /^Je od 27/);
+});

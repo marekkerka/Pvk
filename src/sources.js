@@ -705,6 +705,98 @@ export async function loadEop(ctx = {}) {
   return locateAddresses(parseEop(await fetchText(EOP_URL, { timeoutMs: 15000 })), ctx.prev?.eop, 15, ctx.geo);
 }
 
+// ---------- teplo: Teplárny Brno ----------
+// Seznam „Výkopy, odstávky a poruchy“ (kategorie Odstávky) – termín po dnech a adresa v titulku.
+// Detail (text oznámení) stahujeme jen u nových položek: upřesní čas začátku a teplo × teplá voda.
+
+export const TB_URL = "https://www.teplarny.cz/cs/odstavky-a-poruchy";
+const CZ_MON = { led: 1, úno: 2, bře: 3, dub: 4, kvě: 5, čvn: 6, čvc: 7, srp: 8, zář: 9, říj: 10, lis: 11, pro: 12 };
+
+/** „27. lis 2026 - 1. pro 2026“ -> {from: "2026-11-27", to: "2026-12-01"} */
+export function parseCzRange(text) {
+  const parts = [...String(text || "").matchAll(/(\d{1,2})\.\s*([a-záéíóúůýčďěňřšťž]{3})[a-záéíóúůýčďěňřšťž]*\s*(\d{4})?/gi)];
+  if (!parts.length) return null;
+  const year = parts.find((x) => x[3])?.[3];
+  const d = (x) => {
+    const m = CZ_MON[x[2].toLowerCase()];
+    return m && (x[3] || year) ? `${x[3] || year}-${String(m).padStart(2, "0")}-${x[1].padStart(2, "0")}` : null;
+  };
+  return { from: d(parts[0]), to: d(parts[parts.length - 1]) };
+}
+
+export function parseTbList(html) {
+  const out = [];
+  for (const m of html.matchAll(/<a href="([^"]+)" class="news__item">([\s\S]*?)<\/a>/g)) {
+    const body = m[2];
+    const cat = cellText(/news__category">([\s\S]*?)<\/div>/.exec(body)?.[1] || "");
+    if (!/odstávk|poruch|havári/i.test(cat)) continue;
+    const title = cellText(/<h3>([\s\S]*?)<\/h3>/.exec(body)?.[1] || "");
+    const range = parseCzRange(cellText(/news__date">([\s\S]*?)<\/div>/.exec(body)?.[1] || ""));
+    if (!title || !range?.from) continue;
+    const addr = title.replace(/^(havarijní|plánovaná|neplánovaná)?\s*(odstávka|porucha|havárie)\s*(tepla|teplé vody|TUV|ÚT|vytápění)?\s*[-–:,]?\s*/i, "").trim();
+    const h = expandHouse(addr)[0];
+    out.push({
+      uid: `tb:${(/\/cs\/([a-z0-9-]+)/.exec(m[1]) || [])[1] || hashKey(title + range.from)}`,
+      provider: "tb",
+      src: "tb",
+      utility: "teplo",
+      subUtility: "teplo",
+      kind: /havarijní|porucha|havári/i.test(title) ? "porucha" : "planovana",
+      status: "planovana",
+      place: `${addr || title} · Brno`,
+      obec: "Brno",
+      castObce: null,
+      mestskaCast: null,
+      streets: h.s ? [h.s] : [],
+      addressesCount: addr ? 1 : 0,
+      addresses: addr ? [{ t: addr, s: h.s, cp: h.cp, co: h.co }] : [],
+      lat: null,
+      lon: null,
+      start: `${range.from}T00:00`,
+      endEst: `${range.to || range.from}T23:59`,
+      relief: null,
+      description: null,
+      company: "Teplárny Brno",
+      sourceUrl: m[1].startsWith("http") ? m[1] : `https://www.teplarny.cz${m[1]}`,
+    });
+  }
+  return out;
+}
+
+/** Text oznámení -> upřesnění (čas začátku, teplá voda × teplo, popis). */
+export function applyTbDetail(o, html) {
+  const text = decode(html.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/<\/p>|<br\s*\/?>/gi, " "));
+  const i = text.indexOf("Vážení");
+  const body = (i >= 0 ? text.slice(i) : "").split(/Zákaznická\s+linka/)[0].replace(/^Vážení[^,]*,\s*/, "").trim();
+  if (!body) return o;
+  o.description = (body.charAt(0).toUpperCase() + body.slice(1)).slice(0, 400);
+  const st = /od\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*(?:od\s*)?(\d{1,2}):(\d{2})/.exec(body);
+  if (st) o.start = `${st[3]}-${st[2].padStart(2, "0")}-${st[1].padStart(2, "0")}T${st[4].padStart(2, "0")}:${st[5]}`;
+  if (/teplé vody|TUV/i.test(body) && !/vytápění|topení|ústřední|\bÚT\b|tepla a teplé/i.test(body)) o.subUtility = "tepla-voda";
+  return o;
+}
+
+export async function loadTb(ctx = {}) {
+  const list = parseTbList(await fetchText(TB_URL, { timeoutMs: 15000 }));
+  const prev = new Map((ctx.prev?.tb || []).map((o) => [o.uid, o]));
+  let details = 3;
+  for (const o of list) {
+    const p = prev.get(o.uid);
+    if (p?.detailed) {
+      Object.assign(o, { description: p.description, start: p.start, subUtility: p.subUtility, detailed: true });
+      continue;
+    }
+    if (details-- <= 0) continue;
+    try {
+      applyTbDetail(o, await fetchText(o.sourceUrl, { timeoutMs: 10000 }));
+      o.detailed = true;
+    } catch {
+      /* příště */
+    }
+  }
+  return locateAddresses(list, ctx.prev?.tb, 5, ctx.geo);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -719,6 +811,7 @@ export const SOURCES = [
   { key: "smvak", name: "Severomoravské vodovody a kanalizace", utility: "voda", providers: ["smvak"], every: 10, offset: 8, load: loadSmvak, url: SMVAK + "TroubleView.aspx" },
   { key: "pltep", name: "Plzeňská teplárenská", utility: "teplo", providers: ["pltep"], every: 30, offset: 12, load: loadPltep, url: PLTEP_URL },
   { key: "eop", name: "Elektrárny Opatovice (teplo)", utility: "teplo", providers: ["eop"], every: 30, offset: 16, load: loadEop, url: EOP_URL },
+  { key: "tb", name: "Teplárny Brno", utility: "teplo", providers: ["tb"], every: 30, offset: 20, load: loadTb, url: TB_URL },
   { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 

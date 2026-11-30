@@ -139,6 +139,8 @@ SRC_LABEL.vas = "VAS";
 SRC_LABEL.smvak = "SmVaK";
 SRC_LABEL.pltep = "Plzeňská teplárenská";
 SRC_LABEL.eop = "EOP";
+SRC_LABEL.tb = "Teplárny Brno";
+SRC_WEB.tb = "https://www.teplarny.cz/cs/odstavky-a-poruchy";
 SRC_WEB.pltep = "https://www.pltep.cz/odstavky/";
 SRC_WEB.eop = "https://www.eop.cz/odstavky-a-poruchy";
 SRC_WEB.smvak = "https://ps.smvak.cz/TroubleView.aspx";
@@ -480,7 +482,7 @@ function renderMine() {
     cls = "s-unknown";
     iconName = "info";
     verdict = T("Pro tuto adresu zatím data nemáme", "We have no data for this address yet");
-    parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně, Ostravě a v oblastech vodáren skupiny Veolia, SčVK, SmVaK, VAS a Vodárny Plzeň; teplo u Veolia Energie, Pražské teplárenské, Plzeňské teplárenské a EOP, elektřinu u PREdistribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno, Ostrava and the areas of Veolia group, SčVK, SmVaK, VAS and Vodárna Plzeň; heating from Veolia Energie, Pražská teplárenská, Plzeňská teplárenská and EOP; power from PREdistribuce. More sources are coming – you can turn on alerts already.")}</p>`);
+    parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně, Ostravě a v oblastech vodáren skupiny Veolia, SčVK, SmVaK, VAS a Vodárny Plzeň; teplo u Veolia Energie, Pražské teplárenské, Plzeňské teplárenské, Tepláren Brno a EOP, elektřinu u PREdistribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno, Ostrava and the areas of Veolia group, SčVK, SmVaK, VAS and Vodárna Plzeň; heating from Veolia Energie, Pražská teplárenská, Plzeňská teplárenská, Teplárny Brno and EOP; power from PREdistribuce. More sources are coming – you can turn on alerts already.")}</p>`);
   }
 
   if (otherHits.length) {
