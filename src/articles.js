@@ -288,6 +288,7 @@ ${ctx.related?.length ? `<h3 style="margin-top:14px">${L("Další výpadky v oko
     modified: row.updated_at,
     ogType: "article",
     // výpadky bez adres (jen polygon) jsou pro hledající málo konkrétní
-    robots: row.addresses_count > 0 ? "index, follow" : "noindex, follow",
+    // bez adres i bez ulic a obce by článek neměl obsah; zdroje bez čísel domů (SmVaK, VAS, KHP) uvádějí obec a ulice
+    robots: row.addresses_count > 0 || (row.obec && streetsOf(row).length) || (row.obec && row.description) ? "index, follow" : "noindex, follow",
   });
 }

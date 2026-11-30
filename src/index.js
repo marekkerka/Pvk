@@ -273,7 +273,7 @@ async function route(request, env, ctx) {
       for (const r of results) urls.push({ loc: origin + eventUrl(r), lastmod: r.last_seen.slice(0, 10), priority: "0.5" });
     }
     if (env.DB) {
-      const { results } = await env.DB.prepare("SELECT id, place, obec, updated_at FROM vypadky WHERE addresses_count > 0 ORDER BY id DESC LIMIT 20000").all();
+      const { results } = await env.DB.prepare("SELECT id, place, obec, updated_at FROM vypadky WHERE (addresses_count > 0 OR (obec IS NOT NULL AND (streets != '[]' OR description IS NOT NULL))) AND status != 'zrusena' ORDER BY id DESC LIMIT 20000").all();
       for (const r of results) {
         urls.push({ loc: origin + articleUrl(r, "cs"), lastmod: r.updated_at.slice(0, 10), priority: "0.6" });
         urls.push({ loc: origin + articleUrl(r, "en"), lastmod: r.updated_at.slice(0, 10), priority: "0.4" });
