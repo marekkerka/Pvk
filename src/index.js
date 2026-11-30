@@ -198,8 +198,17 @@ async function route(request, env, ctx) {
       {
         ok: Object.values(data.sources).every((s) => s.ok && !s.archived),
         sources: data.sources,
+        // další zdroje (teplo, elektřina, vodárny s vlastním zdrojem): ok, stáří a počet výpadků
+        extra: Object.fromEntries(
+          Object.entries(data.extra?.meta || {}).map(([k, m]) => [k, { ok: m.ok, count: m.count ?? null, ageS: m.fetchedAt ? Math.round((Date.now() - Date.parse(m.fetchedAt)) / 1000) : null, error: m.error || undefined }]),
+        ),
         timing: data.timing,
-        counts: { events: data.events.length, havarie: data.havarie.length, cisterny: data.havarie.reduce((n, h) => n + h.cisterny.length, 0) },
+        counts: {
+          events: data.events.length,
+          havarie: data.havarie.length,
+          cisterny: data.havarie.reduce((n, h) => n + h.cisterny.length, 0) + (data.extra?.tankers?.length || 0),
+          dalsiVypadky: data.extra?.outages?.length || 0,
+        },
         notifications: {
           push: pushEnabled(env),
           email: emailEnabled(env),
