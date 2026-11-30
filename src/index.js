@@ -416,7 +416,8 @@ async function route(request, env, ctx) {
       }
     }
     if (data) data = (await dataWithLinks(env, data)).data;
-    return enhanceIndex(assetRes, { origin, data, env, lang });
+    const towns = env.DB ? await townsCached(env.DB).catch(() => []) : [];
+    return enhanceIndex(assetRes, { origin, data, env, lang, towns });
   }
 
   return env.ASSETS.fetch(request);

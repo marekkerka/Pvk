@@ -170,7 +170,7 @@ const HOME = {
   },
 };
 
-export function enhanceIndex(response, { origin, data, env, lang = "cs" }) {
+export function enhanceIndex(response, { origin, data, env, lang = "cs", towns = [] }) {
   const H = HOME[lang];
   const self = lang === "en" ? `${origin}/en/` : `${origin}/`;
   const head = [
@@ -210,6 +210,14 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs" }) {
       .on("[data-en]", { element: (el) => el.setInnerContent(el.getAttribute("data-en"), { html: true }) })
       .on("[data-en-placeholder]", { element: (el) => el.setAttribute("placeholder", el.getAttribute("data-en-placeholder")) })
       .on("[data-en-aria]", { element: (el) => el.setAttribute("aria-label", el.getAttribute("data-en-aria")) });
+  }
+  if (towns.length) {
+    const base = lang === "en" ? "/en/town/" : "/obec/";
+    const chips = towns
+      .slice(0, 24)
+      .map((t) => `<a href="${base}${esc(t.slug)}">${esc(lang === "en" && t.obec === "Praha" ? "Prague" : t.obec)}</a>`)
+      .join(" ");
+    rw = rw.on("#townChips", new SetHtml(`${chips} <a href="${lang === "en" ? "/en/towns" : "/obce"}">${lang === "en" ? "All towns" : "Všechny obce"} →</a>`));
   }
   if (data) {
     rw = rw
