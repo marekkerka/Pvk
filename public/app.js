@@ -643,7 +643,7 @@ function renderSubscribe(message = "") {
 
   if (sub && sub.channel === "push") {
     box.innerHTML = `<strong>${T("Upozornění zapnutá na tomto zařízení", "Alerts are on for this device")}</strong>
-      <p class="note">${T("Ozveme se, jen když se tu něco stane: začne výpadek, změní se jeho konec, přijede cisterna, je plánovaná výluka nebo voda znovu poteče.", "We only notify you when something happens here: an outage starts, its end changes, a tanker arrives, a shutdown is planned or the water is back.")}</p>
+      <p class="note">${T("Ozveme se, jen když se tu něco stane: začne výpadek vody, proudu nebo tepla, změní se jeho konec, přijede cisterna, je ohlášená odstávka (a večer předem připomeneme) nebo je služba zpět.", "We only notify you when something happens here: a water, power or heating outage starts, its end changes, a tanker arrives, a shutdown is announced (with a reminder the evening before) or the service is back.")}</p>
       <p class="actions-row"><button class="btn secondary" data-test-push>${T("Poslat zkušební upozornění", "Send a test alert")}</button>
       <button class="btn secondary" data-unsub>${T("Zrušit upozornění", "Turn off alerts")}</button></p>${msg}`;
     return;
@@ -660,8 +660,8 @@ function renderSubscribe(message = "") {
     return;
   }
 
-  const what = `<p class="note">${T("Přijde upozornění, když tu začne výpadek, změní se odhad konce, poblíž přijede cisterna, je plánovaná výluka nebo voda znovu poteče. Bez registrace, zrušíte jedním klepnutím.", "You get an alert when an outage starts here, the estimated end changes, a tanker arrives nearby, a shutdown is planned or the water is back. No sign-up; turn it off with one tap.")}</p>`;
-  const cta = `${ic("bell")}${state.homeRunning ? T("Dát vědět, až voda poteče", "Tell me when the water is back") : T("Upozornit mě na výpadky tady", "Alert me about outages here")}`;
+  const what = `<p class="note">${T("Přijde upozornění, když tu začne výpadek vody, proudu nebo tepla, změní se odhad konce, poblíž přijede cisterna nebo je ohlášená odstávka – a večer předem vám ji připomeneme. Bez registrace, zrušíte jedním klepnutím.", "You get an alert when a water, power or heating outage starts here, the estimated end changes, a tanker arrives nearby or a shutdown is announced – with a reminder the evening before. No sign-up; turn it off with one tap.")}</p>`;
+  const cta = `${ic("bell")}${state.homeRunning ? T("Dát vědět, až to zase půjde", "Tell me when it's back") : T("Upozornit mě na výpadky tady", "Alert me about outages here")}`;
   const alt = [];
   if (config.ntfy) alt.push(`<button class="linkish" data-sub-ntfy>${T("aplikaci ntfy", "the ntfy app")}</button>`);
   if (config.email) alt.push(`<button class="linkish" data-show-email>e-mail</button>`);
