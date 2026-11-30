@@ -64,7 +64,7 @@ test("převzetí zdroje z minulého stavu a zapojení do jednotného modelu", as
   // zdroj s chybou -> jeho výpadky se neukončí (provider se nepředá)
   const bad = collectOutages({ sources: {}, extra: { outages: prevList, meta: { vecr: { ok: false } } } });
   assert.equal(bad.providers.length, 0);
-  assert.ok(SOURCES.every((s) => s.providers?.length));
+  assert.ok(SOURCES.every((s) => s.tankers || s.providers?.length));
 });
 
 test("elektřina: tabulka PREdistribuce bez osobních údajů", async () => {

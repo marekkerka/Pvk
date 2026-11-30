@@ -188,6 +188,11 @@ export function computeState(sub, data) {
       tankers.push({ key: cleanAddr(c.adresa), adresa: cleanAddr(c.adresa), typ: c.typ, instalovano: !!c.instalovano, dist: Math.round(dist), lat: c.lat, lon: c.lon });
     }
   }
+  for (const c of data.extra?.tankers || []) {
+    if (typeof c.lat !== "number") continue;
+    const dist = distanceM(here, c);
+    if (dist <= TANKER_RADIUS_M) tankers.push({ key: c.id || cleanAddr(c.adresa), adresa: cleanAddr(c.adresa), typ: c.typ, instalovano: !!c.instalovano, dist: Math.round(dist), lat: c.lat, lon: c.lon });
+  }
   tankers.sort((a, b) => a.dist - b.dist);
 
   // další zdroje: vodárny s vlastním zdrojem doplní vodu, ostatní služby zvlášť podle uid

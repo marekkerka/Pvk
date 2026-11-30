@@ -195,9 +195,10 @@ const streetOf = (nazev) => String(nazev || "").replace(/,.*$/, "").replace(/\s+
 
 function allTankers() {
   if (!state.data) return [];
-  return state.data.havarie.flatMap((h) =>
-    h.cisterny.map((c) => ({ ...c, havarie: h })),
-  );
+  const pvk = state.data.havarie.flatMap((h) => h.cisterny.map((c) => ({ ...c, havarie: h })));
+  // cisterny dalších vodáren (mapa Veolie mimo Prahu) – bez vazby na konkrétní havárii
+  const other = (state.data.extra?.tankers || []).map((t) => ({ ...t, havarie: { adresa: srcLabel(t.zdroj) === T("mapa Veolie", "Veolia map") ? T("vodárna", "water company") : srcLabel(t.zdroj) } }));
+  return [...pvk, ...other];
 }
 
 // ---------- vykreslení ----------
@@ -369,7 +370,7 @@ function renderTankers() {
       (t) => `<li class="row tank"><span class="badge-ic">${ic("truck")}</span><div class="row-main">
         <div class="row-kind">${t.instalovano ? T("Na místě", "On site") : T("Na cestě", "On the way")} · ${esc(t.typ || T("cisterna", "tanker"))}</div>
         <div class="row-title">${esc(t.adresa.replace(/^P\d+,\s*/, ""))}</div>
-        <div class="row-when meta">${state.home && isFinite(t.dist) ? T(`${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · `, `${fmtDist(t.dist)} away, about ${walkMin(t.dist)} min walk · `) : ""}${T("havárie", "incident")} ${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
+        <div class="row-when meta">${state.home && isFinite(t.dist) ? T(`${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · `, `${fmtDist(t.dist)} away, about ${walkMin(t.dist)} min walk · `) : ""}${t.havarie.id || t.havarie.castObce ? T("havárie", "incident") + " " : ""}${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
         ${typeof t.lat === "number" ? `<div class="actions"><a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a><a href="#" data-fly="${t.lat},${t.lon}">${T("Na mapě", "On map")}</a></div>` : ""}
       </div></li>`,
     )

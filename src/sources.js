@@ -797,6 +797,31 @@ export async function loadTb(ctx = {}) {
   return locateAddresses(list, ctx.prev?.tb, 5, ctx.geo);
 }
 
+// ---------- cisterny mimo Prahu: vrstva nzv_movo mapy Veolie (VZ a další) ----------
+
+export const NZV_URL = "https://mapy.veoliavoda.cz/geom/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=nzv_movo&outputFormat=json";
+
+export function parseNzv(gj) {
+  return (gj.features || [])
+    .filter((f) => f.geometry?.type === "Point")
+    .map((f) => {
+      const p = f.properties || {};
+      return {
+        id: `nzv:${p.id}`,
+        zdroj: p.zdroj || null,
+        typ: p.typ_nzv === "VOZ" ? "Cisterna" : p.typ_nzv || "Cisterna",
+        adresa: p.adresa || p.dat_inst || p.nazev || "",
+        instalovano: true,
+        lat: f.geometry.coordinates[1],
+        lon: f.geometry.coordinates[0],
+      };
+    });
+}
+
+export async function loadNzv() {
+  return parseNzv(await fetchJson(NZV_URL, { timeoutMs: 15000 }));
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -812,6 +837,7 @@ export const SOURCES = [
   { key: "pltep", name: "Plzeňská teplárenská", utility: "teplo", providers: ["pltep"], every: 30, offset: 12, load: loadPltep, url: PLTEP_URL },
   { key: "eop", name: "Elektrárny Opatovice (teplo)", utility: "teplo", providers: ["eop"], every: 30, offset: 16, load: loadEop, url: EOP_URL },
   { key: "tb", name: "Teplárny Brno", utility: "teplo", providers: ["tb"], every: 30, offset: 20, load: loadTb, url: TB_URL },
+  { key: "nzv", name: "Cisterny vodáren Veolie mimo Prahu", utility: "voda", providers: [], tankers: true, every: 6, offset: 2, load: loadNzv, url: "https://mapy.veoliavoda.cz/udalosti/" },
   { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 
@@ -855,28 +881,31 @@ export async function loadSources({ minute = new Date().getUTCMinutes(), prev = 
   ctx = { geo: { left: geoBudget }, ...ctx };
   const meta = {};
   const outages = [];
+  const tankers = [];
   const nowLocal = pragueLocalNow();
   await Promise.all(
     SOURCES.map(async (src) => {
       const prevMeta = prev?.meta?.[src.key];
-      const prevList = (prev?.outages || []).filter((o) => o.src === src.key);
+      const prevList = ((src.tankers ? prev?.tankers : prev?.outages) || []).filter((o) => o.src === src.key);
+      const target = src.tankers ? tankers : outages;
+      const fix = (list) => (src.tankers ? list : refreshStatus(list, nowLocal));
       if (!force && prevMeta?.ok && !isDue(src, minute, prevMeta)) {
         meta[src.key] = { ...prevMeta, reused: true };
-        outages.push(...refreshStatus(prevList, nowLocal));
+        target.push(...fix(prevList));
         return;
       }
       try {
-        const list = refreshStatus(await src.load({ ...ctx, prev: { [src.key]: prevList } }), nowLocal);
+        const list = fix(await src.load({ ...ctx, prev: { [src.key]: prevList } }));
         list.forEach((o) => (o.src = src.key));
         meta[src.key] = { ok: true, fetchedAt: new Date().toISOString(), count: list.length, name: src.name, url: src.url };
-        outages.push(...list);
+        target.push(...list);
       } catch (err) {
         // nepovedlo se – necháme minulá data (pokud jsou), ať výpadky „neskončí“ kvůli chybě zdroje
         meta[src.key] = { ok: false, error: String(err.message || err), name: src.name, url: src.url, fetchedAt: prevMeta?.fetchedAt || null };
-        outages.push(...prevList);
+        target.push(...prevList);
         console.log(JSON.stringify({ source: src.key, error: meta[src.key].error }));
       }
     }),
   );
-  return { outages, meta };
+  return { outages, tankers, meta };
 }
