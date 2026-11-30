@@ -44,7 +44,7 @@ export function sourcesPage({ origin, data, lang = "cs" }) {
 ${rows
   .map(
     (r) =>
-      `<tr><td><a href="${esc(r.url)}" rel="noopener" target="_blank">${esc(r.name)}</a></td><td>${esc((UT[r.utility] || ["", ""])[lang === "en" ? 1 : 0])}</td><td>${esc(ago(r.at))}</td><td>${r.count == null ? "–" : (r.tankers ? plural(lang, r.count, ["cisterna", "cisterny", "cisteren"], ["tanker", "tankers"]) : nf(lang, r.count))}</td><td>${r.ok ? L("v pořádku", "OK") : L("nedostupný – ukazujeme poslední stav", "unavailable – showing last state")}</td></tr>`,
+      `<tr><td><a href="${esc(r.url)}" rel="noopener" target="_blank">${esc(r.name)}</a></td><td data-label="${L("Služba", "Service")}">${esc((UT[r.utility] || ["", ""])[lang === "en" ? 1 : 0])}</td><td data-label="${L("Načteno", "Fetched")}">${esc(ago(r.at))}</td><td data-label="${L("Hlásí", "Reports")}">${r.count == null ? "–" : (r.tankers ? plural(lang, r.count, ["cisterna", "cisterny", "cisteren"], ["tanker", "tankers"]) : nf(lang, r.count))}</td><td data-label="${L("Stav", "Status")}" class="${r.ok ? "ok" : "bad"}">${r.ok ? L("v pořádku", "OK") : L("nedostupný – ukazujeme poslední stav", "unavailable – showing last state")}</td></tr>`,
   )
   .join("")}
 </tbody></table></div>

@@ -309,3 +309,15 @@ footer nav a { font-weight: 650; }
 .rows .dayhead { list-style: none; font-size: var(--fs-s); font-weight: 700; color: var(--muted); text-transform: capitalize; padding: 10px 0 2px; border: 0; }
 /* lepivé záhlaví nesmí po výběru adresy zakrýt verdikt */
 #mine, #map, [id] { scroll-margin-top: 68px; }
+/* patička: cíl dotyku aspoň 24 px */
+footer nav a { display: inline-block; padding-block: 4px; min-height: 24px; }
+/* stav zdrojů na mobilu jako karty (tabulka se nevejde) */
+@media (max-width: 640px) {
+  .src-table thead { display: none; }
+  .src-table, .src-table tbody, .src-table tr, .src-table td { display: block; width: 100%; }
+  .src-table tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
+  .src-table td { border: 0; padding: 2px 0; }
+  .src-table td:first-child { font-weight: 650; }
+  .src-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
+}
+.src-table td.bad { color: var(--out, #c4352b); font-weight: 650; }

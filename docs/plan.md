@@ -30,11 +30,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Teplo: další teplárny (Olomouc mimo Veolii, Liberec, Zlín…)
 
 ### Web a UX (zbytek z kontroly 30. 11.)
-- [ ] /en/: data a čísla v anglickém formátu („30 Nov 2026“, „210.7 km“), „a další“ → „and more“
-- [ ] Řádky vody v seznamu nadepsat „Voda – přerušení dodávky“ (jako u tepla a proudu)
-- [ ] Karta adresy: „V obci X je teď hlášeno N…“ počítá i plánované – sjednotit se stránkou obce
-- [ ] /zdroje na mobilu: tabulka se nevejde, sloupec „Stav“ mimo obrazovku – přeskládat na karty
-- [ ] Odkazy v patičce: cíl dotyku ≥ 24 px
 - [ ] Ověřit sdílení s `?q=` adresou v produkci (otevře kartu adresy)
 
 ### SEO
@@ -53,6 +48,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. UX: anglické formáty, „Voda – …“ v seznamu, počty v obci jako na stránce obce, /zdroje jako karty na mobilu, patička 24 px
 - [x] 30. 11. ČEZ Distribuce (bezstavy.cz): 152 ORP obcí, 3 na běh, okno 72 h, párování č. o. a částí obce
 - [x] 30. 11. Google Search Console – doména ověřena (vlastník)
 - [x] 30. 11. AGENTS.md, ADR (0001–0012), tento plán

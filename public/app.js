@@ -87,7 +87,8 @@ function distanceM(a, b) {
 }
 function fmtDist(m) {
   if (m < 1000) return `${Math.round(m / 10) * 10} m`;
-  return `${(m / 1000).toFixed(1).replace(".", ",")} km`;
+  const km = (m / 1000).toFixed(1);
+  return `${EN ? km : km.replace(".", ",")} km`;
 }
 function walkMin(m) {
   return Math.max(1, Math.round((m * 1.3) / 80)); // ~80 m/min, ulice nejsou vzdušnou čarou
@@ -323,6 +324,9 @@ function tankerPopup(t) {
 const KIND = EN
   ? { probiha: "Supply interrupted", zakal: "Cloudy water", nepitna: "Non-drinkable water", planovana: "Planned shutdown" }
   : { probiha: "Přerušení dodávky", zakal: "Zákal vody", nepitna: "Nepitná voda", planovana: "Plánovaná odstávka" };
+const KIND_ROW = EN
+  ? { probiha: "Supply interrupted", zakal: "Cloudy", nepitna: "Not drinkable", planovana: "Planned shutdown" }
+  : { probiha: "Přerušení dodávky", zakal: "Zákal", nepitna: "Nepitná", planovana: "Plánovaná odstávka" };
 /** Popisek druhu výpadku: u vody podle mapy vodáren, jinde „Teplo – porucha“. */
 function kindLabel(ev) {
   const u = utilOf(ev);
@@ -342,7 +346,7 @@ function splitAddress(a) {
   return { street: left.replace(/\s+\d+\w*$/, ""), town: right || null };
 }
 function eventPlace(ev) {
-  if (ev.place) return ev.place;
+  if (ev.place) return EN ? ev.place.replace(/ a další\b/g, " and more") : ev.place;
   const streets = [];
   const towns = [];
   for (const a of ev.addresses) {
@@ -371,7 +375,7 @@ function outageRow(ev) {
   const where = ev.centroid ? ev.centroid.join(",") : "";
   const d = state.home && ev.centroid ? distanceM(state.home, { lat: ev.centroid[0], lon: ev.centroid[1] }) : null;
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned && u === "voda" ? "calendar" : UTIL[u]?.icon || "alert")}</span>
-    <div class="row-main"><div class="row-kind">${esc(kindLabel(ev))}</div>
+    <div class="row-main"><div class="row-kind">${esc(u === "voda" ? `${T("Voda", "Water")} – ${(KIND_ROW[ev.kind] || kindLabel(ev)).toLowerCase()}` : kindLabel(ev))}</div>
     <div class="row-title">${ev.clanek ? `<a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
     ${ev.description && (u === "teplo" || !(ev.match?.length || ev.addresses.length)) ? `<div class="row-note meta">${esc(ev.description.length > 140 ? ev.description.slice(0, 137) + "…" : ev.description)}</div>` : ""}<div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${esc(srcLabel(ev.zdroj))}</div></div>
     ${where ? `<button class="go" type="button" data-fly="${where}" aria-label="${T("Ukázat na mapě", "Show on map")}">${ic("map")}</button>` : ""}</li>`;
@@ -586,8 +590,14 @@ function renderMine() {
   // další výpadky v téže obci (z dalších zdrojů) -> odkaz na stránku obce
   const townName = String(h.plna || h.nazev || "").split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
   if (townName && !isPoint(h)) {
-    const inTown = state.data.events.filter((e) => e.obec && e.obec.toLowerCase() === townName.toLowerCase() && !exact.includes(e)).length;
-    if (inTown) parts.push(`<p class="meta">${ic("map")} <a href="${EN ? "/en/town/" : "/obec/"}${slugify(townName)}">${T(`V obci ${esc(townName)} je teď hlášeno ${plural(inTown, "výpadek nebo odstávka", "výpadky a odstávky", "výpadků a odstávek")}`, `${plural(inTown, "", "", "", ["outage or shutdown", "outages and shutdowns"])} reported in ${esc(townName)} right now`)} →</a></p>`);
+    const inTownList = state.data.events.filter((e) => e.obec && e.obec.toLowerCase() === townName.toLowerCase() && !exact.includes(e));
+    const nNow = inTownList.filter((e) => e.kind !== "planovana").length;
+    const nPlan = inTownList.length - nNow;
+    // stejné počítání jako stránka obce: „teď“ zvlášť, plánované zvlášť
+    const txt = nNow
+      ? T(`V obci ${esc(townName)} je teď hlášeno ${plural(nNow, "výpadek", "výpadky", "výpadků")}${nPlan ? ` a ${plural(nPlan, "plánovaná odstávka", "plánované odstávky", "plánovaných odstávek")}` : ""}`, `${plural(nNow, "", "", "", ["outage", "outages"])}${nPlan ? ` and ${plural(nPlan, "", "", "", ["planned shutdown", "planned shutdowns"])}` : ""} reported in ${esc(townName)}`)
+      : T(`V obci ${esc(townName)} ${nPlan === 1 ? "je ohlášená" : nPlan < 5 ? "jsou ohlášené" : "je ohlášeno"} ${plural(nPlan, "plánovaná odstávka", "plánované odstávky", "plánovaných odstávek")}`, `${plural(nPlan, "", "", "", ["planned shutdown", "planned shutdowns"])} announced in ${esc(townName)}`);
+    if (inTownList.length) parts.push(`<p class="meta">${ic("map")} <a href="${EN ? "/en/town/" : "/obec/"}${slugify(townName)}">${txt} →</a></p>`);
   }
   if (!running.length && sameStreet.some((e) => isW(e) && e.kind !== "planovana")) {
     parts.push(`<p class="meta">${ic("alert")} ${T("Ve vaší ulici jsou jiné adresy bez vody.", "Other addresses in your street have no water.")}</p>`);
@@ -622,7 +632,7 @@ function renderMine() {
   if (watched) extra.push(watched);
   extra.push(`<div class="section-head"><p class="meta fresh">${
     inPrague(h) && snap
-      ? `${T("Přehled PVK k", "PVK list as of")} ${esc(snap)} · ${T("kontrolujeme každé 2 minuty.", "checked every 2 minutes.")}`
+      ? `${T("Přehled PVK k", "PVK list as of")} ${esc(EN ? snap.replace(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/, (_, d, m, y) => fmtTime(`${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`)) : snap)} · ${T("kontrolujeme každé 2 minuty.", "checked every 2 minutes.")}`
       : T("Zdroje kontrolujeme každých 2–30 minut podle provozovatele.", "We check sources every 2–30 minutes depending on the operator.")
   } ${T("Poruchy uvnitř domu nevidíme.", "We can't see faults inside buildings.")}</p>
     <button class="btn secondary" type="button" data-share-mine>${ic("share")}${T("Sdílet", "Share")}</button></div>`);
