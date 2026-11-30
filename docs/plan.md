@@ -16,6 +16,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
+- [~] Nové vodárny z průzkumu: ŠPVS Šumperk (JSON), VaK Kroměříž, VaK Mladá Boleslav, ChVaK Domažlice (Claude, 30. 11.)
 
 ## Na řadě (priorita shora)
 
