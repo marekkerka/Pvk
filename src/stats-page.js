@@ -160,7 +160,7 @@ ${columns(all.dny.map((v, i) => ({ label: LG === "en" ? DAYS_EN[i] : DAYS_CS[i],
 
   const body = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
-<link rel="canonical" href="${esc(origin)}${base}"><link rel="alternate" hreflang="cs" href="${esc(origin)}/statistiky"><link rel="alternate" hreflang="en" href="${esc(origin)}/en/statistics"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
+<link rel="canonical" href="${esc(origin)}${base}"><link rel="alternate" hreflang="cs" href="${esc(origin)}/statistiky"><link rel="alternate" hreflang="en" href="${esc(origin)}/en/statistics"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(origin)}/${lang === "en" ? "og-en.jpg" : "og.jpg"}"><meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
 :root{--s-hav:#0b5cab;--s-vyl:#e8890c;--track:var(--surface-2)}

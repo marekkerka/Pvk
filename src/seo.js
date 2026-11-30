@@ -182,7 +182,8 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
     `<meta property="og:description" content="${esc(H.og)}" />`,
     `<meta property="og:locale" content="${lang === "en" ? "en_GB" : "cs_CZ"}" />`,
     `<script>window.__LANG=${JSON.stringify(lang)}</script>`,
-    `<meta name="twitter:card" content="summary" />`,
+    `<meta property="og:image" content="${origin}/${lang === "en" ? "og-en.jpg" : "og.jpg"}" /><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     `<link rel="alternate" type="text/plain" href="/llms.txt" title="Popis pro AI agenty" />`,
     `<link rel="alternate" type="application/json" href="/api/data" title="Aktuální data (JSON)" />`,
   ];
