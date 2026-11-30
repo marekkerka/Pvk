@@ -315,3 +315,16 @@ test("PRE: „Jižní Nám.“ = Jižní náměstí z RÚIAN", async () => {
   const sub2 = { nazev: "náměstí Bratří Synků 3/7, Praha", plna: "náměstí Bratří Synků 3/7, Nusle, 14000 Praha 4", lat: 50.065, lon: 14.44 };
   assert.equal(hitsOutage({ ...pre, addresses: [{ s: "Nám. Bratří Synků", cp: "3" }] }, sub2), true);
 });
+
+test("body bez textové adresy (mapa Veolie) se párují podle vzdálenosti", async () => {
+  const { parseEventFeatures } = await import("../src/wfs.js");
+  const pt = (lat, lon, adresa = null) => ({ properties: { id: 9, hlasenka: 2600554, zdroj: "MOVO", typ: "Hav", format: "S", adresa, datum_zahajeni: "30.11.2026 14:45", datum_ukonceni: "30.11.2026 17:00" }, geometry: { type: "Point", coordinates: [lon, lat] } });
+  const [ev] = parseEventFeatures([pt(49.6165, 17.3272), pt(49.6166, 17.3274), pt(49.6165, 17.3272)]);
+  assert.equal(ev.addresses.length, 0);
+  assert.equal(ev.points.length, 2);
+  assert.ok(ev.centroid);
+  const s = { id: "o", nazev: "Hany Kvapilové 200/1, Olomouc", lat: 49.61651, lon: 17.32721 };
+  const st = computeState(s, { events: [ev], havarie: [] });
+  assert.equal(st.running?.id, "h2600554");
+  assert.equal(computeState({ ...s, lat: 49.62, lon: 17.33 }, { events: [ev], havarie: [] }).running, null);
+});

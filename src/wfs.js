@@ -152,6 +152,14 @@ export function parseEventFeatures(features) {
           seen.add(p.adresa);
           ev.addresses.push({ adresa: p.adresa, lat, lon });
         }
+      } else {
+        // dotčený bod bez textové adresy (MOVO, VZ…): párujeme podle vzdálenosti (ev.points)
+        const seen = (ev._seenPt ||= new Set());
+        const k = `${lat},${lon}`;
+        if (!seen.has(k)) {
+          seen.add(k);
+          (ev.points ||= []).push({ lat, lon });
+        }
       }
     } else if (g.type === "Polygon") {
       ev.polygons.push(g.coordinates.map((ring) => ring.map(([lon, lat]) => [lat, lon])));
@@ -164,12 +172,14 @@ export function parseEventFeatures(features) {
 
   const list = [...events.values()];
   for (const ev of list) {
-    if (!ev.centroid && ev.addresses.length) {
-      const lat = ev.addresses.reduce((s, a) => s + a.lat, 0) / ev.addresses.length;
-      const lon = ev.addresses.reduce((s, a) => s + a.lon, 0) / ev.addresses.length;
+    const pts = ev.addresses.length ? ev.addresses : ev.points || [];
+    if (!ev.centroid && pts.length) {
+      const lat = pts.reduce((s, a) => s + a.lat, 0) / pts.length;
+      const lon = pts.reduce((s, a) => s + a.lon, 0) / pts.length;
       ev.centroid = [lat, lon];
     }
     delete ev._seen;
+    delete ev._seenPt;
     ev.addresses.sort((a, b) => COLLATOR.compare(a.adresa, b.adresa));
   }
   list.sort((a, b) => (a.kind === b.kind ? (a.start || "").localeCompare(b.start || "") : a.kind === "probiha" ? -1 : 1));

@@ -288,8 +288,9 @@ export function hitsOutage(o, sub) {
  */
 export function hitsAddress(ev, sub) {
   const here = { lat: sub.lat, lon: sub.lon };
-  if (!sub.nazev || sub.nazev === "Moje poloha") return ev.addresses.some((a) => distanceM(here, a) < 40);
-  return ev.addresses.some((a) => a.adresa === sub.nazev || distanceM(here, a) < 12);
+  // body bez textové adresy (ev.points) jen podle vzdálenosti
+  if (!sub.nazev || sub.nazev === "Moje poloha") return ev.addresses.some((a) => distanceM(here, a) < 40) || (ev.points || []).some((p) => distanceM(here, p) < 40);
+  return ev.addresses.some((a) => a.adresa === sub.nazev || distanceM(here, a) < 12) || (ev.points || []).some((p) => distanceM(here, p) < 12);
 }
 
 /** Stav jedné adresy vůči aktuálním datům. */
@@ -311,7 +312,7 @@ function prepared(data) {
   let p = BOXES.get(data);
   if (!p) {
     // voda z mapy Veolie: shoda do 40 m -> rezerva ~1 km
-    const events = (data.events || []).map((ev) => ({ ev, box: boxOf(ev.addresses || [], 0.01) }));
+    const events = (data.events || []).map((ev) => ({ ev, box: boxOf([...(ev.addresses || []), ...(ev.points || [])], 0.01) }));
     // další zdroje: s adresami bez polohy nebo jen podle ulice (okruh až 12 km) -> rezerva ~15 km; bez polohy vždy
     const extra = (data.extra?.outages || []).map((o) => {
       const pts = [...(o.addresses || []), { lat: o.lat, lon: o.lon }];

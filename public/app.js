@@ -128,8 +128,8 @@ const isPoint = (h) => !h.nazev || h.nazev === "Moje poloha";
 const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null;
 const hitsHome = (ev, h) =>
   isPoint(h)
-    ? ev.addresses.some((a) => distanceM(h, a) < 40)
-    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h)) || sameStreetTown(ev, h) || sameTown(ev, h);
+    ? ev.addresses.some((a) => distanceM(h, a) < 40) || (ev.points || []).some((p) => distanceM(h, p) < 40)
+    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12) || (ev.points || []).some((p) => distanceM(h, p) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h)) || sameStreetTown(ev, h) || sameTown(ev, h);
 /**
  * Voda hlášená jen pro obec / část obce („Dyje“, „Znojmo – Oblekovice“) – stejně jako townLevelHit
  * v src/notify.js (ADR 0014): místo = přesně obec, adresa v té obci (a části), do 12 km, popis neupřesňuje jinak.
@@ -569,7 +569,7 @@ function renderMine() {
   for (const ev of state.data.events) {
     if (hitsHome(ev, h)) {
       exact.push(ev);
-      if (!ev.addresses.length && !(ev.match || []).length) approxHits.add(ev);
+      if (!ev.addresses.length && !(ev.match || []).length && !(ev.points || []).length) approxHits.add(ev);
     }
     else if (street && ev.addresses.some((a) => streetOf(a.adresa) === street && distanceM(h, a) < 1500)) sameStreet.push(ev);
   }
@@ -644,7 +644,7 @@ function renderMine() {
   }
   // zdroje bez seznamu adres (SmVaK, VAS…): výpadek do 1,5 km od adresy ukážeme jako „v okolí“
   const nearbyNoAddr = state.data.events
-    .filter((e) => !exact.includes(e) && e.centroid && !e.addresses.length && !(e.match || []).length && !(e.polygons || []).length)
+    .filter((e) => !exact.includes(e) && e.centroid && !e.addresses.length && !(e.points || []).length && !(e.match || []).length && !(e.polygons || []).length)
     .map((e) => ({ e, d: distanceM(h, { lat: e.centroid[0], lon: e.centroid[1] }) }))
     .filter((x) => x.d < 1500)
     .sort((a, b) => a.d - b.d)
