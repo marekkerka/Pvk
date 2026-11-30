@@ -262,8 +262,57 @@ function utilMessages(sub, prev, cur, name, en) {
   return msgs;
 }
 
+/** Místní pražský čas „YYYY-MM-DDTHH:MM“ -> ms (letní čas zhruba od konce března do konce října). */
+export function pragueToMs(local) {
+  if (!local) return NaN;
+  const m = Number(local.slice(5, 7));
+  const d = Number(local.slice(8, 10));
+  const summer = (m > 3 && m < 10) || (m === 3 && d >= 25) || (m === 10 && d < 25);
+  return Date.parse(`${local.slice(0, 16)}:00${summer ? "+02:00" : "+01:00"}`);
+}
+
+export const REMIND_HOURS = 14; // připomínka plánované odstávky: večer předem (start v 8:00 -> 18:00)
+
+/** Připomínky blížících se plánovaných odstávek; zapamatuje si je v cur.reminded. */
+function reminders(sub, prev, cur, name, en, now) {
+  const msgs = [];
+  const L = (cs, e) => (en ? e : cs);
+  const was = prev.reminded || {};
+  cur.reminded = {};
+  const items = [
+    ...(cur.planned || []).map((p) => ({ id: p.id, u: "voda", start: p.start, end: p.end, zdroj: p.zdroj })),
+    ...Object.entries(cur.util || {})
+      .filter(([, o]) => o.status === "planovana")
+      .map(([id, o]) => ({ id, u: o.u, start: o.start, end: o.end, zdroj: o.zdroj })),
+  ];
+  const prevIds = new Set([...(prev.planned || []).map((p) => p.id), ...Object.keys(prev.util || {})]);
+  for (const it of items) {
+    if (was[it.id]) {
+      cur.reminded[it.id] = 1;
+      continue;
+    }
+    const h = (pragueToMs(it.start) - now) / 3600000;
+    if (!(h > 0 && h <= REMIND_HOURS)) continue;
+    cur.reminded[it.id] = 1;
+    if (!prevIds.has(it.id)) continue; // nová odstávka těsně před začátkem – stačí zpráva o nové odstávce
+    const today = new Date(now + 3600000).toISOString().slice(0, 10) === it.start.slice(0, 10) || h < 6;
+    const gen = it.u === "voda" ? ["vody", "water"] : [UTIL_TEXT[it.u]?.gen || "služby", UTIL_TEXT[it.u]?.en.noun || "service"];
+    const t = (x) => (x ? x.slice(11, 16).replace(/^0/, "") : "?");
+    msgs.push({
+      title: `⏰ ${L(`${today ? "Dnes" : "Zítra"} odstávka ${gen[0]}`, `${gen[1].charAt(0).toUpperCase() + gen[1].slice(1)} shutdown ${today ? "today" : "tomorrow"}`)}: ${name}`,
+      message: L(
+        `${who(it.zdroj)} plánuje přerušení dodávky ${gen[0]} od ${t(it.start)} do ${it.end && it.end.slice(0, 10) !== it.start.slice(0, 10) ? fmtTime(it.end) : t(it.end)}.${it.u === "voda" ? " Natočte si vodu do zásoby." : it.u === "elektrina" ? " Nabijte si telefon a powerbanku." : ""}`,
+        `${who(it.zdroj, "en")} plans to cut ${gen[1]} from ${t(it.start)} to ${it.end && it.end.slice(0, 10) !== it.start.slice(0, 10) ? fmtTimeEn(it.end) : t(it.end)}.${it.u === "voda" ? " Store some water in advance." : it.u === "elektrina" ? " Charge your phone and power bank." : ""}`,
+      ),
+      tags: ["alarm_clock"],
+      priority: 3,
+    });
+  }
+  return msgs;
+}
+
 /** Porovná předchozí a nový stav a vrátí seznam zpráv k odeslání (česky, nebo anglicky podle odběru). */
-export function diffStates(sub, prev, cur) {
+export function diffStates(sub, prev, cur, now = Date.now()) {
   const msgs = [];
   const en = sub.lang === "en";
   const lang = en ? "en" : "cs";
@@ -356,6 +405,7 @@ export function diffStates(sub, prev, cur) {
   }
 
   msgs.push(...utilMessages(sub, prev, cur, name, en));
+  msgs.push(...reminders(sub, prev, cur, name, en, now));
   return msgs;
 }
 

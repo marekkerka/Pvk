@@ -117,3 +117,22 @@ test("teplo a elektřina: shoda podle ulice a č. p., zprávy česky i anglicky"
   assert.equal(w[0].title, "🚱 Bez vody: Chorvatská 1398");
   assert.match(w[0].message, /^BVK hlásí/);
 });
+
+test("připomínka plánované odstávky večer předem (jen jednou)", async () => {
+  const { computeState, diffStates, pragueToMs } = await import("../src/notify.js");
+  const sub = { id: "r", nazev: "Chorvatská 1398, Praha", plna: "Chorvatská 1398/15, Vinohrady, 10100 Praha 10", lat: 50.0751, lon: 14.4542 };
+  const pre = { uid: "pre:9", provider: "pre", utility: "elektrina", kind: "planovana", status: "planovana", obec: "Praha", castObce: "Vinohrady", start: "2026-12-01T08:00", endEst: "2026-12-01T16:00", addresses: [{ s: "Chorvatská", cp: "1398" }] };
+  const data = { events: [], havarie: [], extra: { outages: [pre] } };
+  const s1 = computeState(sub, data);
+  s1.util = s1.util; // už známá odstávka
+  const day = pragueToMs("2026-11-30T12:00");
+  assert.deepEqual(diffStates(sub, { ...s1, reminded: {} }, computeState(sub, data), day), [], "den předem v poledne ještě ne");
+  const evening = pragueToMs("2026-11-30T18:30");
+  const cur = computeState(sub, data);
+  const msgs = diffStates(sub, s1, cur, evening);
+  assert.deepEqual(msgs.map((m) => m.title), ["⏰ Zítra odstávka elektřiny: Chorvatská 1398"]);
+  assert.match(msgs[0].message, /od 8:00 do 16:00/);
+  assert.deepEqual(diffStates(sub, cur, computeState(sub, data), evening + 600000), [], "podruhé už ne");
+  const en = diffStates({ ...sub, lang: "en" }, s1, computeState(sub, data), evening);
+  assert.equal(en[0].title, "⏰ Power shutdown tomorrow: Chorvatská 1398");
+});
