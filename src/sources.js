@@ -464,6 +464,19 @@ const VAS_ORIGIN = "https://www.vodarenska.cz";
 /** „03.12.2026, 07:00“ -> „2026-12-03T07:00“ */
 const czDateTimeComma = (s) => czDateTime(String(s || "").replace(",", ""));
 
+/**
+ * Ulice z titulku VAS, jen když je výslovně jmenuje: „Komenského ulice“, „celá ul. Vinohrady,
+ * bytové domy na ul. Loucká“, „ul. Gagarinova“. Jinak [] (párování pak podle obce, ADR 0014).
+ */
+export function vasStreets(title) {
+  const t = String(title || "");
+  const out = [
+    ...[...t.matchAll(/\bul\.\s*((?:\d+\.\s+)?[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}.]*(?:\s+[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}.]*){0,2})/gu)].map((x) => x[1]),
+    ...[...t.matchAll(/((?:[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*\s+){0,2}[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+)\s+ulice\b/gu)].map((x) => x[1]),
+  ];
+  return [...new Set(out.map((x) => x.trim()))];
+}
+
 export function parseVas(data) {
   const out = [];
   for (const m of data?.markers || []) {
@@ -485,7 +498,7 @@ export function parseVas(data) {
       obec: obec || null,
       castObce: cast && cast !== "město" ? cast : null,
       mestskaCast: null,
-      streets: [],
+      streets: vasStreets(title),
       addressesCount: 0,
       addresses: [],
       lat: Number(m.position?.[0]) || null,
@@ -584,9 +597,26 @@ export const splitStreets = (text) =>
     .map((x) => x.replace(/^ul\.\s*/i, "").trim())
     .filter((x) => x && !/^\d/.test(x));
 
+/**
+ * Ulice z „Dotčené oblasti“ SmVaK, když je zdroj výslovně jmenuje („ul. Rychvaldská, Hraniční…“,
+ * „ulice náměstí Sigmunda Freuda, Karla Čapka“, „části ulic: Ke Koryčce a Javorová“).
+ * Bez slova „ulice/ul.“ (místní části, seznam bez čárek) nic – nevíme, co je ulice.
+ */
+export function smvakAreaStreets(area) {
+  const head = String(area || "").split(/;|dle\s+(?:přiloženého\s+)?map|viz\s+map|\s-\s|nižší tlak/i)[0];
+  const m = /\b(?:části\s+ulic|ulice|ulic|ul\.)\s*:?\s*/i.exec(head);
+  if (!m) return [];
+  return head
+    .slice(m.index + m[0].length)
+    .split(/\s*,\s*|\s+a\s+/)
+    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/\s+č\.\s*[\d\s,]*$/i, "").trim())
+    .filter((x) => x && x.length < 40 && /^(\d+\.\s+\p{L}|[A-ZĚŠČŘŽÝÁÍÉÚŮ]|náměstí\s|nám\.\s|třída\s)/u.test(x) && !/^\d+$/.test(x) && !/\b(TESCO|Lidl|Lídl|Albert|Nemocnice)\b/.test(x));
+}
+
 function smvakOutage(r, { kind, oblast }) {
   const [obec, cast] = String(r["Obec"] || "").split(/,\s*/);
-  const streetList = kind === "porucha" ? [streetFromLocation(r["Předběžná lokalizace poruchy"], [obec, cast])].filter(Boolean) : splitStreets(r["Ulice"]);
+  const own = kind === "porucha" ? [streetFromLocation(r["Předběžná lokalizace poruchy"], [obec, cast])].filter(Boolean) : splitStreets(r["Ulice"]);
+  const streetList = [...new Set([...own, ...smvakAreaStreets(r["Dotčená oblast"])])];
   const street = streetList[0] || null;
   const nz = r["Způsob náhradního zásobování"] || "";
   const umisteni = r["Umístění náhradního zdroje pitné vody"] || "";

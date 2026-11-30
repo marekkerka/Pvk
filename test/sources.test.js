@@ -316,3 +316,21 @@ test("BVK „sudá/lichá“ a Náchod „Dopravní omezení“", async () => {
 <div id="aktualita_2"><h3>Havárie - 1.12.2026 - Velké poříčí, U Rubeny - Přerušení dodávky vody</h3><div class="text">Od 8:30 do 12:00.</div></div>`;
   assert.deepEqual(parseNachod(html, "2026-11-30T10:00").map((o) => [o.uid, o.obec]), [["nachod:2", "Velké Poříčí"]]);
 });
+
+test("SmVaK: ulice z dotčené oblasti", async () => {
+  const { smvakAreaStreets } = await import("../src/sources.js");
+  assert.deepEqual(smvakAreaStreets("ul. Rychvaldská, Hraniční, Jindřišská, U Letiště; dle mapy"), ["Rychvaldská", "Hraniční", "Jindřišská", "U Letiště"]);
+  assert.deepEqual(smvakAreaStreets("ulice náměstí Sigmunda Freuda, Karla Čapka, Ostravská, dle mapového podkladu"), ["náměstí Sigmunda Freuda", "Karla Čapka", "Ostravská"]);
+  assert.deepEqual(smvakAreaStreets("části ulic: Ke Koryčce a Javorová"), ["Ke Koryčce", "Javorová"]);
+  assert.deepEqual(smvakAreaStreets("bez vody zčásti ul. 17. listopadu, Božkova, rest. Skleník; nižší tlak na ul. Za Splavem"), ["17. listopadu", "Božkova"]);
+  assert.deepEqual(smvakAreaStreets("ul. Englišova č. 4, 7, ul. Palackého č. 27"), ["Englišova", "Palackého"]);
+  assert.deepEqual(smvakAreaStreets("místní část Papratná, Bartošky, dle mapového podkladu"), []);
+  assert.deepEqual(smvakAreaStreets("Balzacova Dlouhá třída Emila Holuba"), []);
+});
+
+test("VAS: ulice z titulku jen tam, kde je zdroj jmenuje", async () => {
+  const { vasStreets } = await import("../src/sources.js");
+  assert.deepEqual(vasStreets("Komenského ulice"), ["Komenského"]);
+  assert.deepEqual(vasStreets("celá ul. Vinohrady, bytové domy na ul. Loucká v horní části"), ["Vinohrady", "Loucká"]);
+  assert.deepEqual(vasStreets("Objekty na přivaděči Dyje - Hodonice, č.p. 75"), []);
+});
