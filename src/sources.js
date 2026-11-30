@@ -1267,7 +1267,7 @@ export async function loadPrerov(ctx = {}) {
 
 export async function loadCez(ctx = {}) {
   const prev = ctx.prev?.cez || [];
-  return locateByQuery(await loadCezTowns({ prev }), prev, 4, ctx.geo);
+  return locateByQuery(await loadCezTowns({ prev, extra: ctx.cezExtra || [] }), prev, 4, ctx.geo);
 }
 
 // ---------- registr zdrojů ----------

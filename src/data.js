@@ -101,12 +101,12 @@ async function loadHavarieWithCoords() {
  * Sloučená data pro web, API i notifikace.
  * timing: {eventsMs, havarieMs, totalMs, eventsCached, havarieCached}
  */
-export async function buildData({ fresh = false, reuseOther = null, extraPrev = null, minute } = {}) {
+export async function buildData({ fresh = false, reuseOther = null, extraPrev = null, minute, cezExtra = [] } = {}) {
   const t0 = Date.now();
   const opts = fresh ? {} : { swrMs: DATA_SWR };
   // další zdroje (teplo, elektřina…): cron podle rozvrhu, návštěvy (záloha) z cache po 10 minutách
   const extraLoad = fresh
-    ? loadSources({ minute, prev: extraPrev, geoBudget: minute % 6 === 0 ? 5 : 12 }) // v těžkém běhu (vodárny Veolie) méně geokódování
+    ? loadSources({ minute, prev: extraPrev, geoBudget: minute % 6 === 0 ? 5 : 12, ctx: { cezExtra } }) // v těžkém běhu (vodárny Veolie) méně geokódování
     : cached("extra", OTHER_TTL * 2, DATA_STALE, () => loadSources({ prev: extraPrev }), { swrMs: DATA_STALE }).then((r) => r.value);
   const [eventsRes, havRes, planRes, extraRes] = await Promise.allSettled([
     loadAllEvents(opts, reuseOther),

@@ -92,3 +92,18 @@ test("ČEZ: párování podle č. o., části obce a obce", () => {
   assert.equal(hitsOutage(vr, sub("Horní Datyně 12, 73932 Vratimov")), true);
   assert.equal(hitsOutage(vr, sub("Datyňská 12, Vratimov, 73932 Vratimov")), false);
 });
+
+test("ČEZ: obce navíc podle hlídaných adres", async () => {
+  const { refreshCezExtra, cezExtraDue } = await import("../src/cez.js");
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const ins = (id, d) => db.prepare("INSERT INTO odbery (id, token, channel, confirmed, created, data) VALUES (?, 't', 'push', 1, 'x', ?)").bind(id, JSON.stringify(d)).run();
+  await ins("a", { nazev: "Horní Datyně 12, 73932 Vratimov", lat: 49.77, lon: 18.31 });
+  await ins("b", { nazev: "Masarykova 1, Kladno", lat: 50.14, lon: 14.1 });
+  const fetcher = async (url) => ({ features: [{ attributes: url.includes("18.31") ? { kod: 598291, nazev: "Vratimov", okres: 3806 } : { kod: 532053, nazev: "Kladno", okres: 3203 } }] });
+  const list = await refreshCezExtra(db, { fetcher });
+  assert.deepEqual(list.map((t) => t[0]), [598291]); // Kladno je v základním seznamu
+  const due = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => cezExtraDue(list, i * 120000));
+  assert.deepEqual(due.map((t) => t[0]), [598291]);
+});

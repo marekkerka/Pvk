@@ -109,7 +109,7 @@ export function inCezWindow(o, now = new Date()) {
  * Stáhne obce na řadě a sloučí je s minulým stavem: výpadky dotazovaných obcí se nahradí čerstvými,
  * ostatní zůstanou (refreshStatus v registru zdrojů je přepne na „probíhá“ a skončené zahodí).
  */
-export async function loadCezTowns({ prev = [], now = Date.now(), towns = cezTownsDue(now), fetcher = fetchJson } = {}) {
+export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], towns = [...cezTownsDue(now), ...cezExtraDue(extra, now)], fetcher = fetchJson } = {}) {
   const nowLocal = pragueNow(new Date(now));
   const fresh = [];
   const refreshed = new Set();
@@ -117,7 +117,10 @@ export async function loadCezTowns({ prev = [], now = Date.now(), towns = cezTow
   for (const [code] of towns) {
     try {
       const json = await fetcher(CEZ_API + code, { timeoutMs: 10000 });
-      fresh.push(...parseCez(json, code, nowLocal));
+      const list = parseCez(json, code, nowLocal);
+      const ex = extra.find((t) => t[0] === code);
+      if (ex) for (const o of list) if (!o.geoNear) o.geoNear = [ex[2], ex[3]];
+      fresh.push(...list);
       refreshed.add(code);
     } catch {
       errors++; // obec zkusíme v dalším kole
@@ -133,4 +136,58 @@ export async function loadCezTowns({ prev = [], now = Date.now(), towns = cezTow
   }
   for (const o of fresh) if (inCezWindow(o, new Date(now))) byUid.set(o.uid, o);
   return [...byUid.values()];
+}
+
+// ---------- obce mimo seznam: podle hlídaných adres ----------
+// Okresy v krajích ČEZ Distribuce (RÚIAN kódy okresů; kraje viz cez-towns.js).
+const CEZ_OKRESY = new Set([3201, 3202, 3203, 3204, 3205, 3206, 3207, 3208, 3209, 3210, 3211, 3212, 3401, 3402, 3403, 3404, 3405, 3406, 3407, 3408, 3409, 3410, 3501, 3502, 3503, 3504, 3505, 3506, 3507, 3508, 3509, 3510, 3602, 3603, 3604, 3605, 3606, 3607, 3608, 3609, 3610, 3611, 3705, 3708, 3709, 3711, 3801, 3802, 3803, 3804, 3805, 3806, 3807, 3808, 3809, 3810, 3811]);
+const RUIAN_OBEC = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Prohlizeci_sluzba_nad_daty_RUIAN/MapServer/12/query";
+/** Hlídaných obcí navíc nejvýš (a nejvýš 2 za běh, každá zhruba jednou za 16 minut). */
+export const CEZ_EXTRA_MAX = 40;
+
+/** Obec podle polohy z RÚIAN -> {kod, nazev, cez: leží v kraji ČEZ?} nebo null. */
+export async function obecForPoint(lat, lon, fetcher = fetchJson) {
+  const p = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326", spatialRel: "esriSpatialRelIntersects", outFields: "kod,nazev,okres", returnGeometry: "false", f: "json" });
+  const r = await fetcher(`${RUIAN_OBEC}?${p}`, { timeoutMs: 8000 });
+  const a = r?.features?.[0]?.attributes;
+  return a ? { kod: a.kod, nazev: a.nazev, cez: CEZ_OKRESY.has(a.okres) } : null;
+}
+
+/** Obce navíc na řadě v tomto běhu: každá ~1× za 16 min (8 běhů), nejvýš 2 za běh. */
+export function cezExtraDue(extra, now = Date.now()) {
+  const slot = Math.floor(now / 120000) % 8;
+  return (extra || []).filter((t, i) => i % 8 === slot && !TOWN_BY_CODE.has(t[0])).slice(0, 2);
+}
+
+/**
+ * Doplní hlídaným adresám kód obce (nejvýš `budget` dotazů do RÚIAN) a vrátí seznam obcí ČEZ
+ * mimo základní seznam [[kód, název, lat, lon]]. Uloží ho do meta `cezExtra`.
+ */
+export async function refreshCezExtra(db, { budget = 3, fetcher = fetchJson } = {}) {
+  const { results } = await db.prepare("SELECT id, data FROM odbery WHERE confirmed = 1").all();
+  const towns = new Map();
+  let asked = 0;
+  for (const r of results) {
+    let d;
+    try {
+      d = JSON.parse(r.data);
+    } catch {
+      continue;
+    }
+    if (typeof d.lat !== "number") continue;
+    if (d.obec === undefined && asked < budget) {
+      asked++;
+      try {
+        const o = await obecForPoint(d.lat, d.lon, fetcher);
+        d.obec = o ? { kod: o.kod, nazev: o.nazev, cez: o.cez } : null;
+        await db.prepare("UPDATE odbery SET data = ? WHERE id = ?").bind(JSON.stringify(d), r.id).run();
+      } catch {
+        /* příště */
+      }
+    }
+    if (d.obec?.cez && !TOWN_BY_CODE.has(d.obec.kod) && !towns.has(d.obec.kod)) towns.set(d.obec.kod, [d.obec.kod, d.obec.nazev, d.lat, d.lon]);
+  }
+  const list = [...towns.values()].sort((a, b) => a[0] - b[0]).slice(0, CEZ_EXTRA_MAX);
+  await db.prepare("INSERT INTO meta (k, v) VALUES ('cezExtra', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(list)).run();
+  return list;
 }

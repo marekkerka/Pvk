@@ -2,6 +2,7 @@ import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
 import { slimStringify, compactForClient } from "./http.js";
 import { hashKey } from "./sources.js";
+import { refreshCezExtra } from "./cez.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
@@ -556,7 +557,17 @@ export default {
       }
       if (snap?.data?.extra) extraPrev = snap.data.extra;
     }
-    const data = await buildData({ fresh: true, reuseOther, extraPrev, minute }); // notifikace vždy z čerstvých dat
+    // obce ČEZ mimo základní seznam (podle hlídaných adres), viz src/cez.js
+    let cezExtra = [];
+    if (env.DB) {
+      const row = await env.DB.prepare("SELECT v FROM meta WHERE k = 'cezExtra'").first().catch(() => null);
+      try {
+        cezExtra = row ? JSON.parse(row.v) : [];
+      } catch {
+        /* nic */
+      }
+    }
+    const data = await buildData({ fresh: true, reuseOther, extraPrev, minute, cezExtra }); // notifikace vždy z čerstvých dat
     // upozornění přepočítáme jen při změně dat (otisk v D1) nebo každých 10 minut (připomínky podle času)
     let result = { skipped: "beze změny" };
     const fp = notifyFingerprint(data);
@@ -595,6 +606,8 @@ export default {
       if (r.utility && UTIL_PAGES[r.utility]) ping.push(env.CANONICAL_ORIGIN + UTIL_PAGES[r.utility].cs);
     }
     if (ping.length && env.CANONICAL_ORIGIN) ctx.waitUntil(pingIndexNow(env, ping).catch(() => {}));
+    // jednou za 30 minut doplnit hlídaným adresám obec (pro ČEZ mimo základní seznam obcí)
+    if (env.DB && minute % 30 === 8) ctx.waitUntil(refreshCezExtra(env.DB).catch((err) => console.log(JSON.stringify({ cezExtra: String(err.message || err) }))));
     const bg = drainBackground();
     if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
     const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, zmena: fpChanged.length ? fpChanged : undefined, history: history && { ...history, nove: history.nove?.length }, outages: outages && { ...outages, nove: outages.nove?.length, ukoncene: outages.ukoncene?.length } };
@@ -623,7 +636,9 @@ export default {
     }
     try {
       const res = withSecurityHeaders(await route(request, env, ctx));
-      const bg = drainBackground();
+      // jednou za 30 minut doplnit hlídaným adresám obec (pro ČEZ mimo základní seznam obcí)
+    if (env.DB && minute % 30 === 8) ctx.waitUntil(refreshCezExtra(env.DB).catch((err) => console.log(JSON.stringify({ cezExtra: String(err.message || err) }))));
+    const bg = drainBackground();
       if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
       const path = new URL(request.url).pathname;
       if (path.startsWith("/api/") || path === "/" || path === "/mcp") {

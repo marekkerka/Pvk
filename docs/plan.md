@@ -22,7 +22,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ## Na řadě (priorita shora)
 
 ### Data
-- [ ] ČEZ: obce mimo 152 ORP – na vyžádání podle hlídaných adres a adres hledaných na webu (kód obce z RÚIAN podle polohy), max. 1× za 15 min na obec
+- [ ] ČEZ: obce mimo 152 ORP i pro adresy hledané na webu (zatím jen hlídané adresy – hotovo)
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
 - [ ] EG.D (elektřina, jižní Čechy a Morava) – zjistit veřejný zdroj plánovaných odstávek
 - [ ] Další vodárny: Vsetín, Hodonín, Mladá Boleslav (až budou mít data), Břeclav (vyžaduje detail)
@@ -48,6 +48,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. ČEZ: obce hlídaných adres mimo základní seznam (obec z RÚIAN podle polohy, meta `cezExtra`, ~1× za 16 min)
+- [x] 30. 11. Otisk dat bez ID událostí Veolie (SčVK mění ID každých 6 min)
 - [x] 30. 11. UX: anglické formáty, „Voda – …“ v seznamu, počty v obci jako na stránce obce, /zdroje jako karty na mobilu, patička 24 px
 - [x] 30. 11. ČEZ Distribuce (bezstavy.cz): 152 ORP obcí, 3 na běh, okno 72 h, párování č. o. a částí obce
 - [x] 30. 11. Google Search Console – doména ověřena (vlastník)
