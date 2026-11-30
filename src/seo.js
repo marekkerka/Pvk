@@ -185,6 +185,7 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
     `<meta property="og:image" content="${origin}/${lang === "en" ? "og-en.jpg" : "og.jpg"}" /><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<link rel="alternate" type="text/plain" href="/llms.txt" title="Popis pro AI agenty" />`,
+    `<link rel="alternate" type="application/atom+xml" href="${lang === "en" ? "/en/feed.xml" : "/feed.xml"}" title="${lang === "en" ? "New outages" : "Nové výpadky"}" />`,
     `<link rel="alternate" type="application/json" href="/api/data" title="Aktuální data (JSON)" />`,
   ];
   if (data) head.push(`<script type="application/ld+json">${jsonLd(origin, data)}</script>`);

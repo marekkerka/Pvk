@@ -148,7 +148,7 @@ ${prague}
 <section class="card"><h2>${L("Probíhá teď", "Ongoing now")} – ${esc(name)}</h2>${list(lang, running, L("Teď tu žádný výpadek hlášený není.", "No outage is reported here right now."))}</section>
 <section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")} – ${esc(name)}</h2>${list(lang, planned, L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."))}</section>
 <section class="card"><h2>${L("Nedávno skončené", "Recently ended")} – ${esc(name)}</h2>${list(lang, ended.slice(0, 40), L("Zatím tu nemáme zaznamenaný žádný skončený výpadek.", "No ended outage recorded here yet."))}
-<p class="meta">${L("Celkem evidujeme", "In total we have recorded")} ${nf(lang, rows.length)} ${L("výpadků a odstávek v této obci.", "outages and shutdowns in this town.")}</p></section>
+<p class="meta"><a href="${townUrl(town.slug, lang)}/feed.xml">${L("Odběr novinek (RSS/Atom)", "Subscribe (RSS/Atom)")}</a> · ${L("Celkem evidujeme", "In total we have recorded")} ${nf(lang, rows.length)} ${L("výpadků a odstávek v této obci.", "outages and shutdowns in this town.")}</p></section>
 <section class="card"><h2>${L("Další obce a služby", "Other towns and services")}</h2>${utilLinks(lang)}${nearby ? `<p class="links">${nearby}</p>` : ""}</section>
 <section class="card"><h2>${L("Přehled na web obce", "Embed on a town website")}</h2>
 <p class="meta">${L("Obec, spolek nebo správce domu si může aktuální výpadky vložit na svůj web – zdarma, obnovuje se samo:", "Towns, associations or building managers can embed current outages on their website – free and always up to date:")}</p>

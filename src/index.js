@@ -16,6 +16,7 @@ import { collectOutages, recordOutages } from "./outages.js";
 import { articleUrl, articlePage } from "./articles.js";
 import { GUIDES, utilityGuidePage } from "./guides.js";
 import { sourcesPage } from "./sources-page.js";
+import { feedRows, atomFeed } from "./feed.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES } from "./towns.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
@@ -421,6 +422,20 @@ async function route(request, env, ctx) {
     const lang = path.startsWith("/en/") ? "en" : "cs";
     const r = await cached(`util:${utilKey}`, 60 * 1000, 10 * 60 * 1000, () => utilityRows(env.DB, utilKey));
     return utilityPage({ origin, lang, utility: utilKey, rows: r.value });
+  }
+
+  if (env.DB && (path === "/feed.xml" || path === "/en/feed.xml")) {
+    const lang = path === "/feed.xml" ? "cs" : "en";
+    const r = await cached(`feed:${lang}`, 60 * 1000, 10 * 60 * 1000, () => feedRows(env.DB));
+    return atomFeed({ origin, rows: r.value, lang, title: lang === "en" ? "vypadlo.cz – new outages in Czechia" : "vypadlo.cz – nové výpadky a odstávky v Česku", selfPath: path, htmlPath: lang === "en" ? "/en/" : "/" });
+  }
+  const feedM = /^\/(obec|en\/town)\/([a-z0-9-]{1,80})\/feed\.xml$/.exec(path);
+  if (env.DB && feedM) {
+    const lang = feedM[1] === "obec" ? "cs" : "en";
+    const town = (await townsCached(env.DB)).find((t) => t.slug === feedM[2]);
+    if (!town) return notFound(env, url);
+    const rows = await feedRows(env.DB, { obec: town.obec, limit: 30 });
+    return atomFeed({ origin, rows, lang, title: lang === "en" ? `vypadlo.cz – outages in ${town.obec}` : `vypadlo.cz – výpadky v obci ${town.obec}`, selfPath: path, htmlPath: townUrl(town.slug, lang) });
   }
 
   if (path === "/zdroje" || path === "/en/sources") return sourcesPage({ origin, data: await getData(), lang: path === "/zdroje" ? "cs" : "en" });

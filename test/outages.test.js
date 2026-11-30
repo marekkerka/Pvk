@@ -98,3 +98,12 @@ test("stránka zdrojů", async () => {
     assert.match(html, />69</);
   }
 });
+
+test("Atom feed", async () => {
+  const { atomFeed } = await import("../src/feed.js");
+  const rows = [{ id: 7, uid: "pre:1", provider: "pre", utility: "elektrina", kind: "planovana", status: "planovana", place: "Chorvatská · Praha 10 - Vinohrady", obec: "Praha", streets: '["Chorvatská"]', addresses_count: 3, start: "2099-12-01T08:00", end_est: "2099-12-01T16:00", first_seen: "2026-11-30T00:00:00Z", updated_at: "2026-11-30T00:00:00Z" }];
+  const xml = await atomFeed({ origin: "https://vypadlo.cz", rows, title: "t", selfPath: "/feed.xml", htmlPath: "/" }).text();
+  assert.match(xml, /<feed xmlns="http:\/\/www.w3.org\/2005\/Atom"/);
+  assert.match(xml, /https:\/\/vypadlo.cz\/vypadek\/7-/);
+  assert.match(xml, /Plánovaná odstávka elektřiny/);
+});
