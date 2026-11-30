@@ -306,3 +306,4 @@ footer nav a { font-weight: 650; }
 .src-table { border-collapse: collapse; width: 100%; font-size: var(--fs-s); }
 .src-table th, .src-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .src-table td:nth-child(4) { font-variant-numeric: tabular-nums; }
+.rows .dayhead { list-style: none; font-size: var(--fs-s); font-weight: 700; color: var(--muted); text-transform: capitalize; padding: 10px 0 2px; border: 0; }

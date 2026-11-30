@@ -393,8 +393,26 @@ function renderOutages() {
     return;
   }
   const shown = state.showAll ? list : list.slice(0, LIST_LIMIT);
+  // plánované bez adresy: nadpisy podle dne („Dnes“, „Zítra“, „středa 2. 12.“)
+  const byDay = state.view === "planned" && !state.home;
+  let lastDay = null;
+  const today = pragueNow().slice(0, 10);
+  const tomorrow = new Date(Date.parse(today + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);
+  const dayHead = (d) => {
+    if (d === today) return T("Dnes", "Today");
+    if (d === tomorrow) return T("Zítra", "Tomorrow");
+    const dt = new Date(d + "T12:00:00Z");
+    return dt.toLocaleDateString(EN ? "en-GB" : "cs-CZ", { timeZone: "UTC", weekday: "long", day: "numeric", month: EN ? "short" : "numeric" });
+  };
   el.innerHTML =
-    shown.map(outageRow).join("") +
+    shown
+      .map((ev) => {
+        const d = (ev.start || "").slice(0, 10);
+        const head = byDay && d && d !== lastDay ? `<li class="dayhead">${esc(dayHead(d))}</li>` : "";
+        if (byDay && d) lastDay = d;
+        return head + outageRow(ev);
+      })
+      .join("") +
     (list.length > shown.length ? `<li class="more"><button class="btn secondary" type="button" data-show-all>${T(`Zobrazit všech ${list.length}`, `Show all ${list.length}`)}</button></li>` : "");
 }
 
