@@ -280,3 +280,31 @@ test("našeptávač: číslo orientační má přednost před stejným číslem 
   assert.equal(rankByHouseNumber(list, "Nálepkova 70, Brno")[0].nazev, "Nálepkova 319/70, Černá Pole, 60200 Brno");
   assert.equal(rankByHouseNumber(list, "Nálepkova")[0].nazev, list[0].nazev);
 });
+
+test("Přerov: titulek v <h3>, překlep v datu, obec z textu, „nedojde k přerušení“", async () => {
+  const { parsePrerov, prerovTown, timesFromText } = await import("../src/sources.js");
+  assert.equal(timesFromText("dne 3.12..2026 v době od 8:00 do 13:00").start, "2026-12-03T08:00");
+  const html = `<div class="entry-content">
+<p><strong>Oznámení přerušení dodávky vody &#8211; Sladovní ulice v Kojetíně</strong></p><p>Vodovody a kanalizace Přerov, a.s. oznamují, že dne 3.12..2026 v době od 8:00 do 13:00 bude přerušena dodávka pitné vody.</p><hr>
+<h3 class="wp-block-heading">AKTUALIZACE &#8211; Oznámení – odstávka vody v Hranicích na Moravě, ulice Pod Bílým Kamenem</h3><p>Vodovody a kanalizace Přerov, a.s. oznamují, že dne 17.12.2026 od 8:00 do 12:00 bude přerušena dodávka vody.</p><hr>
+<p><strong>Oznámení – čištění vodojemu ve Staměřicích</strong></p><p>Vodovody a kanalizace Přerov, a.s. oznamují, že dne 10.12.2026 od 8:00 do 12:00 bude přerušena dodávka vody v obcích Staměřice a Skoky. Zásobování zajištěno mobilními cisternami, které budou přistaveny.</p><hr>
+<p><strong>Oprava havárie přivaděče</strong></p><p>Vodovody a kanalizace Přerov, a.s. oznamují, že dne 11.12.2026 nedojde k přerušení dodávky vody.</p>
+</article>`;
+  const r = parsePrerov(html, "2026-12-01T00:00");
+  assert.deepEqual(r.map((o) => [o.obec, o.streets, o.start]), [
+    ["Kojetín", ["Sladovní"], "2026-12-03T08:00"],
+    ["Hranice", ["Pod Bílým Kamenem"], "2026-12-17T08:00"],
+    ["Staměřice", [], "2026-12-10T08:00"],
+  ]);
+  assert.ok(r[2].relief?.nahradniZasobovani);
+  assert.equal(prerovTown("výtlak na vodojem Polkovice", "bude přerušena dodávka pro odběratele na výtlačném řadu"), null, "neznámá obec není Přerov");
+});
+
+test("Vyškov: článek bez titulku – místo z názvu přílohy", async () => {
+  const { parseVyskov } = await import("../src/sources.js");
+  const html = `<article data-history-node-id="4313" class="event is-promoted"><div class="content"><time datetime="2026-12-01T06:30:00Z">01.12.2026 - 07:30</time> - <time datetime="2026-12-01T11:00:00Z">01.12.2026 - 12:00</time>
+<div class="field--name-body"><p>Z důvodu havárie bude přerušena dodávka vody.</p></div>
+<a class="file-preview" href="x.png" title="Pustiměř - porucha 1.12.2026.png"></a></div></article>`;
+  const r = parseVyskov(html, "2026-11-30T16:00");
+  assert.deepEqual(r.map((o) => [o.uid, o.obec, o.kind, o.start, o.endEst]), [["vyskov:4313", "Pustiměř", "porucha", "2026-12-01T07:30", "2026-12-01T12:00"]]);
+});

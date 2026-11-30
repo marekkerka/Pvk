@@ -1068,7 +1068,7 @@ export async function loadCezTeplo(ctx = {}) {
 
 /** Z volného textu: první datum „25.11.2026“ a časy „od 8:00 do 13:00“ / „od 8 - 12 hod.“ / „do 14 hodin“. */
 export function timesFromText(text) {
-  const t = String(text || "");
+  const t = String(text || "").replace(/\.{2,}/g, "."); // překlep „3.12..2026“
   // rozsah dní „15.10.-12.11.2026“
   const rg = /(\d{1,2})\.\s?(\d{1,2})\.\s*[-–]\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(t);
   if (rg) {
@@ -1098,7 +1098,10 @@ export function parseVyskov(html, nowLocal) {
   for (const m of html.matchAll(/<article[^>]*data-history-node-id="(\d+)"[^>]*class="event[^"]*"[^>]*>([\s\S]*?)<\/article>/g)) {
     const body = m[2];
     const href = (/<h2>\s*<a href="([^"]+)"/.exec(body) || [])[1] || "";
-    const title = cellText((/<h2>([\s\S]*?)<\/h2>/.exec(body) || [])[1] || "");
+    // titulek článku občas chybí (30. 11.) – pak místo z názvu přílohy „Pustiměř - porucha 1.12.2026.png“
+    const att = (/title="([^"]+?)\.(?:png|jpe?g|gif|pdf)"/i.exec(body) || [])[1] || "";
+    const fromAtt = att.replace(/[\s_-]*\d{1,2}\.\s?\d{1,2}\.\s?\d{4}\s*$/, "").trim();
+    const title = cellText((/<h2>([\s\S]*?)<\/h2>/.exec(body) || [])[1] || "") || (fromAtt && fromAtt.charAt(0).toUpperCase() + fromAtt.slice(1));
     const times = [...body.matchAll(/<time datetime="([^"]+)"/g)].map((x) => pragueNow(new Date(x[1])));
     if (!title || !times.length) continue;
     const start = times[0];
@@ -1227,17 +1230,26 @@ export function parsePrerov(html, nowLocal) {
   const out = [];
   for (const block of body.split(/<hr[^>]*>/i)) {
     const ps = [...block.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((x) => x[1]);
-    const titleP = ps.find((p) => /^\s*<strong>/.test(p) && !/oznamují/i.test(p));
+    // titulek je střídavě <p><strong> a <h2>/<h3>
+    const heading = (/<h[23][^>]*>([\s\S]*?)<\/h[23]>/i.exec(block) || [])[1];
+    const titleP = heading || ps.find((p) => /^\s*<strong>/.test(p) && !/oznamují/i.test(p));
     const textP = ps.find((p) => /oznamují|bude přerušena|přerušena dodávka|dojde/i.test(p));
     if (!titleP || !textP) continue;
     const title = cellText(titleP);
     const text = cellText(textP).replace(/\s*Podrobnější informace[^.]*\.?/i, "").replace(/\d{3}\s?\d{3}\s?\d{3}/g, "").trim();
-    const tm = timesFromText(text.replace(/^.*?(?=dne\s+\d|\d{1,2}\.\s?\d{1,2}\.\s?\d{4})/i, ""));
+    if (/nedojde\s+k\s+přerušení/i.test(text)) continue; // oprava bez omezení dodávky
+    const tm = timesFromText(text.replace(/^.*?(?=dne\s+\d|\d{1,2}\.\s?\d{1,2}\.+\s?\d{4})/i, ""));
     if (!tm || tm.end <= nowLocal) continue;
-    const rest = title.replace(/^(oznámení\s*[-–]?\s*)?(odstávka|havárie|porucha|přerušení dodávky( pitné)? vody)?\s*[-–]?\s*/i, "");
-    const streets = [...title.matchAll(/ul\.\s*([^,–-]+)/gi)].map((x) => x[1].trim());
-    let where = rest.split(/\s+[-–]\s+/)[0].split(/\s*,\s*|\s+a\s+/)[0].trim();
-    if (!where || /^[a-zěščřžýáíéůú]/.test(where) || /ul\./.test(where)) where = "Přerov";
+    const rest = title
+      .replace(/^aktualizace\s*[-–]\s*/i, "")
+      .replace(/^(oznámení\s*[-–]?\s*)?((odstávka|havárie|porucha|přerušení)( dodávky)?( pitné)?( vody)?)?\s*[-–]?\s*/i, "");
+    // ulice jen z titulku („ul. 9. května“, „v ulici Na Horecku“, „ulice Pod Bílým Kamenem“, „Sladovní ulice“)
+    const streets = [...new Set([
+      ...[...title.matchAll(/ul\.\s*([^,–-]+)/gi)].map((x) => x[1].trim()),
+      ...[...title.matchAll(/(?:v ulici|ulice)\s+((?:\d+\.\s+)?[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*(?:\s+(?:[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*|nad|pod|na)){0,3})/gu)].map((x) => x[1].replace(/\s+(na|nad|pod)$/, "").trim()),
+      ...[...title.matchAll(/([A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+)\s+ulice\b/gu)].map((x) => x[1]),
+    ])].filter((x) => x && !/^(Přerov|Kojetín|Hranice|Lipník|Vodovody)/.test(x));
+    const where = prerovTown(rest, text);
     out.push(
       smallWater({
         uid: `prerov:${hashKey(title + tm.day)}`,
@@ -1249,16 +1261,28 @@ export function parsePrerov(html, nowLocal) {
         streets,
         start: tm.start,
         endEst: tm.end,
-        relief: /budou .*přistaveny cisterny|cisterna (bude )?přistavena/i.test(text) ? { nahradniZasobovani: true } : null,
+        relief: /cistern/i.test(text) && /přistaven/i.test(text) ? { nahradniZasobovani: true } : null,
         description: text.slice(0, 400) || null,
         company: "Vodovody a kanalizace Přerov",
         sourceUrl: PREROV_URL,
-        geoQuery: streets[0] ? `${streets[0]}, ${where}` : where,
+        geoQuery: where ? (streets[0] ? `${streets[0]}, ${where}` : where) : `${rest}, okres Přerov`,
         geoNear: [49.45, 17.45],
       }),
     );
   }
   return out;
+}
+// obce v oblasti VaK Přerov v 6. pádě („v Kojetíně“) -> 1. pád
+const PREROV_TOWNS = { Přerově: "Přerov", Předmostí: "Přerov", Kojetíně: "Kojetín", Hranicích: "Hranice", Lipníku: "Lipník nad Bečvou", Lipník: "Lipník nad Bečvou", Staměřicích: "Staměřice", Tovačově: "Tovačov", Troubkách: "Troubky", Klenovicích: "Klenovice na Hané" };
+/** Obec oznámení VaK Přerov: „v obcích X a Y“, „v Kojetíně“, začátek titulku („Tovačov a Annín“); jinak null. */
+export function prerovTown(rest, text) {
+  const v = /v obc(?:i|ích)\s+([A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+(?:\s+(?:nad|pod|na)\s+[\p{L}]+)?)/u.exec(text);
+  if (v) return v[1];
+  const first = rest.split(/\s+[-–]\s+/)[0].split(/\s*,\s*|\s+a\s+/)[0].trim();
+  if (first && /^[A-ZĚŠČŘŽÝÁÍÉÚŮ]/.test(first) && !/ul\.|ulic/i.test(first) && !/\s/.test(first)) return PREROV_TOWNS[first] || first;
+  if (/^(Přerov|Kojetín|Tovačov|Hranice|Lipník nad Bečvou|Troubky)\b/.test(first)) return first.match(/^(Lipník nad Bečvou|\S+)/)[1];
+  for (const m of `${rest} ${text}`.matchAll(/\bv[e]?\s+([A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+)/gu)) if (PREROV_TOWNS[m[1]]) return PREROV_TOWNS[m[1]];
+  return null;
 }
 export async function loadPrerov(ctx = {}) {
   return locateByQuery(parsePrerov(await fetchText(PREROV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.prerov, 4, ctx.geo);
