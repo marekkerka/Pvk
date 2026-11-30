@@ -146,6 +146,19 @@ export const streetOf = (nazev) =>
     .trim();
 /** Číslo popisné z adresy: „Chorvatská 1398/15, …“ -> „1398“ */
 export const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null;
+/**
+ * Leží adresa v části obce? Porovná celý název části (ne podřetězec: „Frýdlant“ ≠ „Frýdlant nad Ostravicí“).
+ * RÚIAN: „Ulice 1/2, Část, 12345 Obec“ (část je prostřední díl), bez ulic „Část 12, 12345 Obec“.
+ */
+export function partOk(plna, part) {
+  if (!part || !plna) return true;
+  const segs = String(plna).split(",").map((x) => x.trim());
+  const p = String(part).toLowerCase();
+  if (segs.length >= 3) return segs.slice(1, -1).some((x) => x.toLowerCase() === p);
+  if (segs.length === 2 && /^\d{3}\s?\d{2}\s/.test(segs[1])) return segs[0].replace(/\s+(č\.\s*(p|ev)\.\s*)?\d+[\w/]*$/i, "").toLowerCase() === p;
+  return String(plna).toLowerCase().includes(p); // jiný tvar adresy (vrstva Veolie) – volnější shoda
+}
+
 /** Číslo orientační z „Frýdecká 289/269b, …“ -> „269b“ (malými písmeny). */
 export const coOf = (nazev) => ((/\s\d+\/(\d+[a-zA-Z]?)(?:,|$)/.exec(String(nazev || "")) || [])[1] || "").toLowerCase() || null;
 const inPrague = (p) => p.lat > 49.94 && p.lat < 50.18 && p.lon > 14.22 && p.lon < 14.71;
@@ -268,13 +281,13 @@ export function hitsOutage(o, sub) {
         ? inPrague(here)
         : Boolean(o.obec) && subKey(sub).town === o.obec.toLowerCase();
   if (!near) return false;
-  const castOk = !o.castObce || !sub.plna || sub.plna.includes(o.castObce);
+  const castOk = partOk(sub.plna, o.castObce);
   return addrs.some(
     (a) =>
       // ČEZ: u ulice buď č. p., nebo jen č. o.; část obce u adresy (č. p. se v částech obce opakují)
       (a.cp ? a.cp === cp : Boolean(a.co && co && a.s && String(a.co).toLowerCase() === co)) &&
       castOk &&
-      (!a.c || !sub.plna || sub.plna.includes(a.c)) &&
+      partOk(sub.plna, a.c) &&
       (a.s
         ? street && normStreet(a.s) === street && (typeof a.lat !== "number" || distanceM(here, a) < 400)
         : // jen číslo popisné (ČEZ Teplárenská): stejná obec

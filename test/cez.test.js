@@ -136,3 +136,37 @@ test("ČEZ: rozsahy čísel domů se rozvinou", async () => {
   assert.deepEqual(nums("23-40").length, 18);
   assert.deepEqual(nums("9-5, 1-500"), [], "obrácený nebo nesmyslně dlouhý rozsah ne");
 });
+
+test("ČEZ: výpadek hlavní části a jiné části obce – adresy hlavní části se párují (castObce jen u jedné části)", () => {
+  const json = { outages_in_town: [{ id: "9", opened_at: "2026-12-01T07:00:00Z", fix_expected_at: "2026-12-01T13:00:00Z", addresses: { towns: [{ name: "Vratimov", code: 598291, town_districts: [{ town_parts: [
+    { name: "Vratimov", streets: [{ name: "Pražská", house_nums: "5", ev_nums: "", street_nums: "" }] },
+    { name: "Horní Datyně", streets: [{ name: "", house_nums: "12", ev_nums: "", street_nums: "" }] },
+  ] }] }] } }] };
+  const [o] = parseCez(json, 598291, "2026-11-30T12:00");
+  assert.equal(o.castObce, null);
+  const sub = (plna) => ({ nazev: plna, plna, lat: 49.77, lon: 18.31 });
+  assert.equal(hitsOutage(o, sub("Pražská 5, Vratimov, 73932 Vratimov")), true);
+  assert.equal(hitsOutage(o, sub("Horní Datyně 12, 73932 Vratimov")), true);
+});
+
+test("ČEZ: část obce se porovnává celá, ne jako podřetězec názvu obce", () => {
+  const json = { outages_in_town: [{ id: "10", opened_at: "2026-12-01T07:00:00Z", fix_expected_at: "2026-12-01T13:00:00Z", addresses: { towns: [{ name: "Frýdlant nad Ostravicí", code: 598470, town_districts: [{ town_parts: [
+    { name: "Frýdlant", streets: [{ name: "", house_nums: "12", ev_nums: "", street_nums: "" }] },
+  ] }] }] } }] };
+  const [o] = parseCez(json, 598470, "2026-11-30T12:00");
+  const sub = (plna) => ({ nazev: plna, plna, lat: 49.59, lon: 18.36 });
+  assert.equal(hitsOutage(o, sub("Lubno 12, 73911 Frýdlant nad Ostravicí")), false);
+  assert.equal(hitsOutage(o, sub("Frýdlant 12, 73911 Frýdlant nad Ostravicí")), true);
+});
+
+test("ČEZ: sloučení zahodí výpadky obnovené obce i z jiného dotazu, neznámé obce a staré poruchy", async () => {
+  const now = Date.parse("2026-11-30T11:00:00Z");
+  const prev = [
+    { uid: "cez:3:554821", qt: 598291, kind: "planovana", status: "planovana", start: "2026-12-01T08:00" }, // Ostrava přes dotaz na Vratimov
+    { uid: "cez:4:999999", qt: 999999, kind: "planovana", status: "planovana", start: "2026-12-01T08:00" }, // obec už v žádném seznamu
+    { uid: "cez:5:500496", qt: 500496, kind: "porucha", status: "probiha", start: "2026-11-29T08:00", endEst: "2026-11-29T12:00" }, // stará porucha
+    { uid: "cez:6:500496", qt: 500496, kind: "planovana", status: "planovana", start: "2026-12-01T08:00" },
+  ];
+  const list = await loadCezTowns({ prev, now, towns: [[554821]], extra: [[598291, "Vratimov", 49.77, 18.31]], fetcher: async () => ({ outages: null, outages_in_town: [] }) });
+  assert.deepEqual(list.map((o) => o.uid), ["cez:6:500496"]);
+});

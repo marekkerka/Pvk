@@ -71,7 +71,9 @@ export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
       }
       const streets = [...new Set(addresses.map((a) => a.s).filter(Boolean))];
       const partList = [...parts].filter((p) => p !== town.name);
-      const castObce = partList.length === 1 ? partList[0] : null;
+      // část obce výpadku jen když jde celý o jednu část (ne o hlavní část obce) – jinak by adresy
+      // hlavní části (RÚIAN ji v adrese neuvádí) neprošly kontrolou části; jinak platí `c` u adresy
+      const castObce = parts.size === 1 && partList.length === 1 ? partList[0] : null;
       if (castObce) for (const a of addresses) if (a.c === castObce) delete a.c; // stačí castObce výpadku
       const known = TOWN_BY_CODE.get(town.code);
       const near = known ? [known[2], known[3]] : TOWN_BY_CODE.get(queried) ? [TOWN_BY_CODE.get(queried)[2], TOWN_BY_CODE.get(queried)[3]] : null;
@@ -99,7 +101,8 @@ export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
         company: "ČEZ Distribuce",
         sourceUrl: isFault ? CEZ_FAULT_WEB : CEZ_PLANNED_WEB,
         qt: queried,
-        geoQuery: streets.length ? `${streets[0]}, ${partList[0] ? partList[0] + ", " : ""}${town.name}` : `${partList[0] ? partList[0] + ", " : ""}${town.name}`,
+        // ulice i část obce z téže (první) adresy
+        geoQuery: addresses[0]?.s ? `${addresses[0].s}, ${addresses[0].c || castObce ? (addresses[0].c || castObce) + ", " : ""}${town.name}` : `${partList[0] ? partList[0] + ", " : ""}${town.name}`,
         geoNear: near,
       });
     }
@@ -139,8 +142,14 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
   }
   if (errors && !refreshed.size) throw new Error(`ČEZ: nepodařilo se načíst ${errors} obce`);
   const byUid = new Map();
+  const known = new Set([...CEZ_TOWNS.map((t) => t[0]), ...extra.map((t) => t[0])]);
+  const oldFault = pragueNow(new Date(now - 6 * 3600 * 1000)); // porucha po odhadu konce nejvýš 6 h
   for (const o of prev || []) {
     if (refreshed.has(o.qt)) continue;
+    // obnovená obec už výpadek nehlásí, i když ho přinesl dotaz na jinou obec (uid = cez:<id>:<kód obce>)
+    if ([...refreshed].some((code) => o.uid.endsWith(`:${code}`))) continue;
+    if (!known.has(o.qt)) continue; // obec dotazu už není v seznamech (odhlášený odběr) – nikdo ji neobnoví
+    if (o.kind === "porucha" && (o.endEst ? o.endEst < oldFault : o.start && o.start < pragueNow(new Date(now - 48 * 3600 * 1000)))) continue;
     // ještě bez polohy -> geokódovat poblíž dotazované obce (geoNear se po geokódování maže)
     if (typeof o.lat !== "number" && !o.geoMiss && TOWN_BY_CODE.has(o.qt)) o.geoNear = [TOWN_BY_CODE.get(o.qt)[2], TOWN_BY_CODE.get(o.qt)[3]];
     byUid.set(o.uid, o);

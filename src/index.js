@@ -608,6 +608,21 @@ export default {
         if (minute % 6 !== 0 && ev?.otherFetchedAt) reuseOther = { events: other, fetchedAt: Date.parse(ev.otherFetchedAt), failed: ev.otherFailed || [] };
       }
       if (snap?.data?.extra) extraPrev = snap.data.extra;
+      // ČEZ se skládá postupně z minulých běhů; snapshot se nezapíše, když PVK/mapa Veolie nejsou čerstvé –
+      // pak by se obměna vracela zpět. Proto se stav ČEZ ukládá i zvlášť (meta cezState) a novější vyhrává.
+      const cs = await env.DB.prepare("SELECT v FROM meta WHERE k = 'cezState'").first().catch(() => null);
+      try {
+        const st = cs && JSON.parse(cs.v);
+        if (st && (!snap?.at || Date.parse(st.at) > Date.parse(snap.at))) {
+          extraPrev = {
+            ...(extraPrev || {}),
+            outages: [...(extraPrev?.outages || []).filter((o) => o.src !== "cez"), ...st.outages],
+            meta: { ...(extraPrev?.meta || {}), cez: st.meta },
+          };
+        }
+      } catch {
+        /* nic */
+      }
     }
     // obce ČEZ mimo základní seznam (podle hlídaných adres), viz src/cez.js
     let cezExtra = [];
@@ -639,6 +654,11 @@ export default {
     let history;
     try {
       history = await recordHistory(env.DB, data);
+      if (env.DB && !history?.snapshot && data.extra?.meta?.cez)
+        await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('cezState', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
+          .bind(JSON.stringify({ at: new Date().toISOString(), meta: data.extra.meta.cez, outages: data.extra.outages.filter((o) => o.src === "cez") }))
+          .run()
+          .catch(() => {});
     } catch (err) {
       history = { error: String(err.message || err) };
     }

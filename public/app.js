@@ -198,10 +198,22 @@ function sameStreetTown(ev, h) {
 /** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
 const townOf = (h) => String(h.plna || h.nazev || "").toLowerCase().split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
 const coOf = (nazev) => ((/\s\d+\/(\d+[a-zA-Z]?)(?:,|$)/.exec(String(nazev || "")) || [])[1] || "").toLowerCase() || null;
+/**
+ * Leží adresa v části obce? Porovná celý název části (ne podřetězec: „Frýdlant“ ≠ „Frýdlant nad Ostravicí“).
+ * RÚIAN: „Ulice 1/2, Část, 12345 Obec“ (část je prostřední díl), bez ulic „Část 12, 12345 Obec“.
+ */
+function partOk(plna, part) {
+  if (!part || !plna) return true;
+  const segs = String(plna).split(",").map((x) => x.trim());
+  const p = String(part).toLowerCase();
+  if (segs.length >= 3) return segs.slice(1, -1).some((x) => x.toLowerCase() === p);
+  if (segs.length === 2 && /^\d{3}\s?\d{2}\s/.test(segs[1])) return segs[0].replace(/\s+(č\.\s*(p|ev)\.\s*)?\d+[\w/]*$/i, "").toLowerCase() === p;
+  return String(plna).toLowerCase().includes(p); // jiný tvar adresy (vrstva Veolie) – volnější shoda
+}
 function sameHouse(a, ev, h) {
   // ČEZ: u ulice buď č. p., nebo jen č. o.; část obce u adresy (a.c)
   if (a.cp ? a.cp !== cpOf(h.plna || h.nazev) : !(a.co && a.s && String(a.co).toLowerCase() === coOf(h.plna || h.nazev))) return false;
-  if (a.c && h.plna && !h.plna.includes(a.c)) return false;
+  if (!partOk(h.plna, a.c)) return false;
   if (!a.s) {
     // jen číslo popisné (ČEZ Teplárenská): stejná obec a do 5 km
     return Boolean(ev.obec) && townOf(h) === ev.obec.toLowerCase() && (!ev.centroid || distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 5000);
@@ -210,7 +222,7 @@ function sameHouse(a, ev, h) {
   if (typeof a.lat === "number") return distanceM(h, a) < 400;
   if (ev.obec && ev.obec !== "Praha" && townOf(h) !== ev.obec.toLowerCase()) return false;
   if (ev.obec === "Praha" && !inPrague(h)) return false;
-  return !ev.castObce || !h.plna || h.plna.includes(ev.castObce);
+  return partOk(h.plna, ev.castObce);
 }
 const homeLabel = (h) => (h.nazev === "Moje poloha" ? T("Moje poloha", "My location") : (h.label || h.nazev || "").replace(/, Praha$/, ""));
 const inPrague = (h) => / Praha$|Praha( \d+)?$/.test(h.nazev || "") || (h.lat > 49.94 && h.lat < 50.18 && h.lon > 14.22 && h.lon < 14.71);
@@ -298,22 +310,31 @@ function ingest(data) {
 function withHomeExtra(data) {
   if (!data || !state.homeExtra?.length) return data;
   const have = new Set(data.events.map((e) => e.uid).filter(Boolean));
-  data.events = data.events.concat(state.homeExtra.filter((o) => !have.has(o.uid)).map(extraToEvent));
+  const now = pragueNow();
+  // skončené (podle odhadu konce) už nepřidávat – seznam se obnovuje jen jednou za pár minut
+  const add = state.homeExtra.filter((o) => !have.has(o.uid) && !(o.endEst && o.endEst <= now)).map((o) => ({ ...extraToEvent(o), _homeExtra: true }));
+  data.events = data.events.concat(add);
   return data;
 }
-async function loadHomeExtra(h) {
+/** Zahodí výpadky dohledané pro předchozí adresu (změna adresy, zavření karty). */
+function clearHomeExtra() {
   state.homeExtra = [];
+  state.homeExtraAt = 0;
+  if (state.data) state.data.events = state.data.events.filter((e) => !e._homeExtra);
+}
+async function loadHomeExtra(h) {
+  if (state.homeExtraFor !== h) clearHomeExtra();
+  state.homeExtraFor = h;
   if (!h || inPrague(h)) return;
+  state.homeExtraAt = Date.now();
   try {
     const r = await fetch(`/api/cez?lat=${h.lat.toFixed(5)}&lon=${h.lon.toFixed(5)}`);
     const j = await r.json();
-    if (state.home !== h || !j.outages?.length) return;
-    state.homeExtra = j.outages;
+    if (state.home !== h) return;
+    state.homeExtra = j.outages || [];
     if (state.data) {
       state.data.events = state.data.events.filter((e) => !e._homeExtra);
-      const before = new Set(state.data.events);
       withHomeExtra(state.data);
-      for (const e of state.data.events) if (!before.has(e)) e._homeExtra = true;
       renderAll();
     }
   } catch {
@@ -746,6 +767,8 @@ function ensureMineSkeleton(el) {
     <div class="result-body"><div class="mine-status" style="display:grid;gap:14px"></div><div class="subscribe"></div><div class="mine-more" style="display:grid;gap:14px"></div></div>`;
   el.querySelector(".close").onclick = () => {
     state.home = null;
+    clearHomeExtra();
+    state.homeExtraFor = null;
     saveHome(null);
     el.innerHTML = "";
     renderAll();
@@ -1079,6 +1102,8 @@ async function refresh() {
     const first = !state.data;
     state.data = ingest(await res.json());
     state.fetchedAt = Date.now();
+    // výpadky ČEZ v obci adresy obnovit jednou za 5 minut (server je drží 15 min v cache)
+    if (state.home && Date.now() - (state.homeExtraAt || 0) > 5 * 60 * 1000) loadHomeExtra(state.home);
     renderAll();
     if (first && !fitHomeAndTanker() && !state.home) fitAll();
   } catch (err) {
