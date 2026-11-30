@@ -1,0 +1,40 @@
+# Architecture Decision Records (ADR)
+
+Krátké záznamy o důležitých rozhodnutích: **co jsme rozhodli, proč a co z toho plyne**. Slouží lidem
+i AI agentům, aby nepřepisovali věci, které mají dobrý důvod, a aby znali kompromisy (hlavně limity
+free plánu Cloudflare a pravidla pro data).
+
+## Kdy psát ADR
+
+- nová služba, závislost nebo placený plán; změna datového modelu nebo D1 schématu;
+- pravidlo pro data (co smíme stahovat, co neukládáme);
+- kompromis kvůli výkonu nebo limitům; cokoli, co by další agent mohl „opravit“ špatně.
+
+Drobné opravy a nové zdroje podle existujícího postupu ADR nepotřebují.
+
+## Jak
+
+1. Zkopíruj [0000-sablona.md](0000-sablona.md) jako `NNNN-kratky-nazev.md` (další volné číslo).
+2. Vyplň, stav `Navrženo` (čeká na vlastníka) nebo `Přijato`. ADR commitni **se stejným commitem jako kód**.
+3. Přidej řádek do tabulky níže.
+4. Přijatý ADR se už nepřepisuje. Když se rozhodnutí změní, napiš nový ADR se stavem `Přijato` a u
+   starého změň stav na `Nahrazeno NNNN` (jediná povolená úprava).
+
+Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozhodnutí → důsledky → zvážené možnosti.
+
+## Seznam
+
+| # | Rozhodnutí | Stav |
+|---|---|---|
+| [0001](0001-cloudflare-free-plan.md) | Běh na Cloudflare Workers (free plán), D1 + KV | Přijato |
+| [0002](0002-jen-verejna-data.md) | Jen veřejná data, žádné obcházení ochran ani neveřejná API bez souhlasu | Přijato |
+| [0003](0003-zadne-osobni-udaje.md) | Osobní údaje ze zdrojů neukládáme ani nezobrazujeme | Přijato |
+| [0004](0004-registr-zdroju.md) | Registr zdrojů s vlastním rozvrhem a převzetím ze snapshotu | Přijato |
+| [0005](0005-jednotny-model-outage.md) | Jednotný model výpadku `Outage` pro všechny služby | Přijato |
+| [0006](0006-parovani-adres.md) | Párování adres po úrovních přesnosti, „přibližně“ u zdrojů bez čísel | Přijato |
+| [0007](0007-web-push-a-baseline.md) | Upozornění přes Web Push/ntfy, bez zprávy hned po přihlášení | Přijato |
+| [0008](0008-otisk-dat-cron.md) | Otisk dat: cron přeskočí práci, když se data nezměnila | Přijato |
+| [0009](0009-main-bez-vetvi.md) | Práce přímo v `main`, push = nasazení | Přijato |
+| [0010](0010-seo-server-render.md) | SEO: stránky renderované na serveru, CZ + EN, IndexNow | Přijato |
+| [0011](0011-geokodovani-ruian.md) | Geokódování přes RÚIAN s rozpočtem na běh | Přijato |
+| [0012](0012-cez-bezstavy.md) | ČEZ Distribuce přes widget bezstavy.cz (střídmě) | Přijato |

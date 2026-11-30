@@ -84,6 +84,8 @@ docs/zdroje.md    průzkum dalších zdrojů (ČEZ, PRE, plyn…)
 
 ## Vývoj
 
+Pokyny pro vývojáře a AI agenty: [AGENTS.md](AGENTS.md) · plán: [docs/plan.md](docs/plan.md) · rozhodnutí (ADR): [docs/adr/](docs/adr/README.md)
+
 ```sh
 npm install
 npm test

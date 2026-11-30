@@ -1,7 +1,7 @@
 # Přehled autonomní práce (30. 11. 2026)
 
 Co přibylo, zatímco jste byl pryč. Vše je v `main` a nasazené na vypadlo.cz; testy: `npm test` (46).
-Věci, které potřebují vaše rozhodnutí, jsou v [ke-schvaleni.md](ke-schvaleni.md).
+Věci, které potřebují vaše rozhodnutí, jsou v [ke-schvaleni.md](ke-schvaleni.md). Plán a rozpracované úkoly: [plan.md](plan.md), rozhodnutí: [adr/](adr/README.md), pokyny pro agenty: [AGENTS.md](../AGENTS.md).
 
 ## Nová data (registr zdrojů `src/sources.js`)
 
