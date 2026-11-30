@@ -500,8 +500,20 @@ export function parseVas(data) {
   return out;
 }
 
-export async function loadVas() {
-  return parseVas(await fetchJson(VAS_URL, { timeoutMs: 15000 }));
+export async function loadVas(ctx = {}) {
+  const list = parseVas(await fetchJson(VAS_URL, { timeoutMs: 15000 }));
+  // VAS někdy dá různým obcím stejný bod (Božice = Mramotice) – takovým určíme polohu podle obce
+  const byPos = new Map();
+  for (const o of list) if (o.lat != null) byPos.set(`${o.lat},${o.lon}`, [...(byPos.get(`${o.lat},${o.lon}`) || []), o]);
+  for (const group of byPos.values()) {
+    if (new Set(group.map((o) => `${o.obec}|${o.castObce}`)).size < 2) continue;
+    for (const o of group) {
+      o.lat = o.lon = null;
+      o.geoQuery = o.castObce ? `${o.castObce}, ${o.obec}` : o.obec;
+      o.geoNear = [49.0, 16.0];
+    }
+  }
+  return locateByQuery(list, ctx.prev?.vas, 4, ctx.geo);
 }
 
 // ---------- voda: Severomoravské vodovody a kanalizace (SmVaK) – Moravskoslezsko mimo Ostravu ----------
