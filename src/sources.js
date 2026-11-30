@@ -822,6 +822,62 @@ export async function loadNzv() {
   return parseNzv(await fetchJson(NZV_URL, { timeoutMs: 15000 }));
 }
 
+// ---------- voda: Královéhradecká provozní (KHP) – Hradecko ----------
+// Seznam „Aktuální havárie“ (krátké zprávy s datem v titulku). Bereme jen dnešní a ještě neskončené.
+
+export const KHP_URL = "https://www.khp.cz/aktuality/aktualni-havarie/";
+
+export function parseKhp(html, nowLocal) {
+  const today = nowLocal.slice(0, 10);
+  const out = [];
+  for (const m of html.matchAll(/<a href="([^"]+)"[^>]*class="item">([\s\S]*?)<\/a>/g)) {
+    const title = cellText(/<h2>([\s\S]*?)<\/h2>/.exec(m[2])?.[1] || "");
+    const text = [...m[2].matchAll(/<p(?![^>]*class="date")[^>]*>([\s\S]*?)<\/p>/g)].map((x) => cellText(x[1])).join(" ");
+    const dm = /^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(.+)$/.exec(title);
+    if (!dm) continue;
+    const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
+    if (day < today) continue; // starší zprávy už nejsou aktuální
+    const [obec, ...rest] = dm[4].split(/,?\s+ul\.\s*|,\s*/);
+    const streets = rest.join(", ").split(/\s*,\s*/).map((x) => x.replace(/^ul\.\s*/, "").trim()).filter(Boolean);
+    const hm = (h, mi) => `${String(h).padStart(2, "0")}:${mi || "00"}`;
+    const from = /od\s+(\d{1,2})[:,.](\d{2})/.exec(text);
+    const to = /do\s+(\d{1,2})[:,.](\d{2})/.exec(text);
+    const toDay = /Oprava\s+(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(text);
+    const end = to ? `${day}T${hm(to[1], to[2])}` : toDay ? `${toDay[3]}-${toDay[2].padStart(2, "0")}-${toDay[1].padStart(2, "0")}T23:59` : `${day}T23:59`;
+    if (end <= nowLocal) continue;
+    out.push({
+      uid: `khp:${(/havarie\/([a-z0-9-]+)/.exec(m[1]) || [])[1] || hashKey(title)}`,
+      provider: "khp",
+      src: "khp",
+      utility: "voda",
+      kind: /dojde/i.test(text) && !/havári/i.test(text) ? "planovana" : "porucha",
+      status: "probiha",
+      place: [streets.slice(0, 3).join(", "), obec].filter(Boolean).join(" · "),
+      obec: obec.trim(),
+      castObce: null,
+      mestskaCast: null,
+      streets,
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start: from ? `${day}T${hm(from[1], from[2])}` : `${day}T00:00`,
+      endEst: end,
+      relief: /NZV|cistern|náhradní zásobování/i.test(text) ? { nahradniZasobovani: true } : null,
+      description: text.slice(0, 400) || null,
+      company: "Královéhradecká provozní",
+      sourceUrl: m[1].startsWith("http") ? m[1] : `https://www.khp.cz${m[1]}`,
+      geoQuery: streets[0] ? `${streets[0]}, ${obec.trim()}` : obec.trim(),
+      geoNear: [50.21, 15.83],
+    });
+  }
+  return out;
+}
+
+export async function loadKhp(ctx = {}) {
+  return locateByQuery(parseKhp(await fetchText(KHP_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.khp, 6, ctx.geo);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -838,6 +894,7 @@ export const SOURCES = [
   { key: "eop", name: "Elektrárny Opatovice (teplo)", utility: "teplo", providers: ["eop"], every: 30, offset: 16, load: loadEop, url: EOP_URL },
   { key: "tb", name: "Teplárny Brno", utility: "teplo", providers: ["tb"], every: 30, offset: 20, load: loadTb, url: TB_URL },
   { key: "nzv", name: "Cisterny vodáren Veolie mimo Prahu", utility: "voda", providers: [], tankers: true, every: 6, offset: 2, load: loadNzv, url: "https://mapy.veoliavoda.cz/udalosti/" },
+  { key: "khp", name: "Královéhradecká provozní", utility: "voda", providers: ["khp"], every: 10, offset: 4, load: loadKhp, url: KHP_URL },
   { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 

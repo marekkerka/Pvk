@@ -97,7 +97,7 @@ export function outageRowHtml(ev, lang = "cs") {
 
 const EXTRA_ICON = { voda: "drop-off", teplo: "flame", elektrina: "bolt", plyn: "flame" };
 const EXTRA_NAME = { voda: ["Voda", "Water"], teplo: ["Teplo", "Heating"], elektrina: ["Elektřina", "Power"], plyn: ["Plyn", "Gas"] };
-const EXTRA_WHO = { bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", pre: "PREdistribuce", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
+const EXTRA_WHO = { bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", khp: "KHP", pre: "PREdistribuce", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
 
 /** Řádek výpadku z dalších zdrojů (teplo, elektřina, vodárny s vlastním zdrojem). */
 export function extraRowHtml(o, lang = "cs") {

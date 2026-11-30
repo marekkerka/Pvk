@@ -192,3 +192,19 @@ test("teplo: Teplárny Brno", async () => {
   assert.equal(o.subUtility, "tepla-voda");
   assert.match(o.description, /^Je od 27/);
 });
+
+test("voda: KHP krátké zprávy – jen dnešní a neskončené", async () => {
+  const { parseKhp } = await import("../src/sources.js");
+  const html = `<a href="/aktuality/aktualni-havarie/25-11-2026-hradec-kralove-ul-na-brehach-hradecka/" title="x" class="item"><h2>25.11.2026 Hradec Králové, ul. Na Břehách, Hradecká</h2><p class="date">25. listopad 2026</p><p>Dne 25.11.2026 dojde z důvodu opravy k odstávce pitné vody. Oprava od 8,00 do 15,00 hod. Náhradní zásobování bude zajištěno.</p></a>
+<a href="/aktuality/aktualni-havarie/24-11-2026-x/" class="item"><h2>24.11.2026 Holohlavy, ul. Dlouhá</h2><p>Oprava do 15:00 hod.</p></a>`;
+  const list = parseKhp(html, "2026-11-25T09:00");
+  assert.equal(list.length, 1);
+  const [o] = list;
+  assert.equal(o.obec, "Hradec Králové");
+  assert.deepEqual(o.streets, ["Na Břehách", "Hradecká"]);
+  assert.equal(o.start, "2026-11-25T08:00");
+  assert.equal(o.endEst, "2026-11-25T15:00");
+  assert.equal(o.kind, "planovana");
+  assert.deepEqual(o.relief, { nahradniZasobovani: true });
+  assert.equal(parseKhp(html, "2026-11-25T16:00").length, 0, "po konci zmizí");
+});
