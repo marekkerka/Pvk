@@ -20,6 +20,8 @@ const PROVIDER = {
   pvk: { cs: "PVK (Pražské vodovody a kanalizace)", en: "PVK (Prague Water)", short: "PVK" },
   cez: { cs: "ČEZ Distribuce", en: "ČEZ Distribuce", short: "ČEZ" },
   pre: { cs: "PREdistribuce", en: "PREdistribuce", short: "PRE" },
+  scvk: { cs: "Severočeské vodovody a kanalizace (SčVK)", en: "SčVK (North Bohemian Water)", short: "SčVK" },
+  "vodarna-plzen": { cs: "Vodárna Plzeň", en: "Vodárna Plzeň (Pilsen water)", short: "Vodárna Plzeň" },
 };
 const providerName = (p, lang) => PROVIDER[p]?.[lang] || (p?.startsWith("veolia") ? (lang === "en" ? "the water company (Veolia map)" : "vodárna (mapa Veolie)") : p);
 const providerShort = (p, lang) => PROVIDER[p]?.short || (lang === "en" ? "the water company" : "vodárna");

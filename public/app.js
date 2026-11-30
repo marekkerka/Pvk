@@ -117,7 +117,10 @@ const hitsHome = (ev, h) =>
   isPoint(h) ? ev.addresses.some((a) => distanceM(h, a) < 40) : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12);
 const homeLabel = (h) => (h.nazev === "Moje poloha" ? T("Moje poloha", "My location") : (h.label || h.nazev || "").replace(/, Praha$/, ""));
 const inPrague = (h) => / Praha$|Praha( \d+)?$/.test(h.nazev || "") || (h.lat > 49.94 && h.lat < 50.18 && h.lon > 14.22 && h.lon < 14.71);
-const zdrojUrl = (z) => `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z || "PVK")}`;
+const SRC_WEB = { SCVK: "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/", VP: "https://www.vodarna.cz/havarie/" };
+const SRC_LABEL = { PVK: "PVK", SCVK: "SčVK", VP: "Vodárna Plzeň" };
+const zdrojUrl = (z) => SRC_WEB[z] || `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z || "PVK")}`;
+const srcLabel = (z) => SRC_LABEL[z] || T("mapa Veolie", "Veolia map");
 /** Kdo výpadek hlásí: PVK, jinak obecně vodárna. */
 const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : T("vodárna", "the water company"));
 const streetOf = (nazev) => String(nazev || "").replace(/\s+\d+[a-zA-Z]?,.*$/, "").replace(/,.*$/, "").trim();
@@ -172,7 +175,7 @@ function eventPopup(ev) {
   const label = KIND[ev.kind] || T("Výpadek", "Outage");
   return `${esc(label)}<br>${T("od", "from")} ${esc(ev.kind === "planovana" ? fmtTime(ev.start) : ev.startText === "Zahájeno" ? T("probíhá", "ongoing") : fmtTime(ev.start))}
     ${T("do", "to")} ${esc(fmtTime(ev.end))}${ev.nzv ? `<br>${T("Náhradní zásobování: ano", "Alternative supply: yes")}` : ""}${ev.clanek ? `<br><a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${T("Podrobnosti", "Details")}</a>` : ""}
-    <br><a href="${esc(zdrojUrl(ev.zdroj))}" target="_blank" rel="noopener">${ev.zdroj === "PVK" ? T("Zdroj: PVK", "Source: PVK") : T("Zdroj: mapa Veolie", "Source: Veolia map")}</a>`;
+    <br><a href="${esc(zdrojUrl(ev.zdroj))}" target="_blank" rel="noopener">${T("Zdroj", "Source")}: ${srcLabel(ev.zdroj)}</a>`;
 }
 
 /** Bez uložené adresy ukázat mapu přes všechny hlášené výpadky (celá ČR). */
@@ -226,7 +229,7 @@ function outageRow(ev) {
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned ? "calendar" : "drop-off")}</span>
     <div class="row-main"><div class="row-kind">${esc(KIND[ev.kind] || T("Výpadek", "Outage"))}</div>
     <div class="row-title">${ev.clanek ? `<a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
-    <div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${ev.zdroj === "PVK" ? "PVK" : T("mapa Veolie", "Veolia map")}</div></div>
+    <div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${srcLabel(ev.zdroj)}</div></div>
     ${where ? `<button class="go" type="button" data-fly="${where}" aria-label="${T("Ukázat na mapě", "Show on map")}">${ic("map")}</button>` : ""}</li>`;
 }
 

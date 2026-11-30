@@ -1,5 +1,5 @@
 import { cached } from "./cache.js";
-import { loadEvents, geocodePvkAddress, filterCurrentEvents, pragueNow, ZDROJE } from "./wfs.js";
+import { loadEvents, loadExtraEvents, geocodePvkAddress, filterCurrentEvents, pragueNow, ZDROJE } from "./wfs.js";
 import { loadHavarie, loadPlanned, PVK_HAVARIE, PVK_PLANOVANE } from "./pvk.js";
 import { mapLimit } from "./http.js";
 
@@ -19,7 +19,18 @@ const OTHER_ZDROJE = ZDROJE.filter((z) => z !== "PVK");
 async function loadAllEvents(opts, reuseOther = null) {
   const otherLoad = reuseOther
     ? Promise.resolve({ value: { value: reuseOther.events, loadMs: 0 }, fetchedAt: reuseOther.fetchedAt, stale: false })
-    : cached("events:other", OTHER_TTL, DATA_STALE, timed(() => loadEvents(OTHER_ZDROJE)), { swrMs: DATA_STALE });
+    : cached(
+        "events:other",
+        OTHER_TTL,
+        DATA_STALE,
+        timed(async () => {
+          // ostatní vodárny na mapě Veolie + vodárny s vlastním serverem (SčVK, Plzeň); výpadek jednoho nevadí
+          const [veolia, extra] = await Promise.allSettled([loadEvents(OTHER_ZDROJE), loadExtraEvents()]);
+          if (veolia.status === "rejected" && extra.status === "rejected") throw veolia.reason;
+          return [...(veolia.status === "fulfilled" ? veolia.value : []), ...(extra.status === "fulfilled" ? extra.value : [])];
+        }),
+        { swrMs: DATA_STALE },
+      );
   const [pvk, other] = await Promise.allSettled([
     cached("events:pvk", DATA_TTL, DATA_STALE, timed(() => loadEvents(["PVK"])), opts),
     otherLoad,

@@ -86,7 +86,7 @@ export function outageRowHtml(ev, lang = "cs") {
     ? `${shortTime(ev.start, lang)} – ${shortTime(ev.end, lang) || "?"}`
     : `${ev.startText === "Zahájeno" || !ev.start ? (en ? "ongoing" : "probíhá") : `${en ? "since" : "od"} ${shortTime(ev.start, lang)}`} · ${en ? "end" : "konec"} ${shortTime(ev.end, lang) || (en ? "not given yet" : "zatím neuveden")}`;
   const n = ev.addresses.length;
-  const who = ev.zdroj === "PVK" ? "PVK" : en ? "Veolia map" : "mapa Veolie";
+  const who = { PVK: "PVK", SCVK: "SčVK", VP: "Vodárna Plzeň" }[ev.zdroj] || (en ? "Veolia map" : "mapa Veolie");
   const link = en ? ev.clanekEn : ev.clanek;
   const nTxt = n ? ` · ${en ? `${n} ${n === 1 ? "address" : "addresses"}` : `${n} ${n === 1 ? "adresa" : n < 5 ? "adresy" : "adres"}`}` : "";
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${icon(planned ? "calendar" : "drop-off")}</span><div class="row-main">

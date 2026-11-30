@@ -19,7 +19,8 @@ export const KIND_OF = { probiha: "porucha", planovana: "planovana", zakal: "kva
 // ---------- adaptér: mapa havárií a výluk Veolie (PVK a další vodárny) ----------
 
 /** Poskytovatel podle kódu `zdroj` ve WFS. */
-export const providerOf = (zdroj) => (zdroj === "PVK" || !zdroj ? "pvk" : `veolia-${String(zdroj).toLowerCase()}`);
+export const providerOf = (zdroj) =>
+  zdroj === "PVK" || !zdroj ? "pvk" : zdroj === "SCVK" ? "scvk" : zdroj === "VP" ? "vodarna-plzen" : `veolia-${String(zdroj).toLowerCase()}`;
 
 /**
  * Události z WFS -> Outage. PVK havárie (pvk.cz) doplní městskou část, upřesnění a cisterny,
@@ -209,6 +210,8 @@ export function collectOutages(data) {
     outages.push(...list);
     // WFS stahujeme pro všechny vodárny najednou – kdo v něm chybí, nemá teď žádný výpadek
     providers.push(...ZDROJE.map(providerOf));
+    // vodárny s vlastním serverem jen tehdy, když jejich data v tomto běhu opravdu přišla
+    for (const o of list) if (o.provider === "scvk" || o.provider === "vodarna-plzen") providers.push(o.provider);
   }
   return { outages, providers: [...new Set(providers)] };
 }

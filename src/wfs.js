@@ -52,13 +52,22 @@ function eventKind(p) {
  * Provozovatelé, jejichž havárie a výluky jsou na mapě Veolie (pole `zdroj` ve WFS).
  * PVK = Pražské vodovody a kanalizace; ostatní kódy jsou další vodárny skupiny Veolia.
  */
-export const ZDROJE = ["PVK", "SCV", "SVAS", "VODASOK", "PRIBRAM", "VZ", "VOSROK", "RAVOS"];
+export const ZDROJE = ["PVK", "SCV", "SVAS", "VODASOK", "PRIBRAM", "VZ", "VOSROK", "RAVOS", "MOVO", "KHP"];
+
+/**
+ * Vodárny s vlastním serverem stejného typu (schéma Veolie, názvy polí VELKÝMI písmeny).
+ * Vrstva PPU_PU_OM jde stáhnout celá, bez filtru.
+ */
+export const EXTRA_WFS = [
+  { zdroj: "SCVK", base: "https://uap.scvk.cz/geom/wfs", typeName: "PPU_PU_OM", web: "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/" },
+  { zdroj: "VP", base: "https://mapy.vodarna.cz/geom/wfs", typeName: "PPU_PU_OM", web: "https://www.vodarna.cz/havarie/" },
+];
 /**
  * Stabilní klíč události: `id` ve WFS se při každém přegenerování mění (stejně jako hId na pvk.cz),
  * číslo hlášenky zůstává. Bez hlášenky (vzácně) záložně id.
  */
 export const veoliaKey = (ev) => (ev.hlasenka ? `h${ev.hlasenka}` : `id${ev.id}`);
-export const zdrojUrl = (z) => `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z)}`;
+export const zdrojUrl = (z) => EXTRA_WFS.find((x) => x.zdroj === z)?.web || `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z)}`;
 
 /**
  * Načte všechny aktuální i plánované události všech provozovatelů a seskupí je podle id.
@@ -67,9 +76,33 @@ export const zdrojUrl = (z) => `https://mapy.veoliavoda.cz/udalosti/?branch=${en
 export async function loadEvents(zdroje = ZDROJE) {
   const filter = zdroje.length > 1 ? `<Or>${zdroje.map((z) => eq("zdroj", z)).join("")}</Or>` : eq("zdroj", zdroje[0]);
   const gj = await fetchJson(wfsUrl("ppu_pu_om", filter), { timeoutMs: 25000 });
+  return parseEventFeatures(gj.features || []);
+}
+
+/** Vodárny na vlastních serverech (SčVK, Vodárna Plzeň) – co jde stáhnout, to vrátí. */
+export async function loadExtraEvents() {
+  const results = await Promise.allSettled(
+    EXTRA_WFS.map(async (x) => {
+      const p = new URLSearchParams({ service: "WFS", version: "1.0.0", request: "GetFeature", typeName: x.typeName, outputFormat: "json" });
+      const gj = await fetchJson(`${x.base}?${p}`, { timeoutMs: 20000 });
+      // názvy polí velkými písmeny -> malá (stejné schéma jako Veolie); zdroj doplníme, kdyby chyběl
+      const feats = (gj.features || []).map((f) => ({
+        ...f,
+        properties: Object.fromEntries(Object.entries({ ZDROJ: x.zdroj, ...(f.properties || {}) }).map(([k, v]) => [k.toLowerCase(), v])),
+      }));
+      return parseEventFeatures(feats);
+    }),
+  );
+  results.forEach((r, i) => r.status === "rejected" && console.log(JSON.stringify({ source: EXTRA_WFS[i].zdroj, error: String(r.reason?.message || r.reason) })));
+  if (results.every((r) => r.status === "rejected")) throw results[0].reason;
+  return results.filter((r) => r.status === "fulfilled").flatMap((r) => r.value);
+}
+
+/** Featury vrstvy ppu_pu_om -> události seskupené podle id (centroid, polygony, adresy). */
+export function parseEventFeatures(features) {
   const events = new Map();
 
-  for (const f of gj.features || []) {
+  for (const f of features) {
     const p = f.properties || {};
     const id = String(p.id ?? p.hlasenka ?? f.id);
     let ev = events.get(id);

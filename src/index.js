@@ -68,7 +68,6 @@ async function sbiraniOd(db) {
  */
 export async function coverage(env, a) {
   if (a.lat > 49.94 && a.lat < 50.18 && a.lon > 14.22 && a.lon < 14.71) return true;
-  if (!a.veolia) return false;
   const dLat = 0.09;
   const dLon = 0.14;
   const near = (lat, lon) => Math.abs(lat - a.lat) < dLat && Math.abs(lon - a.lon) < dLon;
