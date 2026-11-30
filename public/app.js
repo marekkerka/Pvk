@@ -274,7 +274,7 @@ function extraToEvent(o) {
     description: o.description,
     place: o.place,
     polygons: [],
-    addresses: pts.map((a) => ({ adresa: a.t, s: a.s, cp: a.cp, lat: a.lat, lon: a.lon })),
+    addresses: pts.map((a) => ({ adresa: a.t || [a.s, a.cp || a.co].filter(Boolean).join(" "), s: a.s, cp: a.cp, lat: a.lat, lon: a.lon })),
     match: o.addresses || [],
     streets: o.streets || [],
     geoCoarse: o.geoCoarse,

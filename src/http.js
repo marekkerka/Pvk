@@ -65,6 +65,20 @@ export function compactForClient(data) {
     ...data,
     events: (data.events || []).map(({ addresses, ...ev }) => ({ ...ev, a: (addresses || []).map((x) => [x.adresa, x.lat, x.lon]) })),
     // ulice potřebuje web jen u výpadků bez seznamu adres (párování podle ulice)
-    extra: data.extra && { ...data.extra, outages: (data.extra.outages || []).map((o) => (o.addresses?.length ? (({ streets, ...rest }) => rest)(o) : o)) },
+    extra: data.extra && { ...data.extra, outages: (data.extra.outages || []).map(compactOutage) },
   };
+}
+
+/** Výpadek pro web bez prázdných polí; text adresy jen když se liší od „ulice číslo“ (web si ho složí). */
+function compactOutage(o) {
+  const out = {};
+  for (const [k, v] of Object.entries(o)) if (v !== null && v !== undefined && !(k === "streets" && o.addresses?.length)) out[k] = v;
+  if (o.addresses?.length)
+    out.addresses = o.addresses.map((a) => {
+      const x = {};
+      for (const [k, v] of Object.entries(a)) if (v !== null && v !== undefined) x[k] = v;
+      if (x.t && x.t === [a.s, a.cp || a.co].filter(Boolean).join(" ")) delete x.t;
+      return x;
+    });
+  return out;
 }
