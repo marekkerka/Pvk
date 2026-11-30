@@ -38,3 +38,13 @@ export async function mapLimit(items, limit, fn) {
   await Promise.all(workers);
   return out;
 }
+
+// Pole, která prohlížeč nepotřebuje (zbytečně by zvětšovala data úvodní stránky a /api/data).
+const DROP = new Set(["ruian", "geoQuery", "geoMiss", "sourceUrl", "reportedOn", "streets", "relief"]);
+/** JSON pro prohlížeč: souřadnice a desetinná čísla na 5 míst (~1 m), bez interních polí. */
+export function slimStringify(data) {
+  return JSON.stringify(data, (k, v) => {
+    if (DROP.has(k) && k !== "") return undefined;
+    return typeof v === "number" && !Number.isInteger(v) ? Math.round(v * 1e5) / 1e5 : v;
+  });
+}

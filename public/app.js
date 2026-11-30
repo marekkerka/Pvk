@@ -182,6 +182,11 @@ function extraToEvent(o) {
     clanekEn: o.clanekEn,
   };
 }
+/** Data ze serveru: výpadky z dalších zdrojů převedeme na stejný tvar jako události vodáren. */
+function ingest(data) {
+  data.events = [...(data.events || []), ...(data.extra?.outages || []).map(extraToEvent)];
+  return data;
+}
 /** Kdo výpadek hlásí: PVK, jinak obecně vodárna. */
 const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : T("vodárna", "the water company"));
 const streetOf = (nazev) => String(nazev || "").replace(/,.*$/, "").replace(/\s+(č\.\s*p\.\s*)?\d+(\/\d+\w*)?[a-zA-Z]?$/, "").trim();
@@ -827,9 +832,7 @@ async function refresh() {
     const res = await fetch("/api/data", { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const first = !state.data;
-    const data = await res.json();
-    data.events = [...(data.events || []), ...(data.extra?.outages || []).map(extraToEvent)];
-    state.data = data;
+    state.data = ingest(await res.json());
     state.fetchedAt = Date.now();
     renderAll();
     if (first && !fitHomeAndTanker() && !state.home) fitAll();
@@ -1036,7 +1039,7 @@ if (state.home) {
 }
 if (window.__INITIAL_DATA__) {
   // data vložená serverem do HTML – mapa a stav adresy hned bez dalšího požadavku
-  state.data = window.__INITIAL_DATA__;
+  state.data = ingest(window.__INITIAL_DATA__);
   // data mohou být z cache serveru (až pár minut stará) – stáří bereme ze zdrojů
   const ages = Object.values(state.data.sources || {}).map((x) => x.ageS || 0);
   state.fetchedAt = Date.now() - Math.max(0, ...ages) * 1000;

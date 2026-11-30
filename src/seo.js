@@ -5,6 +5,7 @@
 import { allTankers } from "./data.js";
 import { SPRITE, icon, siteHeader, siteFooter } from "./icons.js";
 import { fmtLocal } from "./i18n.js";
+import { slimStringify } from "./http.js";
 
 export const SITE_NAME = "vypadlo.cz – výpadky vody v Česku";
 
@@ -158,13 +159,13 @@ class SetHtml {
 
 const HOME = {
   cs: {
-    title: "Výpadky vody, proudu a tepla v Česku – havárie, odstávky, cisterny | vypadlo.cz",
-    desc: "Neteče vám voda nebo nejde proud? Zadejte adresu a zjistěte, jestli je hlášená havárie nebo plánovaná odstávka vody, elektřiny či tepla, kdy skončí a kde je cisterna. Upozornění přímo do telefonu.",
+    title: "Výpadky vody, proudu a tepla – havárie a odstávky | vypadlo.cz",
+    desc: "Neteče voda nebo nejde proud? Zadejte adresu: uvidíte havárie a odstávky vody, elektřiny i tepla, kdy skončí a kde je cisterna. Upozornění do telefonu.",
     og: "Zadejte adresu a zjistěte, jestli vám teče voda, do kdy potrvá výpadek a kde je nejbližší cisterna. Upozornění do telefonu.",
   },
   en: {
-    title: "Water, power and heating outages in Czechia – incidents, shutdowns, tankers | vypadlo.cz",
-    desc: "No water or power? Enter your address to see whether an incident or a planned water, power or heating shutdown is reported, when it ends and where the nearest tanker is. Alerts on your phone.",
+    title: "Water, power and heating outages in Czechia | vypadlo.cz",
+    desc: "No water or power? Enter your address to see water, power and heating outages and shutdowns, when they end and where the nearest tanker is. Alerts on your phone.",
     og: "Enter your address to see whether you have water, how long an outage will last and where the nearest tanker is. Alerts on your phone.",
   },
 };
@@ -186,7 +187,7 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs" }) {
     `<link rel="alternate" type="application/json" href="/api/data" title="Aktuální data (JSON)" />`,
   ];
   if (data) head.push(`<script type="application/ld+json">${jsonLd(origin, data)}</script>`);
-  if (data) head.push(`<script>window.__INITIAL_DATA__=${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`);
+  if (data) head.push(`<script>window.__INITIAL_DATA__=${slimStringify(data).replace(/</g, "\\u003c")}</script>`);
   if (env.CF_BEACON_TOKEN) {
     head.push(
       `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: env.CF_BEACON_TOKEN })}'></script>`,

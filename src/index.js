@@ -1,5 +1,6 @@
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
+import { slimStringify } from "./http.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
@@ -19,8 +20,8 @@ import { emailEnabled } from "./email.js";
 const SEARCH_TTL = 60 * 60 * 1000;
 const STATS_TTL = 5 * 60 * 1000;
 
-function json(body, { status = 200, maxAge = 30, headers = {} } = {}) {
-  return new Response(JSON.stringify(body), {
+function json(body, { status = 200, maxAge = 30, headers = {}, slim = false } = {}) {
+  return new Response(slim ? slimStringify(body) : JSON.stringify(body), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
@@ -147,7 +148,7 @@ async function route(request, env, ctx) {
   if (path === "/api/data") {
     const raw = await getData();
     const { data } = await dataWithLinks(env, raw);
-    return json(data, { maxAge: 30, headers: { "Server-Timing": serverTiming(raw) } });
+    return json(data, { maxAge: 30, slim: true, headers: { "Server-Timing": serverTiming(raw) } });
   }
 
   if (path === "/api/search") {
