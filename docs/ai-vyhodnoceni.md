@@ -1,0 +1,31 @@
+# Vyhodnocení modelů Workers AI pro čtení oznámení vodáren (30. 11. 2026)
+
+Úloha: z volného textu oznámení (článek, popis výpadku) vytáhnout JSON
+`{typ, obce, ulice, cisla, od, do, nahradni}`. Sada 17 skutečných textů z 8 vodáren
+(Pardubice, Havlíčkův Brod, Břeclav, CHEVAK, VAS, SmVaK, Přerov, Náchod) s ručně ověřenou správnou
+odpovědí: `test/fixtures/ai-extract-eval.json`. Hodnotí se 7 polí na text (přesná shoda; seznamy
+jako množiny bez ohledu na velikost písmen).
+
+## Výsledky (Workers Free plán, teplota 0, `response_format: json_object`)
+
+| Model | Přesnost polí | Texty bez chyby | Neurony / text | Závažné chyby |
+|---|---|---|---|---|
+| **Mistral Small 3.1 24B** (`@cf/mistralai/mistral-small-3.1-24b-instruct`) | 98,3 % → **100 %** po úpravě zadání (2 běhy) | 16/17 → **17/17** | ~21 | žádné |
+| Qwen 3.8 27B | 96,6 % | 14/17 | ~57 | – |
+| Gemma 4 26B (bez reasoning) | 95 % → 97,5 % po úpravě | 13/17 → 14/17 | ~7 | „Sladovní ulici“ → „Sladovna“ (opraveno zadáním); „montážní práce, nižší tlak“ jako plánovaná odstávka |
+| gpt-oss-120b (reasoning low) | 95,8 % | 13/17 | ~29 | vynechaná čísla domů; část obce jako obec |
+| Llama 3.3 70B fp8 | 95 % | 12/17 | ~29 | „Karla IV“ → „Karlova“ |
+| DeepSeek V4.1 Flash | – | – | – | jen placený plán Workers |
+| EuroLLM 9B | – | – | – | chyba konfigurace na straně Cloudflare |
+| Clairic Flash | – | – | – | jiné API (`model`, `fields`), netestováno |
+
+Úprava zadání, která pomohla všem: „Údaj jen v měsících (např. ‚od října do prosince‘) není termín → null.“
+
+## Závěr
+
+- Na čtení oznámení **stačí Mistral Small 3.1** (100 % na sadě, ~21 neuronů → ~400 textů denně
+  v bezplatné kvótě 10 000 neuronů, sdílené s úvody přehledů).
+- Sada je malá a zadání bylo laděno na ní – v provozu proto každou hodnotu ověřujeme proti zdroji
+  (ulice a čísla musí být v textu, časy musí jít rozparsovat) a AI výsledek jen **doplňuje** pravidla,
+  nenahrazuje je.
+- Při změně modelu nebo zadání sadu znovu spustit a výsledek zapsat sem.
