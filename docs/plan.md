@@ -24,6 +24,12 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ### Data
 - [ ] VAS a další zdroje bez ulic: vytáhnout ulice z popisu („Komenského ulice“, „celá ul. Vinohrady“) do `streets` – přesnější než párování podle obce (ADR 0014)
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
+- [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): ČEZ č. ev. (`ev_nums`) do adres a párování;
+  Plzeňská teplárenská a Teplárny Brno ukládají č. o. jako č. p.; EOP „Fáblovka 400, Staré Hradiště“ bez polohy
+  (záložní dotaz na obec); `geoCoarse` u převzaté polohy přepočítat (SmVaK); Rychnov – zpráva o odložení
+  nezruší odstávku, ulice z textu; Náchod „může dojít“ (produktové rozhodnutí: možné omezení?);
+  PRE řádky bez č. p. bez ulice; VAS bod 25 km od obce (Trivium, Znojmo) – kontrola vzdálenosti od obce;
+  PVK: konec z upřesnění („předpoklad do 16:00“) u událostí mapy bez konce; místo/obec u událostí jen s body
 - [ ] ČEZ: obce mimo 152 ORP i pro adresy hledané na webu (zatím jen hlídané adresy – hotovo)
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
 - [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
@@ -50,6 +56,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. Kontrola dat proti zdrojům (3 kontroloři, 18 zdrojů): havárie PVK mimo mapu Veolie (ADR 0016), body bez adresy, ČEZ rozsahy čísel, Vyškov/Přerov chybějící odstávky, ulice SmVaK/VAS, KHP, BVK, Náchod, TB, „Nám.“, čerstvost ostatních vodáren, cisterny mimo Prahu v API
 - [x] 30. 11. Audit dat a upozornění (ADR 0014): stabilní klíč výluk Veolie, rozpočet požadavků s odkladem a opakováním, výpadek dílčího zdroje, výpadky celé obce, ČEZ u hlídaných obcí, plná adresa starých odběrů
 - [x] 30. 11. ČEZ: obce hlídaných adres mimo základní seznam (obec z RÚIAN podle polohy, meta `cezExtra`, ~1× za 16 min)
 - [x] 30. 11. Otisk dat bez ID událostí Veolie (SčVK mění ID každých 6 min)

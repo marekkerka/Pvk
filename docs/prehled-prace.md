@@ -120,3 +120,21 @@ Ověřeno na produkci: všechny zdroje `ok`, stáří dat odpovídá rozvrhu; p�
   proto, že uplynul odhad opravy.
 - Drobnosti: SmVaK „Berounská 353: neteče voda*“ → Berounská; „M. Pujmanové“ = Marie Pujmanové;
   přesný letní čas u připomínek; jazyk push notifikace; starší odběry dostanou plnou adresu z RÚIAN.
+
+### Kontrola dat proti zdrojům (30. 11. večer, 3 nezávislí kontroloři, 18 zdrojů)
+
+Sedí: havárie PVK 33/33, plánované výluky PVK 13/13, mapa Veolie + SčVK + Plzeň 46/46, PRE 64/64,
+ČEZ (3 obce) přesně, Veolia Energie, Plzeňská teplárenská, EOP, Teplárny Brno, BVK, OVAK, VAS, SmVaK.
+Osobní údaje v datech nejsou. Opraveno:
+
+- **Letňany**: PVK hlásila 80 dotčených adres, mapa Veolie nic → web i upozornění „voda teče“.
+  Teď náhradní událost ze seznamu adres PVK ([ADR 0016](adr/0016-havarie-pvk-bez-mapy.md)).
+- **Olomouc-Droždín**: 61 dotčených bodů bez adresy se zahazovalo → párují se podle vzdálenosti.
+- **ČEZ**: rozsahy „Jiráskova 1-11“ se zahazovaly (Ústí: chybělo 60 ze 101 adres).
+- **Chybějící odstávky**: Vyškov (Pustiměř 1. 12. – web změnil HTML), Přerov (Kojetín 3. 12. – překlep v datu);
+  Přerov: správné obce místo „Přerov“ všude.
+- **Ulice**: SmVaK z „dotčené oblasti“ (Petřvald +9 ulic, Příbor +8), VAS z titulku, BVK „Drobného sudá“,
+  KHP (obce za čárkou nejsou ulice), PRE „Nám.“ = náměstí.
+- **Čerstvost**: ostatní vodárny mapy Veolie byly v cronu 6–12 min staré (SWR) → teď do 6 min.
+- API/MCP: cisterny mimo Prahu (do 5 km); jména vodáren Veolie v článcích a upozorněních.
+- Zbytek s nízkou závažností je v [plan.md](plan.md).

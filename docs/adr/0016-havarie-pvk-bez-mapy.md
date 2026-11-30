@@ -14,7 +14,8 @@ ty adresy ukazoval „voda teče“, `/api/status` taky a upozornění nepřišl
 ## Rozhodnutí
 
 - Cron po stažení havárií a mapy hledá havárie s odkazem na dotčené adresy (`impactsUrl`), jejichž
-  ulice nemá žádná událost PVK na mapě (`havarieWithoutEvent`).
+  ulice nemá žádná událost PVK na mapě (`havarieWithoutEvent`). Havárie s upřesněním „opraveno /
+  probíhá napouštění“ ne – mapa Veolie ji už ukončila a voda se vrací.
 - Pro nejvýš **2 takové havárie na běh** stáhne seznam adres z pvk.cz (1 požadavek) a body adres
   z vrstvy adres Veolie `c_adresa` podle ulic (1 požadavek; čísla popisná se vybírají až z odpovědi,
   dlouhou URL s čísly WAF odmítá). Výsledek se drží 10 min podle id havárie.
