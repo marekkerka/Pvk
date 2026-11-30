@@ -171,6 +171,7 @@ Pro dotaz „teče voda / jde proud na adrese X?“ použij \`GET ${origin}/api/
 - Návody: [neteče voda](${origin}/netece-voda-co-delat), [nejde proud](${origin}/nejde-proud-co-delat), [netopí topení](${origin}/netopi-teplo-co-delat)
 - [Zdroje dat](${origin}/zdroje): stav všech zdrojů (kdy načteny, kolik výpadků hlásí)
 - Widget pro weby obcí: \`${origin}/widget/obec/<slug>\` (iframe)
+- [Atom feed nových výpadků](${origin}/feed.xml), za obec \`${origin}/obec/<slug>/feed.xml\`
 - [Statistiky výpadků](${origin}/statistiky)
 - [Městské části](${origin}/praha/): stav, plánované výluky a historie pro každou část, např. [Praha 13](${origin}/praha/praha-13/), čtvrti jako [Stodůlky](${origin}/praha/praha-13/stodulky/)
 - Trvalá stránka každé havárie s průběhem: \`${origin}/udalost/<id>-<slug>\`
