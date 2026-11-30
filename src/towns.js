@@ -117,7 +117,7 @@ export function townPage({ origin, lang = "cs", town, rows, towns = [] }) {
   const title = running.length
     ? L(`${name}: ${plural(lang, running.length, ["výpadek", "výpadky", "výpadků"], [])} právě teď – voda, proud, teplo | vypadlo.cz`, `${name}: ${plural(lang, running.length, [], ["outage", "outages"])} right now – water, power, heating | vypadlo.cz`)
     : planned.length
-      ? L(`Odstávky ${what} ${name} – plánováno ${planned.length} | vypadlo.cz`, `${name}: planned ${what} shutdowns (${planned.length}) | vypadlo.cz`)
+      ? L(`Odstávky ${what.replace("proudu", "elektřiny")} ${name} – plánováno ${planned.length} | vypadlo.cz`, `${name}: planned ${what} shutdowns (${planned.length}) | vypadlo.cz`)
       : L(`Výpadky ${what} ${name} – aktuálně bez výpadku | vypadlo.cz`, `${name}: ${what} outages – none right now | vypadlo.cz`);
   const nRun = plural(lang, running.length, ["výpadek", "výpadky", "výpadků"], ["outage", "outages"]);
   const headline = running.length ? L(`${name}: právě teď ${nRun}`, `${name}: ${nRun} right now`) : L(`${name}: teď žádný hlášený výpadek`, `${name}: no outage reported right now`);

@@ -38,7 +38,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ### SEO
 - [ ] Seznam Webmaster a Bing (import z GSC) – čeká na vlastníka (ke-schvaleni #1); v GSC odeslat sitemapu
-- [ ] Stránky obcí pro elektřinu ČEZ (po zapojení zdroje) a jejich odkazy z přehledu
 - [ ] Strukturovaná data (schema.org `Event`/`SpecialAnnouncement`) u článků – ověřit v Rich Results
 
 ### Provoz
@@ -52,6 +51,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. Stránky obcí s elektřinou ČEZ (odkazy z /vypadky-proudu, sitemap 1027 URL), titulek „Odstávky elektřiny <obec>“
 - [x] 30. 11. Sdílení `?q=`: plná adresa v odkazu, shoda „ulice číslo, obec“; gramatika „jsou teď hlášeny 4 výpadky“; ČEZ pro hledané adresy (`/api/cez`)
 - [x] 30. 11. Revize kódu ČEZ: část obce (celá shoda, castObce jen u jedné části), sloučení stavu, meta `cezState`, obnova dohledaných výpadků na webu
 - [x] 30. 11. Výkon webu: CSS v HTML, data jako JSON, bez opakovaného Intl formátovače, data −12 %
