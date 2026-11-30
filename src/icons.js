@@ -34,13 +34,14 @@ export const icon = (name, cls = "ic") => `<svg class="${cls}" aria-hidden="true
 
 /** Společná hlavička webu. current: "mapa" | "praha" | "statistiky" | "navod"; alt = adresa stejné stránky v druhém jazyce. */
 export function siteHeader(current = "", lang = "cs", alt = null) {
+  const label = { home: "map", prague: "prague", towns: "towns", stats: "stats", guide: "guide" };
   const a = (key, cur, opt = "") =>
-    `<a href="${path(key, lang)}"${current === cur ? ' aria-current="page"' : ""}${opt ? ` class="${opt}"` : ""}>${t(lang, `nav.${key === "home" ? "map" : key === "prague" ? "prague" : key === "stats" ? "stats" : "guide"}`)}</a>`;
+    `<a href="${path(key, lang)}"${current === cur || (cur === "obce" && current === "praha") ? ' aria-current="page"' : ""}${opt ? ` class="${opt}"` : ""}>${t(lang, `nav.${label[key] || "guide"}`)}</a>`;
   const other = lang === "cs" ? "en" : "cs";
   const altHref = alt || path("home", other);
   return `<header class="site-header"><div class="wrap">
 <a class="logo" href="${path("home", lang)}" aria-label="vypadlo.cz">${icon("logo")}<b>vypadlo<span>.cz</span></b></a>
-<nav class="site-nav" aria-label="${lang === "en" ? "Main" : "Hlavní"}">${a("home", "mapa", "opt")}${a("prague", "praha")}${a("stats", "statistiky", "opt")}${a("guide", "navod")}<a href="${altHref}" hreflang="${other}" lang="${other}">${other.toUpperCase()}</a></nav>
+<nav class="site-nav" aria-label="${lang === "en" ? "Main" : "Hlavní"}">${a("home", "mapa", "opt")}${a("towns", "obce")}${a("stats", "statistiky", "opt")}${a("guide", "navod")}<a href="${altHref}" hreflang="${other}" lang="${other}">${other.toUpperCase()}</a></nav>
 </div></header>`;
 }
 

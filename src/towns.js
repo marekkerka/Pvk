@@ -161,7 +161,7 @@ ${prague}
     title,
     desc,
     body,
-    nav: "",
+    nav: "obce",
     modified,
     ld: [c.ld, { "@type": "City", name: town.obec, containedInPlace: { "@type": "Country", name: "Česko" } }],
   });
@@ -238,9 +238,9 @@ ${searchForm(lang)}${utilLinks(lang)}</section>
     path,
     altPath: townsUrl(other),
     title: L("Výpadky a odstávky podle obcí – voda, proud, teplo | vypadlo.cz", "Outages and shutdowns by town – water, power, heating | vypadlo.cz"),
+    nav: "obce",
     desc: L(`Přehled obcí s výpadky vody, elektřiny a tepla. Teď hlášeno v ${active.length} obcích.`, `Towns with water, power and heating outages. Reported in ${active.length} towns right now.`),
     body,
-    nav: "",
     ld: [c.ld],
   });
 }

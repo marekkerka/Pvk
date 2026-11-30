@@ -52,6 +52,7 @@ const DICT = {
   cs: {
     "nav.map": "Mapa",
     "nav.prague": "Praha",
+    "nav.towns": "Obce",
     "nav.stats": "Statistiky",
     "nav.guide": "Co dělat",
     "nav.other": "English",
@@ -72,6 +73,7 @@ const DICT = {
   en: {
     "nav.map": "Map",
     "nav.prague": "Prague",
+    "nav.towns": "Towns",
     "nav.stats": "Statistics",
     "nav.guide": "What to do",
     "nav.other": "Česky",
