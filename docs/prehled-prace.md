@@ -30,8 +30,8 @@ minulá data. Poloha adres z RÚIAN (nejvýš 12 dotazů na běh, paměť mezi b
 - Widget pro weby obcí `/widget/obec/<slug>` (kód pro vložení je na stránce obce) – zpětné odkazy pro SEO.
 - Obrázek pro sdílení na sociálních sítích (og:image, česky i anglicky).
 - Statistiky: sekce „Voda, proud a teplo v celém Česku“ (služby, obce, provozovatelé, kdy začínají poruchy).
-- Úvodní stránka: pokrytí podle služeb, odkazy na obce s daty, kratší titulek a popis, menší data (HTML
-  z ~450 kB na zlomek; přenos komprimovaně ~70 kB → méně).
+- Úvodní stránka: pokrytí podle služeb, odkazy na obce s daty, kratší titulek a popis, menší data
+  (HTML 452 → 381 kB, komprimovaně ~89 → ~70 kB; souřadnice zaokrouhlené, adresy v kompaktním tvaru).
 
 ## Upozornění
 
