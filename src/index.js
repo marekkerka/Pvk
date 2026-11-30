@@ -83,6 +83,8 @@ export async function coverage(env, a) {
   try {
     const data = await getData();
     if (data.events.some((e) => e.centroid && near(e.centroid[0], e.centroid[1]))) return true;
+    // vodárny s vlastním zdrojem (BVK…)
+    if ((data.extra?.outages || []).some((o) => o.utility === "voda" && typeof o.lat === "number" && near(o.lat, o.lon))) return true;
   } catch {
     /* zkusíme historii */
   }
@@ -90,7 +92,11 @@ export async function coverage(env, a) {
   const row = await env.DB.prepare("SELECT 1 AS x FROM vyluky WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1")
     .bind(a.lat - dLat, a.lat + dLat, a.lon - dLon, a.lon + dLon)
     .first();
-  return Boolean(row);
+  if (row) return true;
+  const row2 = await env.DB.prepare("SELECT 1 AS x FROM vypadky WHERE utility = 'voda' AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1")
+    .bind(a.lat - dLat, a.lat + dLat, a.lon - dLon, a.lon + dLon)
+    .first();
+  return Boolean(row2);
 }
 
 setCoverage(coverage);

@@ -133,6 +133,10 @@ const SRC_LABEL = { PVK: "PVK", SCVK: "SčVK", VP: "Vodárna Plzeň" };
 const zdrojUrl = (z) => SRC_WEB[z] || `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z || "PVK")}`;
 const srcLabel = (z) => SRC_LABEL[z] || T("mapa Veolie", "Veolia map");
 SRC_LABEL.vecr = "Veolia Energie";
+SRC_LABEL.bvk = "BVK";
+SRC_LABEL.pre = "PREdistribuce";
+SRC_WEB.bvk = "https://mapy.bvk.cz/havarie-odstavky/";
+SRC_WEB.pre = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
 SRC_LABEL.ptas = "Pražská teplárenská";
 SRC_WEB.vecr = SRC_WEB.ptas = "https://udalosti.vecr.cz/udalosti/";
 const UTIL = {
@@ -457,7 +461,7 @@ function renderMine() {
     cls = "s-unknown";
     iconName = "info";
     verdict = T("Pro tuto adresu zatím data nemáme", "We have no data for this address yet");
-    parts.push(`<p class="meta">${T("Hlídáme Prahu (PVK) a oblasti vodáren skupiny Veolia. Další vodárny, elektřinu a plyn postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover Prague (PVK) and areas of Veolia water companies. More water companies, electricity and gas are coming – you can turn on alerts already.")}</p>`);
+    parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně a v oblastech vodáren skupiny Veolia, SčVK a Vodárny Plzeň; teplo u Veolia Energie a Pražské teplárenské, elektřinu u PREdistribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno and the areas of Veolia group, SčVK and Vodárna Plzeň; heating from Veolia Energie and Pražská teplárenská; power from PREdistribuce. More sources are coming – you can turn on alerts already.")}</p>`);
   }
 
   if (otherHits.length) {

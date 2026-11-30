@@ -97,3 +97,24 @@ test("plánované odstávky: probíhá / skončila podle času", async () => {
   const r = refreshStatus(list, "2026-11-30T09:00");
   assert.deepEqual(r.map((o) => [o.uid, o.status]), [["a", "probiha"], ["b", "planovana"], ["d", "probiha"]]);
 });
+
+test("voda Brno: BVK GeoJSON", async () => {
+  const { parseBvk } = await import("../src/sources.js");
+  const gj = { features: [
+    { properties: { CISLO: "H1/2026", FORMAT: "C", SEZNAM: 1, ULICE: "Pohankova", OBEC: "Brno", DATUM_ZAHAJENI: "28.11.2026 08:50", DATUM_UKONCENI: "29.11.2026 15:00", NAHR_ZASOBOVANI: "cisterna", POZNAMKA: "Cisterna: Pohankova 5", UPRESNENI: "Pohankova č.1-9 (Novák)" }, geometry: { type: "Point", coordinates: [16.6, 49.2] } },
+    { properties: { CISLO: "H1/2026", FORMAT: "S", SEZNAM: 1, ULICE: "Pohankova" }, geometry: { type: "Point", coordinates: [16.601, 49.201] } },
+    { properties: { CISLO: "O9/2026", FORMAT: "S", SEZNAM: 3, ULICE: "Šilarova", OBEC: "Brno", DATUM_ZAHAJENI: "09.12.2026 08:00", DATUM_UKONCENI: "09.12.2026 12:00", NAHR_ZASOBOVANI: "předzásobení" }, geometry: { type: "Point", coordinates: [16.68, 49.2] } },
+  ] };
+  const [h, o] = parseBvk(gj);
+  assert.equal(h.uid, "bvk:H1/2026");
+  assert.equal(h.kind, "porucha");
+  assert.equal(h.status, "probiha");
+  assert.equal(h.start, "2026-11-28T08:50");
+  assert.deepEqual(h.relief, { nahradniZasobovani: true });
+  assert.equal(h.lat, 49.2);
+  assert.equal(h.addresses.length, 1);
+  assert.ok(!/Novák/.test(h.description), "poznámky v závorkách (jména) se vynechají");
+  assert.equal(o.kind, "planovana");
+  assert.equal(o.status, "planovana");
+  assert.equal(o.relief, null);
+});

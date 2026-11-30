@@ -10,3 +10,4 @@ Věci, na které je potřeba rozhodnutí nebo akce majitele. Průběžně doplň
 | 4 | Placený Workers plán (5 USD/měsíc) | cron se stahováním všech zdrojů spotřebuje až ~300 ms CPU (free plán má limit 10 ms, zatím tolerováno); s dalšími zdroji poroste | jen pokud Cloudflare začne běhy omezovat (sleduji v logu) |
 | 5 | Kontakt s distributory (EG.D, GasNet, Pražská plynárenská Distribuce, Mobilní rozhlas/Munipolis) | jejich weby blokují automatické čtení (WAF) | souhlas oslovit je s žádostí o přístup k datům / API |
 | 6 | Smazání staré větve `branding-vypadlo` na GitHubu | proxy v sandboxu mazání nedovolí | smazat ručně na GitHubu |
+| 7 | ČEZ Distribuce (elektřina, 11 krajů) | data jsou jen ve widgetu bezstavy.cz (`api.bezstavy.cz`), není to zveřejněné API – bez souhlasu ho nepoužívám | souhlas použít widget střídmě (jen obce s odběrateli, nejvýš jednou za 15 min), nebo raději požádat ČEZ o přístup / open data |

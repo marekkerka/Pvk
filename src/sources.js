@@ -258,6 +258,88 @@ export async function loadPre(ctx = {}) {
   return locate(list, ctx.prev?.pre);
 }
 
+// ---------- voda: Brněnské vodárny a kanalizace (BVK) ----------
+// GeoJSON veřejné mapy havárií a odstávek. SEZNAM: 1 havárie, 2 probíhající odstávka,
+// 3 připravovaná odstávka. FORMAT: S adresní bod, C středový bod, P polygon.
+
+export const BVK_URL = "https://mapy.bvk.cz/vyluky";
+const BVK_WEB = "https://mapy.bvk.cz/havarie-odstavky/";
+
+/** „09.12.2026 08:00“ -> „2026-12-09T08:00“ */
+export const czDateTime = (s) => {
+  const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})/.exec(String(s || ""));
+  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}T${m[4].padStart(2, "0")}:${m[5]}` : null;
+};
+/** Text ze zdroje bez HTML, zalomení a poznámek v závorkách (mohou obsahovat jména). */
+const cleanNote = (s) =>
+  String(s || "")
+    .replace(/<br\s*\/?>/gi, "; ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s*\([^)]*\)/g, "")
+    .replace(/\s*[\r\n]+\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export function parseBvk(gj) {
+  const groups = new Map();
+  for (const f of gj.features || []) {
+    const c = f.properties?.CISLO;
+    if (!c) continue;
+    if (!groups.has(c)) groups.set(c, []);
+    groups.get(c).push(f);
+  }
+  const out = [];
+  for (const [cislo, feats] of groups) {
+    const p = feats[0].properties;
+    const addresses = [];
+    let centroid = null;
+    const ring = [];
+    for (const f of feats) {
+      const q = f.properties;
+      const g = f.geometry;
+      if (q.FORMAT === "C" && g?.type === "Point") centroid = [g.coordinates[1], g.coordinates[0]];
+      if (q.FORMAT === "P" && g?.coordinates) ring.push(...(g.type === "Polygon" ? g.coordinates[0] : g.coordinates.flat(1)[0] || []));
+      if (q.FORMAT === "S" && g?.type === "Point") {
+        const h = q.ADRESA ? parseHouse(q.ADRESA) : { s: q.ULICE, cp: null, co: q.CORIENT || null };
+        addresses.push({ t: q.ADRESA || q.ULICE || "", s: h.s || q.ULICE || null, cp: h.cp, co: h.co, lat: g.coordinates[1], lon: g.coordinates[0] });
+      }
+    }
+    if (!centroid && ring.length) centroid = [ring.reduce((a, c) => a + c[1], 0) / ring.length, ring.reduce((a, c) => a + c[0], 0) / ring.length];
+    if (!centroid) centroid = centroidOf(addresses);
+    const streets = [...new Set([p.ULICE, ...addresses.map((a) => a.s)].filter(Boolean))];
+    const sez = Number(p.SEZNAM);
+    const cisterna = /cistern/i.test(p.NAHR_ZASOBOVANI || "");
+    out.push({
+      uid: `bvk:${cislo}`,
+      provider: "bvk",
+      src: "bvk",
+      utility: "voda",
+      kind: sez === 1 ? "porucha" : "planovana",
+      status: sez === 3 ? "planovana" : "probiha",
+      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), p.OBEC].filter(Boolean).join(" · "),
+      obec: p.OBEC || "Brno",
+      castObce: null,
+      mestskaCast: null,
+      streets,
+      addressesCount: addresses.length,
+      addresses,
+      lat: centroid[0],
+      lon: centroid[1],
+      start: czDateTime(p.DATUM_ZAHAJENI),
+      endEst: czDateTime(p.DATUM_UKONCENI),
+      relief: cisterna ? { nahradniZasobovani: true } : null,
+      description: [cleanNote(p.UPRESNENI), cleanNote(p.POZNAMKA)].filter(Boolean).join(" – ").slice(0, 500) || null,
+      company: "Brněnské vodárny a kanalizace",
+      sourceUrl: BVK_WEB,
+    });
+  }
+  return out;
+}
+
+export async function loadBvk() {
+  return parseBvk(await fetchJson(BVK_URL, { timeoutMs: 15000 }));
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -266,6 +348,7 @@ export async function loadPre(ctx = {}) {
  */
 export const SOURCES = [
   { key: "vecr", name: "Veolia Energie (teplo)", utility: "teplo", providers: ["vecr", "ptas"], every: 10, offset: 2, load: loadVecr, url: VECR_WEB },
+  { key: "bvk", name: "Brněnské vodárny a kanalizace", utility: "voda", providers: ["bvk"], every: 6, offset: 2, load: loadBvk, url: BVK_WEB },
   { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 
