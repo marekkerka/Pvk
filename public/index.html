@@ -60,12 +60,13 @@
 
         <section class="card" aria-labelledby="hOut">
           <div class="section-head">
-            <h2 id="hOut" data-en="Water outages">Výpadky vody</h2>
+            <h2 id="hOut" data-en="Outages">Výpadky</h2>
             <div class="seg" role="group" aria-label="Které výpadky zobrazit" data-en-aria="Which outages to show">
               <button type="button" data-view="now" aria-pressed="true"><span data-en="Now">Teď</span> <span id="cNow" class="num"></span></button>
               <button type="button" data-view="planned" aria-pressed="false"><span data-en="Planned">Plánované</span> <span id="cPlan" class="num"></span></button>
             </div>
           </div>
+          <div class="chips util" id="utilFilter" role="group" aria-label="Služba" data-en-aria="Utility" hidden></div>
           <ul id="outages" class="rows"><li class="empty" data-en="Loading…">Načítám…</li></ul>
         </section>
 

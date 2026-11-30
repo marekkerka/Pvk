@@ -2,6 +2,7 @@ import { cached } from "./cache.js";
 import { loadEvents, loadExtraEvents, geocodePvkAddress, filterCurrentEvents, pragueNow, ZDROJE } from "./wfs.js";
 import { loadHavarie, loadPlanned, PVK_HAVARIE, PVK_PLANOVANE } from "./pvk.js";
 import { mapLimit } from "./http.js";
+import { loadSources } from "./sources.js";
 
 const DATA_TTL = 60 * 1000; // jak často se nejvýš ptáme zdrojů
 const DATA_STALE = 30 * 60 * 1000; // jak dlouho smíme ukazovat stará data, když zdroj nejde
@@ -100,13 +101,18 @@ async function loadHavarieWithCoords() {
  * Sloučená data pro web, API i notifikace.
  * timing: {eventsMs, havarieMs, totalMs, eventsCached, havarieCached}
  */
-export async function buildData({ fresh = false, reuseOther = null } = {}) {
+export async function buildData({ fresh = false, reuseOther = null, extraPrev = null, minute } = {}) {
   const t0 = Date.now();
   const opts = fresh ? {} : { swrMs: DATA_SWR };
-  const [eventsRes, havRes, planRes] = await Promise.allSettled([
+  // další zdroje (teplo, elektřina…): cron podle rozvrhu, návštěvy (záloha) z cache po 10 minutách
+  const extraLoad = fresh
+    ? loadSources({ minute, prev: extraPrev })
+    : cached("extra", OTHER_TTL * 2, DATA_STALE, () => loadSources({ prev: extraPrev }), { swrMs: DATA_STALE }).then((r) => r.value);
+  const [eventsRes, havRes, planRes, extraRes] = await Promise.allSettled([
     loadAllEvents(opts, reuseOther),
     cached("havarie", DATA_TTL, DATA_STALE, timed(loadHavarieWithCoords), opts),
     cached("planovane", PLANNED_TTL, PLANNED_STALE, timed(loadPlanned), { swrMs: PLANNED_STALE }),
+    extraLoad,
   ]);
 
   const sources = {};
@@ -174,6 +180,8 @@ export async function buildData({ fresh = false, reuseOther = null } = {}) {
       }
     }
   }
+
+  out.extra = extraRes.status === "fulfilled" ? extraRes.value : extraPrev || { outages: [], meta: {} };
 
   timing.totalMs = Date.now() - t0;
   return out;

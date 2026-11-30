@@ -22,7 +22,30 @@ const PROVIDER = {
   pre: { cs: "PREdistribuce", en: "PREdistribuce", short: "PRE" },
   scvk: { cs: "Severočeské vodovody a kanalizace (SčVK)", en: "SčVK (North Bohemian Water)", short: "SčVK" },
   "vodarna-plzen": { cs: "Vodárna Plzeň", en: "Vodárna Plzeň (Pilsen water)", short: "Vodárna Plzeň" },
+  vecr: { cs: "Veolia Energie ČR", en: "Veolia Energie ČR (district heating)", short: "Veolia Energie" },
+  ptas: { cs: "Pražská teplárenská", en: "Pražská teplárenská (Prague district heating)", short: "Pražská teplárenská" },
 };
+
+/** Rady „Co dělat“ podle služby: [plánovaná, probíhá, po obnovení] × [cs, en]. */
+const TIPS = {
+  voda: [
+    ["<li>Natočte si vodu do zásoby předem – na pití, vaření i splachování.</li><li>Vypněte spotřebiče, které potřebují vodu (pračka, myčka, bojler).</li><li>Zapněte si upozornění pro svou adresu.</li>", "<li>Store water in advance – for drinking, cooking and flushing.</li><li>Switch off appliances that need water (washing machine, dishwasher, boiler).</li><li>Turn on alerts for your address.</li>"],
+    ["<li>Pitnou vodu berte z cisterny, vezměte si čisté nádoby.</li><li>Zapněte si upozornění – dáme vědět, až má voda znovu téct.</li><li>Nehlášenou poruchu nahlaste své vodárně.</li>", "<li>Get drinking water from a tanker and bring clean containers.</li><li>Turn on alerts – we will tell you when the water should be back.</li><li>Report an unlisted fault to your water company.</li>"],
+    ["<li>Nechte vodu chvíli odtéct – může být zakalená nebo vzduchovat.</li><li>Vyčistěte perlátory a filtry.</li><li>Pokud je voda zakalená i po delší době, volejte vodárnu.</li>", "<li>Let the water run for a while – it may be cloudy or contain air.</li><li>Clean tap aerators and filters.</li><li>If the water stays cloudy, call your water company.</li>"],
+  ],
+  teplo: [
+    ["<li>Předtopte byt a zavřete okna – teplo vydrží déle.</li><li>Teplou vodu si připravte předem (rychlovarná konvice, bojler).</li><li>Při delší odstávce v zimě připravte přímotop – pozor na přetížení jističe.</li>", "<li>Heat the flat in advance and keep windows closed.</li><li>Prepare hot water beforehand (kettle, electric boiler).</li><li>For longer winter shutdowns, prepare an electric heater – mind the circuit breaker.</li>"],
+    ["<li>Větrejte krátce a nárazově, zatáhněte závěsy.</li><li>Nepoužívejte k vytápění plynový sporák ani trouby – hrozí otrava CO.</li><li>Starší a nemocné sousedy se zeptejte, zda nepotřebují pomoc.</li>", "<li>Ventilate briefly, close curtains.</li><li>Never heat with a gas stove or oven – risk of carbon monoxide poisoning.</li><li>Check on elderly or ill neighbours.</li>"],
+    ["<li>Pokud radiátory nehřejí, odvzdušněte je.</li><li>Teplá voda může chvíli téct vlažná nebo zakalená – nechte ji odtéct.</li><li>Přetrvávající problém hlaste správci domu nebo dodavateli tepla.</li>", "<li>If radiators stay cold, bleed them.</li><li>Hot water may be lukewarm or cloudy for a while – let it run.</li><li>Report lasting problems to your building manager or heat supplier.</li>"],
+  ],
+  elektrina: [
+    ["<li>Nabijte telefon, powerbanku a svítilnu.</li><li>Vypněte citlivou elektroniku a počítače, ať o data nepřijdete.</li><li>Lednici a mrazák během odstávky neotvírejte.</li>", "<li>Charge your phone, power bank and torch.</li><li>Shut down computers and sensitive electronics.</li><li>Keep the fridge and freezer closed during the outage.</li>"],
+    ["<li>Lednici a mrazák neotvírejte – jídlo vydrží několik hodin.</li><li>Vypněte spotřebiče, které by se po obnovení zapnuly samy (sporák, žehlička).</li><li>Nehlášenou poruchu nahlaste distributorovi.</li>", "<li>Keep the fridge and freezer closed – food lasts several hours.</li><li>Switch off appliances that would turn on by themselves (stove, iron).</li><li>Report an unlisted outage to the distribution company.</li>"],
+    ["<li>Zkontrolujte jistič a nastavení hodin a spotřebičů.</li><li>Zkontrolujte potraviny v mrazáku.</li><li>Pokud proud nejde jen u vás, je problém nejspíš v domě – volejte elektrikáře.</li>", "<li>Check the breaker and reset clocks and appliances.</li><li>Check food in the freezer.</li><li>If only your home is affected, call an electrician.</li>"],
+  ],
+};
+TIPS.plyn = TIPS.teplo;
+TIPS.jine = TIPS.elektrina;
 const providerName = (p, lang) => PROVIDER[p]?.[lang] || (p?.startsWith("veolia") ? (lang === "en" ? "the water company (Veolia map)" : "vodárna (mapa Veolie)") : p);
 const providerShort = (p, lang) => PROVIDER[p]?.short || (lang === "en" ? "the water company" : "vodárna");
 
@@ -198,16 +221,11 @@ ${timeline.length ? `<h3 style="margin-top:16px">${L("Průběh", "Timeline")}</h
 </section>
 
 ${relief ? `<section class="card"><h2>${L("Náhradní zásobování", "Alternative supply")}</h2>${relief.cisterny?.length ? `<ul class="rows">${relief.cisterny.map((c) => `<li class="row tank"><span class="badge-ic">${icon("truck")}</span><div class="row-main"><div class="row-kind">${c.naMiste ? L("Na místě", "On site") : L("Na cestě", "On the way")}</div><div class="row-title">${esc(c.adresa)}</div></div></li>`).join("")}</ul>` : `<p>${L("Vodárna uvádí, že náhradní zásobování je zajištěno.", "The water company says alternative supply is provided.")}</p>`}
-${row.description ? `<p class="meta" style="margin-top:8px">${L("Upřesnění zdroje", "Source note")}: ${esc(row.description)}</p>` : ""}</section>` : ""}
+${row.description ? `<p class="meta" style="margin-top:8px">${L("Upřesnění zdroje", "Source note")}: ${esc(row.description)}</p>` : ""}</section>` : row.description ? `<section class="card"><h2>${L("Upřesnění zdroje", "Source note")}</h2><p>${esc(row.description)}</p></section>` : ""}
 
 <section class="card"><h2>${active ? L("Co dělat", "What to do") : L("Po obnovení dodávky", "After the supply is restored")}</h2><ul class="checklist">
-${
-  row.kind === "planovana" && active
-    ? L("<li>Natočte si vodu do zásoby předem – na pití, vaření i splachování.</li><li>Vypněte spotřebiče, které potřebují vodu (pračka, myčka, bojler).</li><li>Zapněte si upozornění pro svou adresu.</li>", "<li>Store water in advance – for drinking, cooking and flushing.</li><li>Switch off appliances that need water (washing machine, dishwasher, boiler).</li><li>Turn on alerts for your address.</li>")
-    : active
-      ? L("<li>Pitnou vodu berte z cisterny, vezměte si čisté nádoby.</li><li>Zapněte si upozornění – dáme vědět, až má voda znovu téct.</li><li>Nehlášenou poruchu nahlaste své vodárně.</li>", "<li>Get drinking water from a tanker and bring clean containers.</li><li>Turn on alerts – we will tell you when the water should be back.</li><li>Report an unlisted fault to your water company.</li>")
-      : L("<li>Nechte vodu chvíli odtéct – může být zakalená nebo vzduchovat.</li><li>Vyčistěte perlátory a filtry.</li><li>Pokud je voda zakalená i po delší době, volejte vodárnu.</li>", "<li>Let the water run for a while – it may be cloudy or contain air.</li><li>Clean tap aerators and filters.</li><li>If the water stays cloudy, call your water company.</li>")
-}</ul><p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/no-water-what-to-do" : "/netece-voda-co-delat"}">${L("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")}</a></p></section>
+${(TIPS[row.utility] || TIPS.jine)[row.kind === "planovana" && active ? 0 : active ? 1 : 2][lang === "en" ? 1 : 0]}
+</ul>${row.utility === "voda" ? `<p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/no-water-what-to-do" : "/netece-voda-co-delat"}">${L("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")}</a></p>` : ""}</section>
 
 <section class="card"><h2>${L("V souvislostech", "In context")}</h2><p>${esc(context.join(" "))}</p>
 ${ctx.related?.length ? `<h3 style="margin-top:14px">${L("Další výpadky v okolí", "Other outages nearby")}</h3><ul class="hist">${ctx.related.map((r) => `<li><a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang))}</a></li>`).join("")}</ul>` : ""}

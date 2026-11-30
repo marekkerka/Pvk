@@ -1,0 +1,12 @@
+# Ke schválení / rozhodnutí
+
+Věci, na které je potřeba rozhodnutí nebo akce majitele. Průběžně doplňuje Claude při autonomní práci.
+
+| # | Co | Proč | Co potřebuji |
+|---|---|---|---|
+| 1 | Ověření domény ve vyhledávačích | Google Search Console, Bing Webmaster Tools, Seznam Webmaster – rychlejší indexace, přehled dotazů | ověřovací TXT/meta kódy (Google: služba typu Doména → TXT `google-site-verification=…`; Bing: import z GSC; Seznam: kód z reporter.seznam.cz/wm). DNS záznamy zapíšu sám. |
+| 2 | E-maily (Resend) | záložní kanál upozornění | účet na resend.com + doména vypadlo.cz; pošlete API klíč – zapíšu DNS a secret |
+| 3 | LLM klíč pro texty článků | lepší texty článků místo šablony | API klíč (Anthropic) jako secret Workeru; rozhodnout model a rozpočet |
+| 4 | Placený Workers plán (5 USD/měsíc) | cron se stahováním všech zdrojů spotřebuje až ~300 ms CPU (free plán má limit 10 ms, zatím tolerováno); s dalšími zdroji poroste | jen pokud Cloudflare začne běhy omezovat (sleduji v logu) |
+| 5 | Kontakt s distributory (EG.D, GasNet, Pražská plynárenská Distribuce, Mobilní rozhlas/Munipolis) | jejich weby blokují automatické čtení (WAF) | souhlas oslovit je s žádostí o přístup k datům / API |
+| 6 | Smazání staré větve `branding-vypadlo` na GitHubu | proxy v sandboxu mazání nedovolí | smazat ručně na GitHubu |

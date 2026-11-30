@@ -19,6 +19,7 @@ const state = {
   showPlanned: false,
   fetchedAt: 0,
   view: "now", // seznam výpadků: now / planned
+  utility: "all", // filtr služby: all / voda / teplo / elektrina
   showAll: false,
 };
 
@@ -113,14 +114,50 @@ function pragueNow() {
 
 /** „Moje poloha“ nemá adresu – porovnáváme vzdálenost (stejně jako server, 40 m). */
 const isPoint = (h) => !h.nazev || h.nazev === "Moje poloha";
+const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null;
 const hitsHome = (ev, h) =>
-  isPoint(h) ? ev.addresses.some((a) => distanceM(h, a) < 40) : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12);
+  isPoint(h)
+    ? ev.addresses.some((a) => distanceM(h, a) < 40)
+    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12 || (a.cp && a.s && a.cp === cpOf(h.plna || h.nazev) && streetOf(h.nazev) === a.s && distanceM(h, a) < 400));
 const homeLabel = (h) => (h.nazev === "Moje poloha" ? T("Moje poloha", "My location") : (h.label || h.nazev || "").replace(/, Praha$/, ""));
 const inPrague = (h) => / Praha$|Praha( \d+)?$/.test(h.nazev || "") || (h.lat > 49.94 && h.lat < 50.18 && h.lon > 14.22 && h.lon < 14.71);
 const SRC_WEB = { SCVK: "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/", VP: "https://www.vodarna.cz/havarie/" };
 const SRC_LABEL = { PVK: "PVK", SCVK: "SčVK", VP: "Vodárna Plzeň" };
 const zdrojUrl = (z) => SRC_WEB[z] || `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z || "PVK")}`;
 const srcLabel = (z) => SRC_LABEL[z] || T("mapa Veolie", "Veolia map");
+SRC_LABEL.vecr = "Veolia Energie";
+SRC_LABEL.ptas = "Pražská teplárenská";
+SRC_WEB.vecr = SRC_WEB.ptas = "https://udalosti.vecr.cz/udalosti/";
+const UTIL = {
+  voda: { icon: "drop-off", cs: "Voda", en: "Water", gen: ["vody", "water"] },
+  teplo: { icon: "flame", cs: "Teplo", en: "Heating", gen: ["tepla", "heating"] },
+  elektrina: { icon: "bolt", cs: "Elektřina", en: "Power", gen: ["elektřiny", "power"] },
+  plyn: { icon: "flame", cs: "Plyn", en: "Gas", gen: ["plynu", "gas"] },
+};
+const utilOf = (ev) => ev.utility || "voda";
+/** Výpadek z dalších zdrojů (teplo, elektřina…) -> stejný tvar jako událost z mapy vodáren. */
+function extraToEvent(o) {
+  const pts = (o.addresses || []).filter((a) => typeof a.lat === "number");
+  return {
+    utility: o.utility,
+    subUtility: o.subUtility,
+    kind: o.status === "planovana" ? "planovana" : "probiha",
+    srcKind: o.kind,
+    start: o.start,
+    end: o.endEst,
+    startText: null,
+    zdroj: o.provider,
+    company: o.company,
+    description: o.description,
+    place: o.place,
+    polygons: [],
+    addresses: pts.map((a) => ({ adresa: a.t, s: a.s, cp: a.cp, lat: a.lat, lon: a.lon })),
+    addressesCount: o.addressesCount,
+    centroid: typeof o.lat === "number" ? [o.lat, o.lon] : null,
+    clanek: o.clanek,
+    clanekEn: o.clanekEn,
+  };
+}
 /** Kdo výpadek hlásí: PVK, jinak obecně vodárna. */
 const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : T("vodárna", "the water company"));
 const streetOf = (nazev) => String(nazev || "").replace(/\s+\d+[a-zA-Z]?,.*$/, "").replace(/,.*$/, "").trim();
@@ -172,7 +209,7 @@ function renderMap() {
 }
 
 function eventPopup(ev) {
-  const label = KIND[ev.kind] || T("Výpadek", "Outage");
+  const label = kindLabel(ev);
   return `${esc(label)}<br>${T("od", "from")} ${esc(ev.kind === "planovana" ? fmtTime(ev.start) : ev.startText === "Zahájeno" ? T("probíhá", "ongoing") : fmtTime(ev.start))}
     ${T("do", "to")} ${esc(fmtTime(ev.end))}${ev.nzv ? `<br>${T("Náhradní zásobování: ano", "Alternative supply: yes")}` : ""}${ev.clanek ? `<br><a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${T("Podrobnosti", "Details")}</a>` : ""}
     <br><a href="${esc(zdrojUrl(ev.zdroj))}" target="_blank" rel="noopener">${T("Zdroj", "Source")}: ${srcLabel(ev.zdroj)}</a>`;
@@ -194,6 +231,14 @@ function tankerPopup(t) {
 const KIND = EN
   ? { probiha: "Supply interrupted", zakal: "Cloudy water", nepitna: "Non-drinkable water", planovana: "Planned shutdown" }
   : { probiha: "Přerušení dodávky", zakal: "Zákal vody", nepitna: "Nepitná voda", planovana: "Plánovaná odstávka" };
+/** Popisek druhu výpadku: u vody podle mapy vodáren, jinde „Teplo – porucha“. */
+function kindLabel(ev) {
+  const u = utilOf(ev);
+  if (u === "voda") return KIND[ev.kind] || T("Výpadek", "Outage");
+  const name = ev.subUtility === "tepla-voda" ? T("Teplá voda", "Hot water") : T(UTIL[u]?.cs || "Služba", UTIL[u]?.en || "Service");
+  const k = ev.srcKind === "planovana" ? T("plánovaná odstávka", "planned shutdown") : T("porucha", "fault");
+  return `${name} – ${k}`;
+}
 /** plural(n, "adresa", "adresy", "adres", ["address", "addresses"]) */
 const plural = (n, one, few, many, en) => (EN && en ? `${n} ${n === 1 ? en[0] : en[1]}` : `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`);
 
@@ -204,6 +249,7 @@ function splitAddress(a) {
   return { street: left.replace(/\s+\d+\w*$/, ""), town: right || null };
 }
 function eventPlace(ev) {
+  if (ev.place) return ev.place;
   const streets = [];
   const towns = [];
   for (const a of ev.addresses) {
@@ -223,13 +269,14 @@ function eventWhen(ev) {
 }
 function outageRow(ev) {
   const planned = ev.kind === "planovana";
-  const n = ev.addresses.length;
+  const n = ev.addressesCount ?? ev.addresses.length;
+  const u = utilOf(ev);
   const where = ev.centroid ? ev.centroid.join(",") : "";
   const d = state.home && ev.centroid ? distanceM(state.home, { lat: ev.centroid[0], lon: ev.centroid[1] }) : null;
-  return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned ? "calendar" : "drop-off")}</span>
-    <div class="row-main"><div class="row-kind">${esc(KIND[ev.kind] || T("Výpadek", "Outage"))}</div>
+  return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned && u === "voda" ? "calendar" : UTIL[u]?.icon || "alert")}</span>
+    <div class="row-main"><div class="row-kind">${esc(kindLabel(ev))}</div>
     <div class="row-title">${ev.clanek ? `<a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
-    <div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${srcLabel(ev.zdroj)}</div></div>
+    <div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${esc(srcLabel(ev.zdroj))}</div></div>
     ${where ? `<button class="go" type="button" data-fly="${where}" aria-label="${T("Ukázat na mapě", "Show on map")}">${ic("map")}</button>` : ""}</li>`;
 }
 
@@ -237,7 +284,16 @@ const LIST_LIMIT = 12;
 function renderOutages() {
   const el = $("#outages");
   if (!state.data) return;
-  const all = state.data.events;
+  const utils = [...new Set(state.data.events.map(utilOf))];
+  const uf = $("#utilFilter");
+  if (uf) {
+    uf.hidden = utils.length < 2;
+    if (!utils.includes(state.utility)) state.utility = "all";
+    uf.innerHTML = ["all", ...Object.keys(UTIL).filter((k) => utils.includes(k))]
+      .map((k) => `<button type="button" class="chip" data-util="${k}" aria-pressed="${state.utility === k}">${k === "all" ? T("Vše", "All") : `${ic(UTIL[k].icon)}${T(UTIL[k].cs, UTIL[k].en)}`}</button>`)
+      .join("");
+  }
+  const all = state.utility === "all" ? state.data.events : state.data.events.filter((e) => utilOf(e) === state.utility);
   const now = all.filter((e) => e.kind !== "planovana");
   const planned = all.filter((e) => e.kind === "planovana");
   $("#cNow").textContent = `(${now.length})`;
@@ -251,7 +307,7 @@ function renderOutages() {
     list = [...list].sort((a, b) => (a.start || "").localeCompare(b.start || ""));
   }
   if (!list.length) {
-    el.innerHTML = `<li class="empty">${state.view === "planned" ? T("Žádné plánované odstávky nejsou ohlášené.", "No planned shutdowns are announced.") : T("Teď není hlášený žádný výpadek vody.", "No water outage is reported right now.")}</li>`;
+    el.innerHTML = `<li class="empty">${state.view === "planned" ? T("Žádné plánované odstávky nejsou ohlášené.", "No planned shutdowns are announced.") : state.utility === "all" ? T("Teď není hlášený žádný výpadek.", "No outage is reported right now.") : T(`Teď není hlášený žádný výpadek ${UTIL[state.utility].gen[0]}.`, `No ${UTIL[state.utility].gen[1]} outage is reported right now.`)}</li>`;
     return;
   }
   const shown = state.showAll ? list : list.slice(0, LIST_LIMIT);
@@ -332,10 +388,13 @@ function renderMine() {
     if (hitsHome(ev, h)) exact.push(ev);
     else if (street && ev.addresses.some((a) => streetOf(a.adresa) === street && distanceM(h, a) < 1500)) sameStreet.push(ev);
   }
-  const running = exact.filter((e) => e.kind !== "planovana");
-  const runningChanged = state.homeRunning !== running.length > 0;
-  state.homeRunning = running.length > 0;
-  const planned = exact.filter((e) => e.kind === "planovana");
+  const isW = (e) => utilOf(e) === "voda";
+  const otherHits = exact.filter((e) => !isW(e)).sort((a, b) => (a.kind === "planovana") - (b.kind === "planovana"));
+  const running = exact.filter((e) => isW(e) && e.kind !== "planovana");
+  const anyRunning = running.length > 0 || otherHits.some((e) => e.kind !== "planovana");
+  const runningChanged = state.homeRunning !== anyRunning;
+  state.homeRunning = anyRunning;
+  const planned = exact.filter((e) => isW(e) && e.kind === "planovana");
   const tankers = allTankers()
     .filter((t) => typeof t.lat === "number")
     .map((t) => ({ ...t, dist: distanceM(h, t) }))
@@ -370,6 +429,17 @@ function renderMine() {
     iconName = "calendar";
     verdict = `${T("Plánovaná odstávka", "Planned shutdown")} ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`;
     parts.push(`<p class="meta">${planned.length > 1 ? `${T("Ohlášené odstávky", "Announced shutdowns")}: ${planned.length}. ` : ""}${T("Natočte si předem vodu do zásoby.", "Store some water in advance.")}</p>`);
+  } else if (otherHits.length) {
+    const o = otherHits[0];
+    const u = UTIL[utilOf(o)] || UTIL.teplo;
+    cls = o.kind === "planovana" ? "s-plan" : "s-bad";
+    iconName = u.icon;
+    verdict =
+      o.kind === "planovana"
+        ? `${kindLabel(o)} ${fmtTime(o.start)} – ${fmtTime(o.end)}`
+        : o.subUtility === "tepla-voda"
+          ? T("Přerušená dodávka teplé vody", "Hot water supply interrupted")
+          : T(`Přerušená dodávka ${u.gen[0]}`, `${u.en} supply interrupted`);
   } else if (h.pokryti === false) {
     cls = "s-unknown";
     iconName = "info";
@@ -377,7 +447,10 @@ function renderMine() {
     parts.push(`<p class="meta">${T("Hlídáme Prahu (PVK) a oblasti vodáren skupiny Veolia. Další vodárny, elektřinu a plyn postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover Prague (PVK) and areas of Veolia water companies. More water companies, electricity and gas are coming – you can turn on alerts already.")}</p>`);
   }
 
-  if (!running.length && sameStreet.some((e) => e.kind !== "planovana")) {
+  if (otherHits.length) {
+    parts.push(`${running.length || planned.length ? `<p class="meta">${T("Na adrese je hlášené i:", "Also reported at this address:")}</p>` : ""}<ul class="rows">${otherHits.map(outageRow).join("")}</ul>`);
+  }
+  if (!running.length && sameStreet.some((e) => isW(e) && e.kind !== "planovana")) {
     parts.push(`<p class="meta">${ic("alert")} ${T("Ve vaší ulici jsou jiné adresy bez vody.", "Other addresses in your street have no water.")}</p>`);
   }
   if (nearest && (running.length || nearest.dist < 1500)) {
@@ -713,7 +786,9 @@ async function refresh() {
     const res = await fetch("/api/data", { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const first = !state.data;
-    state.data = await res.json();
+    const data = await res.json();
+    data.events = [...(data.events || []), ...(data.extra?.outages || []).map(extraToEvent)];
+    state.data = data;
     state.fetchedAt = Date.now();
     renderAll();
     if (first && !fitHomeAndTanker() && !state.home) fitAll();
@@ -755,7 +830,7 @@ async function choose(a) {
     }
   }
   $("#mine").innerHTML = "";
-  state.home = { nazev: a.nazev, label: a.label || a.nazev, lat: a.lat, lon: a.lon, pokryti: a.pokryti !== false };
+  state.home = { nazev: a.nazev, label: a.label || a.nazev, plna: a.plna, lat: a.lat, lon: a.lon, pokryti: a.pokryti !== false };
   saveHome(state.home);
   input.value = homeLabel(state.home);
   renderAll();
@@ -858,6 +933,12 @@ document.addEventListener("click", (e) => {
       $("#showPlanned").checked = true;
       renderMap();
     }
+    renderOutages();
+  }
+  const uc = e.target.closest("[data-util]");
+  if (uc) {
+    state.utility = uc.dataset.util;
+    state.showAll = false;
     renderOutages();
   }
   if (e.target.closest("[data-show-all]")) {

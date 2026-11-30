@@ -8,6 +8,7 @@
 // utility: voda / elektrina / plyn / teplo / jine; kind: porucha / planovana / kvalita;
 // status: probiha / planovana (ukoncena / zrusena nastavuje zapisovač, když výpadek ze zdroje zmizí).
 
+import { SOURCES } from "./sources.js";
 import { eventPlace, splitAddress } from "./seo.js";
 import { streetOf } from "./history.js";
 import { zdrojUrl, ZDROJE, veoliaKey } from "./wfs.js";
@@ -212,6 +213,12 @@ export function collectOutages(data) {
     providers.push(...ZDROJE.map(providerOf));
     // vodárny s vlastním serverem jen tehdy, když jejich data v tomto běhu opravdu přišla
     for (const o of list) if (o.provider === "scvk" || o.provider === "vodarna-plzen") providers.push(o.provider);
+  }
+  // další zdroje (teplo, elektřina…): jen ty, jejichž data jsou v pořádku (i převzatá z minulého běhu)
+  for (const src of SOURCES) {
+    if (!data.extra?.meta?.[src.key]?.ok) continue;
+    outages.push(...(data.extra.outages || []).filter((o) => o.src === src.key));
+    providers.push(...src.providers);
   }
   return { outages, providers: [...new Set(providers)] };
 }

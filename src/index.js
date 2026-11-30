@@ -54,7 +54,16 @@ async function dataWithLinks(env, data, lang = "cs") {
     const a = arts.get(`veolia:${veoliaKey(ev)}`);
     return a ? { ...ev, clanek: articleUrl(a, "cs"), clanekEn: articleUrl(a, "en") } : ev;
   });
-  return { data: { ...data, events, havarie: data.havarie.map((h) => (links.has(h.id) ? { ...h, udalost: links.get(h.id) } : h)) }, links };
+  const extra = data.extra
+    ? {
+        ...data.extra,
+        outages: (data.extra.outages || []).map((o) => {
+          const a = arts.get(o.uid);
+          return a ? { ...o, clanek: articleUrl(a, "cs"), clanekEn: articleUrl(a, "en") } : o;
+        }),
+      }
+    : data.extra;
+  return { data: { ...data, events, extra, havarie: data.havarie.map((h) => (links.has(h.id) ? { ...h, udalost: links.get(h.id) } : h)) }, links };
 }
 
 async function sbiraniOd(db) {
@@ -386,18 +395,21 @@ export default {
   async scheduled(controller, env, ctx) {
     const t0 = Date.now();
     if (env.DB) setArchiveLoader(() => loadSnapshot(env.DB));
-    // ostatní vodárny (velká data) stahujeme jen každých 6 minut, mezitím je převezmeme z minulého stavu
+    // ostatní vodárny (velká data) stahujeme jen každých 6 minut, mezitím je převezmeme z minulého stavu;
+    // další zdroje (teplo, elektřina) mají vlastní rozvrh a mezi staženími se berou ze stavu taky
     let reuseOther = null;
+    let extraPrev = null;
     const minute = new Date(controller.scheduledTime || Date.now()).getUTCMinutes();
-    if (env.DB && minute % 6 !== 0) {
+    if (env.DB) {
       const snap = await loadSnapshot(env.DB).catch(() => null);
       if (snap?.data && Date.now() - Date.parse(snap.at) < 15 * 60 * 1000) {
         const ev = snap.data.sources?.events;
         const other = (snap.data.events || []).filter((e) => e.zdroj && e.zdroj !== "PVK");
-        if (ev?.otherFetchedAt) reuseOther = { events: other, fetchedAt: Date.parse(ev.otherFetchedAt) };
+        if (minute % 6 !== 0 && ev?.otherFetchedAt) reuseOther = { events: other, fetchedAt: Date.parse(ev.otherFetchedAt) };
       }
+      if (snap?.data?.extra) extraPrev = snap.data.extra;
     }
-    const data = await buildData({ fresh: true, reuseOther }); // notifikace vždy z čerstvých dat
+    const data = await buildData({ fresh: true, reuseOther, extraPrev, minute }); // notifikace vždy z čerstvých dat
     const result = await runNotifications(env, data);
     // historie pro statistiky + poslední stav dat jako záloha
     let history;
