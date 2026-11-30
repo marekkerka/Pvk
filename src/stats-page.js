@@ -16,6 +16,8 @@ const PERIODS = () => [
   [365, L("rok", "year")],
   [3650, L("vše", "all")],
 ];
+const DAYS_CS = ["pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota", "neděle"];
+const OPERATOR = { pvk: "PVK", scvk: "SčVK", "vodarna-plzen": "Vodárna Plzeň", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pre: "PREdistribuce", ptas: "Pražská teplárenská", vecr: "Veolia Energie", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", "veolia-scv": "1. SčV", "veolia-svas": "Středočeské vodárny", "veolia-vz": "Vodárna Zlín", "veolia-pribram": "Vodovody Příbram" };
 const DAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const NOTES_EN = [
   "Incidents come from the PVK list; the start is when an incident first appeared in the list (PVK refreshes it roughly every 30–60 minutes).",
@@ -126,8 +128,31 @@ export function statsPage({ origin, stats, lang = "cs" }) {
     return { label: `${Number(day)}. ${Number(m)}.`, short: `${Number(day)}. ${Number(m)}.`, values: [d.havarie] };
   });
 
+  // všechny služby a zdroje v Česku (jednotná evidence výpadků)
+  const all = stats.vsechnySluzby;
+  const UT = { voda: [L("Voda", "Water"), "/odstavky-vody", "/en/water-outages"], elektrina: [L("Elektřina", "Power"), "/vypadky-proudu", "/en/power-outages"], teplo: [L("Teplo", "Heating"), "/vypadky-tepla", "/en/heating-outages"] };
+  const allSection = all
+    ? `<section class="card"><h2>${L("Voda, proud a teplo v celém Česku", "Water, power and heating across Czechia")}</h2>
+<p class="meta">${L("Ze všech sledovaných zdrojů (vodárny, distributor elektřiny, teplárny) za vybrané období, bez zrušených odstávek.", "From all monitored sources (water companies, power distributor, heating plants) in the selected period, without cancelled shutdowns.")}</p>
+<div class="tiles">${Object.entries(UT)
+        .map(([k, [name, cs, en]]) => {
+          const u = all.sluzby[k] || { celkem: 0, poruchy: 0, planovane: 0, ted: 0 };
+          return `<a class="tile" href="${LG === "en" ? en : cs}" style="text-decoration:none;color:inherit"><div class="tile-v">${nf(u.celkem)}</div><div class="tile-l">${esc(name)}</div><div class="tile-n">${esc(L(`poruchy ${nf(u.poruchy)} · plánované ${nf(u.planovane)} · teď ${nf(u.ted)}`, `faults ${nf(u.poruchy)} · planned ${nf(u.planovane)} · now ${nf(u.ted)}`))}</div></a>`;
+        })
+        .join("")}${tile(all.medianTrvaniPoruchHodin == null ? "–" : `${LG === "en" ? all.medianTrvaniPoruchHodin : String(all.medianTrvaniPoruchHodin).replace(".", ",")} h`, L("medián trvání poruchy", "median fault duration"))}</div>
+<div class="grid2">
+<div><h3>${L("Obce s nejvíc výpadky", "Towns with most outages")}</h3>${hbars(all.obce.map((o) => ({ nazev: o.nazev, value: o.celkem, tip: `${o.nazev}\n${L("voda", "water")}: ${nf(o.voda || 0)} · ${L("proud", "power")}: ${nf(o.elektrina || 0)} · ${L("teplo", "heating")}: ${nf(o.teplo || 0)}` })))}
+<p class="meta"><a href="${LG === "en" ? "/en/towns" : "/obce"}">${L("Všechny obce", "All towns")} →</a></p></div>
+<div><h3>${L("Podle provozovatele", "By operator")}</h3>${hbars(all.provozovatele.slice(0, 15).map((p) => ({ nazev: OPERATOR[p.provider] || p.provider.replace(/^veolia-/, "Veolia ").toUpperCase(), value: p.pocet, tip: `${OPERATOR[p.provider] || p.provider}\n${nf(p.pocet)}` })), { series: "vyl" })}</div>
+</div>
+<h3>${L("Kdy začínají poruchy (všechny služby)", "When faults start (all services)")}</h3>
+${columns(all.hodiny.map((v, h) => ({ label: `${h}:00–${h}:59`, short: String(h), values: [v] })), [{ key: "hav", name: L("Poruchy", "Faults") }], { tickEvery: 3 })}
+${columns(all.dny.map((v, i) => ({ label: LG === "en" ? DAYS_EN[i] : DAYS_CS[i], short: (LG === "en" ? DAYS_EN[i] : DAYS_CS[i]).slice(0, 2), values: [v] })), [{ key: "hav", name: L("Poruchy", "Faults") }])}
+</section>`
+    : "";
+
   const mapData = JSON.stringify(stats.mapa.slice(0, 500)).replace(/</g, "\\u003c");
-  const title = L("Statistiky výpadků vody – kde a kdy | vypadlo.cz", "Water outage statistics – where and when | vypadlo.cz");
+  const title = L("Statistiky výpadků vody, proudu a tepla – kde a kdy | vypadlo.cz", "Water, power and heating outage statistics – where and when | vypadlo.cz");
   const desc = L(
     "Kde a kdy nejčastěji vypadává voda: havárie v Praze podle městských částí a ulic, výluky vodáren skupiny Veolia, denní doba a dny v týdnu. Průběžně sbíraná data.",
     "Where and when water outages happen most: Prague incidents by district and street, outages of Veolia water companies, time of day and weekday. Continuously collected data.",
@@ -174,9 +199,11 @@ export function statsPage({ origin, stats, lang = "cs" }) {
 </style></head>
 <body>${SPRITE}${siteHeader("statistiky", lang, lang === "en" ? "/statistiky" : "/en/statistics")}
 <main><div class="wrap stack">
-<h1 style="font-size:var(--fs-xxl)">${L("Kde a kdy vypadává voda", "Where and when the water fails")}</h1>
+<h1 style="font-size:var(--fs-xxl)">${L("Kde a kdy vypadává voda, proud a teplo", "Where and when water, power and heating fail")}</h1>
 <nav class="pills" aria-label="${L("Období", "Period")}">${periodNav}</nav>
 ${notice}
+${allSection}
+<h2 style="margin-top:8px">${L("Praha a vodárny skupiny Veolia", "Prague and Veolia water companies")}</h2>
 <section class="tiles" aria-label="Souhrn">${tiles}</section>
 
 <section class="card"><h2>Kde</h2>

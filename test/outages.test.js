@@ -48,3 +48,25 @@ test("stránky obcí a služeb se vykreslí z evidence výpadků", async (t) => 
     assert.match(await townsPage({ origin: "https://vypadlo.cz", lang, towns }).text(), /href="\/(en\/town|obec)\/praha"/);
   }
 });
+
+test("statistiky ze všech zdrojů", async () => {
+  const { computeOutageStats } = await import("../src/history.js");
+  const { statsPage } = await import("../src/stats-page.js");
+  const rows = [
+    { provider: "pre", utility: "elektrina", kind: "planovana", status: "planovana", obec: "Praha", start: "2026-12-01T08:00", first_seen: "2026-11-30T00:00:00Z" },
+    { provider: "bvk", utility: "voda", kind: "porucha", status: "ukoncena", obec: "Brno", start: "2026-11-30T08:00", first_seen: "2026-11-30T07:00:00Z", ended_at: "2026-11-30T11:00:00Z" },
+    { provider: "vas", utility: "voda", kind: "planovana", status: "zrusena", obec: "Znojmo", start: "2026-12-01T08:00", first_seen: "2026-11-30T00:00:00Z" },
+  ];
+  const s = computeOutageStats(rows, { since: new Date("2026-11-01T00:00:00Z") });
+  assert.equal(s.celkem, 2);
+  assert.deepEqual(s.sluzby.voda, { celkem: 1, poruchy: 1, planovane: 0, ted: 0 });
+  assert.equal(s.hodiny[8], 1);
+  assert.equal(s.medianTrvaniPoruchHodin, 4);
+  assert.deepEqual(s.obce.map((o) => o.nazev), ["Brno", "Praha"]);
+  const empty = { souhrn: { havarie: 0, havarieSOmezenim: 0, havarieSCisternou: 0, neplanovaneVyluky: 0, planovaneVyluky: 0, medianTrvaniHodin: null }, dni: 30, mestskeCasti: [], castiObce: [], ulice: [], uliceVyluk: [], hodiny: Array.from({ length: 24 }, (_, h) => ({ hodina: h, havarie: 0, vyluky: 0 })), dny: Array.from({ length: 7 }, () => ({ nazev: "x", havarie: 0, vyluky: 0 })), poDnech: [], mapa: [], poznamky: [], vsechnySluzby: s };
+  for (const lang of ["cs", "en"]) {
+    const html = await statsPage({ origin: "https://vypadlo.cz", stats: empty, lang }).text();
+    assert.match(html, lang === "cs" ? /Voda, proud a teplo v celém Česku/ : /Water, power and heating across Czechia/);
+    assert.match(html, /BVK/);
+  }
+});

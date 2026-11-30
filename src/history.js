@@ -405,14 +405,79 @@ export function computeStats({ havarie, vyluky, since, now, sbiraniOd }) {
   };
 }
 
+/**
+ * Statistiky ze všech zdrojů (tabulka vypadky): podle služby, provozovatele a obce; kdy začínají
+ * neplánované výpadky (poruchy) a jak dlouho trvají. Zrušené odstávky se nepočítají.
+ */
+export function computeOutageStats(rows, { since, now = new Date() } = {}) {
+  const sinceLocal = since ? pragueLocalStr(since) : "";
+  const list = rows.filter((r) => r.status !== "zrusena" && (r.start || pragueLocalStr(new Date(r.first_seen))) >= sinceLocal);
+  const sluzby = {};
+  const provozovatele = new Map();
+  const obce = new Map();
+  const hodiny = Array.from({ length: 24 }, () => 0);
+  const dny = Array.from({ length: 7 }, () => 0);
+  const durations = [];
+  for (const r of list) {
+    const u = (sluzby[r.utility] ||= { celkem: 0, poruchy: 0, planovane: 0, ted: 0 });
+    u.celkem++;
+    if (r.kind === "planovana") u.planovane++;
+    else u.poruchy++;
+    if (r.status === "probiha") u.ted++;
+    provozovatele.set(r.provider, (provozovatele.get(r.provider) || 0) + 1);
+    if (r.obec) {
+      const o = obce.get(r.obec) || { nazev: r.obec, celkem: 0, voda: 0, elektrina: 0, teplo: 0 };
+      o.celkem++;
+      o[r.utility] = (o[r.utility] || 0) + 1;
+      obce.set(r.obec, o);
+    }
+    if (r.kind !== "planovana") {
+      const local = r.start || pragueLocalStr(new Date(r.first_seen));
+      const p = localParts(local);
+      hodiny[p.hour]++;
+      dny[p.weekday]++;
+      if (r.status === "ukoncena" && r.ended_at) {
+        const startMs = r.start ? Date.parse(`${r.start}:00+01:00`) : Date.parse(r.first_seen);
+        const h = (Date.parse(r.ended_at) - startMs) / 3600000;
+        if (h > 0 && h < 24 * 60) durations.push(h);
+      }
+    }
+  }
+  durations.sort((a, b) => a - b);
+  return {
+    celkem: list.length,
+    sluzby,
+    provozovatele: [...provozovatele.entries()].map(([provider, pocet]) => ({ provider, pocet })).sort((a, b) => b.pocet - a.pocet),
+    obce: [...obce.values()].sort((a, b) => b.celkem - a.celkem || a.nazev.localeCompare(b.nazev, "cs")).slice(0, 20),
+    hodiny,
+    dny,
+    medianTrvaniPoruchHodin: durations.length ? Math.round(durations[Math.floor(durations.length / 2)] * 10) / 10 : null,
+  };
+}
+
+/** Pražský místní čas „YYYY-MM-DDTHH:MM“ pro Date. */
+function pragueLocalStr(date) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
 /** Načte řádky z D1 a spočítá statistiky za posledních `days` dní. */
 export async function loadStats(db, days, now = new Date()) {
   const since = new Date(now.getTime() - days * 86400000);
   const sinceIso = since.toISOString();
-  const [hav, vyl, meta] = await db.batch([
+  const [hav, vyl, meta, vyp] = await db.batch([
     db.prepare("SELECT hkey, adresa, ulice, cast_obce, mestska_cast, omezeni, nzv, max_cisteren, lat, lon, first_seen, last_seen FROM havarie WHERE last_seen >= ?").bind(sinceIso),
     db.prepare("SELECT event_id, kind, planovana, start, end, adres, ulice, first_seen FROM vyluky WHERE start >= ? OR first_seen >= ?").bind(sinceIso.slice(0, 16), sinceIso),
     db.prepare("SELECT v FROM meta WHERE k = 'sbirani_od'"),
+    db.prepare("SELECT provider, utility, kind, status, obec, start, first_seen, ended_at FROM vypadky WHERE first_seen >= ? OR start >= ?").bind(sinceIso, sinceIso.slice(0, 16)),
   ]);
-  return { dni: days, ...computeStats({ havarie: hav.results, vyluky: vyl.results, since, now, sbiraniOd: meta.results[0]?.v }) };
+  return {
+    dni: days,
+    ...computeStats({ havarie: hav.results, vyluky: vyl.results, since, now, sbiraniOd: meta.results[0]?.v }),
+    vsechnySluzby: computeOutageStats(vyp.results, { since, now }),
+  };
 }
