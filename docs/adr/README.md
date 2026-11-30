@@ -38,3 +38,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0010](0010-seo-server-render.md) | SEO: stránky renderované na serveru, CZ + EN, IndexNow | Přijato |
 | [0011](0011-geokodovani-ruian.md) | Geokódování přes RÚIAN s rozpočtem na běh | Přijato |
 | [0012](0012-cez-bezstavy.md) | ČEZ Distribuce přes widget bezstavy.cz (střídmě) | Přijato |
+| [0013](0013-cez-okno-a-obmena.md) | ČEZ: obměna obcí, okno 72 h, úsporné adresy, dohledání po výběru adresy | Přijato |
