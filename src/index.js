@@ -117,7 +117,7 @@ export async function pingIndexNow(env, urls) {
   await fetch("https://api.indexnow.org/indexnow", {
     method: "POST",
     headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify({ host, key: env.INDEXNOW_KEY, keyLocation: `${env.CANONICAL_ORIGIN}/${env.INDEXNOW_KEY}.txt`, urlList: [...new Set(urls)].slice(0, 100) }),
+    body: JSON.stringify({ host, key: env.INDEXNOW_KEY, keyLocation: `${env.CANONICAL_ORIGIN}/${env.INDEXNOW_KEY}.txt`, urlList: [...new Set(urls)].slice(0, 10000) }),
   });
 }
 
@@ -475,7 +475,12 @@ export default {
     // IndexNow: nové havárie, nové a ukončené výpadky (články) a jejich místa (Seznam předá i Bingu)
     const ping = [];
     if (history?.nove?.length) ping.push(...urlsForNew(env, history.nove));
-    for (const r of [...(outages?.nove || []), ...(outages?.ukoncene || [])]) ping.push(env.CANONICAL_ORIGIN + articleUrl(r), env.CANONICAL_ORIGIN + articleUrl(r, "en"));
+    for (const r of [...(outages?.nove || []), ...(outages?.ukoncene || [])]) {
+      ping.push(env.CANONICAL_ORIGIN + articleUrl(r), env.CANONICAL_ORIGIN + articleUrl(r, "en"));
+      // změnila se i stránka obce a přehled služby
+      if (r.obec) ping.push(env.CANONICAL_ORIGIN + townUrl(slugify(r.obec)));
+      if (r.utility && UTIL_PAGES[r.utility]) ping.push(env.CANONICAL_ORIGIN + UTIL_PAGES[r.utility].cs);
+    }
     if (ping.length && env.CANONICAL_ORIGIN) ctx.waitUntil(pingIndexNow(env, ping).catch(() => {}));
     const bg = drainBackground();
     if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
