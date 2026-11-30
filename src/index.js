@@ -506,19 +506,35 @@ function withSecurityHeaders(res) {
   return out;
 }
 
-/** Otisk dat, na kterých závisí upozornění (výpadky, konce, cisterny, stav zdrojů). */
+/**
+ * Otisk dat, na kterých závisí upozornění (výpadky, konce, cisterny, stav zdrojů).
+ * Skládá se z částí podle druhu dat a zdroje ("E:…|Xpre:…|…"), aby šlo v logu poznat, co se změnilo.
+ */
 export function notifyFingerprint(data) {
   const addrs = (list) => (list || []).map((a) => `${a.adresa ?? a.t ?? ""}@${a.cp ?? ""}@${a.lat ?? ""}`).join(";");
-  const parts = [
-    ...(data.events || []).map((e) => `${e.id}|${e.kind}|${e.start}|${e.end}|${e.nzv ? 1 : 0}|${hashKey(addrs(e.addresses))}`),
-    ...(data.extra?.outages || []).map((o) => `${o.uid}|${o.status}|${o.start}|${o.endEst}|${o.lat ?? ""}|${(o.streets || []).join(",")}|${hashKey(addrs(o.addresses))}|${o.relief?.nahradniZasobovani ? 1 : 0}|${o.place}|${hashKey(o.description || "")}`),
-    // PVK havárie (doplňují výpadkům městskou část, upřesnění a cisterny)
-    ...(data.havarie || []).map((h) => `${h.id}|${h.impactsUrl ? 1 : 0}|${h.supplyUrl ? 1 : 0}|${hashKey(h.upresneni || "")}`),
-    ...(data.havarie || []).flatMap((h) => (h.cisterny || []).map((c) => `${c.adresa}|${c.typ}|${c.instalovano ? 1 : 0}|${c.lat ?? ""}`)),
-    ...(data.extra?.tankers || []).map((t) => `${t.id}|${t.lat}|${t.lon}|${t.instalovano ? 1 : 0}`),
-    ...Object.entries(data.sources || {}).map(([k, v]) => `${k}:${v.ok && !v.archived ? 1 : 0}:${v.tankersComplete === false ? 0 : 1}`),
-  ].sort();
-  return hashKey(parts.join("\n"));
+  const groups = {};
+  const add = (g, s) => (groups[g] ||= []).push(s);
+  for (const e of data.events || []) add("E" + (e.zdroj || ""), `${e.id}|${e.kind}|${e.start}|${e.end}|${e.nzv ? 1 : 0}|${hashKey(addrs(e.addresses))}`);
+  for (const o of data.extra?.outages || [])
+    add("X" + (o.src || o.provider || ""), `${o.uid}|${o.status}|${o.start}|${o.endEst}|${o.lat ?? ""}|${(o.streets || []).join(",")}|${hashKey(addrs(o.addresses))}|${o.relief?.nahradniZasobovani ? 1 : 0}|${o.place}|${hashKey(o.description || "")}`);
+  // PVK havárie (doplňují výpadkům městskou část, upřesnění a cisterny)
+  for (const h of data.havarie || []) {
+    add("H", `${h.id}|${h.impactsUrl ? 1 : 0}|${h.supplyUrl ? 1 : 0}|${hashKey(h.upresneni || "")}`);
+    for (const c of h.cisterny || []) add("C", `${c.adresa}|${c.typ}|${c.instalovano ? 1 : 0}|${c.lat ?? ""}`);
+  }
+  for (const t of data.extra?.tankers || []) add("T", `${t.id}|${t.lat}|${t.lon}|${t.instalovano ? 1 : 0}`);
+  for (const [k, v] of Object.entries(data.sources || {})) add("S", `${k}:${v.ok && !v.archived ? 1 : 0}:${v.tankersComplete === false ? 0 : 1}`);
+  return Object.keys(groups)
+    .sort()
+    .map((g) => `${g}:${hashKey(groups[g].sort().join("\n"))}`)
+    .join("|");
+}
+
+/** Názvy částí otisku, které se mezi dvěma otisky liší (pro log). */
+export function fingerprintDiff(a, b) {
+  const map = (fp) => new Map((fp || "").split("|").filter(Boolean).map((p) => [p.slice(0, p.lastIndexOf(":")), p]));
+  const A = map(a), B = map(b);
+  return [...new Set([...A.keys(), ...B.keys()])].filter((k) => A.get(k) !== B.get(k));
 }
 
 export default {
@@ -544,6 +560,7 @@ export default {
     let result = { skipped: "beze změny" };
     const fp = notifyFingerprint(data);
     const lastFp = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'notifyFp'").first().catch(() => null) : null;
+    const fpChanged = lastFp && lastFp.v !== fp ? fingerprintDiff(lastFp.v, fp) : [];
     // beze změny dat (a mimo desetiminutovou kontrolu) přeskočíme i evidenci výpadků – šetří CPU i D1
     const unchanged = lastFp && lastFp.v === fp && minute % 10 !== 0;
     if (!unchanged) {
@@ -579,7 +596,7 @@ export default {
     if (ping.length && env.CANONICAL_ORIGIN) ctx.waitUntil(pingIndexNow(env, ping).catch(() => {}));
     const bg = drainBackground();
     if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
-    const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, history: history && { ...history, nove: history.nove?.length }, outages: outages && { ...outages, nove: outages.nove?.length, ukoncene: outages.ukoncene?.length } };
+    const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, zmena: fpChanged.length ? fpChanged : undefined, history: history && { ...history, nove: history.nove?.length }, outages: outages && { ...outages, nove: outages.nove?.length, ukoncene: outages.ukoncene?.length } };
     console.log("cron", JSON.stringify(summary));
     // lastCron zapisujeme jen jednou za ~hodinu (a při odeslání zprávy)
     if (env.DB) {
