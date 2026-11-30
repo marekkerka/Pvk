@@ -1251,6 +1251,13 @@ if (state.home) {
   map.setView([state.home.lat, state.home.lon], 16);
   loadHomeExtra(state.home);
 }
+// data vložená serverem (JSON v <script type="application/json">)
+try {
+  const el = document.getElementById("initial-data");
+  if (el) window.__INITIAL_DATA__ = JSON.parse(el.textContent);
+} catch {
+  /* stáhneme je */
+}
 if (window.__INITIAL_DATA__) {
   // data vložená serverem do HTML – mapa a stav adresy hned bez dalšího požadavku
   state.data = ingest(window.__INITIAL_DATA__);

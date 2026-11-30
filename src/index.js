@@ -116,6 +116,21 @@ setCoverage(coverage);
 
 const HAV_COLS = "id, hkey, adresa, ulice, cast_obce, mestska_cast, upresneni, omezeni, nzv, max_cisteren, lat, lon, first_seen, last_seen";
 
+// style.css vložený přímo do HTML úvodní stránky (o jeden blokující požadavek méně – PageSpeed)
+let CSS_CACHE = null;
+async function inlineCss(env, url) {
+  if (CSS_CACHE && Date.now() - CSS_CACHE.at < 10 * 60 * 1000) return CSS_CACHE.css;
+  try {
+    const r = await env.ASSETS.fetch(new Request(new URL("/style.css", url)));
+    const css = r.ok ? await r.text() : null;
+    // jen rozumně malý soubor a bez ukončení <style>
+    CSS_CACHE = { at: Date.now(), css: css && css.length < 40000 && !/<\/style/i.test(css) ? css : null };
+  } catch {
+    CSS_CACHE = { at: Date.now(), css: null };
+  }
+  return CSS_CACHE.css;
+}
+
 /** IndexNow (Seznam, Bing a další): oznámí nové a změněné stránky. */
 export async function pingIndexNow(env, urls) {
   if (!env.INDEXNOW_KEY || !env.CANONICAL_ORIGIN || !urls.length) return;
@@ -495,7 +510,8 @@ async function route(request, env, ctx) {
     }
     if (data) data = (await dataWithLinks(env, data)).data;
     const towns = env.DB ? await townsCached(env.DB).catch(() => []) : [];
-    return enhanceIndex(assetRes, { origin, data, env, lang, towns });
+    const css = await inlineCss(env, url);
+    return enhanceIndex(assetRes, { origin, data, env, lang, towns, css });
   }
 
   return env.ASSETS.fetch(request);

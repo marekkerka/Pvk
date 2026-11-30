@@ -172,7 +172,7 @@ const HOME = {
   },
 };
 
-export function enhanceIndex(response, { origin, data, env, lang = "cs", towns = [] }) {
+export function enhanceIndex(response, { origin, data, env, lang = "cs", towns = [], css = null }) {
   const H = HOME[lang];
   const self = lang === "en" ? `${origin}/en/` : `${origin}/`;
   // ověření ve vyhledávačích (Google Search Console, Seznam Webmaster, Bing) – kódy z proměnných Workeru
@@ -198,7 +198,8 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
     `<link rel="alternate" type="application/json" href="/api/data" title="Aktuální data (JSON)" />`,
   ];
   if (data) head.push(`<script type="application/ld+json">${jsonLd(origin, data)}</script>`);
-  if (data) head.push(`<script>window.__INITIAL_DATA__=${slimStringify(compactForClient(data)).replace(/</g, "\\u003c")}</script>`);
+  // data jako JSON (JSON.parse je u velkých dat rychlejší než parsování JS literálu – méně blokuje hlavní vlákno)
+  if (data) head.push(`<script id="initial-data" type="application/json">${slimStringify(compactForClient(data)).replace(/</g, "\\u003c")}</script>`);
   if (env.CF_BEACON_TOKEN) {
     head.push(
       `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: env.CF_BEACON_TOKEN })}'></script>`,
@@ -209,6 +210,12 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
     element(el) {
       el.append(head.join("\n"), { html: true });
     },
+  });
+  // styly: vlastní CSS vložené do HTML, CSS mapy (Leaflet) bez blokování vykreslení
+  if (css) rw = rw.on('link[href="/style.css"]', { element: (el) => el.replace(`<style>${css}</style>`, { html: true }) });
+  rw = rw.on('link[href="/vendor/leaflet/leaflet.css"]', {
+    element: (el) =>
+      el.replace(`<link rel="preload" as="style" href="/vendor/leaflet/leaflet.css" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/vendor/leaflet/leaflet.css" /></noscript>`, { html: true }),
   });
   rw = rw
     .on("#hdr", { element: (el) => el.replace(SPRITE + siteHeader("mapa", lang, lang === "en" ? "/" : "/en/"), { html: true }) })

@@ -24,9 +24,9 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ### Data
 - [ ] ČEZ: obce mimo 152 ORP i pro adresy hledané na webu (zatím jen hlídané adresy – hotovo)
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
-- [ ] EG.D (elektřina, jižní Čechy a Morava) – zjistit veřejný zdroj plánovaných odstávek
+- [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
 - [ ] Další vodárny: Vsetín, Hodonín, Mladá Boleslav (až budou mít data), Břeclav (vyžaduje detail)
-- [ ] Plyn (GasNet, EG.D plyn, PDS) – průzkum veřejných zdrojů
+- [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.); zkusit úřední desky obcí (OFN open data) jako částečný zdroj
 - [ ] Teplo: další teplárny (Olomouc mimo Veolii, Liberec, Zlín…)
 
 ### Web a UX (zbytek z kontroly 30. 11.)
@@ -38,7 +38,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Strukturovaná data (schema.org `Event`/`SpecialAnnouncement`) u článků – ověřit v Rich Results
 
 ### Provoz
-- [ ] Hlídání zdrojů: upozornit (log/health), když zdroj dlouho nic nevrací nebo změní formát
+- [ ] Hlídání zdrojů: `lastNonEmpty` hotovo (/zdroje, /api/health); případně upozornění vlastníkovi
 - [ ] Měsíční kontrola limitů D1/KV/CPU (GraphQL analytics)
 
 ## Čeká na rozhodnutí vlastníka
