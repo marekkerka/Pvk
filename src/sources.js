@@ -1651,8 +1651,12 @@ export function parseKv(html, nowLocal) {
     const note = (/\(([^)]*)\)/.exec(locRaw) || [])[1] || "";
     const loc = locRaw.replace(/\s*\([^)]*\)\s*/g, " ").trim();
     // „Karlovy Vary, Stará Role, ul. Pražská“ / „Verušičky“
-    const [obec, ...rest] = loc.split(/\s*,\s*/);
-    const streets = rest.map((x) => x.replace(/^ul(?:ice|\.)\s*/i, "").trim()).filter((x) => /^[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/.test(x));
+    // „Žlutice; ul. Čechova a části ul. Purkyňova“ – obec, pak ulice oddělené čárkou, středníkem nebo „a“
+    const [obec, ...rest] = loc.split(/\s*[,;]\s*/);
+    const streets = rest
+      .flatMap((x) => x.split(/\s+a\s+/))
+      .map((x) => x.replace(/^(?:části\s+|část\s+)?ul(?:ice|\.)?\s*/i, "").trim())
+      .filter((x) => /^[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/.test(x));
     out.push(
       smallWater({
         uid: `kv:${hashKey(`${start}|${loc}`)}`,

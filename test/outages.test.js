@@ -213,3 +213,34 @@ test("Workers AI texty: kontrola čísel a češtiny, uložení úvodu k týdenn
   const st = await loadDigestAi(db, 2026, 49, digestFacts("cs", 2026, 49, rows, null, true));
   assert.match(st.text, /Lomená/);
 });
+
+test("AI čtení popisů: ověření proti textu, uložení výsledku a doplnění ulic (ADR 0019)", async () => {
+  const { validateExtraction, aiCandidates, refreshAiExtract, applyAiExtract, extractInput } = await import("../src/ai-extract.js");
+  const text = "Obec: Kojetín. Popis: dne 3.12..2026 bude přerušena dodávka vody ve Sladovní ulici v Kojetíně, č.p. 12 a 14.";
+  const v = validateExtraction({ typ: "planovana", ulice: ["Sladovní", "Masarykova", "Kojetín"], cisla: ["12", "99"], nahradni: null }, text, "Kojetín");
+  assert.deepEqual(v, { typ: "planovana", ulice: ["Sladovní"], cisla: ["12"], nahradni: null }); // vymyšlená ulice/číslo a název obce pryč
+  assert.equal(validateExtraction("nesmysl", text), null);
+
+  const outages = [
+    { uid: "vas:1", src: "vas", obec: "Znojmo", place: "Znojmo – město", description: "celá ul. Vinohrady, bytové domy na ul. Loucká", streets: [], addresses: [] },
+    { uid: "vas:2", src: "vas", obec: "Znojmo", description: "Gagarinova", streets: ["Gagarinova"], addresses: [] }, // už má ulice
+    { uid: "pre:1", src: "pre", obec: "Praha", description: "dlouhý popis bez ulic", streets: [], addresses: [] }, // zdroj mimo seznam
+  ];
+  assert.deepEqual(aiCandidates(outages).map((o) => o.uid), ["vas:1"]);
+  assert.match(extractInput({ ...outages[0], kind: "planovana", start: "2026-12-02T08:00", endEst: "2026-12-02T15:00" }), /^Oznámení vodárny o plánovaném přerušení dodávky vody\. Obec: Znojmo\. Termín: 2\.12\.2026 8:00 – 2\.12\.2026 15:00\. Místo: Znojmo – město\. Popis: celá ul\. Vinohrady/);
+
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  let calls = 0;
+  const env = { DB: db, AI: { run: async () => { calls++; return { response: JSON.stringify({ typ: "planovana", obce: ["Znojmo"], ulice: ["Vinohrady", "Loucká", "Vymyšlená"], cisla: [], od: null, do: null, nahradni: null }) }; } } };
+  const r = await refreshAiExtract(env, outages);
+  assert.deepEqual([r.new, r.withStreets], [1, 1]);
+  await refreshAiExtract(env, outages);
+  assert.equal(calls, 1, "stejný text se modelu posílá jen jednou");
+  const fresh = outages.map((o) => ({ ...o, streets: [...o.streets] }));
+  assert.equal(await applyAiExtract(db, fresh), 1);
+  assert.deepEqual(fresh[0].streets, ["Vinohrady", "Loucká"]);
+  assert.equal(fresh[0].aiStreets, true);
+  assert.deepEqual(fresh[1].streets, ["Gagarinova"]);
+});

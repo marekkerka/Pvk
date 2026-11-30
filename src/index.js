@@ -3,6 +3,7 @@ import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
 import { slimStringify, compactForClient, fetchJson, subrequests, resetSubrequests } from "./http.js";
 import { hashKey } from "./sources.js";
 import { refreshCezExtra, obecForPoint, parseCez, CEZ_API } from "./cez.js";
+import { applyAiExtract, refreshAiExtract } from "./ai-extract.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
@@ -27,7 +28,7 @@ import { emailEnabled } from "./email.js";
 
 const SEARCH_TTL = 60 * 60 * 1000;
 /** Cron pro texty z Workers AI (wrangler.jsonc triggers). */
-const AI_CRON = "14 */6 * * *";
+const AI_CRON = "3-59/10 * * * *";
 const STATS_TTL = 5 * 60 * 1000;
 
 function json(body, { status = 200, maxAge = 30, headers = {}, slim = false } = {}) {
@@ -650,7 +651,13 @@ export default {
   async scheduled(controller, env, ctx) {
     // samostatný cron pro texty z Workers AI (vlastní limity požadavků, nezdržuje sběr dat)
     if (controller.cron === AI_CRON) {
-      const r = await refreshDigestAi(env).catch((err) => ({ error: String(err.message || err) }));
+      const when = new Date(controller.scheduledTime || Date.now());
+      const r = {};
+      // ulice z popisů výpadků (Mistral Small 3.1, ADR 0019) – jen nové texty, nejvýš AI_PER_RUN
+      const snap = env.DB ? await loadSnapshot(env.DB).catch(() => null) : null;
+      if (snap?.data?.extra?.outages) r.extract = await refreshAiExtract(env, snap.data.extra.outages).catch((err) => ({ error: String(err.message || err) }));
+      // úvody týdenních přehledů (Gemma 4, ADR 0018) – jednou za 6 hodin
+      if (when.getUTCHours() % 6 === 0 && when.getUTCMinutes() < 10) r.digest = await refreshDigestAi(env).catch((err) => ({ error: String(err.message || err) }));
       console.log("ai-cron", JSON.stringify(r));
       return;
     }
@@ -697,6 +704,8 @@ export default {
       }
     }
     const data = await buildData({ fresh: true, reuseOther, extraPrev, minute, cezExtra }); // notifikace vždy z čerstvých dat
+    // ulice z popisů přečtené AI cronem (jedno čtení D1; ADR 0019)
+    if (env.DB) await applyAiExtract(env.DB, data.extra?.outages).catch(() => 0);
     // upozornění přepočítáme jen při změně dat (otisk v D1) nebo každých 10 minut (připomínky podle času)
     let result = { skipped: "beze změny" };
     const fp = notifyFingerprint(data);

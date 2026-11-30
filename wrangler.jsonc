@@ -12,8 +12,8 @@
   "kv_namespaces": [{ "binding": "KV", "id": "a49bbe066ec046eea7ee3aa112b59912" }],
   // Historie výpadků (statistiky) a poslední stav dat jako záloha. Schéma: migrations/.
   "d1_databases": [{ "binding": "DB", "database_name": "vypadlo", "database_id": "19c2f164-018c-415b-9db5-e83e1d7bead1" }],
-  "triggers": { "crons": ["*/2 * * * *", "14 */6 * * *"] },
-  // Workers AI (bezplatná denní kvóta 10 000 neuronů) – úvody týdenních přehledů, ADR 0018
+  "triggers": { "crons": ["*/2 * * * *", "3-59/10 * * * *"] },
+  // Workers AI (bezplatná denní kvóta 10 000 neuronů) – úvody přehledů (ADR 0018) a ulice z popisů (ADR 0019); AI cron „3-59/10“
   "ai": { "binding": "AI" },
   // Hlavní adresa webu: canonical, sitemap, odkazy v e-mailech; *.workers.dev na ni přesměrovává (kromě /api a /mcp).
   // INDEXNOW_KEY je veřejný (servíruje se na /<klíč>.txt), slouží jen k ověření domény pro IndexNow.
