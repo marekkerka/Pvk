@@ -20,7 +20,7 @@ export const townUrl = (slug, lang = "cs") => (lang === "en" ? `/en/town/${slug}
 export const townsUrl = (lang = "cs") => (lang === "en" ? "/en/towns" : "/obce");
 const mkL = (lang) => (cs, en) => (lang === "en" ? en : cs);
 const HOME = (lang) => (lang === "en" ? "/en/" : "/");
-const COLS = "id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, ended_at, first_seen, addresses_count, streets";
+const COLS = "id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, ended_at, first_seen, addresses_count, streets, lat, lon";
 const ACTIVE = "status IN ('probiha', 'planovana')";
 
 /** Seznam obcí s počty výpadků: [{obec, slug, n, active, util: {voda: n…}}] */
@@ -147,9 +147,11 @@ export function townPage({ origin, lang = "cs", town, rows, towns = [] }) {
     `Current outages and planned ${what} shutdowns in ${name}: ${running.length} ongoing, ${planned.length} planned, ${ended.length} recently ended. Free alerts for your address.`,
   );
   const path = townUrl(town.slug, lang);
+  // kraj obce (podle názvu sídla ORP nebo polohy výpadku) – drobečková navigace Mapa › Kraj › Obec
+  const kraj = town.obec === "Praha" ? null : krajOf({ obec: town.obec, ...(rows.find((r) => typeof r.lat === "number") || {}) });
   const c = crumbs(origin, lang, [
     { name: L("Mapa", "Map"), url: HOME(lang) },
-    { name: L("Obce", "Towns"), url: townsUrl(lang) },
+    kraj ? { name: lang === "en" ? kraj.en : kraj.cs, url: krajUrl(kraj.slug, lang) } : { name: L("Obce", "Towns"), url: townsUrl(lang) },
     { name, url: path },
   ]);
   const prague = town.slug === "praha" ? `<p><a href="${lang === "en" ? "/en/prague/" : "/praha/"}">${L("Voda v Praze podle městských částí – havárie PVK a cisterny", "Water in Prague by district – PVK incidents and tankers")} →</a></p>` : "";
@@ -302,7 +304,7 @@ ${items.length ? `<ul>${items.map(li).join("")}</ul>` : `<p class="empty">${L("T
 export async function regionRows(db, now = new Date()) {
   const since = new Date(now - 30 * 86400 * 1000).toISOString();
   const { results } = await db
-    .prepare(`SELECT ${COLS}, lat, lon FROM vypadky WHERE ${ACTIVE} OR (status = 'ukoncena' AND ended_at > ?) ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 3000`)
+    .prepare(`SELECT ${COLS} FROM vypadky WHERE ${ACTIVE} OR (status = 'ukoncena' AND ended_at > ?) ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 3000`)
     .bind(since)
     .all();
   for (const r of results) r.kraj = krajOf(r)?.slug || null;
