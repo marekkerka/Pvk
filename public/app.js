@@ -700,7 +700,7 @@ function renderMine() {
     const nPlan = inTownList.length - nNow;
     // stejné počítání jako stránka obce: „teď“ zvlášť, plánované zvlášť
     const txt = nNow
-      ? T(`V obci ${esc(townName)} je teď hlášeno ${plural(nNow, "výpadek", "výpadky", "výpadků")}${nPlan ? ` a ${plural(nPlan, "plánovaná odstávka", "plánované odstávky", "plánovaných odstávek")}` : ""}`, `${plural(nNow, "", "", "", ["outage", "outages"])}${nPlan ? ` and ${plural(nPlan, "", "", "", ["planned shutdown", "planned shutdowns"])}` : ""} reported in ${esc(townName)}`)
+      ? T(`V obci ${esc(townName)} ${nNow === 1 ? "je teď hlášen" : nNow < 5 ? "jsou teď hlášeny" : "je teď hlášeno"} ${plural(nNow, "výpadek", "výpadky", "výpadků")}${nPlan ? ` a ${plural(nPlan, "plánovaná odstávka", "plánované odstávky", "plánovaných odstávek")}` : ""}`, `${plural(nNow, "", "", "", ["outage", "outages"])}${nPlan ? ` and ${plural(nPlan, "", "", "", ["planned shutdown", "planned shutdowns"])}` : ""} reported in ${esc(townName)}`)
       : T(`V obci ${esc(townName)} ${nPlan === 1 ? "je ohlášená" : nPlan < 5 ? "jsou ohlášené" : "je ohlášeno"} ${plural(nPlan, "plánovaná odstávka", "plánované odstávky", "plánovaných odstávek")}`, `${plural(nPlan, "", "", "", ["planned shutdown", "planned shutdowns"])} announced in ${esc(townName)}`);
     if (inTownList.length) parts.push(`<p class="meta">${ic("map")} <a href="${EN ? "/en/town/" : "/obec/"}${slugify(townName)}">${txt} →</a></p>`);
   }
@@ -742,7 +742,8 @@ function renderMine() {
   } ${T("Poruchy uvnitř domu nevidíme.", "We can't see faults inside buildings.")}</p>
     <button class="btn secondary" type="button" data-share-mine>${ic("share")}${T("Sdílet", "Share")}</button></div>`);
   state.shareText = `${homeLabel(h)}: ${verdict} – vypadlo.cz`;
-  state.shareQuery = isPoint(h) ? "" : homeLabel(h);
+  // plná adresa z RÚIAN (jednoznačná, otevře rovnou kartu), jinak popisek
+  state.shareQuery = isPoint(h) ? "" : h.plna || homeLabel(h);
 
   el.className = `card result ${cls}`;
   head.innerHTML = resultHead(iconName, homeLabel(h), verdict);
@@ -1330,7 +1331,13 @@ async function searchFromUrl() {
     const data = await res.json();
     results = data.results || [];
     const norm = (x) => x.toLowerCase().replace(/, praha$/, "").replace(/\s+/g, " ").trim();
-    const exact = results.find((a) => norm(a.nazev) === norm(q)) || (results.length === 1 ? results[0] : null);
+    // „Dykova 4, Praha“: první návrh se stejnou ulicí a číslem (č. o. nebo č. p.) bereme jako shodu
+    const [qs, qn] = [streetOf(q).toLowerCase(), (/\s(\d+[a-zA-Z]?)\s*(?:,|$)/.exec(q) || [])[1]];
+    const first = results[0];
+    // jen s obcí v dotazu („Dykova 4, Praha“) – samotná ulice s číslem je v Česku nejednoznačná
+    const qTown = q.includes(",") ? townOf({ nazev: q }) : "";
+    const sameHouseNo = first && qn && qTown && townOf({ nazev: first.nazev }).startsWith(qTown) && streetOf(first.nazev).toLowerCase() === qs && [cpOf(first.nazev), coOf(first.nazev)].includes(qn.toLowerCase());
+    const exact = results.find((a) => norm(a.nazev) === norm(q)) || (results.length === 1 || sameHouseNo ? first : null);
     if (exact) return choose(exact);
     input.dispatchEvent(new Event("input"));
     input.focus();

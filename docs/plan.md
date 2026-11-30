@@ -28,7 +28,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   nezruší odstávku, ulice z textu; Náchod „může dojít“ (produktové rozhodnutí: možné omezení?);
   PRE řádky bez č. p. bez ulice; VAS bod 25 km od obce (Trivium, Znojmo) – kontrola vzdálenosti od obce;
   PVK: konec z upřesnění („předpoklad do 16:00“) u událostí mapy bez konce; místo/obec u událostí jen s body
-- [ ] ČEZ: obce mimo 152 ORP i pro adresy hledané na webu (zatím jen hlídané adresy – hotovo)
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
 - [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
 - [ ] Další vodárny: Vsetín, Hodonín, Mladá Boleslav (až budou mít data), Břeclav (vyžaduje detail)
@@ -36,7 +35,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Teplo: další teplárny (Olomouc mimo Veolii, Liberec, Zlín…)
 
 ### Web a UX (zbytek z kontroly 30. 11.)
-- [ ] Ověřit sdílení s `?q=` adresou v produkci (otevře kartu adresy)
 
 ### SEO
 - [ ] Seznam Webmaster a Bing (import z GSC) – čeká na vlastníka (ke-schvaleni #1); v GSC odeslat sitemapu
@@ -54,6 +52,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. Sdílení `?q=`: plná adresa v odkazu, shoda „ulice číslo, obec“; gramatika „jsou teď hlášeny 4 výpadky“; ČEZ pro hledané adresy (`/api/cez`)
 - [x] 30. 11. Revize kódu ČEZ: část obce (celá shoda, castObce jen u jedné části), sloučení stavu, meta `cezState`, obnova dohledaných výpadků na webu
 - [x] 30. 11. Výkon webu: CSS v HTML, data jako JSON, bez opakovaného Intl formátovače, data −12 %
 - [x] 30. 11. Otisk dat: ID Veolie vyřazena; cron přeskakuje ~⅓ běhů, zbytek jsou skutečné změny (ČEZ obměna, SčVK/SCV), CPU medián ~86 ms, max ~150 ms
