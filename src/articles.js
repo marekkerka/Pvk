@@ -149,7 +149,7 @@ export function articleLead(row, lang, now = new Date()) {
   if (row.status === "ukoncena") {
     const s = row.start ? localToIso(row.start) : row.first_seen;
     const dur = row.ended_at && s ? fmtDuration(lang, Math.max(0, hoursBetween(s, row.ended_at))) : null;
-    return `Dodávka ${u.cs[0]} v lokalitě ${loc}${streetTxt ? ` (${streetTxt})` : ""} by už měla být obnovena. ${row.kind === "planovana" ? "Plánovaná odstávka" : "Výpadek"} začal ${start || fmtIso(lang, row.first_seen)} a z přehledu (${who}) zmizel ${fmtIso(lang, row.ended_at)}${dur ? `, trval tedy asi ${dur}` : ""}.`;
+    return `Dodávka ${u.cs[0]} v lokalitě ${loc}${streetTxt ? ` (${streetTxt})` : ""} by už měla být obnovena. ${row.kind === "planovana" ? "Plánovaná odstávka začala" : "Výpadek začal"} ${start || fmtIso(lang, row.first_seen)} a z přehledu (${who}) ${row.kind === "planovana" ? "zmizela" : "zmizel"} ${fmtIso(lang, row.ended_at)}${dur ? `, ${row.kind === "planovana" ? "trvala" : "trval"} tedy asi ${dur}` : ""}.`;
   }
   return `${row.kind === "kvalita" ? `${cap(who)} hlásí problém s kvalitou ${u.cs[0]}` : `Dodávka ${u.cs[0]} je přerušená`} v lokalitě ${loc} pro ${n}${streetTxt ? ` v ulicích ${streetTxt}` : ""}${start ? ` od ${start}` : ""}. ${end ? (row.end_est < pragueLocal(now) ? `Předpokládaný konec (${end}) už uplynul a obnovení zatím ohlášené není.` : `Konec se předpokládá ${end}.`) : "Předpokládaný konec zatím nebyl zveřejněn."}${relief?.cisterny?.length ? ` V okolí ${relief.cisterny.length >= 2 && relief.cisterny.length <= 4 ? "jsou" : "je"} ${plural(lang, relief.cisterny.length, ["cisterna", "cisterny", "cisteren"], [])} s pitnou vodou.` : relief?.nahradniZasobovani ? " Náhradní zásobování je zajištěno." : ""}`;
 }
