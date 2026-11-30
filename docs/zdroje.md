@@ -118,6 +118,25 @@ distributory.
 8. EG.D, GasNet, PPD – ověřit z Workeru, případně požádat o přístup.
 9. UI: přepínač služeb (voda / elektřina / plyn / teplo) a upozornění podle služeb.
 
+### Stav k 30. 11. 2026
+
+| Zdroj | Klíč (`src`) | Služba | Rozvrh v cronu | Párování s adresou |
+|---|---|---|---|---|
+| PVK + mapa Veolie (WFS) | – (`data.events`) | voda | PVK každé 2 min, ostatní po 6 min | adresní body / název |
+| SčVK, Vodárna Plzeň (WFS) | – (`data.events`) | voda | po 6 min | adresní body |
+| Veolia Energie (PTAS, OLTERM…) | `vecr` | teplo | 10 min | adresní body + ulice a č. p. |
+| BVK Brno | `bvk` | voda | 6 min | adresní body |
+| OVAK Ostrava | `ovak` | voda | 6 min | ulice a č. p. (+ kódy RÚIAN) |
+| VAS | `vas` | voda | 10 min | jen bod (v okolí do 1,5 km) |
+| SmVaK | `smvak` | voda | 10 min | poloha obce/ulice z RÚIAN (v okolí) |
+| Plzeňská teplárenská | `pltep` | teplo | 30 min | každá adresa z RÚIAN |
+| EOP (Pardubice, HK) | `eop` | teplo | 30 min | každá adresa z RÚIAN |
+| PREdistribuce | `pre` | elektřina | 30 min | ulice a č. p. (+ poloha první adresy) |
+| ČEZ Distribuce | – | elektřina | – | čeká na schválení (docs/ke-schvaleni.md) |
+
+Všechny další zdroje jsou v `src/sources.js` (registr `SOURCES`); mezi staženími se berou z uloženého
+stavu, chyba zdroje nechá minulá data (výpadky „neskončí“). RÚIAN se v jednom běhu ptáme nejvýš 12×.
+
 ## 4. Pravidla
 
 - Jen veřejně dostupná data, žádné obcházení WAF ani captchy; identifikovat se User-Agentem
