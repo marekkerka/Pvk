@@ -1,9 +1,9 @@
-# 💧 vypadlo.cz (pvk-alert) – výpadky vody v Česku
+# vypadlo.cz (pvk-alert) – výpadky vody, proudu a tepla v Česku
 
-Neoficiální přehled havárií a výluk vody v Praze s upozorněním e-mailem.
-Zadáte adresu a uvidíte, jestli je na ní výpadek, do kdy má trvat
-a kde je nejbližší cisterna. Plán: rozšířit o elektřinu, plyn a další
-služby se společným modelem výpadků (viz [docs/zdroje.md](docs/zdroje.md)).
+Neoficiální přehled havárií, poruch a plánovaných odstávek vody, elektřiny a tepla s upozorněním
+do telefonu. Zadáte adresu a uvidíte, jestli je na ní výpadek, do kdy má trvat a kde je nejbližší
+cisterna. Zdroje a jednotný model výpadků: [docs/zdroje.md](docs/zdroje.md); věci čekající na
+rozhodnutí majitele: [docs/ke-schvaleni.md](docs/ke-schvaleni.md).
 
 Živě: **[vypadlo.cz](https://vypadlo.cz)** (záloha: [pvk.hook.workers.dev](https://pvk.hook.workers.dev)).
 
@@ -24,7 +24,11 @@ služby se společným modelem výpadků (viz [docs/zdroje.md](docs/zdroje.md)).
   trvalé stránky havárií `/udalost/<id>-<slug>` s časovou osou (po vyřešení zůstávají, bez omezení dodávky
   `noindex`); návod `/netece-voda-co-delat`; sitemap s pravdivým `lastmod`; JSON-LD (WebPage, BreadcrumbList,
   AdministrativeArea); IndexNow při nové havárii (`INDEXNOW_KEY`, klíč na `/<klíč>.txt`). `/oblast/*` → 301.
-- **Statistiky** – `/statistiky`: kde a kdy bývají výpadky (historie v D1)
+- **Všechny služby** – voda (PVK, Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS), elektřina (PREdistribuce),
+  teplo (Veolia Energie vč. PTAS, Plzeňská teplárenská, Teplárny Brno, EOP); registr zdrojů s rozvrhem
+  v `src/sources.js`, jednotná evidence v D1 (`vypadky`), datový článek ke každému výpadku `/vypadek/<id>-<slug>`.
+- **Přehledy** – `/odstavky-vody`, `/vypadky-proudu`, `/vypadky-tepla`, obce `/obce` a `/obec/<slug>` (i anglicky).
+- **Statistiky** – `/statistiky`: kde a kdy bývají výpadky (historie v D1, všechny služby)
 - **Pro agenty** – `/llms.txt`, `/openapi.json`, `/api/status?adresa=…`, MCP server na `/mcp`
 - **Měření** – `Server-Timing` hlavičky, `/api/health` (latence a stáří zdrojů, počty odběrů, poslední cron)
 

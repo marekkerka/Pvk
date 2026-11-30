@@ -140,11 +140,11 @@ function outagesSummary(data, oblast) {
 }
 
 export function llmsTxt(origin) {
-  const body = `# vypadlo.cz – výpadky vody v Česku
+  const body = `# vypadlo.cz – výpadky vody, proudu a tepla v Česku
 
-> Neoficiální služba: aktuální havárie a výluky dodávky pitné vody v Česku (zatím Praha – PVK – a oblasti dalších vodáren skupiny Veolia), místa cisteren s pitnou vodou a upozornění e-mailem pro konkrétní adresu. Data se průběžně přebírají z pvk.cz a z mapy havárií a výluk Veolie. Závazné jsou vždy informace provozovatele.
+> Neoficiální služba: aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla v Česku, místa cisteren s pitnou vodou a upozornění do telefonu pro konkrétní adresu. Zdroje: PVK, mapa vodáren skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS; PREdistribuce (elektřina, Praha); Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP (teplo). Závazné jsou vždy informace provozovatele.
 
-Pro dotaz „teče voda na adrese X?“ použij \`GET ${origin}/api/status?adresa=<Ulice číslo>\`.
+Pro dotaz „teče voda / jde proud na adrese X?“ použij \`GET ${origin}/api/status?adresa=<Ulice číslo, obec>\` (pole \`vypadek\`, \`planovaneVyluky\` pro vodu, \`ostatniSluzby\` pro teplo a elektřinu).
 Časy jsou pražský místní čas ve tvaru \`YYYY-MM-DDTHH:MM\`.
 
 ## API
@@ -159,6 +159,9 @@ Pro dotaz „teče voda na adrese X?“ použij \`GET ${origin}/api/status?adres
 ## Stránky
 
 - [Mapa a hledání adresy](${origin}/)
+- [Odstávky vody](${origin}/odstavky-vody), [výpadky proudu](${origin}/vypadky-proudu), [výpadky tepla](${origin}/vypadky-tepla): přehled pro celé Česko
+- [Obce](${origin}/obce): výpadky podle obce, např. [Brno](${origin}/obec/brno)
+- Datový článek ke každému výpadku: \`${origin}/vypadek/<id>-<slug>\` (anglicky \`/en/outage/…\`)
 - [Statistiky výpadků](${origin}/statistiky)
 - [Městské části](${origin}/praha/): stav, plánované výluky a historie pro každou část, např. [Praha 13](${origin}/praha/praha-13/), čtvrti jako [Stodůlky](${origin}/praha/praha-13/stodulky/)
 - Trvalá stránka každé havárie s průběhem: \`${origin}/udalost/<id>-<slug>\`
