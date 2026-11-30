@@ -138,3 +138,16 @@ Osobní údaje v datech nejsou. Opraveno:
 - **Čerstvost**: ostatní vodárny mapy Veolie byly v cronu 6–12 min staré (SWR) → teď do 6 min.
 - API/MCP: cisterny mimo Prahu (do 5 km); jména vodáren Veolie v článcích a upozorněních.
 - Zbytek s nízkou závažností je v [plan.md](plan.md).
+
+## 30. 11. večer
+
+- **Revize kódu ČEZ** (nezávislý kontrolor): opraveno 5 chyb – část obce u výpadku přes více částí,
+  porovnání části obce celým názvem („Frýdlant“ × „Frýdlant nad Ostravicí“), mizení skončených poruch,
+  obměna obcí při nečerstvém snapshotu (meta `cezState`), obnova dohledaných výpadků na webu.
+- **Výkon:** CSS v HTML, data jako JSON, bez opakovaného vytváření formátovače času (−160 ms na pomalém
+  telefonu), data úvodní stránky −12 %. PageSpeed před úpravami: mobil 85/100/96/100, desktop 88/100/100/100.
+- **SEO:** stránky krajů `/kraje` a `/kraj/<kraj>` (česky i anglicky), odkazy z úvodní stránky, obcí a přehledů;
+  titulek obcí „Odstávky elektřiny <obec>“; sitemap ~1 060 URL.
+- **Sdílení:** odkaz s plnou adresou otevře rovnou kartu adresy.
+- **EG.D a plyn:** veřejný strojový zdroj neexistuje (egd.cz blokuje automatické dotazy, GasNet za
+  Cloudflare výzvou) – ke-schvaleni #11.
