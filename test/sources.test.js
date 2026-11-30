@@ -238,3 +238,26 @@ test("teplo: ČEZ Teplárenská (jen čísla popisná) a párování obec + č. 
   assert.equal(hitsOutage(o, { ...sub, plna: "Čechova 3917/5, 43001 Jirkov" }), false, "jiná obec");
   assert.equal(hitsOutage(o, { ...sub, nazev: "Čechova 1, Chomutov", plna: "Čechova 1/5, 43001 Chomutov" }), false, "jiné č. p.");
 });
+
+test("voda: Vyškov, Rychnov, Náchod a časy z textu", async () => {
+  const { timesFromText, parseVyskov, parseRychnov, parseNachod } = await import("../src/sources.js");
+  assert.deepEqual(timesFromText("dne 25.11.2026 od 8:00 do 13:00"), { day: "2026-11-25", start: "2026-11-25T08:00", end: "2026-11-25T13:00" });
+  assert.equal(timesFromText("dnes 23.11.2026 do 14:00 přerušena").end, "2026-11-23T14:00");
+  assert.deepEqual(timesFromText("Dne 15.10.-12.11.2026 bude"), { day: "2026-10-15", start: "2026-10-15T00:00", end: "2026-11-12T23:59" });
+  const vy = parseVyskov('<article data-history-node-id="4311" class="event full"><h2><a href="/havarie-poruchy/x">Rousínov, V Sídlišti - porucha</a></h2><time datetime="2026-11-27T21:30:00Z">x</time> - <time datetime="2026-11-28T11:00:00Z">y</time><div class="field field--name-body x"><p>- odstávka</p></div></article>', "2026-11-27T00:00");
+  assert.equal(vy[0].start, "2026-11-27T22:30");
+  assert.equal(vy[0].endEst, "2026-11-28T12:00");
+  assert.equal(vy[0].obec, "Rousínov");
+  assert.deepEqual(vy[0].streets, ["V Sídlišti"]);
+  assert.equal(vy[0].kind, "porucha");
+  const rk = parseRychnov('<item><title>Odstávka vodovodu Prorubky</title><link>https://vakrk.cz/a</link><guid>g1</guid><category><![CDATA[Liberk]]></category><category><![CDATA[Omezení dodávek vody]]></category><description><![CDATA[Z důvodu přepojování bude dne 25.11.2026 od 8:00 do 13:00 přerušena dodávka pitné vody v Prorubkách. Cisterna s pitnou vodou přistavena nebude.]]></description></item>', "2026-11-24T00:00");
+  assert.equal(rk[0].obec, "Liberk");
+  assert.equal(rk[0].place, "Prorubky · Liberk");
+  assert.equal(rk[0].relief, null);
+  const na = parseNachod('<div id="aktualita_3842" class="item item-typ-2"><div class="title"><h3>Havárie - 27.11.2026 - Velké Poříčí, U Rubeny - Přerušení dodávky vody</h3></div><div class="text">Dne 27.11.2026 bude přerušena dodávka vody od 8:30 do 14 hodin. Vodárenský dispečink Náchod</div></div>', "2026-11-27T00:00");
+  assert.equal(na[0].uid, "nachod:3842");
+  assert.equal(na[0].start, "2026-11-27T08:30");
+  assert.equal(na[0].endEst, "2026-11-27T14:00");
+  assert.deepEqual(na[0].streets, ["U Rubeny"]);
+  assert.ok(!/dispečink/.test(na[0].description));
+});

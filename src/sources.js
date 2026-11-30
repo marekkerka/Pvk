@@ -1012,6 +1012,160 @@ export async function loadCezTeplo(ctx = {}) {
   return locateByQuery(parseCezTeplo(await fetchText(CEZT_URL, { timeoutMs: 15000 })), ctx.prev?.cezt, 4, ctx.geo);
 }
 
+// ---------- voda: menší vodárny s veřejným přehledem (Vyškov, Rychnov n. Kn., Náchod) ----------
+
+/** Z volného textu: první datum „25.11.2026“ a časy „od 8:00 do 13:00“ / „od 8 - 12 hod.“ / „do 14 hodin“. */
+export function timesFromText(text) {
+  const t = String(text || "");
+  // rozsah dní „15.10.-12.11.2026“
+  const rg = /(\d{1,2})\.\s?(\d{1,2})\.\s*[-–]\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(t);
+  if (rg) {
+    const d = (dd, mm) => `${rg[5]}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+    return { day: d(rg[1], rg[2]), start: `${d(rg[1], rg[2])}T00:00`, end: `${d(rg[3], rg[4])}T23:59` };
+  }
+  const dm = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(t);
+  if (!dm) return null;
+  const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
+  const hm = (h, m) => `${String(h).padStart(2, "0")}:${m || "00"}`;
+  const range = /od\s*(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:-|–|do)\s*(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
+  const to = range ? null : /do\s*(\d{1,2})[:.,](\d{2})/.exec(t) || /do\s*(\d{1,2})()\s*(?:hod|h\b)/.exec(t);
+  const from = range ? null : /od\s*(\d{1,2})[:.,](\d{2})/.exec(t);
+  return {
+    day,
+    start: range ? `${day}T${hm(range[1], range[2])}` : from ? `${day}T${hm(from[1], from[2])}` : `${day}T00:00`,
+    end: range ? `${day}T${hm(range[3], range[4])}` : to ? `${day}T${hm(to[1], to[2])}` : `${day}T23:59`,
+  };
+}
+
+const smallWater = (o) => ({ utility: "voda", status: "probiha", castObce: null, mestskaCast: null, addressesCount: 0, addresses: [], lat: null, lon: null, relief: null, ...o });
+
+// VAK Vyškov: Drupal, <article class="event"> s titulkem „Obec, ulice - co“ a časy v <time datetime> (UTC)
+export const VYSKOV_URL = "https://vakvyskov.cz/poruchy-a-planovane-odstavky";
+export function parseVyskov(html, nowLocal) {
+  const out = [];
+  for (const m of html.matchAll(/<article[^>]*data-history-node-id="(\d+)"[^>]*class="event[^"]*"[^>]*>([\s\S]*?)<\/article>/g)) {
+    const body = m[2];
+    const href = (/<h2>\s*<a href="([^"]+)"/.exec(body) || [])[1] || "";
+    const title = cellText((/<h2>([\s\S]*?)<\/h2>/.exec(body) || [])[1] || "");
+    const times = [...body.matchAll(/<time datetime="([^"]+)"/g)].map((x) => pragueNow(new Date(x[1])));
+    if (!title || !times.length) continue;
+    const start = times[0];
+    const end = times[1] || `${start.slice(0, 10)}T23:59`;
+    if (end <= nowLocal) continue;
+    const [where, what = ""] = title.split(/\s+-\s+|:\s+/);
+    // „Hlubočany, Terešov: odkalování“ = dvě obce, ne ulice
+    const [obec, ...rest] = where.split(/\s*,\s*/);
+    const streets = /odkalov/i.test(title) ? [] : rest;
+    const text = cellText((/field--name-body[^>]*>([\s\S]*?)<\/div>/.exec(body) || [])[1] || "");
+    const cat = (/^\/([^/]+)\//.exec(href) || [])[1] || "";
+    out.push(
+      smallWater({
+        uid: `vyskov:${m[1]}`,
+        provider: "vakvyskov",
+        src: "vyskov",
+        kind: /havari|porucha/.test(cat) || /porucha|havári/i.test(title) ? "porucha" : "planovana",
+        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+        obec: obec.trim(),
+        streets,
+        start,
+        endEst: end,
+        description: [what, text.replace(/^[-–]\s*/, "").replace(/\s+-\s+/g, "; ")].filter(Boolean).join(" – ").slice(0, 400) || null,
+        company: "Vodovody a kanalizace Vyškov",
+        sourceUrl: href ? `https://vakvyskov.cz${href}` : VYSKOV_URL,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec.trim()}` : obec.trim(),
+        geoNear: [49.28, 16.99],
+      }),
+    );
+  }
+  return out;
+}
+
+// VAK Rychnov nad Kněžnou: RSS (WordPress), obec v kategoriích, termín v textu
+export const RYCHNOV_URL = "https://vakrk.cz/feed/";
+const RK_SKIP_CAT = /^(havárie|omezení dodávek vody|nezařazené|skryte|aktuality|novinky)$/i;
+export function parseRychnov(xml, nowLocal) {
+  const out = [];
+  for (const it of xml.match(/<item>[\s\S]*?<\/item>/g) || []) {
+    const tag = (t) => decode(((new RegExp(`<${t}>([\\s\\S]*?)</${t}>`).exec(it) || [])[1] || "").replace(/<!\[CDATA\[|\]\]>/g, ""));
+    const title = tag("title");
+    const cats = [...it.matchAll(/<category><!\[CDATA\[(.*?)\]\]><\/category>/g)].map((x) => x[1]);
+    const text = tag("description").replace(/Článek .* se nejdříve objevil.*$/, "").trim();
+    if (!/odstávk|havári|přerušen/i.test(title + " " + text) || /odklád|odlož|zruš/i.test(title + " " + text)) continue;
+    const tm = timesFromText(text);
+    if (!tm || tm.end <= nowLocal) continue;
+    const obec = cats.find((c) => !RK_SKIP_CAT.test(c)) || "Rychnov nad Kněžnou";
+    let place = title.replace(/^(plánovaná\s+)?(odstávka|havárie)\s+(vodovodu|vodovod|vody)\s*/i, "").replace(/^[\s–-]+/, "").trim();
+    if (/dodávk|vodovod|^vody?$/i.test(place)) place = "";
+    out.push(
+      smallWater({
+        uid: `rychnov:${hashKey((/<guid[^>]*>([\s\S]*?)<\/guid>/.exec(it) || [])[1] || title + tm.day)}`,
+        provider: "vakrk",
+        src: "rychnov",
+        kind: /havári/i.test(title + " " + cats.join(" ")) ? "porucha" : "planovana",
+        place: [place, obec].filter(Boolean).join(" · "),
+        obec,
+        streets: [],
+        start: tm.start,
+        endEst: tm.end,
+        relief: /cistern\S* s pitnou vodou (bude )?přistaven(?!a nebude)/i.test(text) && !/nebude/i.test(text) ? { nahradniZasobovani: true } : null,
+        description: text.slice(0, 400) || null,
+        company: "Vodovody a kanalizace Rychnov nad Kněžnou",
+        sourceUrl: tag("link") || "https://vakrk.cz/",
+        geoQuery: place && place.length < 40 ? `${place}, ${obec}` : obec,
+        geoNear: [50.16, 16.27],
+      }),
+    );
+  }
+  return out;
+}
+
+// VaK Náchod: <div id="aktualita_N" class="item">, titulek „Typ - 27.11.2026 - Obec, ulice - co“
+export const NACHOD_URL = "https://vakna.cz/info-centrum/poruchy-odstavky.php";
+export function parseNachod(html, nowLocal) {
+  const out = [];
+  const parts = html.split(/<div id="aktualita_(\d+)"/).slice(1);
+  for (let i = 0; i < parts.length; i += 2) {
+    const id = parts[i];
+    const body = parts[i + 1].slice(0, 4000);
+    const title = cellText((/<h3>([\s\S]*?)<\/h3>/.exec(body) || [])[1] || "");
+    const text = cellText((/class="text">([\s\S]*?)<\/div>/.exec(body) || [])[1] || "").replace(/Vodárenský dispečink.*$/i, "").trim();
+    const tp = title.split(/\s+-\s+/);
+    if (tp.length < 3) continue;
+    const tm = timesFromText(`${tp[1]} ${text}`);
+    if (!tm || tm.end <= nowLocal) continue;
+    const [obec, ...streets] = tp[2].split(/\s*,\s*/);
+    out.push(
+      smallWater({
+        uid: `nachod:${id}`,
+        provider: "vakna",
+        src: "nachod",
+        kind: /havári|porucha/i.test(tp[0]) ? "porucha" : "planovana",
+        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+        obec: obec.trim(),
+        streets: splitStreets(streets.join(", ")),
+        start: tm.start,
+        endEst: tm.end,
+        description: text.slice(0, 400) || null,
+        company: "Vodovody a kanalizace Náchod",
+        sourceUrl: NACHOD_URL,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec.trim()}` : obec.trim(),
+        geoNear: [50.42, 16.16],
+      }),
+    );
+  }
+  return out;
+}
+
+export async function loadVyskov(ctx = {}) {
+  return locateByQuery(parseVyskov(await fetchText(VYSKOV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.vyskov, 4, ctx.geo);
+}
+export async function loadRychnov(ctx = {}) {
+  return locateByQuery(parseRychnov(await fetchText(RYCHNOV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.rychnov, 4, ctx.geo);
+}
+export async function loadNachod(ctx = {}) {
+  return locateByQuery(parseNachod(await fetchText(NACHOD_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.nachod, 4, ctx.geo);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -1030,6 +1184,9 @@ export const SOURCES = [
   { key: "nzv", name: "Cisterny vodáren Veolie mimo Prahu", nameEn: "Veolia water tankers outside Prague", utility: "voda", providers: [], tankers: true, every: 6, offset: 2, load: loadNzv, url: "https://mapy.veoliavoda.cz/udalosti/" },
   { key: "khp", name: "Královéhradecká provozní", nameEn: "Hradec Králové water company (KHP)", utility: "voda", providers: ["khp"], every: 10, offset: 4, load: loadKhp, url: KHP_URL },
   { key: "cezt", name: "ČEZ Teplárenská", nameEn: "ČEZ Teplárenská (heating)", utility: "teplo", providers: ["cezt"], every: 30, offset: 24, load: loadCezTeplo, url: CEZT_URL },
+  { key: "vyskov", name: "Vodovody a kanalizace Vyškov", nameEn: "Vyškov water company", utility: "voda", providers: ["vakvyskov"], every: 10, offset: 2, load: loadVyskov, url: VYSKOV_URL },
+  { key: "rychnov", name: "Vodovody a kanalizace Rychnov nad Kněžnou", nameEn: "Rychnov nad Kněžnou water company", utility: "voda", providers: ["vakrk"], every: 20, offset: 8, load: loadRychnov, url: "https://vakrk.cz/" },
+  { key: "nachod", name: "Vodovody a kanalizace Náchod", nameEn: "Náchod water company", utility: "voda", providers: ["vakna"], every: 10, offset: 6, load: loadNachod, url: NACHOD_URL },
   { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 
