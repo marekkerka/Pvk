@@ -535,7 +535,7 @@ export function analyticsSnippet({ GA_ID, GTM_ID } = {}) {
   const gtm = /^GTM-[A-Z0-9]{4,12}$/.test(String(GTM_ID || "")) ? GTM_ID : null;
   if (!ga && !gtm) return "";
   return `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
-gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'${ga ? "granted" : "denied"}',functionality_storage:'denied',personalization_storage:'denied',security_storage:'granted'});
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',functionality_storage:'denied',personalization_storage:'denied',security_storage:'granted'});
 gtag('set','ads_data_redaction',true);gtag('js',new Date());${ga ? `
 gtag('config','${ga}',{client_storage:'none',allow_google_signals:false,allow_ad_personalization_signals:false});` : ""}</script>
 ${ga ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${ga}"></script>` : ""}${gtm ? `<script async src="https://www.googletagmanager.com/gtm.js?id=${gtm}"></script>` : ""}`;

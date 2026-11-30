@@ -25,7 +25,7 @@ test("analytika: GA bez cookies, jen s platným ID", async () => {
   assert.equal(analyticsSnippet({ GA_ID: "G-X\"><script>" }), "");
   const s = analyticsSnippet({ GA_ID: "G-486YDWRGQS" });
   assert.match(s, /client_storage:'none'/);
-  assert.match(s, /ad_storage:'denied'/);
+  assert.match(s, /analytics_storage:'denied'/, "GA4 client_storage nerespektuje – bez souhlasu jen odmítnuto");
   assert.match(s, /gtag\/js\?id=G-486YDWRGQS/);
   assert.doesNotMatch(s, /gtm\.js/);
   assert.ok(s.indexOf("consent") < s.indexOf("gtag/js"), "souhlas a konfigurace před načtením gtag.js");
