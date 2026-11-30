@@ -363,3 +363,13 @@ test("nové vodárny: ŠPVS (JSON), VaK Kroměříž (tabulka), VaK Mladá Boles
   );
   assert.deepEqual([mb[0].uid, mb[0].obec, mb[0].kind, mb[0].start, mb[0].endEst, mb[0].relief], ["mb:8381", "Zdětín", "porucha", "2026-12-02T08:00", "2026-12-02T18:00", null]);
 });
+
+test("VAK Pardubice: odkazy ze sekce aktuálních informací a článek s ustáleným textem", async () => {
+  const { pceLinks, parsePceArticle } = await import("../src/sources.js");
+  assert.deepEqual(pceLinks(`<a href="/novinky/stare">x</a><div id="akthavarie"></div><a href="/novinky/upozorneni-181">a</a><a href="/novinky/upozorneni-181">b</a><div id="nahlaseni"></div><a href="/novinky/jine">c</a>`), ["/novinky/upozorneni-181"]);
+  const html = `<meta property="og:title" content="Plánované přerušení dodávky pitné vody"><h1>Plánované přerušení dodávky pitné vody</h1><p>Oznamujeme občanům města Pardubice, že dne 30.11.2026, dojde k přerušení dodávky pitné vody v části ulic U Divadla,Karla IV,Jiráskova a Jindřišská . Plánované omezení dodávky pitné vody, bude probíhat od 9:00 do 17:00 hod. Na místě bude zajištěno náhradní zásobování pitnou vodou. Děkujeme za pochopení.</p>`;
+  const o = parsePceArticle(html, "/novinky/upozorneni-181", "2026-11-29T00:00");
+  assert.deepEqual([o.uid, o.obec, o.streets, o.start, o.endEst, o.kind, Boolean(o.relief?.nahradniZasobovani)], ["pce:upozorneni-181", "Pardubice", ["U Divadla", "Karla IV", "Jiráskova", "Jindřišská"], "2026-11-30T09:00", "2026-11-30T17:00", "planovana", true]);
+  assert.match(o.description, /^Oznamujeme/);
+  assert.equal(parsePceArticle(html, "/novinky/upozorneni-181", "2026-12-01T00:00"), null); // skončilo
+});

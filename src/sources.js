@@ -1470,6 +1470,72 @@ export function parseMb(html, nowLocal) {
   return out;
 }
 
+// VAK Pardubice: seznam „Důležité aktuální info“ na stránce Havárie, oznámení v článku ustáleným textem
+// („dne 30.11.2026, dojde k přerušení dodávky pitné vody v části ulic A, B a C. … od 9:00 do 17:00 hod.“)
+export const PCE_URL = "https://www.vakpce.cz/havarie";
+const PCE_BASE = "https://www.vakpce.cz";
+/** Odkazy na články ze sekce aktuálních informací na stránce Havárie. */
+export function pceLinks(html) {
+  const i = html.indexOf('id="akthavarie"');
+  const seg = i >= 0 ? html.slice(i, html.indexOf('id="nahlaseni"', i) > 0 ? html.indexOf('id="nahlaseni"', i) : i + 20000) : html;
+  return [...new Set([...seg.matchAll(/href="(\/novinky\/[a-z0-9-]+)"/g)].map((m) => m[1]))];
+}
+/** Článek -> výpadek (nebo null, když nejde o přerušení dodávky). */
+export function parsePceArticle(html, path, nowLocal) {
+  const title = cellText((/<meta property="og:title" content="([^"]*)"/.exec(html) || [])[1] || "");
+  const body = cellText(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " "));
+  let i = body.search(/Oznamujeme|Upozorňujeme|Informujeme/);
+  if (i < 0) i = body.search(/dojde k (přerušení|omezení)/i);
+  if (i < 0) return null;
+  const text = body.slice(i, i + 700).replace(/\s+Děkujeme za pochopení[\s\S]*$/, "").trim();
+  const tm = timesFromText(text);
+  if (!tm || tm.end <= nowLocal) return null;
+  const obec = (/(?:občanům|obyvatelům)\s+(?:města|obce)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^\s,.]+(?:\s+(?:nad|pod|u)\s+[^\s,.]+)?)/.exec(text) || [])[1] || "Pardubice";
+  const streetsText = (/v\s+(?:části\s+)?ulic[íie]?\s+([^.]+)\./.exec(text) || [])[1] || "";
+  const streets = streetsText
+    .split(/\s*,\s*|\s+a\s+/)
+    .map((x) => x.replace(/^(ul\.|ulice)\s*/i, "").trim())
+    .filter((x) => x && x.length < 40 && /^[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ0-9]/.test(x));
+  return smallWater({
+    uid: `pce:${path.split("/").pop()}`,
+    provider: "vakpce",
+    src: "pce",
+    kind: /havári|porucha/i.test(title + " " + text.slice(0, 120)) ? "porucha" : "planovana",
+    place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), obec].filter(Boolean).join(" · "),
+    obec,
+    streets,
+    start: tm.start,
+    endEst: tm.end,
+    relief: /náhradní zásobování/i.test(text) && !/nebude\s+zajištěno|není\s+zajištěno/i.test(text) ? { nahradniZasobovani: true } : null,
+    description: text.slice(0, 400),
+    company: "Vodovody a kanalizace Pardubice",
+    sourceUrl: PCE_BASE + path,
+    geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+    geoNear: [50.04, 15.78],
+  });
+}
+const PCE_SKIP = new Set();
+/** Detail článku stahujeme jen u nových odkazů (nejvýš 3 za běh); známé převezmeme z minulého stavu. */
+export async function loadPce(ctx = {}) {
+  const nowLocal = pragueLocalNow();
+  const prev = new Map((ctx.prev?.pce || []).map((o) => [o.sourceUrl, o]));
+  const out = [];
+  let fetched = 0;
+  for (const path of pceLinks(await fetchText(PCE_URL, { timeoutMs: 15000 }))) {
+    const known = prev.get(PCE_BASE + path);
+    if (known) {
+      if (!known.endEst || known.endEst > nowLocal) out.push(known);
+      continue;
+    }
+    if (PCE_SKIP.has(path) || fetched >= 3) continue;
+    fetched++;
+    const o = parsePceArticle(await fetchText(PCE_BASE + path, { timeoutMs: 15000 }), path, nowLocal);
+    if (o) out.push(o);
+    else PCE_SKIP.add(path); // článek bez přerušení dodávky (nebo už skončené) znovu nestahovat
+  }
+  return locateByQuery(out, ctx.prev?.pce, 3, ctx.geo);
+}
+
 export async function loadSpvs(ctx = {}) {
   return locateByQuery(parseSpvs(await fetchJson(SPVS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.spvs, 4, ctx.geo);
 }
@@ -1509,6 +1575,7 @@ export const SOURCES = [
   { key: "rychnov", name: "Vodovody a kanalizace Rychnov nad Kněžnou", nameEn: "Rychnov nad Kněžnou water company", utility: "voda", providers: ["vakrk"], every: 20, offset: 8, load: loadRychnov, url: "https://vakrk.cz/" },
   { key: "nachod", name: "Vodovody a kanalizace Náchod", nameEn: "Náchod water company", utility: "voda", providers: ["vakna"], every: 10, offset: 6, load: loadNachod, url: NACHOD_URL },
   { key: "prerov", name: "Vodovody a kanalizace Přerov", nameEn: "Přerov water company", utility: "voda", providers: ["vakprerov"], every: 20, offset: 14, load: loadPrerov, url: PREROV_URL },
+  { key: "pce", name: "Vodovody a kanalizace Pardubice", nameEn: "Pardubice water company", utility: "voda", providers: ["vakpce"], every: 10, offset: 2, load: loadPce, url: PCE_URL },
   { key: "spvs", name: "Šumperská provozní vodohospodářská", nameEn: "Šumperk water company (ŠPVS)", utility: "voda", providers: ["spvs"], every: 10, offset: 4, load: loadSpvs, url: SPVS_WEB },
   { key: "km", name: "Vodovody a kanalizace Kroměříž", nameEn: "Kroměříž water company", utility: "voda", providers: ["vakkm"], every: 10, offset: 8, load: loadKm, url: KM_URL },
   { key: "mb", name: "Vodovody a kanalizace Mladá Boleslav", nameEn: "Mladá Boleslav water company", utility: "voda", providers: ["vakmb"], every: 10, offset: 0, load: loadMb, url: MB_URL },

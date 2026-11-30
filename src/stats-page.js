@@ -17,7 +17,7 @@ const PERIODS = () => [
   [3650, L("vše", "all")],
 ];
 const DAYS_CS = ["pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota", "neděle"];
-const OPERATOR = { spvs: "ŠPVS", vakkm: "VaK Kroměříž", vakmb: "VaK Mladá Boleslav", pvk: "PVK", scvk: "SčVK", "vodarna-plzen": "Vodárna Plzeň", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pre: "PREdistribuce", cezd: "ČEZ Distribuce", ptas: "Pražská teplárenská", vecr: "Veolia Energie", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", vakvyskov: "VaK Vyškov", vakrk: "VaK Rychnov", vakna: "VaK Náchod", vakprerov: "VaK Přerov", "veolia-scv": "1. SčV", "veolia-svas": "Středočeské vodárny", "veolia-vz": "Vodárna Zlín", "veolia-pribram": "Vodovody Příbram" };
+const OPERATOR = { vakpce: "VAK Pardubice", spvs: "ŠPVS", vakkm: "VaK Kroměříž", vakmb: "VaK Mladá Boleslav", pvk: "PVK", scvk: "SčVK", "vodarna-plzen": "Vodárna Plzeň", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pre: "PREdistribuce", cezd: "ČEZ Distribuce", ptas: "Pražská teplárenská", vecr: "Veolia Energie", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", vakvyskov: "VaK Vyškov", vakrk: "VaK Rychnov", vakna: "VaK Náchod", vakprerov: "VaK Přerov", "veolia-scv": "1. SčV", "veolia-svas": "Středočeské vodárny", "veolia-vz": "Vodárna Zlín", "veolia-pribram": "Vodovody Příbram" };
 const DAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const NOTES_EN = [
   "Incidents come from the PVK list; the start is when an incident first appeared in the list (PVK refreshes it roughly every 30–60 minutes).",

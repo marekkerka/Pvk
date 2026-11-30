@@ -136,12 +136,13 @@ distributory.
 | KHP (Hradecko) | `khp` | voda | 10 min | obec + ulice (v okolí) |
 | Cisterny z mapy Veolie (`nzv_movo`) | `nzv` | voda – cisterny | 6 min | vzdálenost |
 | PREdistribuce | `pre` | elektřina | 30 min | ulice a č. p. (+ poloha první adresy) |
+| VAK Pardubice (seznam článků + detail, ustálený text) | `pce` | voda | 10 min, detail jen u nového článku (max. 3) | obec + ulice z textu (v okolí) |
 | ŠPVS Šumperk (JSON API webu) | `spvs` | voda | 10 min | obec + ulice (v okolí), bez čísel domů |
 | VaK Kroměříž (HTML tabulka; Accept jen text/html) | `km` | voda | 10 min | obec + ulice / část obce |
 | VaK Mladá Boleslav (karty, stabilní číslo) | `mb` | voda | 10 min | obec + ulice (v okolí) |
 | ČEZ Distribuce | `cez` | elektřina | 152 obcí s rozšířenou působností v 10 krajích, 3 obce na běh dokola (~1,5 h), okno 72 h | ✅ nasazeno 30. 11. ([ADR 0012](adr/0012-cez-bezstavy.md)) |
 
-Další kandidáti z průzkumu 30. 11.: VaK Vsetín (JSON `?ajax=1`, zatím prázdné), VaK Hodonín a VODAKVA Karlovy Vary (zatím prázdné, ověřit formát), ChVaK Domažlice (karty, teď jen zákazy zalévání a výpadky elektřiny objektů), VAK Pardubice, CHEVAK, VaK Břeclav, VaK Havlíčkův Brod (volný text – M). Nevhodné: ČEVAK, VAK Beroun, VS Chrudim, VHOS, Energie AG Kolín (stránky po obcích), Slovácké VaK (GIS na portu 8444).
+Další kandidáti z průzkumu 30. 11.: VaK Vsetín (JSON `?ajax=1`, zatím prázdné), VaK Hodonín a VODAKVA Karlovy Vary (zatím prázdné, ověřit formát), ChVaK Domažlice (karty, teď jen zákazy zalévání a výpadky elektřiny objektů), CHEVAK, VaK Břeclav, VaK Havlíčkův Brod (volný text – M). Nevhodné: ČEVAK, VAK Beroun, VS Chrudim, VHOS, Energie AG Kolín (stránky po obcích), Slovácké VaK (GIS na portu 8444).
 
 Všechny další zdroje jsou v `src/sources.js` (registr `SOURCES`); mezi staženími se berou z uloženého
 stavu, chyba zdroje nechá minulá data (výpadky „neskončí“). RÚIAN se v jednom běhu ptáme nejvýš 12×.
