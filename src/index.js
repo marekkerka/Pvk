@@ -1,6 +1,7 @@
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
 import { slimStringify, compactForClient } from "./http.js";
+import { hashKey } from "./sources.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
@@ -482,6 +483,18 @@ function withSecurityHeaders(res) {
   return out;
 }
 
+/** Otisk dat, na kterých závisí upozornění (výpadky, konce, cisterny, stav zdrojů). */
+export function notifyFingerprint(data) {
+  const parts = [
+    ...(data.events || []).map((e) => `${e.id}|${e.kind}|${e.end}|${(e.addresses || []).length}`),
+    ...(data.extra?.outages || []).map((o) => `${o.uid}|${o.status}|${o.endEst}`),
+    ...(data.havarie || []).flatMap((h) => (h.cisterny || []).map((c) => `${c.adresa}|${c.instalovano ? 1 : 0}|${c.lat ?? ""}`)),
+    ...(data.extra?.tankers || []).map((t) => `${t.id}|${t.lat}`),
+    ...Object.entries(data.sources || {}).map(([k, v]) => `${k}:${v.ok && !v.archived ? 1 : 0}:${v.tankersComplete === false ? 0 : 1}`),
+  ].sort();
+  return hashKey(parts.join("\n"));
+}
+
 export default {
   async scheduled(controller, env, ctx) {
     const t0 = Date.now();
@@ -501,7 +514,14 @@ export default {
       if (snap?.data?.extra) extraPrev = snap.data.extra;
     }
     const data = await buildData({ fresh: true, reuseOther, extraPrev, minute }); // notifikace vždy z čerstvých dat
-    const result = await runNotifications(env, data);
+    // upozornění přepočítáme jen při změně dat (otisk v D1) nebo každých 10 minut (připomínky podle času)
+    let result = { skipped: "beze změny" };
+    const fp = notifyFingerprint(data);
+    const lastFp = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'notifyFp'").first().catch(() => null) : null;
+    if (!lastFp || lastFp.v !== fp || minute % 10 === 0) {
+      result = await runNotifications(env, data);
+      if (env.DB && (!lastFp || lastFp.v !== fp)) await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('notifyFp', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(fp).run().catch(() => {});
+    }
     // historie pro statistiky + poslední stav dat jako záloha
     let history;
     try {
