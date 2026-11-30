@@ -27,6 +27,8 @@ minulá data. Poloha adres z RÚIAN (nejvýš 12 dotazů na běh, paměť mezi b
 - Karta adresy pozná výpadek tepla a proudu podle ulice a č. p.; u zdrojů bez adres ukáže výpadky v okolí.
 - Nové stránky: `/odstavky-vody`, `/vypadky-proudu`, `/vypadky-tepla`, `/obce`, `/obec/<slug>` (i anglicky),
   městské části Prahy ukazují i proud a teplo; odkazy z patičky, článků a úvodní stránky.
+- Widget pro weby obcí `/widget/obec/<slug>` (kód pro vložení je na stránce obce) – zpětné odkazy pro SEO.
+- Obrázek pro sdílení na sociálních sítích (og:image, česky i anglicky).
 - Statistiky: sekce „Voda, proud a teplo v celém Česku“ (služby, obce, provozovatelé, kdy začínají poruchy).
 - Úvodní stránka: pokrytí podle služeb, odkazy na obce s daty, kratší titulek a popis, menší data (HTML
   z ~450 kB na zlomek; přenos komprimovaně ~70 kB → méně).
