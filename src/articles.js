@@ -132,7 +132,7 @@ export function articleLead(row, lang, now = new Date()) {
 
   if (row.status === "zrusena") return `Plánovaná odstávka ${u.cs[0]} v lokalitě ${loc}${start ? ` naplánovaná na ${start}` : ""} zmizela z přehledu (${who}) dřív, než začala – nejspíš byla zrušena.`;
   if (row.kind === "planovana" && row.status !== "ukoncena")
-    return `${cap(who)} ohlašuje plánovanou odstávku ${u.cs[0]} v lokalitě ${loc}${start ? ` od ${start}` : ""}${end ? ` do ${end}` : ""}. Týká se ${n.replace(/adresu$/, "adresy")}${streetTxt ? ` v ulicích ${streetTxt}` : ""}.${relief?.nahradniZasobovani ? " Náhradní zásobování má být zajištěno." : ""}`;
+    return `${cap(who)} ohlašuje plánovanou odstávku ${u.cs[0]} v lokalitě ${loc}${start ? ` od ${start}` : ""}${end ? ` do ${end}` : ""}. Týká se ${plural(lang, row.addresses_count || 0, ["adresy", "adres", "adres"], ["address", "addresses"])}${streetTxt ? ` v ulicích ${streetTxt}` : ""}.${relief?.nahradniZasobovani ? " Náhradní zásobování má být zajištěno." : ""}`;
   if (row.status === "ukoncena") {
     const s = row.start ? localToIso(row.start) : row.first_seen;
     const dur = row.ended_at && s ? fmtDuration(lang, Math.max(0, hoursBetween(s, row.ended_at))) : null;
