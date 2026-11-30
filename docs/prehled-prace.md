@@ -69,3 +69,23 @@ minulá data. Poloha adres z RÚIAN (nejvýš 12 dotazů na běh, paměť mezi b
 
 - Cron: medián ~65 ms CPU, maximum ~300 ms (free plán toleruje, viz ke-schvaleni #4).
 - D1: ~2 tis. zapsaných řádků za hodinu (limit 100 tis./den).
+
+## Audit zobrazení dat (30. 11., 3 nezávislí kontroloři)
+
+Porovnání originálních zdrojů s tím, co ukazuje web: **všechny aktuální položky všech zdrojů na webu
+jsou, časy sedí přesně** (PVK 33 havárií, mapa Veolie 41 událostí, BVK 11, SmVaK 30, VAS 10, SčVK 14,
+Plzeň 8, PRE 69, teplárny 14…), žádné osobní údaje zhotovitelů PRE neunikají. Opraveno, co našli:
+
+- vesnice „Držkov 1“ se ukazovaly jako ulice v obci „Česko“; staré záznamy Veolie bez data konce
+  (i z roku 2023) jako probíhající; BVK „dodávka nepřerušena“ jako výpadek;
+- výpadek PVK zmizelý z mapy Veolie se ukazoval jako obnovený, i když ho PVK dál hlásí;
+- chyběla 2. strana plánovaných výluk PVK; Zbraslav/Sobín ve špatném obvodu; dvojí řádek havárie;
+- PRE: falešné „ulice“ (zastávky, objekty), ztracená čísla na pokračovacích řádcích;
+- EOP závisel na zakomentované buňce v HTML (riziko tichého výpadku zdroje);
+- texty: budoucí havárie v přítomném čase, rady „berte vodu z cisterny“ bez cisterny, „0 adres“,
+  „v ulicích“ u jedné ulice, teplá voda označená jako teplo, gramatika čísel.
+
+## Výkon (CPU)
+
+Cloudflare 3× za 3 hodiny ukončil běh cronu pro překročení CPU. Příčina: kvadratické odstraňování
+duplicitních adres (událost s 1 736 adresami) a pomalé řazení – zpracování mapy Veolie 128 ms → 11 ms.
