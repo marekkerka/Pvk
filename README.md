@@ -14,8 +14,8 @@ rozhodnutí majitele: [docs/ke-schvaleni.md](docs/ke-schvaleni.md).
 
 - **Mapa a hledání adresy** – probíhající a plánované výluky, cisterny, stav konkrétní adresy
 - **Upozornění do telefonu (web push)** – bez registrace; o povolení se web ptá až po klepnutí na
-  „Upozornit mě“, na iPhonu po přidání na plochu (manifest + service worker `public/sw.js`). Záložně ntfy
-  a e-mail (Resend). Zprávy: začátek výpadku, posun konce, cisterna v okolí (do 1,5 km), plánovaná výluka,
+  „Upozornit mě“, na iPhonu po přidání na plochu (manifest + service worker `public/sw.js`). Jediný kanál nabízený
+  na webu ([ADR 0015](docs/adr/0015-jen-web-push.md)); stávající odběry ntfy a připravený e-mail (Resend) server dál obsluhuje. Zprávy: začátek výpadku, posun konce, cisterna v okolí (do 1,5 km), plánovaná výluka,
   obnovení dodávky. VAPID: veřejný klíč `VAPID_PUBLIC_KEY` ve `wrangler.jsonc`, soukromý secret `VAPID_PRIVATE_JWK`.
 - **Celá ČR** – adresy z RÚIAN (vyhledávací služba ČÚZK), data PVK + všech vodáren na mapě Veolie;
   pro adresy bez dat web poctivě řekne, že je zatím nemáme. Poloha jen po klepnutí („Zjistit stav podle mé polohy“).
@@ -125,7 +125,7 @@ ukazují počty podle městských částí, částí obce a ulic, mapu, denní d
 1. Účet na [resend.com](https://resend.com) (zdarma 3 000 e-mailů/měsíc, 100/den), ověřit odesílací doménu (DNS záznamy).
 2. V nastavení Workeru: proměnná `MAIL_FROM` = `Vypadlo.cz <upozorneni@vypadlo.cz>`,
    secret `RESEND_API_KEY`.
-3. Dokud nejsou nastavené, web nabízí jen ntfy.
+3. Dokud nejsou nastavené, web nabízí jen Web Push.
 
 ### Měření návštěvnosti a rychlosti (volitelné)
 

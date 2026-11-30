@@ -815,7 +815,7 @@ function renderSubscribe(message = "") {
   const what = `<p class="note">${T("Přijde upozornění, když tu začne výpadek vody, proudu nebo tepla, změní se odhad konce, poblíž přijede cisterna nebo je ohlášená odstávka – a večer předem vám ji připomeneme. Bez registrace, zrušíte jedním klepnutím.", "You get an alert when a water, power or heating outage starts here, the estimated end changes, a tanker arrives nearby or a shutdown is announced – with a reminder the evening before. No sign-up; turn it off with one tap.")}</p>`;
   const cta = `${ic("bell")}${state.homeRunning ? T("Dát vědět, až to zase půjde", "Tell me when it's back") : T("Upozornit mě na výpadky tady", "Alert me about outages here")}`;
   const alt = [];
-  if (config.ntfy) alt.push(`<button class="linkish" data-sub-ntfy>${T("aplikaci ntfy", "the ntfy app")}</button>`);
+  // ntfy web nenabízí (vyžaduje instalaci aplikace, ADR 0015); stávající odběry ntfy dál fungují
   if (config.email) alt.push(`<button class="linkish" data-show-email>e-mail</button>`);
   const altHtml = alt.length ? `<p class="note">${T("Jiná možnost", "Other option")}: ${alt.join(T(" nebo ", " or "))}.</p><div class="email-form" hidden></div>` : "";
 
@@ -829,7 +829,7 @@ function renderSubscribe(message = "") {
   } else if (config.push && isIos() && !isStandalone()) {
     main = `<p class="note">${T("Na iPhonu a iPadu fungují upozornění, když si web přidáte na plochu: klepněte na <strong>Sdílet</strong> → <strong>Přidat na plochu</strong>, otevřete vypadlo.cz z plochy a zapněte upozornění tam.", "On iPhone and iPad, alerts work once you add the site to your Home Screen: tap <strong>Share</strong> → <strong>Add to Home Screen</strong>, open vypadlo.cz from there and turn on alerts.")}</p>`;
   } else {
-    main = `<p class="note">${T("Tento prohlížeč push upozornění nepodporuje.", "This browser does not support push notifications.")}</p>`;
+    main = `<p class="note">${T("Tento prohlížeč upozornění z webu nepodporuje. Otevřete vypadlo.cz v Chrome, Firefoxu, Edge nebo Safari.", "This browser does not support web notifications. Open vypadlo.cz in Chrome, Firefox, Edge or Safari.")}</p>`;
   }
   box.innerHTML = `<strong>${T("Upozornění na výpadky na této adrese", "Outage alerts for this address")}</strong>${main}${altHtml}${msg}`;
 }

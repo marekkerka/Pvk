@@ -32,10 +32,11 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0004](0004-registr-zdroju.md) | Registr zdrojů s vlastním rozvrhem a převzetím ze snapshotu | Přijato |
 | [0005](0005-jednotny-model-outage.md) | Jednotný model výpadku `Outage` pro všechny služby | Přijato |
 | [0006](0006-parovani-adres.md) | Párování adres po úrovních přesnosti, „přibližně“ u zdrojů bez čísel | Přijato |
-| [0007](0007-web-push-a-baseline.md) | Upozornění přes Web Push/ntfy, bez zprávy hned po přihlášení | Přijato |
+| [0007](0007-web-push-a-baseline.md) | Upozornění přes Web Push/ntfy, bez zprávy hned po přihlášení | Přijato, kanály upravuje 0015 |
 | [0008](0008-otisk-dat-cron.md) | Otisk dat: cron přeskočí práci, když se data nezměnila | Přijato |
 | [0009](0009-main-bez-vetvi.md) | Práce přímo v `main`, push = nasazení | Přijato |
 | [0010](0010-seo-server-render.md) | SEO: stránky renderované na serveru, CZ + EN, IndexNow | Přijato |
 | [0011](0011-geokodovani-ruian.md) | Geokódování přes RÚIAN s rozpočtem na běh | Přijato |
 | [0012](0012-cez-bezstavy.md) | ČEZ Distribuce přes widget bezstavy.cz (střídmě) | Přijato |
 | [0013](0013-cez-okno-a-obmena.md) | ČEZ: obměna obcí, okno 72 h, úsporné adresy, dohledání po výběru adresy | Přijato |
+| [0015](0015-jen-web-push.md) | Web nabízí jen Web Push (ntfy ne – vyžaduje aplikaci) | Přijato |
