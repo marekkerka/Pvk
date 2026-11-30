@@ -30,7 +30,7 @@ export function sourcesPage({ origin, data, lang = "cs" }) {
       const m = data.extra?.meta?.[src.key] || {};
       // načteno dávno (víc než 3 intervaly) = zdroj teď nejde, ukazujeme poslední stav
       const fresh = m.fetchedAt && Date.now() - Date.parse(m.fetchedAt) < src.every * 3 * 60 * 1000 + 5 * 60 * 1000;
-      return { name: lang === "en" && src.nameEn ? src.nameEn : src.name, utility: src.utility, url: src.url, ok: m.ok && fresh, at: m.fetchedAt, count: m.count ?? null, every: src.every, tankers: src.tankers };
+      return { name: lang === "en" && src.nameEn ? src.nameEn : src.name, utility: src.utility, url: src.url, ok: m.ok && fresh, at: m.fetchedAt, count: m.count ?? null, every: src.every, tankers: src.tankers, lastNonEmpty: m.lastNonEmpty };
     }),
   ];
   const body = `<nav class="crumbs" aria-label="${L("Drobečková navigace", "Breadcrumb")}"><a href="${lang === "en" ? "/en/" : "/"}">${L("Mapa", "Map")}</a> › <span aria-current="page">${L("Zdroje dat", "Data sources")}</span></nav>
@@ -44,7 +44,7 @@ export function sourcesPage({ origin, data, lang = "cs" }) {
 ${rows
   .map(
     (r) =>
-      `<tr><td><a href="${esc(r.url)}" rel="noopener" target="_blank">${esc(r.name)}</a></td><td data-label="${L("Služba", "Service")}">${esc((UT[r.utility] || ["", ""])[lang === "en" ? 1 : 0])}</td><td data-label="${L("Načteno", "Fetched")}">${esc(ago(r.at))}</td><td data-label="${L("Hlásí", "Reports")}">${r.count == null ? "–" : (r.tankers ? plural(lang, r.count, ["cisterna", "cisterny", "cisteren"], ["tanker", "tankers"]) : nf(lang, r.count))}</td><td data-label="${L("Stav", "Status")}" class="${r.ok ? "ok" : "bad"}">${r.ok ? L("v pořádku", "OK") : L("nedostupný – ukazujeme poslední stav", "unavailable – showing last state")}</td></tr>`,
+      `<tr><td><a href="${esc(r.url)}" rel="noopener" target="_blank">${esc(r.name)}</a></td><td data-label="${L("Služba", "Service")}">${esc((UT[r.utility] || ["", ""])[lang === "en" ? 1 : 0])}</td><td data-label="${L("Načteno", "Fetched")}">${esc(ago(r.at))}</td><td data-label="${L("Hlásí", "Reports")}">${r.count == null ? "–" : (r.tankers ? plural(lang, r.count, ["cisterna", "cisterny", "cisteren"], ["tanker", "tankers"]) : nf(lang, r.count))}${r.count === 0 && r.lastNonEmpty ? `<span class="meta"> · ${L("naposledy", "last")} ${esc(ago(r.lastNonEmpty))}</span>` : ""}</td><td data-label="${L("Stav", "Status")}" class="${r.ok ? "ok" : "bad"}">${r.ok ? L("v pořádku", "OK") : L("nedostupný – ukazujeme poslední stav", "unavailable – showing last state")}</td></tr>`,
   )
   .join("")}
 </tbody></table></div>

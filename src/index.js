@@ -221,7 +221,7 @@ async function route(request, env, ctx) {
         sources: data.sources,
         // další zdroje (teplo, elektřina, vodárny s vlastním zdrojem): ok, stáří a počet výpadků
         extra: Object.fromEntries(
-          Object.entries(data.extra?.meta || {}).map(([k, m]) => [k, { ok: m.ok, count: m.count ?? null, ageS: m.fetchedAt ? Math.round((Date.now() - Date.parse(m.fetchedAt)) / 1000) : null, error: m.error || undefined }]),
+          Object.entries(data.extra?.meta || {}).map(([k, m]) => [k, { ok: m.ok, count: m.count ?? null, ageS: m.fetchedAt ? Math.round((Date.now() - Date.parse(m.fetchedAt)) / 1000) : null, lastNonEmptyDays: m.lastNonEmpty ? Math.floor((Date.now() - Date.parse(m.lastNonEmpty)) / 86400000) : null, error: m.error || undefined }]),
         ),
         timing: data.timing,
         counts: {

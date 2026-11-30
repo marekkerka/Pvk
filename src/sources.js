@@ -1345,11 +1345,13 @@ export async function loadSources({ minute = new Date().getUTCMinutes(), prev = 
       try {
         const list = fix(await src.load({ ...ctx, prev: { [src.key]: prevList } }));
         list.forEach((o) => (o.src = src.key));
-        meta[src.key] = { ok: true, fetchedAt: new Date().toISOString(), count: list.length, name: src.name, url: src.url };
+        const at = new Date().toISOString();
+        // kdy zdroj naposledy něco hlásil – tichý rozbitý parser (stále 0) je pak vidět na /zdroje a v /api/health
+        meta[src.key] = { ok: true, fetchedAt: at, count: list.length, name: src.name, url: src.url, lastNonEmpty: list.length ? at : prevMeta?.lastNonEmpty || null };
         target.push(...list);
       } catch (err) {
         // nepovedlo se – necháme minulá data (pokud jsou), ať výpadky „neskončí“ kvůli chybě zdroje
-        meta[src.key] = { ok: false, error: String(err.message || err), name: src.name, url: src.url, fetchedAt: prevMeta?.fetchedAt || null };
+        meta[src.key] = { ok: false, error: String(err.message || err), name: src.name, url: src.url, fetchedAt: prevMeta?.fetchedAt || null, lastNonEmpty: prevMeta?.lastNonEmpty || null };
         target.push(...prevList);
         console.log(JSON.stringify({ source: src.key, error: meta[src.key].error }));
       }
