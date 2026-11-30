@@ -14,6 +14,7 @@ export function fmtLocal(lang, local, { year = false } = {}) {
   if (!local) return null;
   const [d, t] = local.split("T");
   const [y, m, day] = d.split("-").map(Number);
+  if (y !== new Date().getUTCFullYear()) year = true; // jiný rok než letošní vždy s rokem
   const time = t && t !== "00:00" ? ` ${t}` : "";
   if (lang === "en") {
     const mon = new Date(Date.UTC(y, m - 1, day)).toLocaleDateString("en-GB", { timeZone: "UTC", month: "short" });

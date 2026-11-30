@@ -13,7 +13,7 @@ import { eventPlace, splitAddress } from "./seo.js";
 import { streetOf } from "./history.js";
 import { zdrojUrl, ZDROJE, veoliaKey } from "./wfs.js";
 
-const REFRESH_MS = 10 * 60 * 1000; // last_seen beze změny obnovujeme nejvýš po 10 minutách
+const REFRESH_MS = 30 * 60 * 1000; // last_seen beze změny obnovujeme nejvýš po 30 minutách (limit zápisů D1)
 
 export const KIND_OF = { probiha: "porucha", planovana: "planovana", zakal: "kvalita", nepitna: "kvalita" };
 

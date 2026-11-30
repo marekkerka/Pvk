@@ -3,7 +3,7 @@
 // uživatele. Cron je stahuje podle rozvrhu (`every` minut, `offset`), mezitím je převezme
 // z posledního uloženého stavu – kvůli limitu 50 požadavků ven a CPU na jeden běh Workeru.
 
-import { fetchJson } from "./http.js";
+import { fetchJson, fetchText } from "./http.js";
 
 /** Krátký stabilní hash (FNV-1a) pro složené klíče. */
 export function hashKey(s) {
@@ -98,6 +98,166 @@ export async function loadVecr() {
   return parseVecr(await fetchJson(VECR_URL, { timeoutMs: 15000 }));
 }
 
+
+// ---------- elektřina: PREdistribuce (Praha a Roztoky) – plánovaná vypínání na 15 dní ----------
+// Veřejná tabulka na webu PRE. Třetí sloupec (firma, jméno a telefon objednatele) záměrně
+// vůbec nečteme – osobní údaje neukládáme ani nezobrazujeme.
+
+export const PRE_URL = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
+
+const decode = (s) =>
+  String(s)
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** „30.11.2026, 8:00 - 16:00“ / „30.11.2026, 22:00 - 1.12.2026, 4:00“ -> {start, end} místního času. */
+export function parsePreTerm(text) {
+  const t = decode(text);
+  const d = (dd, mm, yyyy) => `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+  const hm = (h, m) => `${h.padStart(2, "0")}:${m}`;
+  let m = /^(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s*(\d{1,2}):(\d{2})/.exec(t);
+  if (m) return { start: `${d(m[1], m[2], m[3])}T${hm(m[4], m[5])}`, end: `${d(m[6], m[7], m[8])}T${hm(m[9], m[10])}` };
+  m = /^(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/.exec(t);
+  if (m) return { start: `${d(m[1], m[2], m[3])}T${hm(m[4], m[5])}`, end: `${d(m[1], m[2], m[3])}T${hm(m[6], m[7])}` };
+  return null;
+}
+
+const NUM = "\\d+(?:\\/\\d+[a-zA-Z]?)?[a-zA-Z]?";
+const LINE_RE = new RegExp(`^(.+?)\\s+(${NUM}(?:\\s*,\\s*${NUM})*)\\s*,?\\s*(.*)$`);
+
+/** Řádky lokality PRE -> adresy [{t, s, cp, co}] a poznámky (rozvaděče, parcely…). */
+export function parsePreLines(lines) {
+  // pokračování seznamu čísel na dalším řádku („842, 968“) připojíme k předchozí ulici
+  const merged = [];
+  for (const l of lines) {
+    if (/^\d/.test(l) && merged.length && /^\d+(?:\/\d+\w?)?(?:\s*,\s*\d+(?:\/\d+\w?)?)*,?$/.test(l)) merged[merged.length - 1] = merged[merged.length - 1].replace(/,?\s*$/, ", ") + l;
+    else merged.push(l);
+  }
+  const addresses = [];
+  const notes = [];
+  for (const raw of merged) {
+    const l = raw.replace(/,\s*$/, "").trim();
+    const m = LINE_RE.exec(l);
+    if (!m || /^(zbvo|znbo|sp\d|ts\b|parc|ev\.)/i.test(l) || /\d$/.test(m[1]) || /\b(ZBVO|ZNBO|TS|SP\d*|č\.|parc)\b|\sx\s/i.test(m[1]) || /^0/.test(m[2])) {
+      notes.push(l);
+      continue;
+    }
+    const street = m[1].replace(/,$/, "").trim();
+    for (const n of m[2].split(/\s*,\s*/)) {
+      const [cp, co] = n.split("/");
+      if (!addresses.some((a) => a.s === street && a.cp === cp)) addresses.push({ t: `${street} ${n}`, s: street, cp, co: co || null });
+    }
+    if (m[3]) notes.push(`${street}: ${m[3].replace(/^[-–]\s*/, "")}`);
+  }
+  return { addresses, notes };
+}
+
+/** HTML stránky PRE -> Outage[] (bez souřadnic; ty doplní loadPre). */
+export function parsePre(html) {
+  const i = html.indexOf("<table");
+  if (i < 0) throw new Error("PRE: tabulka nenalezena");
+  const table = html.slice(i, html.indexOf("</table>", i));
+  const out = [];
+  for (const row of table.match(/<tr[\s\S]*?<\/tr>/g) || []) {
+    const tds = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => x[1]);
+    if (tds.length < 2) continue; // hlavička
+    const term = parsePreTerm(tds[0]);
+    const lines = tds[1].split(/<br\s*\/?>/i).map(decode).filter(Boolean);
+    if (!term || !lines.length) continue;
+    const [head, ...rest] = lines;
+    const hm = /^(Praha\s*\d+|[^-]+?)\s*-\s*(.+)$/.exec(head);
+    const mc = hm ? hm[1].trim() : head;
+    const cast = hm ? hm[2].trim() : null;
+    const { addresses, notes } = parsePreLines(rest);
+    const streets = [...new Set(addresses.map((a) => a.s))];
+    const obec = /^Praha/.test(mc) ? "Praha" : mc;
+    const key = hashKey(`${term.start}|${head}|${addresses[0]?.t || rest[0] || ""}`);
+    out.push({
+      uid: `pre:${key}`,
+      provider: "pre",
+      src: "pre",
+      utility: "elektrina",
+      kind: "planovana",
+      status: "planovana",
+      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), head].filter(Boolean).join(" · "),
+      obec,
+      castObce: cast,
+      mestskaCast: /^Praha\s*\d+$/.test(mc) ? mc.replace(/\s+/, " ") : null,
+      streets,
+      addressesCount: addresses.length,
+      addresses,
+      lat: null,
+      lon: null,
+      start: term.start,
+      endEst: term.end,
+      relief: null,
+      description: notes.length ? notes.join("; ").slice(0, 400) : null,
+      company: "PREdistribuce",
+      sourceUrl: PRE_URL,
+    });
+  }
+  // stejná odstávka bývá v tabulce víckrát (víc etap ve stejném termínu)
+  const seen = new Set();
+  return out.filter((o) => (seen.has(o.uid) ? false : seen.add(o.uid)));
+}
+
+const GEOCODE = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Vyhledavaci_sluzba_nad_daty_RUIAN/MapServer/exts/GeocodeSOE/findAddressCandidates";
+
+/** Poloha adresy z RÚIAN (volný text) -> {lat, lon} | null. */
+export async function geocodeText(text) {
+  const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: "1" });
+  const r = await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 });
+  const c = (r.candidates || [])[0];
+  return c && c.score >= 90 ? { lat: c.location.y, lon: c.location.x } : null;
+}
+
+/**
+ * Doplní výpadkům polohu (první adresa) – z minulého stavu podle uid, jinak z RÚIAN
+ * s rozpočtem dotazů na jeden běh (limit požadavků ven).
+ */
+export async function locate(outages, prevList, budget = 15) {
+  const known = new Map((prevList || []).filter((o) => typeof o.lat === "number" || o.geoMiss).map((o) => [o.uid, o]));
+  for (const o of outages) {
+    const k = known.get(o.uid);
+    if (k?.geoMiss) {
+      o.geoMiss = true; // RÚIAN adresu nenašel – znovu se neptáme
+      continue;
+    }
+    if (k) {
+      o.lat = k.lat;
+      o.lon = k.lon;
+      if (o.addresses[0] && k.addresses?.[0]?.lat != null) Object.assign(o.addresses[0], { lat: k.addresses[0].lat, lon: k.addresses[0].lon });
+      continue;
+    }
+    const a = o.addresses[0];
+    if (!a || budget <= 0) continue;
+    budget--;
+    try {
+      const g = await geocodeText(`${a.s} ${a.cp}, ${o.castObce ? o.castObce + ", " : ""}${o.obec}`);
+      if (g) {
+        o.lat = a.lat = g.lat;
+        o.lon = a.lon = g.lon;
+      } else o.geoMiss = true;
+    } catch {
+      /* příště */
+    }
+  }
+  return outages;
+}
+
+export async function loadPre(ctx = {}) {
+  const list = parsePre(await fetchText(PRE_URL, { timeoutMs: 15000 }));
+  return locate(list, ctx.prev?.pre);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -106,7 +266,27 @@ export async function loadVecr() {
  */
 export const SOURCES = [
   { key: "vecr", name: "Veolia Energie (teplo)", utility: "teplo", providers: ["vecr", "ptas"], every: 10, offset: 2, load: loadVecr, url: VECR_WEB },
+  { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
+
+/** Plánované odstávky: po konci zmizí (zdroj je maže se zpožděním), po začátku „probíhá“. */
+export function refreshStatus(list, nowLocal) {
+  return list.filter((o) => {
+    if (o.kind !== "planovana" || !o.start) return true;
+    if (o.endEst && o.endEst <= nowLocal) return false;
+    o.status = o.start <= nowLocal ? "probiha" : "planovana";
+    return true;
+  });
+}
+
+const pragueLocalNow = () => {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+};
 
 /** Má se zdroj v tomto běhu cronu stáhnout? */
 export function isDue(src, minute, prevMeta, now = Date.now()) {
@@ -122,17 +302,18 @@ export function isDue(src, minute, prevMeta, now = Date.now()) {
 export async function loadSources({ minute = new Date().getUTCMinutes(), prev = null, force = false, ctx = {} } = {}) {
   const meta = {};
   const outages = [];
+  const nowLocal = pragueLocalNow();
   await Promise.all(
     SOURCES.map(async (src) => {
       const prevMeta = prev?.meta?.[src.key];
       const prevList = (prev?.outages || []).filter((o) => o.src === src.key);
       if (!force && prevMeta?.ok && !isDue(src, minute, prevMeta)) {
         meta[src.key] = { ...prevMeta, reused: true };
-        outages.push(...prevList);
+        outages.push(...refreshStatus(prevList, nowLocal));
         return;
       }
       try {
-        const list = await src.load(ctx);
+        const list = refreshStatus(await src.load({ ...ctx, prev: { [src.key]: prevList } }), nowLocal);
         list.forEach((o) => (o.src = src.key));
         meta[src.key] = { ok: true, fetchedAt: new Date().toISOString(), count: list.length, name: src.name, url: src.url };
         outages.push(...list);

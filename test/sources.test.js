@@ -8,7 +8,7 @@ const VECR = {
   features: [
     { fid: "vecr_1", geometry: { type: "Point", coordinates: [14.4936, 50.048] }, properties: { SPOLECNOST: "Pražská teplárenská a.s.", TYP: "Prob", FORMAT: "C", TYP_UDALOSTI: "Porucha", LOKALITA: "Záběhlice", MESTO: "Praha", OMEZENI: "Teplo a teplá voda", POPIS: "Netěsnost", ZAHAJENI: "2026-04-08T10:00:00", UKONCENI: "2027-08-31T23:30:00" } },
     { fid: "vecr_1", geometry: { type: "Point", coordinates: [14.4936, 50.0479] }, properties: { SPOLECNOST: "Pražská teplárenská a.s.", TYP: "Prob", FORMAT: "S", TYP_UDALOSTI: "Porucha", LOKALITA: "Záběhlice", MESTO: "Praha", OMEZENI: "Teplo a teplá voda", OM_CISLO: "123", ULICE: "Choceradská", OM_ADRESY: "Choceradská, 3216/42, Záběhlice", ZAHAJENI: "2026-04-08T10:00:00", UKONCENI: "2027-08-31T23:30:00" } },
-    { fid: "vecr_2", geometry: { type: "Point", coordinates: [17.2437, 49.5778] }, properties: { SPOLECNOST: "OLTERM & TD Olomouc, a.s.", TYP: "Prip", FORMAT: "S", TYP_UDALOSTI: "Plánovaná odstávka", MESTO: "Olomouc", OMEZENI: "Teplá voda", OM_CISLO: "9", ULICE: "Janského", OM_ADRESY: "Janského 469/8", ZAHAJENI: "2026-12-02T08:00:00", UKONCENI: "2026-12-02T14:00:00" } },
+    { fid: "vecr_2", geometry: { type: "Point", coordinates: [17.2437, 49.5778] }, properties: { SPOLECNOST: "OLTERM & TD Olomouc, a.s.", TYP: "Prip", FORMAT: "S", TYP_UDALOSTI: "Plánovaná odstávka", MESTO: "Olomouc", OMEZENI: "Teplá voda", OM_CISLO: "9", ULICE: "Janského", OM_ADRESY: "Janského 469/8", ZAHAJENI: "2099-12-02T08:00:00", UKONCENI: "2099-12-02T14:00:00" } },
   ],
 };
 
@@ -53,8 +53,9 @@ test("rozvrh dalších zdrojů", () => {
 
 test("převzetí zdroje z minulého stavu a zapojení do jednotného modelu", async () => {
   const prevList = parseVecr(VECR).map((o) => ({ ...o, src: "vecr" }));
-  const prev = { outages: prevList, meta: { vecr: { ok: true, fetchedAt: new Date().toISOString() } } };
-  const r = await loadSources({ minute: 4, prev });
+  const fetchedAt = new Date().toISOString();
+  const prev = { outages: prevList, meta: Object.fromEntries(SOURCES.map((s) => [s.key, { ok: true, fetchedAt }])) };
+  const r = await loadSources({ minute: 7, prev }); // lichá minuta: žádný zdroj není na řadě, nic se nestahuje
   assert.equal(r.meta.vecr.reused, true);
   assert.equal(r.outages.length, 2);
   const c = collectOutages({ sources: {}, extra: r });
@@ -64,4 +65,35 @@ test("převzetí zdroje z minulého stavu a zapojení do jednotného modelu", as
   const bad = collectOutages({ sources: {}, extra: { outages: prevList, meta: { vecr: { ok: false } } } });
   assert.equal(bad.providers.length, 0);
   assert.ok(SOURCES.every((s) => s.providers?.length));
+});
+
+test("elektřina: tabulka PREdistribuce bez osobních údajů", async () => {
+  const { parsePre, parsePreTerm } = await import("../src/sources.js");
+  assert.deepEqual(parsePreTerm("30.11.2026, 8:00 - 16:00"), { start: "2026-11-30T08:00", end: "2026-11-30T16:00" });
+  assert.deepEqual(parsePreTerm("7.12.2026, 23:00 - 8.12.2026, 2:00"), { start: "2026-12-07T23:00", end: "2026-12-08T02:00" });
+  const html = `<table><tr><th>Termín</th><th>Lokalita</th><th>Zhotovitel</th></tr>
+<tr><td class="sdn100">30.11.2026, 8:00 - 16:00</td><td class="sdn300">Praha 10 - Vinohrady<br><br> Chorvatská 1398, 1399, 1400<br> Dykova 1400/2<br> Do Blatin 254, 249,<br> 304, 325<br> ZBVO č.1228<br></td>
+<td> Firma: Elektro s.r.o.<br> Objednal: Jan Novák<br> Telefon: 724000000<br></td></tr></table>`;
+  const [o] = parsePre(html);
+  assert.equal(o.provider, "pre");
+  assert.equal(o.utility, "elektrina");
+  assert.equal(o.mestskaCast, "Praha 10");
+  assert.equal(o.castObce, "Vinohrady");
+  assert.equal(o.start, "2026-11-30T08:00");
+  assert.deepEqual(o.addresses.map((a) => a.t), ["Chorvatská 1398", "Chorvatská 1399", "Chorvatská 1400", "Dykova 1400/2", "Do Blatin 254", "Do Blatin 249", "Do Blatin 304", "Do Blatin 325"]);
+  assert.equal(o.description, "ZBVO č.1228");
+  const json = JSON.stringify(o);
+  assert.ok(!/Novák|724000000|Elektro s\.r\.o/.test(json), "osobní údaje zhotovitele se nesmí uložit");
+});
+
+test("plánované odstávky: probíhá / skončila podle času", async () => {
+  const { refreshStatus } = await import("../src/sources.js");
+  const list = [
+    { uid: "a", kind: "planovana", status: "planovana", start: "2026-11-30T08:00", endEst: "2026-11-30T16:00" },
+    { uid: "b", kind: "planovana", status: "planovana", start: "2026-11-30T17:00", endEst: "2026-11-30T18:00" },
+    { uid: "c", kind: "planovana", status: "planovana", start: "2026-11-29T08:00", endEst: "2026-11-29T16:00" },
+    { uid: "d", kind: "porucha", status: "probiha", start: "2026-11-29T08:00", endEst: "2026-11-29T16:00" },
+  ];
+  const r = refreshStatus(list, "2026-11-30T09:00");
+  assert.deepEqual(r.map((o) => [o.uid, o.status]), [["a", "probiha"], ["b", "planovana"], ["d", "probiha"]]);
 });

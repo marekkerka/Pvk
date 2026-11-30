@@ -118,7 +118,14 @@ const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || ""))
 const hitsHome = (ev, h) =>
   isPoint(h)
     ? ev.addresses.some((a) => distanceM(h, a) < 40)
-    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12 || (a.cp && a.s && a.cp === cpOf(h.plna || h.nazev) && streetOf(h.nazev) === a.s && distanceM(h, a) < 400));
+    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h));
+/** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
+function sameHouse(a, ev, h) {
+  if (!a.cp || !a.s || a.cp !== cpOf(h.plna || h.nazev) || streetOf(h.nazev).toLowerCase() !== a.s.toLowerCase()) return false;
+  if (typeof a.lat === "number") return distanceM(h, a) < 400;
+  if (ev.obec === "Praha" && !inPrague(h)) return false;
+  return !ev.castObce || !h.plna || h.plna.includes(ev.castObce);
+}
 const homeLabel = (h) => (h.nazev === "Moje poloha" ? T("Moje poloha", "My location") : (h.label || h.nazev || "").replace(/, Praha$/, ""));
 const inPrague = (h) => / Praha$|Praha( \d+)?$/.test(h.nazev || "") || (h.lat > 49.94 && h.lat < 50.18 && h.lon > 14.22 && h.lon < 14.71);
 const SRC_WEB = { SCVK: "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/", VP: "https://www.vodarna.cz/havarie/" };
@@ -152,6 +159,9 @@ function extraToEvent(o) {
     place: o.place,
     polygons: [],
     addresses: pts.map((a) => ({ adresa: a.t, s: a.s, cp: a.cp, lat: a.lat, lon: a.lon })),
+    match: o.addresses || [],
+    obec: o.obec,
+    castObce: o.castObce,
     addressesCount: o.addressesCount,
     centroid: typeof o.lat === "number" ? [o.lat, o.lon] : null,
     clanek: o.clanek,
@@ -160,7 +170,7 @@ function extraToEvent(o) {
 }
 /** Kdo výpadek hlásí: PVK, jinak obecně vodárna. */
 const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : T("vodárna", "the water company"));
-const streetOf = (nazev) => String(nazev || "").replace(/\s+\d+[a-zA-Z]?,.*$/, "").replace(/,.*$/, "").trim();
+const streetOf = (nazev) => String(nazev || "").replace(/,.*$/, "").replace(/\s+(č\.\s*p\.\s*)?\d+(\/\d+\w*)?[a-zA-Z]?$/, "").trim();
 
 function allTankers() {
   if (!state.data) return [];
@@ -183,6 +193,9 @@ function renderMap() {
     const popup = eventPopup(ev);
     for (const poly of ev.polygons) {
       L.polygon(poly, { color, weight: 2, fillOpacity: 0.25 }).bindPopup(popup).addTo(target);
+    }
+    if (!ev.polygons.length && !ev.addresses.length && ev.centroid) {
+      L.circleMarker(ev.centroid, { radius: 6, color, weight: 1, fillOpacity: 0.85 }).bindPopup(popup).addTo(target);
     }
     for (const a of ev.addresses) {
       L.circleMarker([a.lat, a.lon], { radius: 5, color, weight: 1, fillOpacity: 0.85 })
