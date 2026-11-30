@@ -18,3 +18,12 @@ test("obsluha webu: stránky a API odpoví bez chyby 500", async () => {
     globalThis.fetch = realFetch;
   }
 });
+
+test("GTM: značka jen s platným ID, Consent Mode odmítnuto", async () => {
+  const { gtmSnippet } = await import("../src/index.js");
+  assert.equal(gtmSnippet(""), "");
+  assert.equal(gtmSnippet("GTM-X\"><script>"), "");
+  const s = gtmSnippet("GTM-P3JMFGR9");
+  assert.match(s, /analytics_storage:'denied'/);
+  assert.ok(s.indexOf("consent") < s.indexOf("gtm.js"), "souhlas se nastaví dřív, než se GTM načte");
+});

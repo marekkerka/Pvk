@@ -9,6 +9,17 @@ const T = (cs, en) => (EN ? en : cs);
 const HOME = EN ? "/en/" : "/";
 const CESKO = [49.8, 15.47];
 const STORE_KEY = "pvk-alert:adresa";
+/**
+ * Událost pro Google Tag Manager (ADR 0017). Bez osobních údajů: žádné adresy ani dotazy,
+ * jen druh akce a obecné parametry. Bez GTM (blokátor, lokální běh) nic nedělá.
+ */
+const track = (event, params = {}) => {
+  try {
+    (window.dataLayer = window.dataLayer || []).push({ event, lang: LANG, ...params });
+  } catch {
+    /* analytika nesmí rozbít web */
+  }
+};
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) =>
@@ -949,7 +960,9 @@ document.addEventListener("click", async (e) => {
     btn.textContent = T("Povolte upozornění v okně prohlížeče…", "Allow notifications in the browser prompt…");
     try {
       renderSubscribe(await subscribePush());
+      track("alerts_on", { channel: "push" });
     } catch (err) {
+      track("alerts_error", { permission: typeof Notification !== "undefined" ? Notification.permission : "unsupported" });
       renderSubscribe(`${ic("alert")} ${esc(err.message)}`);
     }
   }
@@ -962,6 +975,7 @@ document.addEventListener("click", async (e) => {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       renderSubscribe(T("Zkušební upozornění odesláno – mělo by přijít během pár sekund.", "Test alert sent – it should arrive within seconds."));
+      track("alerts_test");
     } catch (err) {
       renderSubscribe(`${ic("alert")} ${esc(err.message)}`);
     }
@@ -990,6 +1004,7 @@ document.addEventListener("click", async (e) => {
     }
     delete subs[state.home.nazev];
     saveSubs(subs);
+    track("alerts_off");
     renderSubscribe(sub?.id ? T("Upozornění zrušena.", "Alerts turned off.") : T("Odhlásit se můžete odkazem v kterémkoli e-mailu.", "You can unsubscribe with the link in any e-mail."));
   }
 });
@@ -1102,6 +1117,7 @@ async function choose(a) {
   saveHome(state.home);
   input.value = homeLabel(state.home);
   renderAll();
+  track("address_select", { covered: state.home.pokryti, outage_now: Boolean(state.homeRunning) });
   loadHomeExtra(state.home);
   if (!fitHomeAndTanker()) map.setView([a.lat, a.lon], 16);
   $("#mine").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1122,6 +1138,7 @@ input.addEventListener("input", () => {
       if (seq !== searchSeq) return;
       results = data.results || [];
       active = -1;
+      if (!results.length) track("address_not_found");
       suggest.innerHTML = results.length
         ? results.map((a, i) => `<li role="option" id="sg${i}" aria-selected="false" data-i="${i}">${ic("pin")}<span>${esc(a.nazev.replace(/, Praha$/, ""))}</span></li>`).join("")
         : `<li class="muted">${T("Nic nenalezeno – zkuste „Ulice číslo, obec“", "Nothing found – try “Street number, town”")}</li>`;
@@ -1178,6 +1195,7 @@ function locate() {
       $("#mine").innerHTML = "";
       state.home = home;
       saveHome(home);
+      track("locate_me", { address_found: home.nazev !== "Moje poloha" });
       input.value = home.nazev === "Moje poloha" ? "" : homeLabel(home);
       map.setView([home.lat, home.lon], 16);
       renderAll();
@@ -1185,6 +1203,7 @@ function locate() {
       renderStatus();
     },
     (err) => {
+      track("locate_me_error", { code: err.code });
       el.className = "status warn";
       el.textContent =
         err.code === 1
@@ -1199,6 +1218,7 @@ document.addEventListener("click", (e) => {
   const v = e.target.closest("[data-view]");
   if (v) {
     state.view = v.dataset.view;
+    track("list_view", { view: state.view });
     state.showAll = false;
     if (state.view === "planned" && !state.showPlanned) {
       state.showPlanned = true;
@@ -1231,6 +1251,7 @@ document.addEventListener("click", (e) => {
   const uc = e.target.closest("[data-util]");
   if (uc) {
     state.utility = uc.dataset.util;
+    track("utility_filter", { utility: state.utility });
     state.showAll = false;
     renderOutages();
     renderMap();
@@ -1252,6 +1273,7 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   e.preventDefault();
   const [lat, lon] = a.dataset.fly.split(",").map(Number);
+  track("map_fly");
   map.setView([lat, lon], 17);
   $("#map").scrollIntoView({ behavior: "smooth", block: "center" });
 });
@@ -1260,6 +1282,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-share-mine]");
   if (!b) return;
   const url = location.origin + HOME + (state.shareQuery ? `?q=${encodeURIComponent(state.shareQuery)}` : "");
+  track("share", { method: navigator.share ? "native" : "clipboard" });
   if (navigator.share) navigator.share({ title: document.title, text: state.shareText || "", url }).catch(() => {});
   else if (navigator.clipboard) navigator.clipboard.writeText(`${state.shareText || ""} ${url}`).then(() => (b.textContent = T("Zkopírováno", "Copied")));
 });

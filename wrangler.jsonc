@@ -17,7 +17,9 @@
   // INDEXNOW_KEY je veřejný (servíruje se na /<klíč>.txt), slouží jen k ověření domény pro IndexNow.
   "vars": { "CANONICAL_ORIGIN": "https://vypadlo.cz", "INDEXNOW_KEY": "9354857dfa5c33a16fc3d150a940772f",
     // veřejný klíč VAPID pro web push; soukromý je secret VAPID_PRIVATE_JWK
-    "VAPID_PUBLIC_KEY": "BIr-CP6UwWCr5HuGG8SV9MrBMPFdn0yyScEwDuEop_ghp5-SlLw5AohReMXVCkqU8-tb_RFtC6RWMmfbIekA8ig" },
+    "VAPID_PUBLIC_KEY": "BIr-CP6UwWCr5HuGG8SV9MrBMPFdn0yyScEwDuEop_ghp5-SlLw5AohReMXVCkqU8-tb_RFtC6RWMmfbIekA8ig",
+    // Google Tag Manager (ADR 0017) – Consent Mode „odmítnuto“, bez cookies; prázdné = bez analytiky
+    "GTM_ID": "GTM-P3JMFGR9" },
   // Limit přihlášení k odběru (každé zapisuje do KV, free plán má 1000 zápisů denně).
   "ratelimits": [{ "name": "SUBSCRIBE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   // Proměnné nastavené v dashboardu (MAIL_FROM, CF_BEACON_TOKEN) a secret RESEND_API_KEY

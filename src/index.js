@@ -524,10 +524,25 @@ const SECURITY_HEADERS = {
   "Permissions-Policy": "geolocation=(self), camera=(), microphone=()",
 };
 
+/**
+ * Google Tag Manager (ADR 0017) v Consent Mode v2: všechna úložiště výchozí „odmítnuto“ – GA neukládá
+ * cookies ani identifikátory, posílá jen anonymní pingy (proto bez cookie lišty). ID kontejneru v GTM_ID.
+ */
+export function gtmSnippet(id) {
+  if (!/^GTM-[A-Z0-9]{4,12}$/.test(String(id || ""))) return "";
+  return `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',functionality_storage:'denied',personalization_storage:'denied',security_storage:'granted'});
+gtag('set','ads_data_redaction',true);gtag('js',new Date());</script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=${id}"></script>`;
+}
+
 /** Bezpečnostní hlavičky pro HTML odpovědi. */
-function withSecurityHeaders(res) {
+function withSecurityHeaders(res, env = {}) {
   if (!(res.headers.get("Content-Type") || "").includes("text/html")) return res;
-  const out = new Response(res.body, res);
+  // analytika hned za <head> – ne u widgetu vkládaného do cizích webů
+  const tag = res.headers.get("X-Embeddable") === "1" ? "" : gtmSnippet(env.GTM_ID);
+  const body = tag ? new HTMLRewriter().on("head", { element: (el) => el.prepend(tag, { html: true }) }).transform(res) : res;
+  const out = new Response(body.body, body); // hlavičky z přepsané odpovědi (bez původní Content-Length)
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   // widget pro weby obcí se smí vložit do cizí stránky (iframe)
   if (res.headers.get("X-Embeddable") === "1") {
@@ -671,7 +686,7 @@ export default {
       return Response.redirect(env.CANONICAL_ORIGIN + u.pathname + u.search, 301);
     }
     try {
-      const res = withSecurityHeaders(await route(request, env, ctx));
+      const res = withSecurityHeaders(await route(request, env, ctx), env);
       const bg = drainBackground();
       if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
       const path = new URL(request.url).pathname;
