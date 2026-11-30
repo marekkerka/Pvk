@@ -2,7 +2,7 @@ import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
-import { searchAddresses, nearestAddress } from "./wfs.js";
+import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
 import { suggestAddresses, resolveSuggestion } from "./ruian.js";
 import { runNotifications } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe, handleTestPush, pushEnabled } from "./subscribe.js";
@@ -51,7 +51,7 @@ async function dataWithLinks(env, data, lang = "cs") {
   const links = await eventLinks(env.DB, lang).catch(() => new Map());
   const arts = await articleLinks(env.DB).catch(() => new Map());
   const events = (data.events || []).map((ev) => {
-    const a = arts.get(`veolia:${ev.id}`);
+    const a = arts.get(`veolia:${veoliaKey(ev)}`);
     return a ? { ...ev, clanek: articleUrl(a, "cs"), clanekEn: articleUrl(a, "en") } : ev;
   });
   return { data: { ...data, events, havarie: data.havarie.map((h) => (links.has(h.id) ? { ...h, udalost: links.get(h.id) } : h)) }, links };

@@ -48,18 +48,19 @@ test("statistiky: kde a kdy", () => {
 
 test("výpadek z WFS + doplnění z havárie PVK", async () => {
   const { fromVeoliaEvents } = await import("../src/outages.js");
-  const ev = { id: "1", zdroj: "PVK", kind: "probiha", start: "2026-11-27T17:09", end: "2026-11-29T22:00", nzv: true, centroid: [50.1, 14.5],
+  const ev = { id: "1", hlasenka: "326010203", zdroj: "PVK", kind: "probiha", start: "2026-11-27T17:09", end: "2026-11-29T22:00", nzv: true, centroid: [50.1, 14.5],
     addresses: [{ adresa: "Dudkova 530, Praha" }, { adresa: "Beranových 97, Praha" }] };
   const hav = [{ adresa: "Opočenská / Beranových", mestskaCast: "Praha 18", castObce: "Letňany", upresneni: "předpoklad do 22:00", impactsUrl: "https://pvk/x", cisterny: [] }];
   const [o] = fromVeoliaEvents([ev], hav);
-  assert.equal(o.uid, "veolia:1");
+  assert.equal(o.uid, "veolia:h326010203"); // hlášenka, ne id (to se ve WFS mění)
   assert.equal(o.provider, "pvk");
   assert.equal(o.kind, "porucha");
   assert.equal(o.mestskaCast, "Praha 18");
   assert.equal(o.castObce, "Letňany");
   assert.equal(o.obec, "Praha");
   assert.deepEqual(o.streets, ["Dudkova", "Beranových"]);
-  const [p] = fromVeoliaEvents([{ ...ev, id: "2", zdroj: "SCV", kind: "planovana", addresses: [{ adresa: "Lešetice, 41" }] }]);
+  const [p] = fromVeoliaEvents([{ ...ev, id: "2", hlasenka: null, zdroj: "SCV", kind: "planovana", addresses: [{ adresa: "Lešetice, 41" }] }]);
+  assert.equal(p.uid, "veolia:id2");
   assert.equal(p.provider, "veolia-scv");
   assert.equal(p.status, "planovana");
   assert.equal(p.obec, "Lešetice");

@@ -10,7 +10,7 @@
 
 import { eventPlace, splitAddress } from "./seo.js";
 import { streetOf } from "./history.js";
-import { zdrojUrl, ZDROJE } from "./wfs.js";
+import { zdrojUrl, ZDROJE, veoliaKey } from "./wfs.js";
 
 const REFRESH_MS = 10 * 60 * 1000; // last_seen beze změny obnovujeme nejvýš po 10 minutách
 
@@ -36,7 +36,7 @@ export function fromVeoliaEvents(events, havarie = []) {
       if (town && !towns.includes(town)) towns.push(town);
     }
     const o = {
-      uid: `veolia:${ev.id}`,
+      uid: `veolia:${veoliaKey(ev)}`,
       provider: providerOf(ev.zdroj),
       utility: "voda",
       kind: KIND_OF[ev.kind] || "porucha",

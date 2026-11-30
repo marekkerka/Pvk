@@ -53,6 +53,11 @@ function eventKind(p) {
  * PVK = Pražské vodovody a kanalizace; ostatní kódy jsou další vodárny skupiny Veolia.
  */
 export const ZDROJE = ["PVK", "SCV", "SVAS", "VODASOK", "PRIBRAM", "VZ", "VOSROK", "RAVOS"];
+/**
+ * Stabilní klíč události: `id` ve WFS se při každém přegenerování mění (stejně jako hId na pvk.cz),
+ * číslo hlášenky zůstává. Bez hlášenky (vzácně) záložně id.
+ */
+export const veoliaKey = (ev) => (ev.hlasenka ? `h${ev.hlasenka}` : `id${ev.id}`);
 export const zdrojUrl = (z) => `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z)}`;
 
 /**

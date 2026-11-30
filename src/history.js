@@ -4,7 +4,7 @@
 // Zápisy šetříme (free plán D1: 100 000 zapsaných řádků denně): řádek se přepíše jen
 // při změně nebo když je last_seen starší než 10 minut.
 
-import { geocodePvkAddress } from "./wfs.js";
+import { geocodePvkAddress, veoliaKey } from "./wfs.js";
 
 const REFRESH_MS = 10 * 60 * 1000; // jak často nejvýš obnovit last_seen beze změny
 const GEOCODE_PER_RUN = 10; // free plán: max. 50 požadavků ven na jeden běh Workeru
@@ -132,8 +132,9 @@ export async function recordHistory(db, data, now = new Date()) {
   // --- výluky (WFS) – všechny, i starší, které WFS ještě drží ---
   if (fresh(data.sources?.events)) {
     const events = data.rawEvents || data.events;
-    const current = new Set(data.events.map((e) => e.id));
-    const ids = events.map((e) => e.id);
+    // klíč = číslo hlášenky (id ve WFS se při přegenerování mění)
+    const current = new Set(data.events.map(veoliaKey));
+    const ids = [...new Set(events.map(veoliaKey))];
     const known = new Map();
     for (let i = 0; i < ids.length; i += 50) {
       const chunk = ids.slice(i, i + 50);
@@ -143,13 +144,17 @@ export async function recordHistory(db, data, now = new Date()) {
         .all();
       for (const r of results) known.set(r.event_id, r);
     }
+    const done = new Set();
     for (const ev of events) {
-      const row = known.get(ev.id);
+      const key = veoliaKey(ev);
+      if (done.has(key)) continue;
+      done.add(key);
+      const row = known.get(key);
       const adres = ev.addresses.length;
       if (row) {
         const changed = row.kind !== ev.kind || row.start !== ev.start || row.end !== ev.end || row.adres !== adres || row.nzv !== (ev.nzv ? 1 : 0);
         // last_seen obnovujeme jen u aktuálních výluk (staré WFS jen „drží“)
-        const refresh = current.has(ev.id) && now - Date.parse(row.last_seen) >= REFRESH_MS;
+        const refresh = current.has(key) && now - Date.parse(row.last_seen) >= REFRESH_MS;
         if (!changed && !refresh) continue;
       }
       stmts.push(
@@ -163,7 +168,7 @@ export async function recordHistory(db, data, now = new Date()) {
                hlasenka = excluded.hlasenka, last_seen = excluded.last_seen`,
           )
           .bind(
-            ev.id,
+            key,
             ev.hlasenka,
             ev.kind,
             ev.kind === "planovana" ? 1 : 0,
