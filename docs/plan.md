@@ -51,6 +51,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. Stránky krajů `/kraje`, `/kraj/<slug>` (+ EN): kraj podle obce (sídla ORP) nebo nejbližšího sídla ORP (`src/kraje.js`), v sitemap, odkazy z obcí a přehledů
 - [x] 30. 11. Stránky obcí s elektřinou ČEZ (odkazy z /vypadky-proudu, sitemap 1027 URL), titulek „Odstávky elektřiny <obec>“
 - [x] 30. 11. Sdílení `?q=`: plná adresa v odkazu, shoda „ulice číslo, obec“; gramatika „jsou teď hlášeny 4 výpadky“; ČEZ pro hledané adresy (`/api/cez`)
 - [x] 30. 11. Revize kódu ČEZ: část obce (celá shoda, castObce jen u jedné části), sloučení stavu, meta `cezState`, obnova dohledaných výpadků na webu

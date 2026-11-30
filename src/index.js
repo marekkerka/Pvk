@@ -18,7 +18,8 @@ import { articleUrl, articlePage } from "./articles.js";
 import { GUIDES, utilityGuidePage } from "./guides.js";
 import { sourcesPage } from "./sources-page.js";
 import { feedRows, atomFeed } from "./feed.js";
-import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES } from "./towns.js";
+import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES, regionRows, regionPage, regionsPage } from "./towns.js";
+import { KRAJE, KRAJ_BY_SLUG, krajUrl, krajeUrl } from "./kraje.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
@@ -327,6 +328,8 @@ async function route(request, env, ctx) {
     }
     if (env.DB) {
       urls.push({ loc: origin + townsUrl("cs"), lastmod: today, changefreq: "daily", priority: "0.7" }, { loc: origin + townsUrl("en"), lastmod: today, changefreq: "daily", priority: "0.4" });
+      urls.push({ loc: origin + krajeUrl("cs"), lastmod: today, changefreq: "daily", priority: "0.7" }, { loc: origin + krajeUrl("en"), lastmod: today, changefreq: "daily", priority: "0.4" });
+      for (const k of KRAJE) urls.push({ loc: origin + krajUrl(k.slug), lastmod: today, changefreq: "hourly", priority: "0.8" }, { loc: origin + krajUrl(k.slug, "en"), lastmod: today, changefreq: "daily", priority: "0.4" });
       for (const t of await townsCached(env.DB).catch(() => [])) {
         urls.push({ loc: origin + townUrl(t.slug), lastmod: today, changefreq: t.active ? "hourly" : "daily", priority: t.active ? "0.8" : "0.6" });
         urls.push({ loc: origin + townUrl(t.slug, "en"), lastmod: today, changefreq: "daily", priority: "0.4" });
@@ -450,6 +453,18 @@ async function route(request, env, ctx) {
     if (!town) return notFound(env, url);
     const r = await cached(`widget:${town.slug}`, 60 * 1000, 10 * 60 * 1000, () => townRows(env.DB, town.obec));
     return townWidget({ origin, town, rows: r.value, lang: url.searchParams.get("lang") === "en" ? "en" : "cs" });
+  }
+  // kraje: /kraje, /kraj/<slug> (+ /en/regions, /en/region/<slug>)
+  if (env.DB && (path === "/kraje" || path === "/en/regions")) {
+    const r = await cached("regions", 60 * 1000, 10 * 60 * 1000, () => regionRows(env.DB));
+    return regionsPage({ origin, lang: path === "/kraje" ? "cs" : "en", rows: r.value });
+  }
+  const krajM = /^\/(kraj|en\/region)\/([a-z-]{3,40})$/.exec(path);
+  if (env.DB && krajM) {
+    const kraj = KRAJ_BY_SLUG.get(krajM[2]);
+    if (!kraj) return notFound(env, url);
+    const r = await cached("regions", 60 * 1000, 10 * 60 * 1000, () => regionRows(env.DB));
+    return regionPage({ origin, lang: krajM[1] === "kraj" ? "cs" : "en", kraj, rows: r.value });
   }
   const utilKey = Object.keys(UTIL_PAGES).find((k) => UTIL_PAGES[k].cs === path || UTIL_PAGES[k].en === path);
   if (env.DB && utilKey) {

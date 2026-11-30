@@ -9,6 +9,7 @@ import { pageShell, esc } from "./shell.js";
 import { fmtIso, fmtLocal, nf, plural } from "./i18n.js";
 import { articleUrl, articleTitle } from "./articles.js";
 import { pragueLocal } from "./outages.js";
+import { KRAJE, krajOf, krajUrl, krajeUrl } from "./kraje.js";
 
 export const UTIL_PAGES = {
   voda: { cs: "/odstavky-vody", en: "/en/water-outages", icon: "drop-off", name: ["Voda", "Water"], gen: ["vody", "water"] },
@@ -102,7 +103,7 @@ function utilLinks(lang) {
   const L = mkL(lang);
   return `<p class="links">${Object.values(UTIL_PAGES)
     .map((u) => `<a href="${u[lang]}">${icon(u.icon)} ${L(`Výpadky ${u.gen[0]}`, `${u.name[1]} outages`)}</a>`)
-    .join(" · ")} · <a href="${townsUrl(lang)}">${L("Všechny obce", "All towns")}</a></p>`;
+    .join(" · ")} · <a href="${townsUrl(lang)}">${L("Všechny obce", "All towns")}</a> · <a href="${krajeUrl(lang)}">${L("Kraje", "Regions")}</a></p>`;
 }
 
 /** /obec/<slug> */
@@ -226,7 +227,8 @@ export function townsPage({ origin, lang = "cs", towns }) {
   const body = `${c.html}
 <section class="card"><h1>${L("Výpadky vody, proudu a tepla podle obcí", "Water, power and heating outages by town")}</h1>
 <p class="meta">${L(`Obce, kde evidujeme výpadky nebo odstávky (${towns.length}). Teď je něco hlášeno v ${active.length} obcích.`, `Towns where we have recorded outages or shutdowns (${towns.length}). Something is reported in ${active.length} towns right now.`)}</p>
-${searchForm(lang)}${utilLinks(lang)}</section>
+${searchForm(lang)}${utilLinks(lang)}
+<p class="links">${L("Podle krajů", "By region")}: ${KRAJE.map((k) => `<a href="${krajUrl(k.slug, lang)}">${esc(lang === "en" ? k.en : k.cs)}</a>`).join(" · ")}</p></section>
 <section class="card"><h2>${L("Teď hlášeno", "Reported now")}</h2>${active.length ? `<p class="links">${active.map((t) => `<a href="${esc(townUrl(t.slug, lang))}">${esc(t.obec)}</a> <span class="muted">(${t.active})</span>`).join(" · ")}</p>` : `<p class="muted">${L("Nic.", "Nothing.")}</p>`}</section>
 <section class="card"><h2>${L("Všechny obce", "All towns")}</h2><p class="links">${[...towns]
     .sort((a, b) => a.obec.localeCompare(b.obec, "cs"))
@@ -272,4 +274,88 @@ ${items.length ? `<ul>${items.map(li).join("")}</ul>` : `<p class="empty">${L("T
 <p class="f"><a href="${esc(url)}" target="_blank" rel="noopener">${L("Všechny výpadky a upozornění na vaši adresu", "All outages and alerts for your address")}</a> · vypadlo.cz</p>
 </div></body></html>`;
   return new Response(body, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120", "X-Embeddable": "1" } });
+}
+
+// ---------- kraje ----------
+
+/** Výpadky pro stránky krajů: aktivní a skončené za 30 dní, s polohou (kraj se určí v kódu). */
+export async function regionRows(db, now = new Date()) {
+  const since = new Date(now - 30 * 86400 * 1000).toISOString();
+  const { results } = await db
+    .prepare(`SELECT ${COLS}, lat, lon FROM vypadky WHERE ${ACTIVE} OR (status = 'ukoncena' AND ended_at > ?) ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 3000`)
+    .bind(since)
+    .all();
+  for (const r of results) r.kraj = krajOf(r)?.slug || null;
+  return results;
+}
+
+/** /kraj/<slug> */
+export function regionPage({ origin, lang = "cs", kraj, rows }) {
+  const L = mkL(lang);
+  const other = lang === "en" ? "cs" : "en";
+  const mine = rows.filter((r) => r.kraj === kraj.slug);
+  const { running, planned, ended } = split(mine);
+  const name = lang === "en" ? kraj.en : kraj.cs;
+  const loc = lang === "en" ? kraj.locEn : kraj.loc;
+  const byUtil = (list) => Object.keys(UTIL_PAGES).map((u) => [u, list.filter((r) => r.utility === u).length]).filter(([, n]) => n);
+  const utilText = (list) => byUtil(list).map(([u, n]) => `${UTIL_PAGES[u].name[lang === "en" ? 1 : 0].toLowerCase()} ${n}`).join(", ");
+  const title = L(
+    `Výpadky vody, proudu a tepla ${loc} – teď ${running.length}, plánováno ${planned.length} | vypadlo.cz`,
+    `Water, power and heating outages ${loc} – ${running.length} now, ${planned.length} planned | vypadlo.cz`,
+  );
+  const desc = L(
+    `Aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla ${loc}: probíhá ${running.length}${running.length ? ` (${utilText(running)})` : ""}, plánováno ${planned.length}. Obce, mapa a upozornění na vaši adresu.`,
+    `Current faults and planned shutdowns of water, power and heating ${loc}: ${running.length} ongoing, ${planned.length} planned. Towns, map and alerts for your address.`,
+  );
+  const byTown = new Map();
+  for (const r of [...running, ...planned]) if (r.obec) byTown.set(r.obec, (byTown.get(r.obec) || 0) + 1);
+  const towns = [...byTown.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "cs"));
+  const path = krajUrl(kraj.slug, lang);
+  const c = crumbs(origin, lang, [
+    { name: L("Mapa", "Map"), url: HOME(lang) },
+    { name: L("Kraje", "Regions"), url: krajeUrl(lang) },
+    { name, url: path },
+  ]);
+  const headline = running.length ? L(`${name}: teď ${plural(lang, running.length, ["výpadek", "výpadky", "výpadků"], [])}`, `${name}: ${plural(lang, running.length, [], ["outage", "outages"])} now`) : L(`${name}: teď žádný hlášený výpadek`, `${name}: no outage reported right now`);
+  const body = `${c.html}
+<section class="card place-status ${running.length ? "bad" : planned.length ? "plan" : "ok"}">
+<h1>${esc(headline)}</h1>
+<p class="meta">${esc(L(`Plánováno: ${planned.length}${planned.length ? ` (${utilText(planned)})` : ""}. Neoficiální přehled z dat provozovatelů; kraj určujeme podle polohy výpadku.`, `Planned: ${planned.length}. Unofficial overview from operators' data; the region is derived from the outage location.`))}</p>
+${searchForm(lang)}
+${towns.length ? `<p class="links">${towns.slice(0, 60).map(([t, n]) => `<a href="${esc(townUrl(slugify(t), lang))}">${esc(t)}</a> <span class="muted">(${n})</span>`).join(" · ")}</p>` : ""}
+</section>
+<section class="card"><h2>${L("Probíhá teď", "Ongoing now")}</h2>${list(lang, running, L("Teď není hlášený žádný výpadek.", "No outage is reported right now."), { showTown: true })}</section>
+<section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")}</h2>${list(lang, planned.slice(0, 150), L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."), { showTown: true })}</section>
+<section class="card"><h2>${L("Skončilo za posledních 30 dní", "Ended in the last 30 days")}</h2>${list(lang, ended.slice(0, 40), L("Zatím nic.", "Nothing yet."), { showTown: true })}</section>
+<section class="card"><h2>${L("Další kraje", "Other regions")}</h2><p class="links">${KRAJE.filter((k) => k.slug !== kraj.slug).map((k) => `<a href="${krajUrl(k.slug, lang)}">${esc(lang === "en" ? k.en : k.cs)}</a>`).join(" · ")}</p>${utilLinks(lang)}</section>`;
+  return pageShell({ lang, origin, path, altPath: krajUrl(kraj.slug, other), title, desc, body, nav: "obce", modified: new Date().toISOString(), ld: [c.ld, { "@type": "AdministrativeArea", name: kraj.cs, containedInPlace: { "@type": "Country", name: "Česko" } }] });
+}
+
+/** /kraje */
+export function regionsPage({ origin, lang = "cs", rows }) {
+  const L = mkL(lang);
+  const other = lang === "en" ? "cs" : "en";
+  const path = krajeUrl(lang);
+  const c = crumbs(origin, lang, [
+    { name: L("Mapa", "Map"), url: HOME(lang) },
+    { name: L("Kraje", "Regions"), url: path },
+  ]);
+  const count = (slug, st) => rows.filter((r) => r.kraj === slug && r.status === st).length;
+  const items = KRAJE.map((k) => `<li class="row"><div class="row-main"><div class="row-title"><a href="${krajUrl(k.slug, lang)}">${esc(lang === "en" ? k.en : k.cs)}</a></div><div class="row-when meta">${esc(L(`teď ${count(k.slug, "probiha")} · plánováno ${count(k.slug, "planovana")}`, `${count(k.slug, "probiha")} now · ${count(k.slug, "planovana")} planned`))}</div></div></li>`).join("");
+  const body = `${c.html}
+<section class="card"><h1>${L("Výpadky vody, proudu a tepla podle krajů", "Water, power and heating outages by region")}</h1>
+<p class="meta">${L("Havárie, poruchy a plánované odstávky ve všech 14 krajích. Podrobnosti podle obcí jsou na stránce kraje.", "Faults and planned shutdowns in all 14 regions. Town details are on each region page.")}</p>
+${searchForm(lang)}<ul class="rows">${items}</ul></section>
+<section class="card">${utilLinks(lang)}<p class="meta"><a href="${townsUrl(lang)}">${L("Všechny obce", "All towns")} →</a></p></section>`;
+  return pageShell({
+    lang,
+    origin,
+    path,
+    altPath: krajeUrl(other),
+    title: L("Výpadky a odstávky podle krajů – voda, proud, teplo | vypadlo.cz", "Outages and shutdowns by region – water, power, heating | vypadlo.cz"),
+    desc: L("Přehled havárií, poruch a plánovaných odstávek vody, elektřiny a tepla ve všech krajích Česka.", "Faults and planned shutdowns of water, power and heating in all Czech regions."),
+    body,
+    nav: "obce",
+    ld: [c.ld],
+  });
 }

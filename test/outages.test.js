@@ -125,3 +125,24 @@ test("otisk dat nezávisí na ID událostí mapy Veolie (mění se při přegene
   assert.equal(notifyFingerprint({ events: [ev("51401151")] }), notifyFingerprint({ events: [ev("51401166")] }));
   assert.notEqual(notifyFingerprint({ events: [ev("1")] }), notifyFingerprint({ events: [{ ...ev("1"), end: "2026-11-30T12:00" }] }));
 });
+
+test("stránky krajů: kraj podle obce nebo polohy, přehled a stránka kraje", async () => {
+  const { krajOf } = await import("../src/kraje.js");
+  const { regionPage, regionsPage } = await import("../src/towns.js");
+  const { KRAJ_BY_SLUG } = await import("../src/kraje.js");
+  assert.equal(krajOf({ obec: "Jeseník" }).slug, "olomoucky-kraj");
+  assert.equal(krajOf({ obec: "Vratimov", lat: 49.77, lon: 18.31 }).slug, "moravskoslezsky-kraj");
+  assert.equal(krajOf({ lat: 50.08, lon: 14.42 }).slug, "praha");
+  assert.equal(krajOf({ obec: "Neznámá" }), null);
+  const rows = [
+    { id: 1, uid: "a", provider: "cezd", utility: "elektrina", kind: "planovana", status: "planovana", place: "Lipovská · Jeseník", obec: "Jeseník", start: "2026-12-01T08:00", end_est: "2026-12-01T12:00", first_seen: "2026-11-30T10:00:00Z", addresses_count: 3, streets: "[]", kraj: "olomoucky-kraj" },
+    { id: 2, uid: "b", provider: "smvak", utility: "voda", kind: "porucha", status: "probiha", place: "Ostrava", obec: "Ostrava", start: "2026-11-30T08:00", first_seen: "2026-11-30T08:00:00Z", addresses_count: 0, streets: "[]", kraj: "moravskoslezsky-kraj" },
+  ];
+  const html = await regionPage({ origin: "https://vypadlo.cz", kraj: KRAJ_BY_SLUG.get("olomoucky-kraj"), rows }).text();
+  assert.match(html, /Výpadky vody, proudu a tepla v Olomouckém kraji – teď 0, plánováno 1/);
+  assert.match(html, /\/obec\/jesenik/);
+  assert.doesNotMatch(html, /\/obec\/ostrava/);
+  const hub = await regionsPage({ origin: "https://vypadlo.cz", rows }).text();
+  assert.match(hub, /\/kraj\/moravskoslezsky-kraj/);
+  assert.match(hub, /teď 1 · plánováno 0/);
+});
