@@ -5,6 +5,7 @@
 
 import { fetchJson, fetchText } from "./http.js";
 import { pragueNow } from "./wfs.js";
+import { loadCezTowns, CEZ_PLANNED_WEB } from "./cez.js";
 
 /** Krátký stabilní hash (FNV-1a) pro složené klíče. */
 export function hashKey(s) {
@@ -1262,6 +1263,13 @@ export async function loadPrerov(ctx = {}) {
   return locateByQuery(parsePrerov(await fetchText(PREROV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.prerov, 4, ctx.geo);
 }
 
+// ---------- elektřina: ČEZ Distribuce (src/cez.js, ADR 0012) ----------
+
+export async function loadCez(ctx = {}) {
+  const prev = ctx.prev?.cez || [];
+  return locateByQuery(await loadCezTowns({ prev }), prev, 4, ctx.geo);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -1284,6 +1292,7 @@ export const SOURCES = [
   { key: "rychnov", name: "Vodovody a kanalizace Rychnov nad Kněžnou", nameEn: "Rychnov nad Kněžnou water company", utility: "voda", providers: ["vakrk"], every: 20, offset: 8, load: loadRychnov, url: "https://vakrk.cz/" },
   { key: "nachod", name: "Vodovody a kanalizace Náchod", nameEn: "Náchod water company", utility: "voda", providers: ["vakna"], every: 10, offset: 6, load: loadNachod, url: NACHOD_URL },
   { key: "prerov", name: "Vodovody a kanalizace Přerov", nameEn: "Přerov water company", utility: "voda", providers: ["vakprerov"], every: 20, offset: 14, load: loadPrerov, url: PREROV_URL },
+  { key: "cez", name: "ČEZ Distribuce (elektřina)", nameEn: "ČEZ Distribuce (power)", utility: "elektrina", providers: ["cezd"], every: 2, offset: 0, load: loadCez, url: CEZ_PLANNED_WEB },
   { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 

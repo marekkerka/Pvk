@@ -142,15 +142,19 @@ function sameStreetTown(ev, h) {
   return distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < (ev.geoCoarse ? 12000 : 3000);
 }
 /** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
+const townOf = (h) => String(h.plna || h.nazev || "").toLowerCase().split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
+const coOf = (nazev) => ((/\s\d+\/(\d+[a-zA-Z]?)(?:,|$)/.exec(String(nazev || "")) || [])[1] || "").toLowerCase() || null;
 function sameHouse(a, ev, h) {
-  if (!a.cp || a.cp !== cpOf(h.plna || h.nazev)) return false;
+  // ČEZ: u ulice buď č. p., nebo jen č. o.; část obce u adresy (a.c)
+  if (a.cp ? a.cp !== cpOf(h.plna || h.nazev) : !(a.co && a.s && String(a.co).toLowerCase() === coOf(h.plna || h.nazev))) return false;
+  if (a.c && h.plna && !h.plna.includes(a.c)) return false;
   if (!a.s) {
     // jen číslo popisné (ČEZ Teplárenská): stejná obec a do 5 km
-    const town = String(h.plna || h.nazev || "").toLowerCase().split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
-    return Boolean(ev.obec) && town === ev.obec.toLowerCase() && (!ev.centroid || distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 5000);
+    return Boolean(ev.obec) && townOf(h) === ev.obec.toLowerCase() && (!ev.centroid || distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 5000);
   }
   if (streetOf(h.nazev).toLowerCase() !== a.s.toLowerCase()) return false;
   if (typeof a.lat === "number") return distanceM(h, a) < 400;
+  if (ev.obec && ev.obec !== "Praha" && townOf(h) !== ev.obec.toLowerCase()) return false;
   if (ev.obec === "Praha" && !inPrague(h)) return false;
   return !ev.castObce || !h.plna || h.plna.includes(ev.castObce);
 }
@@ -187,6 +191,7 @@ SRC_WEB.smvak = "https://ps.smvak.cz/TroubleView.aspx";
 SRC_WEB.vas = "https://www.vodarenska.cz/odstavky-a-havarie";
 SRC_WEB.ovak = "https://www.ovak.cz/";
 SRC_LABEL.pre = "PREdistribuce";
+SRC_LABEL.cezd = "ČEZ Distribuce";
 SRC_WEB.bvk = "https://mapy.bvk.cz/havarie-odstavky/";
 SRC_WEB.pre = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
 SRC_LABEL.ptas = "Pražská teplárenská";
@@ -559,7 +564,7 @@ function renderMine() {
     cls = "s-unknown";
     iconName = "info";
     verdict = T("Pro tuto adresu zatím data nemáme", "We have no data for this address yet");
-    parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně, Ostravě a v oblastech vodáren skupiny Veolia, SčVK, SmVaK, VAS, KHP a Vodárny Plzeň; teplo u Veolia Energie, Pražské teplárenské, Plzeňské teplárenské, Tepláren Brno a EOP, elektřinu u PREdistribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno, Ostrava and the areas of Veolia group, SčVK, SmVaK, VAS, KHP and Vodárna Plzeň; heating from Veolia Energie, Pražská teplárenská, Plzeňská teplárenská, Teplárny Brno and EOP; power from PREdistribuce. More sources are coming – you can turn on alerts already.")}</p>`);
+    parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně, Ostravě a v oblastech vodáren skupiny Veolia, SčVK, SmVaK, VAS, KHP a Vodárny Plzeň; teplo u Veolia Energie, Pražské teplárenské, Plzeňské teplárenské, Tepláren Brno a EOP, elektřinu u PREdistribuce a ČEZ Distribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno, Ostrava and the areas of Veolia group, SčVK, SmVaK, VAS, KHP and Vodárna Plzeň; heating from Veolia Energie, Pražská teplárenská, Plzeňská teplárenská, Teplárny Brno and EOP; power from PREdistribuce and ČEZ Distribuce. More sources are coming – you can turn on alerts already.")}</p>`);
   }
 
   if ([...running, ...planned, ...otherHits].some((e) => approxHits.has(e))) {

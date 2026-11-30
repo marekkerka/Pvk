@@ -511,7 +511,7 @@ function withSecurityHeaders(res) {
  * Skládá se z částí podle druhu dat a zdroje ("E:…|Xpre:…|…"), aby šlo v logu poznat, co se změnilo.
  */
 export function notifyFingerprint(data) {
-  const addrs = (list) => (list || []).map((a) => `${a.adresa ?? a.t ?? ""}@${a.cp ?? ""}@${a.lat ?? ""}`).join(";");
+  const addrs = (list) => (list || []).map((a) => `${a.adresa ?? a.t ?? a.s ?? ""}@${a.cp ?? a.co ?? ""}@${a.c ?? ""}@${a.lat ?? ""}`).join(";");
   const groups = {};
   const add = (g, s) => (groups[g] ||= []).push(s);
   for (const e of data.events || []) add("E" + (e.zdroj || ""), `${e.id}|${e.kind}|${e.start}|${e.end}|${e.nzv ? 1 : 0}|${hashKey(addrs(e.addresses))}`);

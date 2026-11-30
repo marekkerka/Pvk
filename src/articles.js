@@ -20,6 +20,7 @@ const PROVIDER = {
   pvk: { cs: "PVK (Pražské vodovody a kanalizace)", en: "PVK (Prague Water)", short: "PVK" },
   cez: { cs: "ČEZ Distribuce", en: "ČEZ Distribuce", short: "ČEZ" },
   pre: { cs: "PREdistribuce", en: "PREdistribuce", short: "PRE" },
+  cezd: { cs: "ČEZ Distribuce", en: "ČEZ Distribuce", short: "ČEZ" },
   scvk: { cs: "Severočeské vodovody a kanalizace (SčVK)", en: "SčVK (North Bohemian Water)", short: "SčVK" },
   "vodarna-plzen": { cs: "Vodárna Plzeň", en: "Vodárna Plzeň (Pilsen water)", short: "Vodárna Plzeň" },
   bvk: { cs: "Brněnské vodárny a kanalizace (BVK)", en: "BVK (Brno Water)", short: "BVK" },

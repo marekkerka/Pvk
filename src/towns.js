@@ -195,7 +195,7 @@ export function utilityPage({ origin, lang = "cs", utility, rows }) {
   ]);
   const sources = {
     voda: L("PVK, mapa vodáren skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP a VaK Vyškov, Přerov, Náchod, Rychnov", "PVK, the Veolia water map, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP and the Vyškov, Přerov, Náchod and Rychnov water companies"),
-    elektrina: L("PREdistribuce (Praha); další distributory připravujeme", "PREdistribuce (Prague); more distributors are coming"),
+    elektrina: L("PREdistribuce (Praha) a ČEZ Distribuce (větší města v 10 krajích); EG.D připravujeme", "PREdistribuce (Prague) and ČEZ Distribuce (larger towns in 10 regions); EG.D is coming"),
     teplo: L("Veolia Energie (vč. Pražské teplárenské a OLTERM), Plzeňská teplárenská, Teplárny Brno, EOP (Pardubice, Hradec Králové), ČEZ Teplárenská", "Veolia Energie (incl. Pražská teplárenská and OLTERM), Plzeňská teplárenská, Teplárny Brno, EOP (Pardubice, Hradec Králové), ČEZ Teplárenská"),
   }[utility];
   const body = `${c.html}

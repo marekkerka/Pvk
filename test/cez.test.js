@@ -1,0 +1,94 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseCez, cezTownsDue, loadCezTowns, inCezWindow } from "../src/cez.js";
+import { hitsOutage } from "../src/notify.js";
+import { CEZ_TOWNS } from "../src/cez-towns.js";
+
+const SAMPLE = {
+  outages: null,
+  outages_in_town: [
+    {
+      id: "110061129950",
+      announcement_key: "pdf/x.pdf",
+      opened_at: "2026-12-09T06:30:00Z",
+      fix_expected_at: "2026-12-09T14:00:00Z",
+      addresses: {
+        towns: [
+          {
+            name: "Kladno",
+            code: 532053,
+            town_districts: [{ name: "", code: 0, town_parts: [{ name: "Kročehlavy", streets: [{ name: "Wolkerova", house_nums: "2771", ev_nums: "", street_nums: "" }] }] }],
+          },
+        ],
+      },
+    },
+    {
+      id: "2",
+      opened_at: "2026-12-01T07:00:00Z",
+      fix_expected_at: "2026-12-01T13:00:00Z",
+      addresses: {
+        towns: [
+          {
+            name: "Ostrava",
+            code: 554821,
+            town_districts: [{ name: "Slezská Ostrava", town_parts: [{ name: "Kunčice", streets: [{ name: "Frýdecká", house_nums: "", ev_nums: "", street_nums: "267b, 269, 271" }] }] }],
+          },
+          {
+            name: "Vratimov",
+            code: 598291,
+            town_districts: [{ name: "", town_parts: [{ name: "Horní Datyně", streets: [{ name: "", house_nums: "12, 14", ev_nums: "", street_nums: "" }] }] }],
+          },
+        ],
+      },
+    },
+    { id: "3", cancelled_at: "2026-11-29T10:00:00Z", opened_at: "2026-12-02T07:00:00Z", fix_expected_at: "2026-12-02T13:00:00Z", addresses: { towns: [] } },
+  ],
+};
+
+test("ČEZ: plánovaná vypnutí -> výpadky po obcích, č. p. / č. o., zrušené vynechá", () => {
+  const list = parseCez(SAMPLE, 554821, "2026-11-30T12:00");
+  assert.equal(list.length, 3);
+  const kl = list.find((o) => o.obec === "Kladno");
+  assert.equal(kl.start, "2026-12-09T07:30"); // UTC -> Praha
+  assert.equal(kl.endEst, "2026-12-09T15:00");
+  assert.equal(kl.status, "planovana");
+  assert.equal(kl.castObce, "Kročehlavy");
+  assert.deepEqual(kl.addresses[0], { s: "Wolkerova", cp: "2771" });
+  const os = list.find((o) => o.obec === "Ostrava");
+  assert.deepEqual(os.addresses.map((a) => a.co), ["267b", "269", "271"]);
+  assert.equal(os.uid, "cez:2:554821");
+  const vr = list.find((o) => o.obec === "Vratimov");
+  assert.equal(vr.addresses[0].s, null);
+  assert.equal(vr.addresses[0].cp, "12");
+  assert.equal(vr.qt, 554821);
+});
+
+test("ČEZ: obměna obcí pokryje všechny a okno 72 h", () => {
+  const seen = new Set();
+  for (let i = 0; i < Math.ceil(CEZ_TOWNS.length / 3); i++) for (const t of cezTownsDue(i * 120000)) seen.add(t[0]);
+  assert.equal(seen.size, CEZ_TOWNS.length);
+  const now = new Date("2026-11-30T11:00:00Z");
+  assert.equal(inCezWindow({ status: "planovana", start: "2026-12-02T08:00" }, now), true);
+  assert.equal(inCezWindow({ status: "planovana", start: "2026-12-09T08:00" }, now), false);
+});
+
+test("ČEZ: obnovená obec nahradí svoje výpadky, ostatní zůstanou", async () => {
+  const prev = [
+    { uid: "cez:old:554821", qt: 554821, status: "planovana", start: "2026-12-01T08:00" },
+    { uid: "cez:keep:500496", qt: 500496, status: "planovana", start: "2026-12-01T08:00" },
+  ];
+  const now = Date.parse("2026-11-30T11:00:00Z");
+  const list = await loadCezTowns({ prev, now, towns: [[554821]], fetcher: async () => SAMPLE });
+  const uids = list.map((o) => o.uid).sort();
+  assert.deepEqual(uids, ["cez:2:554821", "cez:2:598291", "cez:keep:500496"]); // Kladno 9. 12. je mimo okno
+});
+
+test("ČEZ: párování podle č. o., části obce a obce", () => {
+  const [, os, vr] = parseCez(SAMPLE, 554821, "2026-11-30T12:00");
+  const sub = (plna, lat = 49.8, lon = 18.3) => ({ nazev: plna, plna, lat, lon });
+  assert.equal(hitsOutage(os, sub("Frýdecká 289/269, Kunčice, 71900 Ostrava")), true);
+  assert.equal(hitsOutage(os, sub("Frýdecká 290/270, Kunčice, 71900 Ostrava")), false);
+  assert.equal(hitsOutage(os, sub("Frýdecká 289/269, Kunčice, 73801 Frýdek-Místek")), false);
+  assert.equal(hitsOutage(vr, sub("Horní Datyně 12, 73932 Vratimov")), true);
+  assert.equal(hitsOutage(vr, sub("Datyňská 12, Vratimov, 73932 Vratimov")), false);
+});

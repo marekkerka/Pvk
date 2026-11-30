@@ -16,13 +16,14 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
-- [~] ČEZ Distribuce přes bezstavy.cz – elektřina v 11 krajích ([ADR 0012](adr/0012-cez-bezstavy.md)) (Claude, 30. 11.)
 - [~] Diagnostika otisku dat: proč cron často nepřeskočí běh beze změny (log `zmena`) → stabilizovat
   pole, snížit CPU lehkých běhů ([ADR 0008](adr/0008-otisk-dat-cron.md)) (Claude, 30. 11.)
 
 ## Na řadě (priorita shora)
 
 ### Data
+- [ ] ČEZ: obce mimo 152 ORP – na vyžádání podle hlídaných adres a adres hledaných na webu (kód obce z RÚIAN podle polohy), max. 1× za 15 min na obec
+- [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
 - [ ] EG.D (elektřina, jižní Čechy a Morava) – zjistit veřejný zdroj plánovaných odstávek
 - [ ] Další vodárny: Vsetín, Hodonín, Mladá Boleslav (až budou mít data), Břeclav (vyžaduje detail)
 - [ ] Plyn (GasNet, EG.D plyn, PDS) – průzkum veřejných zdrojů
@@ -37,7 +38,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Ověřit sdílení s `?q=` adresou v produkci (otevře kartu adresy)
 
 ### SEO
-- [ ] Ověření Google Search Console / Seznam / Bing – **čeká na kódy od vlastníka** (ke-schvaleni #1)
+- [ ] Seznam Webmaster a Bing (import z GSC) – čeká na vlastníka (ke-schvaleni #1); v GSC odeslat sitemapu
 - [ ] Stránky obcí pro elektřinu ČEZ (po zapojení zdroje) a jejich odkazy z přehledu
 - [ ] Strukturovaná data (schema.org `Event`/`SpecialAnnouncement`) u článků – ověřit v Rich Results
 
@@ -52,6 +53,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. ČEZ Distribuce (bezstavy.cz): 152 ORP obcí, 3 na běh, okno 72 h, párování č. o. a částí obce
+- [x] 30. 11. Google Search Console – doména ověřena (vlastník)
 - [x] 30. 11. AGENTS.md, ADR (0001–0012), tento plán
 - [x] 30. 11. Opravy z kontroly UX (cisterna do 5 km, /en/ HTML, záhlaví, sdílení, našeptávač č. o., přístupnost mapy)
 - [x] 30. 11. Otisk dat po částech + log `zmena`

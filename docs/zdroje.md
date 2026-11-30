@@ -136,7 +136,7 @@ distributory.
 | KHP (Hradecko) | `khp` | voda | 10 min | obec + ulice (v okolí) |
 | Cisterny z mapy Veolie (`nzv_movo`) | `nzv` | voda – cisterny | 6 min | vzdálenost |
 | PREdistribuce | `pre` | elektřina | 30 min | ulice a č. p. (+ poloha první adresy) |
-| ČEZ Distribuce | – | elektřina | – | čeká na schválení (docs/ke-schvaleni.md) |
+| ČEZ Distribuce | `cez` | elektřina | 152 obcí s rozšířenou působností v 10 krajích, 3 obce na běh dokola (~1,5 h), okno 72 h | ✅ nasazeno 30. 11. ([ADR 0012](adr/0012-cez-bezstavy.md)) |
 
 Všechny další zdroje jsou v `src/sources.js` (registr `SOURCES`); mezi staženími se berou z uloženého
 stavu, chyba zdroje nechá minulá data (výpadky „neskončí“). RÚIAN se v jednom běhu ptáme nejvýš 12×.

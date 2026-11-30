@@ -99,10 +99,10 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     planovaneVyluky: planned,
     jineAdresyVUliciBezVody: streetAffected,
     nejblizsiCisterny: tankers,
-    // teplo (Veolia Energie, Pražská teplárenská) a elektřina (PREdistribuce): výpadky na této adrese
+    // teplo (Veolia Energie, Pražská teplárenská) a elektřina (PREdistribuce, ČEZ Distribuce): výpadky na této adrese
     ostatniSluzby,
     poznamka:
-      "Neoficiální údaje z PVK, mapy havárií a výluk Veolie, dalších vodáren (BVK, OVAK, VAS, SčVK, Vodárna Plzeň), Veolia Energie a PREdistribuce. Časy jsou místní čas. Cisterna typu Rozvoz objíždí okolí, adresa je orientační. Závazné jsou informace vašeho vodárenského provozovatele.",
+      "Neoficiální údaje z PVK, mapy havárií a výluk Veolie, dalších vodáren (BVK, OVAK, VAS, SčVK, Vodárna Plzeň), Veolia Energie , PREdistribuce a ČEZ Distribuce. Časy jsou místní čas. Cisterna typu Rozvoz objíždí okolí, adresa je orientační. Závazné jsou informace vašeho vodárenského provozovatele.",
     zdroje: data.sources,
   };
 }
@@ -148,7 +148,7 @@ function outagesSummary(data, oblast, sluzba = null) {
 export function llmsTxt(origin) {
   const body = `# vypadlo.cz – výpadky vody, proudu a tepla v Česku
 
-> Neoficiální služba: aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla v Česku, místa cisteren s pitnou vodou a upozornění do telefonu pro konkrétní adresu. Zdroje: PVK, mapa vodáren skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, VaK Vyškov, Přerov, Náchod a Rychnov; PREdistribuce (elektřina, Praha); Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP, ČEZ Teplárenská (teplo). Závazné jsou vždy informace provozovatele.
+> Neoficiální služba: aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla v Česku, místa cisteren s pitnou vodou a upozornění do telefonu pro konkrétní adresu. Zdroje: PVK, mapa vodáren skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, VaK Vyškov, Přerov, Náchod a Rychnov; PREdistribuce (elektřina, Praha), ČEZ Distribuce (elektřina, větší obce v 10 krajích); Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP, ČEZ Teplárenská (teplo). Závazné jsou vždy informace provozovatele.
 
 Pro dotaz „teče voda / jde proud na adrese X?“ použij \`GET ${origin}/api/status?adresa=<Ulice číslo, obec>\` (pole \`vypadek\`, \`planovaneVyluky\` pro vodu, \`ostatniSluzby\` pro teplo a elektřinu).
 Časy jsou pražský místní čas ve tvaru \`YYYY-MM-DDTHH:MM\`.
@@ -249,7 +249,7 @@ const META_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_CAPS = "io.modelcontextprotocol/clientCapabilities";
 const SERVER_INFO = { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Česku", version: VERSION, websiteUrl: "https://vypadlo.cz" };
 const INSTRUCTIONS =
-  "Neoficiální data o výpadcích vody, elektřiny a tepla v Česku: voda (PVK, vodárny skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, VaK Vyškov, Přerov, Náchod, Rychnov), elektřina (PREdistribuce – Praha), teplo (Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP, ČEZ Teplárenská); plyn a ČEZ Distribuce zatím ne. " +
+  "Neoficiální data o výpadcích vody, elektřiny a tepla v Česku: voda (PVK, vodárny skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, VaK Vyškov, Přerov, Náchod, Rychnov), elektřina (PREdistribuce – Praha, ČEZ Distribuce – větší obce v 10 krajích), teplo (Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP, ČEZ Teplárenská); plyn a ČEZ Distribuce zatím ne. " +
   "check_address vrací vodu v polích vypadek/planovaneVyluky a teplo a elektřinu v poli ostatniSluzby; list_outages umí filtr obce a služby. " +
   "Pro konkrétní adresu použij check_address. Když vrátí pokryti: false, pro danou oblast data nemáme. Časy jsou místní (Europe/Prague). " +
   "Unofficial Czech utility outage data; use check_address for a specific address.";

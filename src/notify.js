@@ -118,7 +118,7 @@ export async function sendNotification(env, sub, msg) {
   return sendNtfy(sub, msg);
 }
 
-const WHO = { PVK: "PVK", pvk: "PVK", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", vakvyskov: "VaK Vyškov", vakrk: "VaK Rychnov", vakna: "VaK Náchod", vakprerov: "VaK Přerov", SCVK: "SčVK", VP: "Vodárna Plzeň", pre: "PRE", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
+const WHO = { cezd: "ČEZ Distribuce", PVK: "PVK", pvk: "PVK", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", vakvyskov: "VaK Vyškov", vakrk: "VaK Rychnov", vakna: "VaK Náchod", vakprerov: "VaK Přerov", SCVK: "SčVK", VP: "Vodárna Plzeň", pre: "PRE", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
 /** Kdo výpadek hlásí (do vět): „PVK“, „BVK“…, jinak obecně „vodárna“. */
 export const who = (zdroj, lang = "cs") => (!zdroj ? "PVK" : WHO[zdroj] || (lang === "en" ? "The water company" : "Vodárna"));
 
@@ -130,6 +130,8 @@ export const streetOf = (nazev) =>
     .trim();
 /** Číslo popisné z adresy: „Chorvatská 1398/15, …“ -> „1398“ */
 export const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null;
+/** Číslo orientační z „Frýdecká 289/269b, …“ -> „269b“ (malými písmeny). */
+export const coOf = (nazev) => ((/\s\d+\/(\d+[a-zA-Z]?)(?:,|$)/.exec(String(nazev || "")) || [])[1] || "").toLowerCase() || null;
 const inPrague = (p) => p.lat > 49.94 && p.lat < 50.18 && p.lon > 14.22 && p.lon < 14.71;
 
 /**
@@ -180,15 +182,24 @@ export function hitsOutage(o, sub) {
   if (point) return false;
   if (!addrs.length) return streetLevelHit(o, sub);
   const cp = cpOf(sub.plna || sub.nazev);
+  const co = coOf(sub.plna || sub.nazev);
   const street = streetOf(sub.nazev).toLowerCase();
   if (!cp) return false;
-  const near = typeof o.lat === "number" ? distanceM(here, { lat: o.lat, lon: o.lon }) < 5000 : o.obec === "Praha" && inPrague(here);
+  // bez polohy výpadku (ČEZ před geokódováním) stačí shoda obce
+  const near =
+    typeof o.lat === "number"
+      ? distanceM(here, { lat: o.lat, lon: o.lon }) < 5000
+      : o.obec === "Praha"
+        ? inPrague(here)
+        : Boolean(o.obec) && subKey(sub).town === o.obec.toLowerCase();
   if (!near) return false;
   const castOk = !o.castObce || !sub.plna || sub.plna.includes(o.castObce);
   return addrs.some(
     (a) =>
-      a.cp === cp &&
+      // ČEZ: u ulice buď č. p., nebo jen č. o.; část obce u adresy (č. p. se v částech obce opakují)
+      (a.cp ? a.cp === cp : Boolean(a.co && co && a.s && String(a.co).toLowerCase() === co)) &&
       castOk &&
+      (!a.c || !sub.plna || sub.plna.includes(a.c)) &&
       (a.s
         ? street && a.s.toLowerCase() === street && (typeof a.lat !== "number" || distanceM(here, a) < 400)
         : // jen číslo popisné (ČEZ Teplárenská): stejná obec
