@@ -16,6 +16,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
+- [~] Datová vrstva a upozornění: audit čerstvosti a správnosti dat, doručení Web Push (stabilní ID výluk Veolie, limit požadavků při rozesílání, výpadek dílčího zdroje, ČEZ u hlídaných obcí, výpadky celé obce) (Claude – data, 30. 11.)
 - [~] Diagnostika otisku dat: proč cron často nepřeskočí běh beze změny (log `zmena`) → stabilizovat
   pole, snížit CPU lehkých běhů ([ADR 0008](adr/0008-otisk-dat-cron.md)) (Claude, 30. 11.)
 
