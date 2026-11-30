@@ -558,7 +558,8 @@ export function parseSmvakTable(html, firstHeader) {
 
 /** Ulice z „Předběžné lokalizace poruchy“: „Místek, Palackého, čp. 127 - porucha…“ -> „Palackého“. */
 export function streetFromLocation(text, names = []) {
-  const head = String(text || "").split(/\s*-\s+/)[0];
+  // popis poruchy za pomlčkou nebo dvojtečkou („Berounská 353: neteče voda*“)
+  const head = String(text || "").split(/\s*-\s+|\s*:\s*/)[0];
   const skip = new Set(names.filter(Boolean).map((x) => x.toLowerCase()));
   const parts = head.split(/\s*,\s*/);
   // část s „ul.“ má přednost („Budišov, ul. Berounská 353“)

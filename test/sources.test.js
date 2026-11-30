@@ -217,6 +217,7 @@ test("ulice z textu poruchy a seznamy ulic", async () => {
   assert.equal(streetFromLocation("Český Těšín, ul. Na Olšinách 365/4 - porucha", ["Český Těšín"]), "Na Olšinách");
   assert.equal(streetFromLocation("Ke Koryčce u č.p. 757 - skrytá porucha", ["Kopřivnice"]), "Ke Koryčce");
   assert.equal(streetFromLocation("Dobrá 59 - porucha na H", ["Dobrá"]), null);
+  assert.equal(streetFromLocation("Budišov nad Budišovkou, ul. Berounská 353: neteče voda*", ["Budišov nad Budišovkou"]), "Berounská");
   assert.deepEqual(splitStreets("Pražská a Gočárova"), ["Pražská", "Gočárova"]);
   assert.deepEqual(splitStreets("ul. Na Břehách, Hradecká"), ["Na Břehách", "Hradecká"]);
 });
