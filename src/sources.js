@@ -609,7 +609,7 @@ export function smvakAreaStreets(area) {
   return head
     .slice(m.index + m[0].length)
     .split(/\s*,\s*|\s+a\s+/)
-    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/\s+č\.\s*[\d\s,]*$/i, "").trim())
+    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/\s+(?:č\.\s*p\.|čp\.|č\.)?\s*\d[\d\s,/a-z]*$/i, "").trim())
     .filter((x) => x && x.length < 40 && /^(\d+\.\s+\p{L}|[A-ZĚŠČŘŽÝÁÍÉÚŮ]|náměstí\s|nám\.\s|třída\s)/u.test(x) && !/^\d+$/.test(x) && !/\b(TESCO|Lidl|Lídl|Albert|Nemocnice)\b/.test(x));
 }
 

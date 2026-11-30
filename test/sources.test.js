@@ -325,6 +325,7 @@ test("SmVaK: ulice z dotčené oblasti", async () => {
   assert.deepEqual(smvakAreaStreets("bez vody zčásti ul. 17. listopadu, Božkova, rest. Skleník; nižší tlak na ul. Za Splavem"), ["17. listopadu", "Božkova"]);
   assert.deepEqual(smvakAreaStreets("ul. Englišova č. 4, 7, ul. Palackého č. 27"), ["Englišova", "Palackého"]);
   assert.deepEqual(smvakAreaStreets("místní část Papratná, Bartošky, dle mapového podkladu"), []);
+  assert.deepEqual(smvakAreaStreets("část ul. Havlíčkova č.p. 417, Statková, Englišova 95"), ["Havlíčkova", "Statková", "Englišova"]);
   assert.deepEqual(smvakAreaStreets("Balzacova Dlouhá třída Emila Holuba"), []);
 });
 
