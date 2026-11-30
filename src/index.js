@@ -319,14 +319,20 @@ async function route(request, env, ctx) {
     if (place[2] && !cast) return notFound(env, url);
     let rows = [];
     let since = null;
+    let otherRows = [];
     if (env.DB) {
       const q = cast
         ? env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE mestska_cast = ? AND cast_obce = ? ORDER BY first_seen DESC LIMIT 300`).bind(hub.name, cast.name)
         : env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE mestska_cast = ? ORDER BY first_seen DESC LIMIT 300`).bind(hub.name);
       rows = (await q.all()).results;
       since = await sbiraniOd(env.DB);
+      // proud a teplo v městské části (PRE uvádí „Praha 9“, teplárny část obce)
+      const oq = cast
+        ? env.DB.prepare("SELECT id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, first_seen, addresses_count FROM vypadky WHERE utility != 'voda' AND status IN ('probiha','planovana') AND obec = 'Praha' AND cast_obce = ? ORDER BY start LIMIT 40").bind(cast.name)
+        : env.DB.prepare("SELECT id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, first_seen, addresses_count FROM vypadky WHERE utility != 'voda' AND status IN ('probiha','planovana') AND mestska_cast = ? ORDER BY start LIMIT 40").bind(hub.name);
+      otherRows = (await oq.all()).results;
     }
-    return placePage({ origin, hub, cast, index, data, rows, sbiraniOd: since, links, lang });
+    return placePage({ origin, hub, cast, index, data, rows, sbiraniOd: since, links, lang, otherRows });
   }
 
   const ev = /^\/(?:udalost|en\/incident)\/(\d{1,9})(?:-[a-z0-9-]*)?$/.exec(path);

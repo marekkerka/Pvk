@@ -8,7 +8,8 @@ import { slugify } from "./seo.js";
 import { hubUrl, castUrl, eventUrl, streetLabel, plannedPlace } from "./places.js";
 import { icon } from "./icons.js";
 import { pageShell, esc } from "./shell.js";
-import { fmtIso, fmtDuration, nf, plural } from "./i18n.js";
+import { fmtIso, fmtLocal, fmtDuration, nf, plural } from "./i18n.js";
+import { articleUrl, articleTitle } from "./articles.js";
 
 const PVK_TEL = `<a href="tel:840111112">840 111 112</a>`;
 const LIVE_MS = 30 * 60 * 1000; // havárie viděná v posledních 30 min = probíhá
@@ -124,7 +125,7 @@ function kpis(lang, sum, sbiraniOd) {
 // ---------- stránky ----------
 
 /** /praha/<mc>/ nebo /praha/<mc>/<co>/ (a anglické /en/prague/…) */
-export function placePage({ origin, hub, cast = null, index, data, rows, sbiraniOd, links, lang = "cs" }) {
+export function placePage({ origin, hub, cast = null, index, data, rows, sbiraniOd, links, lang = "cs", otherRows = [] }) {
   const L = mkL(lang);
   const other = lang === "en" ? "cs" : "en";
   const hubName = placeName(lang, hub.name);
@@ -159,6 +160,10 @@ export function placePage({ origin, hub, cast = null, index, data, rows, sbirani
   } else {
     title = L(`Havárie a odstávky vody ${name} – aktuálně bez poruch | vypadlo.cz`, `Water outages and shutdowns ${name} – no current incidents | vypadlo.cz`);
     headline = L(`${label}: PVK teď nehlásí žádnou havárii s omezením dodávky vody`, `${label}: PVK reports no incident affecting the water supply right now`);
+  }
+  // v části jsou i odstávky proudu -> titulek je zmíní (lidé hledají „výpadek proudu Praha 9“)
+  if (otherRows.some((r) => r.utility === "elektrina")) {
+    title = title.replace(/^(Havárie a odstávky vody|Odstávky a havárie vody)/, L("Odstávky vody a proudu", "Water and power outages")).replace(/^Water outages and shutdowns/, "Water and power outages");
   }
   const plannedN = planned.filter((p) => !p.zruseno).length;
   const desc = L(
@@ -198,6 +203,10 @@ ${tankers.length ? `<h3>${L("Cisterny s pitnou vodou", "Drinking-water tankers")
 <section class="card"><h2>${L("Plánované výluky vody", "Planned water shutdowns")} – ${esc(name)}</h2>
 ${planned.length ? planned.map((p) => plannedItem(lang, p)).join("") : `<p class="muted">${L("PVK teď pro tuto oblast žádnou plánovanou výluku neoznamuje.", "PVK announces no planned shutdown for this area right now.")}</p>`}
 </section>
+
+${otherRows.length ? `<section class="card"><h2>${L("Proud a teplo", "Power and heating")} – ${esc(name)}</h2><ul class="rows">${otherRows
+    .map((r) => `<li class="row ${r.status === "probiha" ? "out" : "plan"}"><span class="badge-ic">${icon(r.utility === "elektrina" ? "bolt" : "flame")}</span><div class="row-main"><div class="row-title"><a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang))}</a></div><div class="row-when meta">${esc(r.status === "probiha" ? L("probíhá", "ongoing") : `${fmtLocal(lang, r.start) || "?"} – ${fmtLocal(lang, r.end_est) || "?"}`)}</div></div></li>`)
+    .join("")}</ul><p class="meta"><a href="${lang === "en" ? "/en/power-outages" : "/vypadky-proudu"}">${L("Výpadky proudu", "Power outages")}</a> · <a href="${lang === "en" ? "/en/heating-outages" : "/vypadky-tepla"}">${L("Výpadky tepla", "Heating outages")}</a></p></section>` : ""}
 
 <section class="card"><h2>${L("Historie havárií", "Incident history")} – ${esc(name)}</h2>
 ${kpis(lang, sum, sbiraniOd)}
