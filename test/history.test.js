@@ -82,6 +82,7 @@ test("článek: titulek a úvod podle stavu", async () => {
 test("článek: probíhající plánovaná odstávka", async () => {
   const { articleLead } = await import("../src/articles.js");
   const row = { provider: "eop", utility: "teplo", kind: "planovana", status: "probiha", obec: "Pardubice", place: "Nerudova · Pardubice", streets: '["Nerudova"]', addresses_count: 18, start: "2026-11-30T07:30", end_est: "2026-11-30T13:00", first_seen: "2026-11-30T06:00:00Z" };
-  assert.match(articleLead(row, "cs"), /právě probíhá plánovaná odstávka tepla.*Konec se předpokládá/);
-  assert.match(articleLead(row, "en"), /planned heating shutdown is under way/);
+  const during = new Date("2026-11-30T10:00:00Z"); // pevný čas – test nesmí záviset na dnešku
+  assert.match(articleLead(row, "cs", during), /právě probíhá plánovaná odstávka tepla.*Konec se předpokládá/);
+  assert.match(articleLead(row, "en", during), /planned heating shutdown is under way/);
 });
