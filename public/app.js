@@ -549,6 +549,12 @@ function renderMine() {
   if (nearbyNoAddr.length) {
     parts.push(`<p class="meta">${ic("info")} ${T("V okolí je hlášené (zdroj neuvádí přesné adresy, ověřte si rozsah v odkazu):", "Reported nearby (the source lists no exact addresses – check the extent via the link):")}</p><ul class="rows">${nearbyNoAddr.map((x) => outageRow(x.e)).join("")}</ul>`);
   }
+  // další výpadky v téže obci (z dalších zdrojů) -> odkaz na stránku obce
+  const townName = String(h.plna || h.nazev || "").split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
+  if (townName && !isPoint(h)) {
+    const inTown = state.data.events.filter((e) => e.obec && e.obec.toLowerCase() === townName.toLowerCase() && !exact.includes(e)).length;
+    if (inTown) parts.push(`<p class="meta">${ic("map")} <a href="${EN ? "/en/town/" : "/obec/"}${slugify(townName)}">${T(`V obci ${esc(townName)} je teď hlášeno ${plural(inTown, "výpadek nebo odstávka", "výpadky a odstávky", "výpadků a odstávek")}`, `${plural(inTown, "", "", "", ["outage or shutdown", "outages and shutdowns"])} reported in ${esc(townName)} right now`)} →</a></p>`);
+  }
   if (!running.length && sameStreet.some((e) => isW(e) && e.kind !== "planovana")) {
     parts.push(`<p class="meta">${ic("alert")} ${T("Ve vaší ulici jsou jiné adresy bez vody.", "Other addresses in your street have no water.")}</p>`);
   }
