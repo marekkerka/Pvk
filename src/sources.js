@@ -827,30 +827,35 @@ export async function loadNzv() {
 
 export const KHP_URL = "https://www.khp.cz/aktuality/aktualni-havarie/";
 
-export function parseKhp(html, nowLocal) {
+export const KHP_PLANNED_URL = "https://www.khp.cz/aktuality/planovane-vyluky/";
+
+export function parseKhp(html, nowLocal, { planned = false } = {}) {
   const today = nowLocal.slice(0, 10);
   const out = [];
   for (const m of html.matchAll(/<a href="([^"]+)"[^>]*class="item">([\s\S]*?)<\/a>/g)) {
     const title = cellText(/<h2>([\s\S]*?)<\/h2>/.exec(m[2])?.[1] || "");
     const text = [...m[2].matchAll(/<p(?![^>]*class="date")[^>]*>([\s\S]*?)<\/p>/g)].map((x) => cellText(x[1])).join(" ");
-    const dm = /^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(.+)$/.exec(title);
+    if (/zrušeno/i.test(title)) continue;
+    const dm = /^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(.+?)\.?$/.exec(title);
     if (!dm) continue;
     const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
     if (day < today) continue; // starší zprávy už nejsou aktuální
-    const [obec, ...rest] = dm[4].split(/,?\s+ul\.\s*|,\s*/);
+    const [obec, ...rest] = dm[4].split(/\s+-\s+ul\.\s*|,?\s+ul\.\s*|\s+-\s+|,\s*/);
     const streets = rest.join(", ").split(/\s*,\s*/).map((x) => x.replace(/^ul\.\s*/, "").trim()).filter(Boolean);
     const hm = (h, mi) => `${String(h).padStart(2, "0")}:${mi || "00"}`;
-    const from = /od\s+(\d{1,2})[:,.](\d{2})/.exec(text);
-    const to = /do\s+(\d{1,2})[:,.](\d{2})/.exec(text);
+    // „od 8,00 do 15,00“, „od 8 - 12 hod.“, „od 8 do 15h“, „do 15:00“
+    const range = /od\s*(\d{1,2})(?:[:,.](\d{2}))?\s*(?:-|do)\s*(\d{1,2})(?:[:,.](\d{2}))?/.exec(text);
+    const from = range ? [null, range[1], range[2]] : null;
+    const to = range ? [null, range[3], range[4]] : /do\s*(\d{1,2})[:,.](\d{2})/.exec(text);
     const toDay = /Oprava\s+(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(text);
     const end = to ? `${day}T${hm(to[1], to[2])}` : toDay ? `${toDay[3]}-${toDay[2].padStart(2, "0")}-${toDay[1].padStart(2, "0")}T23:59` : `${day}T23:59`;
     if (end <= nowLocal) continue;
     out.push({
-      uid: `khp:${(/havarie\/([a-z0-9-]+)/.exec(m[1]) || [])[1] || hashKey(title)}`,
+      uid: `khp:${(/\/([a-z0-9-]+)\/?$/.exec(m[1]) || [])[1] || hashKey(title)}`,
       provider: "khp",
       src: "khp",
       utility: "voda",
-      kind: /dojde/i.test(text) && !/havári/i.test(text) ? "planovana" : "porucha",
+      kind: planned || (/dojde|proběhne/i.test(text) && !/havári/i.test(text)) ? "planovana" : "porucha",
       status: "probiha",
       place: [streets.slice(0, 3).join(", "), obec].filter(Boolean).join(" · "),
       obec: obec.trim(),
@@ -875,7 +880,11 @@ export function parseKhp(html, nowLocal) {
 }
 
 export async function loadKhp(ctx = {}) {
-  return locateByQuery(parseKhp(await fetchText(KHP_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.khp, 6, ctx.geo);
+  const now = pragueLocalNow();
+  const [a, b] = await Promise.all([fetchText(KHP_URL, { timeoutMs: 15000 }), fetchText(KHP_PLANNED_URL, { timeoutMs: 15000 })]);
+  const list = [...parseKhp(a, now), ...parseKhp(b, now, { planned: true })];
+  const seen = new Set();
+  return locateByQuery(list.filter((o) => (seen.has(o.uid) ? false : seen.add(o.uid))), ctx.prev?.khp, 6, ctx.geo);
 }
 
 // ---------- registr zdrojů ----------
