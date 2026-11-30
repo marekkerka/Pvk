@@ -157,7 +157,8 @@ function sameTown(ev, h) {
   return !/\bul\.|\bulic|\bnám\.|náměstí|\btřída\b|\btř\./.test(d);
 }
 /** Zdroj bez čísel domů (SmVaK, KHP…): stejná obec a ulice, do 3 km. */
-const normStreet = (x) => String(x || "").toLowerCase().replace(/^nám\.\s*/, "náměstí ").replace(/\s+/g, " ").trim();
+const normStreet = (x) =>
+  String(x || "").toLowerCase().replace(/(^|\s)nám\.\s*/g, "$1náměstí ").replace(/(^|\s)tř\.\s*/g, "$1třída ").replace(/\s+/g, " ").trim();
 /** „M. Pujmanové“ = „Marie Pujmanové“ (stejně jako sameStreetName v src/notify.js). */
 function sameStreetName(src, street) {
   const a = normStreet(src);
@@ -187,7 +188,7 @@ function sameHouse(a, ev, h) {
     // jen číslo popisné (ČEZ Teplárenská): stejná obec a do 5 km
     return Boolean(ev.obec) && townOf(h) === ev.obec.toLowerCase() && (!ev.centroid || distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 5000);
   }
-  if (streetOf(h.nazev).toLowerCase() !== a.s.toLowerCase()) return false;
+  if (normStreet(streetOf(h.nazev)) !== normStreet(a.s)) return false;
   if (typeof a.lat === "number") return distanceM(h, a) < 400;
   if (ev.obec && ev.obec !== "Praha" && townOf(h) !== ev.obec.toLowerCase()) return false;
   if (ev.obec === "Praha" && !inPrague(h)) return false;

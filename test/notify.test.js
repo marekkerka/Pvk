@@ -306,3 +306,12 @@ test("popis výpadku obce: adresa bez ulice, čísla „č. 26, 27“", async ()
   assert.equal(descriptionAllows("Ždírec č. 26, 27, 28, 33", { nazev: "č.p. 27, 58263 Ždírec" }), true);
   assert.equal(descriptionAllows("Ždírec č. 26, 27, 28, 33", { nazev: "č.p. 2, 58263 Ždírec" }), false);
 });
+
+test("PRE: „Jižní Nám.“ = Jižní náměstí z RÚIAN", async () => {
+  const { hitsOutage } = await import("../src/notify.js");
+  const sub = { nazev: "Jižní náměstí 948/20, Praha", plna: "Jižní náměstí 948/20, Záběhlice, 14100 Praha 4", lat: 50.04, lon: 14.47 };
+  const pre = { uid: "pre:x", utility: "elektrina", obec: "Praha", lat: null, lon: null, addresses: [{ s: "Jižní Nám.", cp: "948" }] };
+  assert.equal(hitsOutage(pre, sub), true);
+  const sub2 = { nazev: "náměstí Bratří Synků 3/7, Praha", plna: "náměstí Bratří Synků 3/7, Nusle, 14000 Praha 4", lat: 50.065, lon: 14.44 };
+  assert.equal(hitsOutage({ ...pre, addresses: [{ s: "Nám. Bratří Synků", cp: "3" }] }, sub2), true);
+});

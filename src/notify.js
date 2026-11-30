@@ -227,7 +227,9 @@ export function sameStreetName(src, street) {
 export const normStreet = (x) =>
   String(x || "")
     .toLowerCase()
-    .replace(/^nám\.\s*/, "náměstí ")
+    // „Jižní Nám.“, „nám. Míru“, „tř. Svobody“ (PRE, SmVaK) = jak je píše RÚIAN
+    .replace(/(^|\s)nám\.\s*/g, "$1náměstí ")
+    .replace(/(^|\s)tř\.\s*/g, "$1třída ")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -256,7 +258,7 @@ export function hitsOutage(o, sub) {
   if (!addrs.length) return streetLevelHit(o, sub) || townLevelHit(o, sub);
   const cp = cpOf(sub.plna || sub.nazev);
   const co = coOf(sub.plna || sub.nazev);
-  const street = streetOf(sub.nazev).toLowerCase();
+  const street = normStreet(streetOf(sub.nazev));
   if (!cp) return false;
   // bez polohy výpadku (ČEZ před geokódováním) stačí shoda obce
   const near =
@@ -274,7 +276,7 @@ export function hitsOutage(o, sub) {
       castOk &&
       (!a.c || !sub.plna || sub.plna.includes(a.c)) &&
       (a.s
-        ? street && a.s.toLowerCase() === street && (typeof a.lat !== "number" || distanceM(here, a) < 400)
+        ? street && normStreet(a.s) === street && (typeof a.lat !== "number" || distanceM(here, a) < 400)
         : // jen číslo popisné (ČEZ Teplárenská): stejná obec
           Boolean(o.obec) && subKey(sub).town === o.obec.toLowerCase()),
   );

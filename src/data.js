@@ -36,7 +36,8 @@ async function loadAllEvents(opts, reuseOther = null) {
           ];
           return list;
         }),
-        { swrMs: DATA_STALE },
+        // cron (fresh) čeká na čerstvá data – se SWR by uložil i 6–12 min stará (obnova jen na pozadí)
+        opts.swrMs ? { swrMs: DATA_STALE } : {},
       );
   const [pvk, other] = await Promise.allSettled([
     cached("events:pvk", DATA_TTL, DATA_STALE, timed(() => loadEvents(["PVK"])), opts),
@@ -50,6 +51,7 @@ async function loadAllEvents(opts, reuseOther = null) {
     otherFailed,
     value: { value: parts.flatMap((p) => p.value.value), loadMs: Math.max(...parts.map((p) => p.value.loadMs)) },
     fetchedAt: Math.min(...parts.map((p) => p.fetchedAt)),
+    pvkFetchedAt: pvk.status === "fulfilled" ? pvk.value.fetchedAt : null,
     otherFetchedAt: other.status === "fulfilled" ? other.value.fetchedAt : null,
     stale: parts.some((p) => p.stale) || pvk.status === "rejected" || other.status === "rejected",
   };
@@ -137,6 +139,7 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
       ok: true,
       fetchedAt: new Date(r.fetchedAt).toISOString(),
       otherFetchedAt: r.otherFetchedAt ? new Date(r.otherFetchedAt).toISOString() : null,
+      pvkFetchedAt: r.pvkFetchedAt ? new Date(r.pvkFetchedAt).toISOString() : null,
       ageS: Math.round((Date.now() - r.fetchedAt) / 1000),
       loadMs: r.value.loadMs,
       stale: r.stale,
@@ -239,8 +242,17 @@ export function serverTiming(data) {
   return parts.join(", ");
 }
 
-/** Všechny cisterny jako plochý seznam. */
+/** Všechny cisterny jako plochý seznam (PVK z havárií + vodárny mimo Prahu z extra.tankers). */
 export function allTankers(data) {
+  const other = (data.extra?.tankers || []).map((c) => ({
+    typ: c.typ,
+    adresa: String(c.adresa || ""),
+    instalovano: !!c.instalovano,
+    potvrzeno: null,
+    lat: c.lat ?? null,
+    lon: c.lon ?? null,
+    havarie: { adresa: null, castObce: null, mestskaCast: null, upresneni: null },
+  }));
   return data.havarie.flatMap((h) =>
     h.cisterny.map((c) => ({
       typ: c.typ,
@@ -251,5 +263,5 @@ export function allTankers(data) {
       lon: c.lon ?? null,
       havarie: { adresa: h.adresa, castObce: h.castObce, mestskaCast: h.mestskaCast, upresneni: h.upresneni },
     })),
-  );
+  ).concat(other);
 }
