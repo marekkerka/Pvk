@@ -3,7 +3,7 @@
 // uživatele. Cron je stahuje podle rozvrhu (`every` minut, `offset`), mezitím je převezme
 // z posledního uloženého stavu – kvůli limitu 50 požadavků ven a CPU na jeden běh Workeru.
 
-import { fetchJson, fetchText } from "./http.js";
+import { fetchJson, fetchText, fetchCp1250 } from "./http.js";
 import { pragueNow } from "./wfs.js";
 import { loadCezTowns, CEZ_PLANNED_WEB } from "./cez.js";
 
@@ -1623,6 +1623,61 @@ export async function loadHb(ctx = {}) {
   return locateByQuery(parseHb(await fetchText(HB_URL, { timeoutMs: 15000, accept: "text/html" }), pragueLocalNow()), ctx.prev?.hb, 3, ctx.geo);
 }
 
+// VODAKVA Karlovy Vary: strojový export z dispečinku (windows-1250), jeden odstavec na přerušení:
+// „Dne <B>30.11.2026</B> v <B>18:00</B> bude přerušena dodávka pitné vody v lokalitě <B>Verušičky (…); </B>
+//  z důvodu opravy havárie vodovodního potrubí. Předpokládané ukončení <B>30.11.2026</B> v <B>23:00</B>.“
+export const KV_URL = "https://www.vodakva.cz/data/export.htm";
+const KV_WEB = "https://www.vodakva.cz/cs/o-vode/preruseni-dodavky.html";
+export function parseKv(html, nowLocal) {
+  const out = [];
+  const dt = (d, t) => {
+    const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(d || "");
+    const h = /(\d{1,2})[:.](\d{2})/.exec(t || "");
+    return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}T${h ? `${h[1].padStart(2, "0")}:${h[2]}` : "00:00"}` : null;
+  };
+  for (const pm of html.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)) {
+    const raw = pm[1];
+    const text = cellText(raw);
+    if (!/přerušena dodávka|omezena dodávka/i.test(text)) continue;
+    const b = [...raw.matchAll(/<b>([\s\S]*?)<\/b>/gi)].map((x) => cellText(x[1]));
+    // pořadí tučných částí: datum, čas, lokalita, [datum konce, čas konce]
+    const start = dt(b[0], b[1]);
+    const endEst = b.length >= 5 ? dt(b[3], b[4]) : null;
+    if (!start) continue;
+    const reasonM = /z důvodu\s+([^.]+)\./i.exec(text.replace(/\([^)]*\)/g, ""));
+    const isFault = /havári|porucha/i.test(text);
+    if (!isFault && endEst && endEst <= nowLocal) continue; // plánovaná po konci; poruchu necháme, dokud ji hlásí
+    const locRaw = (b[2] || "").replace(/[;,]\s*$/, "").trim();
+    const note = (/\(([^)]*)\)/.exec(locRaw) || [])[1] || "";
+    const loc = locRaw.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    // „Karlovy Vary, Stará Role, ul. Pražská“ / „Verušičky“
+    const [obec, ...rest] = loc.split(/\s*,\s*/);
+    const streets = rest.map((x) => x.replace(/^ul(?:ice|\.)\s*/i, "").trim()).filter((x) => /^[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/.test(x));
+    out.push(
+      smallWater({
+        uid: `kv:${hashKey(`${start}|${loc}`)}`,
+        provider: "vodakva",
+        src: "kv",
+        kind: isFault ? "porucha" : "planovana",
+        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+        obec,
+        streets,
+        start,
+        endEst,
+        description: [reasonM ? `Důvod: ${reasonM[1].trim()}` : "", note].filter(Boolean).join(" – ").slice(0, 400) || null,
+        company: "Vodárny a kanalizace Karlovy Vary",
+        sourceUrl: KV_WEB,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+        geoNear: [50.23, 12.87],
+      }),
+    );
+  }
+  return out;
+}
+export async function loadKv(ctx = {}) {
+  return locateByQuery(parseKv(await fetchCp1250(KV_URL), pragueLocalNow()), ctx.prev?.kv, 3, ctx.geo);
+}
+
 export async function loadSpvs(ctx = {}) {
   return locateByQuery(parseSpvs(await fetchJson(SPVS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.spvs, 4, ctx.geo);
 }
@@ -1662,6 +1717,7 @@ export const SOURCES = [
   { key: "rychnov", name: "Vodovody a kanalizace Rychnov nad Kněžnou", nameEn: "Rychnov nad Kněžnou water company", utility: "voda", providers: ["vakrk"], every: 20, offset: 8, load: loadRychnov, url: "https://vakrk.cz/" },
   { key: "nachod", name: "Vodovody a kanalizace Náchod", nameEn: "Náchod water company", utility: "voda", providers: ["vakna"], every: 10, offset: 6, load: loadNachod, url: NACHOD_URL },
   { key: "prerov", name: "Vodovody a kanalizace Přerov", nameEn: "Přerov water company", utility: "voda", providers: ["vakprerov"], every: 20, offset: 14, load: loadPrerov, url: PREROV_URL },
+  { key: "kv", name: "Vodárny a kanalizace Karlovy Vary (VODAKVA)", nameEn: "Karlovy Vary water company (VODAKVA)", utility: "voda", providers: ["vodakva"], every: 10, offset: 6, load: loadKv, url: KV_WEB },
   { key: "hb", name: "Vodovody a kanalizace Havlíčkův Brod", nameEn: "Havlíčkův Brod water company", utility: "voda", providers: ["vakhb"], every: 20, offset: 16, load: loadHb, url: HB_URL },
   { key: "bv", name: "Vodovody a kanalizace Břeclav", nameEn: "Břeclav water company", utility: "voda", providers: ["vakbv"], every: 20, offset: 6, load: loadBv, url: "https://www.vak-bv.cz/" },
   { key: "pce", name: "Vodovody a kanalizace Pardubice", nameEn: "Pardubice water company", utility: "voda", providers: ["vakpce"], every: 10, offset: 2, load: loadPce, url: PCE_URL },

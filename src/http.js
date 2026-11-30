@@ -23,6 +23,28 @@ export async function fetchText(url, { timeoutMs = 15000, accept = "text/html,ap
   }
 }
 
+// windows-1250 (starší české weby): bajty 0x80–0xFF -> Unicode (TextDecoder ho ve Workers nemusí umět)
+const CP1250 = [8364,65533,8218,65533,8222,8230,8224,8225,65533,8240,352,8249,346,356,381,377,65533,8216,8217,8220,8221,8226,8211,8212,65533,8482,353,8250,347,357,382,378,160,711,728,321,164,260,166,167,168,169,350,171,172,173,174,379,176,177,731,322,180,181,182,183,184,261,351,187,317,733,318,380,340,193,194,258,196,313,262,199,268,201,280,203,282,205,206,270,272,323,327,211,212,336,214,215,344,366,218,368,220,221,354,223,341,225,226,259,228,314,263,231,269,233,281,235,283,237,238,271,273,324,328,243,244,337,246,247,345,367,250,369,252,253,355,729];
+export function decodeCp1250(bytes) {
+  let out = "";
+  for (const b of new Uint8Array(bytes)) out += String.fromCharCode(b < 0x80 ? b : CP1250[b - 0x80]);
+  return out;
+}
+/** Stránka v kódování windows-1250. */
+export async function fetchCp1250(url, { timeoutMs = 15000 } = {}) {
+  SUBREQ++;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    // gzip: VODAKVA (server ATS) nekomprimovanou odpověď nedokončí a spojení visí
+    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "text/html", "Accept-Encoding": "gzip" }, signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status} pro ${url}`);
+    return decodeCp1250(await res.arrayBuffer());
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchJson(url, opts) {
   const text = await fetchText(url, opts);
   try {

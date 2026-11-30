@@ -99,7 +99,7 @@ export function outageRowHtml(ev, lang = "cs") {
 
 const EXTRA_ICON = { voda: "drop-off", teplo: "flame", elektrina: "bolt", plyn: "flame" };
 const EXTRA_NAME = { voda: ["Voda", "Water"], teplo: ["Teplo", "Heating"], elektrina: ["Elektřina", "Power"], plyn: ["Plyn", "Gas"] };
-const EXTRA_WHO = { cezd: "ČEZ Distribuce", vakhb: "VaK Havlíčkův Brod", vakbv: "VaK Břeclav", vakpce: "VAK Pardubice", spvs: "ŠPVS", vakkm: "VaK Kroměříž", vakmb: "VaK Mladá Boleslav", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", vakvyskov: "VaK Vyškov", vakrk: "VaK Rychnov", vakna: "VaK Náchod", vakprerov: "VaK Přerov", pre: "PREdistribuce", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
+const EXTRA_WHO = { cezd: "ČEZ Distribuce", vodakva: "VODAKVA", vakhb: "VaK Havlíčkův Brod", vakbv: "VaK Břeclav", vakpce: "VAK Pardubice", spvs: "ŠPVS", vakkm: "VaK Kroměříž", vakmb: "VaK Mladá Boleslav", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", vakvyskov: "VaK Vyškov", vakrk: "VaK Rychnov", vakna: "VaK Náchod", vakprerov: "VaK Přerov", pre: "PREdistribuce", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
 
 /** Řádek výpadku z dalších zdrojů (teplo, elektřina, vodárny s vlastním zdrojem). */
 export function extraRowHtml(o, lang = "cs") {
