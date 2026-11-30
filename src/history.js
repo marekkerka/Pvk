@@ -131,7 +131,14 @@ export async function recordHistory(db, data, now = new Date()) {
 
   // --- výluky (WFS) – všechny, i starší, které WFS ještě drží ---
   if (fresh(data.sources?.events)) {
-    const events = data.rawEvents || data.events;
+    // WFS některých vodáren (VZ) drží stejnou výluku víckrát pod různými hlášenkami – necháme nejnovější
+    const bySig = new Map();
+    for (const ev of data.rawEvents || data.events) {
+      const sig = [ev.zdroj, ev.kind, ev.start, ev.end, ev.addresses.length, JSON.stringify(eventStreets(ev))].join("|");
+      const prev = bySig.get(sig);
+      if (!prev || Number(ev.hlasenka || 0) > Number(prev.hlasenka || 0)) bySig.set(sig, ev);
+    }
+    const events = [...bySig.values()];
     // klíč = číslo hlášenky (id ve WFS se při přegenerování mění)
     const current = new Set(data.events.map(veoliaKey));
     const ids = [...new Set(events.map(veoliaKey))];
