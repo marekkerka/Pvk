@@ -47,6 +47,15 @@ const tankerIcon = (installed) =>
     iconAnchor: [15, 15],
     popupAnchor: [0, -14],
   });
+const utilIconCache = {};
+const utilIcon = (u, planned) =>
+  (utilIconCache[u + planned] ||= L.divIcon({
+    className: "",
+    html: `<div class="map-ic util ${planned ? "plan" : "out"}">${ic(UTIL[u]?.icon || "alert")}</div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -12],
+  }));
 const homeIcon = L.divIcon({ className: "", html: `<div class="map-ic home">${ic("pin")}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
 
 // ---------- pomocné ----------
@@ -209,10 +218,17 @@ function renderMap() {
   if (!state.data) return;
 
   for (const ev of state.data.events) {
+    if (state.utility !== "all" && utilOf(ev) !== state.utility) continue;
     const planned = ev.kind === "planovana";
     const color = planned ? css("--plan") || "#a35c00" : css("--out") || "#c4352b";
     const target = planned ? layers.planned : layers.events;
     const popup = eventPopup(ev);
+    // proud a teplo: jedna značka s ikonou služby (adresy jsou v detailu)
+    if (utilOf(ev) !== "voda") {
+      const at = ev.centroid || (ev.addresses[0] && [ev.addresses[0].lat, ev.addresses[0].lon]);
+      if (at) L.marker(at, { icon: utilIcon(utilOf(ev), planned), zIndexOffset: planned ? 0 : 500 }).bindPopup(`<strong>${esc(eventPlace(ev))}</strong><br>${popup}`).addTo(target);
+      continue;
+    }
     for (const poly of ev.polygons) {
       L.polygon(poly, { color, weight: 2, fillOpacity: 0.25 }).bindPopup(popup).addTo(target);
     }
@@ -987,6 +1003,7 @@ document.addEventListener("click", (e) => {
     state.utility = uc.dataset.util;
     state.showAll = false;
     renderOutages();
+    renderMap();
   }
   if (e.target.closest("[data-show-all]")) {
     state.showAll = true;

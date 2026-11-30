@@ -299,3 +299,5 @@ footer nav a { font-weight: 650; }
 .chips .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .chips .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .row-note { margin-top: 2px; }
+.map-ic.util { width: 26px; height: 26px; } .map-ic.util .ic { width: 14px; height: 14px; }
+.map-ic.util.out { background: var(--out); } .map-ic.util.plan { background: var(--plan); }
