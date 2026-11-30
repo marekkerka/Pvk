@@ -111,7 +111,7 @@ function fmtTime(iso) {
   const [d, t] = iso.split("T");
   const [y, mo, da] = d.split("-");
   const time = t && t !== "00:00" ? t : "";
-  if (EN) return `${Number(da)} ${new Date(Date.UTC(y, mo - 1, da)).toLocaleDateString("en-GB", { timeZone: "UTC", month: "short" })} ${time}`.trim();
+  if (EN) return `${Number(da)} ${MONTHS_EN[Number(mo) - 1]} ${time}`.trim();
   return `${Number(da)}. ${Number(mo)}. ${time}`.trim();
 }
 function navUrl(lat, lon) {
@@ -127,13 +127,18 @@ function placeLinks(h) {
   return `<a href="${base}/${mc}/">${esc(h.mestskaCast)}</a>${h.castObce ? `, <a href="${base}/${mc}/${slugify(h.castObce)}/">${esc(h.castObce)}</a>` : ""}`;
 }
 /** Pražský čas „YYYY-MM-DDTHH:MM“ (stejný formát jako konec výluky). */
+// pražský čas „YYYY-MM-DDTHH:MM“; formátovač je drahý na vytvoření a hodnota se mění jen po minutě
+let PRAGUE_FMT = null;
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+let DAY_FMT = null;
+let PRAGUE_NOW = { at: 0, v: "" };
 function pragueNow() {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(new Date())
-      .map((x) => [x.type, x.value]),
-  );
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  const now = Date.now();
+  if (now - PRAGUE_NOW.at < 15000) return PRAGUE_NOW.v;
+  PRAGUE_FMT ||= new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const p = Object.fromEntries(PRAGUE_FMT.formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+  PRAGUE_NOW = { at: now, v: `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` };
+  return PRAGUE_NOW.v;
 }
 
 /** „Moje poloha“ nemá adresu – porovnáváme vzdálenost (stejně jako server, 40 m). */
@@ -496,7 +501,8 @@ function renderOutages() {
     if (d === today) return T("Dnes", "Today");
     if (d === tomorrow) return T("Zítra", "Tomorrow");
     const dt = new Date(d + "T12:00:00Z");
-    return dt.toLocaleDateString(EN ? "en-GB" : "cs-CZ", { timeZone: "UTC", weekday: "long", day: "numeric", month: EN ? "short" : "numeric" });
+    DAY_FMT ||= new Intl.DateTimeFormat(EN ? "en-GB" : "cs-CZ", { timeZone: "UTC", weekday: "long", day: "numeric", month: EN ? "short" : "numeric" });
+    return DAY_FMT.format(dt);
   };
   el.innerHTML =
     shown
