@@ -175,7 +175,14 @@ const HOME = {
 export function enhanceIndex(response, { origin, data, env, lang = "cs", towns = [] }) {
   const H = HOME[lang];
   const self = lang === "en" ? `${origin}/en/` : `${origin}/`;
+  // ověření ve vyhledávačích (Google Search Console, Seznam Webmaster, Bing) – kódy z proměnných Workeru
+  const verify = [
+    env?.GOOGLE_SITE_VERIFICATION && `<meta name="google-site-verification" content="${esc(env.GOOGLE_SITE_VERIFICATION)}" />`,
+    env?.SEZNAM_WMT && `<meta name="seznam-wmt" content="${esc(env.SEZNAM_WMT)}" />`,
+    env?.BING_MSVALIDATE && `<meta name="msvalidate.01" content="${esc(env.BING_MSVALIDATE)}" />`,
+  ].filter(Boolean);
   const head = [
+    ...verify,
     `<link rel="canonical" href="${self}" />`,
     `<link rel="alternate" hreflang="cs" href="${origin}/" /><link rel="alternate" hreflang="en" href="${origin}/en/" /><link rel="alternate" hreflang="x-default" href="${origin}/" />`,
     `<meta property="og:type" content="website" />`,

@@ -244,6 +244,9 @@ async function route(request, env, ctx) {
   if (path === "/llms.txt") return llmsTxt(origin);
   if (path === "/openapi.json" || path === "/.well-known/openapi.json") return openApi(origin);
   if (path === "/robots.txt") return robotsTxt(origin);
+  // ověřovací soubory vyhledávačů (kód v proměnné Workeru)
+  if (env.SEZNAM_WMT && path === `/seznam-wmt-${env.SEZNAM_WMT}.txt`) return new Response(env.SEZNAM_WMT, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  if (env.GOOGLE_SITE_FILE && path === `/${env.GOOGLE_SITE_FILE}.html`) return new Response(`google-site-verification: ${env.GOOGLE_SITE_FILE}.html`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 
   if (env.INDEXNOW_KEY && path === `/${env.INDEXNOW_KEY}.txt`) {
     return new Response(env.INDEXNOW_KEY, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
