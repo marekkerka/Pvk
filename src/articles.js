@@ -32,6 +32,7 @@ const PROVIDER = {
   vakvyskov: { cs: "Vodovody a kanalizace Vyškov", en: "Vyškov water company", short: "VaK Vyškov" },
   vakrk: { cs: "Vodovody a kanalizace Rychnov nad Kněžnou", en: "Rychnov nad Kněžnou water company", short: "VaK Rychnov" },
   vakprerov: { cs: "Vodovody a kanalizace Přerov", en: "Přerov water company", short: "VaK Přerov" },
+  vakbv: { cs: "Vodovody a kanalizace Břeclav", en: "Břeclav water company", short: "VaK Břeclav" },
   vakpce: { cs: "Vodovody a kanalizace Pardubice", en: "Pardubice water company", short: "VAK Pardubice" },
   spvs: { cs: "Šumperská provozní vodohospodářská", en: "Šumperk water company", short: "ŠPVS" },
   vakkm: { cs: "Vodovody a kanalizace Kroměříž", en: "Kroměříž water company", short: "VaK Kroměříž" },

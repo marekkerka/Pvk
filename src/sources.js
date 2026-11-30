@@ -1536,6 +1536,52 @@ export async function loadPce(ctx = {}) {
   return locateByQuery(out, ctx.prev?.pce, 3, ctx.geo);
 }
 
+// VaK Břeclav: příspěvky WordPressu (REST API); oznámení o přerušení s obcemi v titulku a termínem v textu
+export const BV_URL = "https://www.vak-bv.cz/wp-json/wp/v2/posts?per_page=15&_fields=id,date,link,title,content";
+export function parseBv(posts, nowLocal) {
+  const out = [];
+  for (const p of Array.isArray(posts) ? posts : []) {
+    const title = decode(p.title?.rendered || "");
+    const text = cellText(p.content?.rendered || "");
+    if (!/přeruš|odstávk|porucha|havári/i.test(title) || /akci[íi]|úpis|výkaz/i.test(title)) continue;
+    const tm = timesFromText(text);
+    if (!tm || tm.end <= nowLocal) continue;
+    // „Oznámení o přerušení dodávky vody – Týnec, Tvrdonice, Kostice, Lanžhot“ / „Porucha v Břeclavi na ul. Na Pěšině“
+    const after = (/[–-]\s*(.+)$/.exec(title) || [])[1] || "";
+    const towns = after
+      .split(/\s*,\s*|\s+a\s+/)
+      .map((x) => x.trim())
+      .filter((x) => /^[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/.test(x) && x.length < 40);
+    const ulRe = /\bul(?:ice|\.)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^,.\d]+?)(?=\s+(?:dne|došlo|od|v|ve)\b|[,.\d]|$)/;
+    const street = (ulRe.exec(title) || ulRe.exec(text) || [])[1]?.trim();
+    const list = towns.length ? towns : [/Břeclavi?/.test(title) ? "Břeclav" : null].filter(Boolean);
+    for (const obec of list) {
+      out.push(
+        smallWater({
+          uid: `bv:${p.id}:${hashKey(obec)}`,
+          provider: "vakbv",
+          src: "bv",
+          kind: /porucha|havári/i.test(title) ? "porucha" : "planovana",
+          place: [towns.length ? "" : street, obec].filter(Boolean).join(" · "),
+          obec,
+          streets: !towns.length && street ? [street] : [],
+          start: tm.start,
+          endEst: tm.end,
+          description: text.slice(0, 400) || null,
+          company: "Vodovody a kanalizace Břeclav",
+          sourceUrl: p.link || "https://www.vak-bv.cz/",
+          geoQuery: !towns.length && street ? `${street}, ${obec}` : obec,
+          geoNear: [48.76, 16.88],
+        }),
+      );
+    }
+  }
+  return out;
+}
+export async function loadBv(ctx = {}) {
+  return locateByQuery(parseBv(await fetchJson(BV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.bv, 4, ctx.geo);
+}
+
 export async function loadSpvs(ctx = {}) {
   return locateByQuery(parseSpvs(await fetchJson(SPVS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.spvs, 4, ctx.geo);
 }
@@ -1575,6 +1621,7 @@ export const SOURCES = [
   { key: "rychnov", name: "Vodovody a kanalizace Rychnov nad Kněžnou", nameEn: "Rychnov nad Kněžnou water company", utility: "voda", providers: ["vakrk"], every: 20, offset: 8, load: loadRychnov, url: "https://vakrk.cz/" },
   { key: "nachod", name: "Vodovody a kanalizace Náchod", nameEn: "Náchod water company", utility: "voda", providers: ["vakna"], every: 10, offset: 6, load: loadNachod, url: NACHOD_URL },
   { key: "prerov", name: "Vodovody a kanalizace Přerov", nameEn: "Přerov water company", utility: "voda", providers: ["vakprerov"], every: 20, offset: 14, load: loadPrerov, url: PREROV_URL },
+  { key: "bv", name: "Vodovody a kanalizace Břeclav", nameEn: "Břeclav water company", utility: "voda", providers: ["vakbv"], every: 20, offset: 6, load: loadBv, url: "https://www.vak-bv.cz/" },
   { key: "pce", name: "Vodovody a kanalizace Pardubice", nameEn: "Pardubice water company", utility: "voda", providers: ["vakpce"], every: 10, offset: 2, load: loadPce, url: PCE_URL },
   { key: "spvs", name: "Šumperská provozní vodohospodářská", nameEn: "Šumperk water company (ŠPVS)", utility: "voda", providers: ["spvs"], every: 10, offset: 4, load: loadSpvs, url: SPVS_WEB },
   { key: "km", name: "Vodovody a kanalizace Kroměříž", nameEn: "Kroměříž water company", utility: "voda", providers: ["vakkm"], every: 10, offset: 8, load: loadKm, url: KM_URL },

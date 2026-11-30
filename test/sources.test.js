@@ -373,3 +373,16 @@ test("VAK Pardubice: odkazy ze sekce aktuálních informací a článek s ustál
   assert.match(o.description, /^Oznamujeme/);
   assert.equal(parsePceArticle(html, "/novinky/upozorneni-181", "2026-12-01T00:00"), null); // skončilo
 });
+
+test("VaK Břeclav: oznámení s obcemi v titulku, akcie a úpis se přeskočí", async () => {
+  const { parseBv } = await import("../src/sources.js");
+  const posts = [
+    { id: 1, link: "https://www.vak-bv.cz/x", title: { rendered: "Oznámení o přerušení dodávky vody &#8211; Týnec, Tvrdonice a Lanžhot" }, content: { rendered: "<p>V úterý 8.12.2026 bude přerušena dodávka vody. Předpokládaná doba odstávky vody je od 11:00 hod. do 20:00 hod.</p>" } },
+    { id: 2, title: { rendered: "Oznámení o přednostním právu a veřejné nabídce na úpis akcií k 30.10.2026" }, content: { rendered: "" } },
+    { id: 3, title: { rendered: "Porucha v Břeclavi na ul. Na Pěšině" }, content: { rendered: "<p>dne 13.10.2026 přerušena dodávka</p>" } },
+  ];
+  const l = parseBv(posts, "2026-12-01T00:00");
+  assert.deepEqual(l.map((o) => [o.obec, o.start, o.endEst, o.kind]), [["Týnec", "2026-12-08T11:00", "2026-12-08T20:00", "planovana"], ["Tvrdonice", "2026-12-08T11:00", "2026-12-08T20:00", "planovana"], ["Lanžhot", "2026-12-08T11:00", "2026-12-08T20:00", "planovana"]]);
+  const p = parseBv([posts[2]], "2026-10-13T08:00");
+  assert.deepEqual([p[0].obec, p[0].streets, p[0].kind], ["Břeclav", ["Na Pěšině"], "porucha"]);
+});
