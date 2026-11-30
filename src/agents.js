@@ -6,7 +6,7 @@
 
 import { getData, allTankers } from "./data.js";
 import { searchAddresses, normalizeQuery } from "./wfs.js";
-import { distanceM, hitsAddress } from "./notify.js";
+import { distanceM, hitsAddress, hitsOutage } from "./notify.js";
 import { findAddress } from "./ruian.js";
 
 // pokrytí počítá index.js (potřebuje data a D1); nastaví se při startu, aby nevznikl cyklický import
@@ -59,6 +59,14 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     const item = { typ: KIND_LABEL[ev.kind] || ev.kind, provozovatel: ev.zdroj, od: ev.start, do: ev.end, nahradniZasobovani: ev.nzv, hlaseni: ev.hlasenka };
     (ev.kind === "planovana" ? planned : running).push(item);
   }
+  // další zdroje: vodárny s vlastním zdrojem, teplo, elektřina
+  const ostatniSluzby = [];
+  for (const o of data.extra?.outages || []) {
+    if (!hitsOutage(o, addr)) continue;
+    const item = { sluzba: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, typ: o.kind, stav: o.status, provozovatel: o.provider, od: o.start, do: o.endEst, popis: o.description || null, zdroj: o.sourceUrl };
+    if (o.utility === "voda") (o.status === "planovana" ? planned : running).push({ typ: o.status === "planovana" ? KIND_LABEL.planovana : KIND_LABEL.probiha, provozovatel: o.provider, od: o.start, do: o.endEst, nahradniZasobovani: Boolean(o.relief?.nahradniZasobovani) });
+    else ostatniSluzby.push(item);
+  }
   const street = addr.nazev.replace(/\s+\d+[a-zA-Z]?,.*$/, "");
   const streetAffected = data.events.some(
     (ev) => ev.kind !== "planovana" && ev.addresses.some((a) => a.adresa.startsWith(street + " ") && a.adresa !== addr.nazev),
@@ -91,8 +99,10 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     planovaneVyluky: planned,
     jineAdresyVUliciBezVody: streetAffected,
     nejblizsiCisterny: tankers,
+    // teplo (Veolia Energie, Pražská teplárenská) a elektřina (PREdistribuce): výpadky na této adrese
+    ostatniSluzby,
     poznamka:
-      "Neoficiální údaje z PVK a z mapy havárií a výluk Veolie. Časy jsou místní čas. Cisterna typu Rozvoz objíždí okolí, adresa je orientační. Závazné jsou informace vašeho vodárenského provozovatele.",
+      "Neoficiální údaje z PVK, mapy havárií a výluk Veolie, dalších vodáren (BVK, OVAK, VAS, SčVK, Vodárna Plzeň), Veolia Energie a PREdistribuce. Časy jsou místní čas. Cisterna typu Rozvoz objíždí okolí, adresa je orientační. Závazné jsou informace vašeho vodárenského provozovatele.",
     zdroje: data.sources,
   };
 }

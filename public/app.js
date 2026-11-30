@@ -659,7 +659,7 @@ async function postSubscribe(payload) {
   const res = await fetch("/api/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...payload, nazev: h.nazev, lat: h.lat, lon: h.lon, lang: LANG }),
+    body: JSON.stringify({ ...payload, nazev: h.nazev, plna: h.plna, lat: h.lat, lon: h.lon, lang: LANG }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);

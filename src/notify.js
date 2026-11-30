@@ -39,15 +39,37 @@ export function fmtTime(iso) {
   return `${Number(da)}. ${Number(mo)}.${t && t !== "00:00" ? ` ${t}` : ""}`;
 }
 
+/** „2026-11-26T15:00“ -> „26 Nov 15:00“ */
+function fmtTimeEn(iso) {
+  if (!iso) return "not given";
+  const [d, t] = iso.split("T");
+  const [y, mo, da] = d.split("-").map(Number);
+  const mon = new Date(Date.UTC(y, mo - 1, da)).toLocaleDateString("en-GB", { timeZone: "UTC", month: "short" });
+  return `${da} ${mon}${t && t !== "00:00" ? ` ${t}` : ""}`;
+}
+const fmtT = (lang, iso) => (lang === "en" ? fmtTimeEn(iso) : fmtTime(iso));
+
 /** Texty podle druhu události (zákal a nepitná voda nejsou výpadek dodávky). */
 const KIND_TEXT = {
-  probiha: { title: "🚱 Bez vody", what: "přerušení dodávky vody" },
-  zakal: { title: "⚠️ Zakalená voda", what: "zákal vody (voda teče, ale může být zakalená)" },
-  nepitna: { title: "⚠️ Nepitná voda", what: "nepitnou vodu (nepoužívejte ji k pití ani vaření)" },
+  probiha: { title: "🚱 Bez vody", what: "přerušení dodávky vody", en: { title: "🚱 No water", what: "a water supply interruption" } },
+  zakal: { title: "⚠️ Zakalená voda", what: "zákal vody (voda teče, ale může být zakalená)", en: { title: "⚠️ Cloudy water", what: "cloudy water (it flows but may be cloudy)" } },
+  nepitna: { title: "⚠️ Nepitná voda", what: "nepitnou vodu (nepoužívejte ji k pití ani vaření)", en: { title: "⚠️ Non-drinkable water", what: "non-drinkable water (do not drink or cook with it)" } },
+};
+const kindText = (kind, lang) => {
+  const k = KIND_TEXT[kind] || KIND_TEXT.probiha;
+  return lang === "en" ? k.en : k;
+};
+
+/** Ostatní služby: titulky a tvary slov. */
+const UTIL_TEXT = {
+  teplo: { off: "🔥 Bez tepla", back: "✅ Teplo by mělo být zpět", gen: "tepla", en: { off: "🔥 No heating", back: "✅ Heating should be back", noun: "heating" } },
+  "tepla-voda": { off: "🚿 Bez teplé vody", back: "✅ Teplá voda by měla téct", gen: "teplé vody", en: { off: "🚿 No hot water", back: "✅ Hot water should be back", noun: "hot water" } },
+  elektrina: { off: "⚡ Bez proudu", back: "✅ Proud by měl být zpět", gen: "elektřiny", en: { off: "⚡ Power outage", back: "✅ Power should be back", noun: "power" } },
+  plyn: { off: "🔥 Bez plynu", back: "✅ Plyn by měl být zpět", gen: "plynu", en: { off: "🔥 No gas", back: "✅ Gas should be back", noun: "gas" } },
 };
 
 /** Konec výluky do věty: „konec 26. 11. 15:00“ / „konec zatím neuvedený“. */
-const endText = (iso) => (iso ? fmtTime(iso) : "zatím neuvedený");
+const endText = (iso, lang = "cs") => (iso ? fmtT(lang, iso) : lang === "en" ? "not given yet" : "zatím neuvedený");
 
 const cleanAddr = (s) => String(s || "").replace(/^P\d+,\s*/, "");
 
@@ -57,7 +79,7 @@ function randomString(len) {
   return [...bytes].map((b) => alphabet[b % alphabet.length]).join("");
 }
 
-export function newSubscription({ nazev, lat, lon, origin, channel = "push", email = null, subscription = null, lang = "cs" }) {
+export function newSubscription({ nazev, plna = null, lat, lon, origin, channel = "push", email = null, subscription = null, lang = "cs" }) {
   return {
     lang: lang === "en" ? "en" : "cs",
     id: randomString(12),
@@ -69,6 +91,7 @@ export function newSubscription({ nazev, lat, lon, origin, channel = "push", ema
     // push povolil uživatel v prohlížeči, ntfy téma zná jen on; e-mail se potvrzuje (double opt-in)
     confirmed: channel !== "email",
     nazev,
+    plna,
     lat,
     lon,
     origin,
@@ -85,7 +108,7 @@ export async function sendNotification(env, sub, msg) {
   if (sub.channel === "push") {
     const url = msg.lat
       ? `https://www.google.com/maps/dir/?api=1&destination=${msg.lat},${msg.lon}&travelmode=walking`
-      : `${sub.origin || ""}/`;
+      : `${sub.origin || ""}${sub.lang === "en" ? "/en/" : "/"}`;
     return sendPush(env, sub.subscription, { title: msg.title, body: msg.message, url, tag: `${sub.id}-${msg.tags?.[0] || "info"}` }, { urgency: msg.priority >= 4 ? "high" : "normal" });
   }
   if (sub.channel === "email") {
@@ -95,8 +118,44 @@ export async function sendNotification(env, sub, msg) {
   return sendNtfy(sub, msg);
 }
 
-/** Kdo výpadek hlásí (do vět): „PVK“, jinak obecně „vodárna“. */
-export const who = (zdroj) => (zdroj === "PVK" || !zdroj ? "PVK" : "Vodárna");
+const WHO = { PVK: "PVK", pvk: "PVK", bvk: "BVK", ovak: "OVAK", vas: "VAS", SCVK: "SčVK", VP: "Vodárna Plzeň", pre: "PRE", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
+/** Kdo výpadek hlásí (do vět): „PVK“, „BVK“…, jinak obecně „vodárna“. */
+export const who = (zdroj, lang = "cs") => (!zdroj ? "PVK" : WHO[zdroj] || (lang === "en" ? "The water company" : "Vodárna"));
+
+/** „Chorvatská 1398/15, Vinohrady, …“ -> „Chorvatská“ */
+export const streetOf = (nazev) =>
+  String(nazev || "")
+    .replace(/,.*$/, "")
+    .replace(/\s+(č\.\s*p\.\s*)?\d+(\/\d+\w*)?[a-zA-Z]?$/, "")
+    .trim();
+/** Číslo popisné z adresy: „Chorvatská 1398/15, …“ -> „1398“ */
+export const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null;
+const inPrague = (p) => p.lat > 49.94 && p.lat < 50.18 && p.lon > 14.22 && p.lon < 14.71;
+
+/**
+ * Týká se výpadek z dalších zdrojů (teplo, elektřina, vodárny s vlastním zdrojem) adresy?
+ * Bod adresy do 12 m (poloha do 40 m), jinak shoda ulice a č. p. v okolí (do 5 km od výpadku).
+ */
+export function hitsOutage(o, sub) {
+  const here = { lat: sub.lat, lon: sub.lon };
+  const point = !sub.nazev || sub.nazev === "Moje poloha";
+  const addrs = o.addresses || [];
+  if (addrs.some((a) => typeof a.lat === "number" && distanceM(here, a) < (point ? 40 : 12))) return true;
+  if (point) return false;
+  const cp = cpOf(sub.plna || sub.nazev);
+  const street = streetOf(sub.nazev).toLowerCase();
+  if (!cp || !street) return false;
+  const near = typeof o.lat === "number" ? distanceM(here, { lat: o.lat, lon: o.lon }) < 5000 : o.obec === "Praha" && inPrague(here);
+  if (!near) return false;
+  return addrs.some(
+    (a) =>
+      a.cp === cp &&
+      a.s &&
+      a.s.toLowerCase() === street &&
+      (typeof a.lat !== "number" || distanceM(here, a) < 400) &&
+      (!o.castObce || !sub.plna || sub.plna.includes(o.castObce)),
+  );
+}
 
 /**
  * Týká se událost adresy? Přesná shoda názvu (adresa z vrstvy Veolie), jinak bod adresy do 12 m
@@ -131,41 +190,105 @@ export function computeState(sub, data) {
   }
   tankers.sort((a, b) => a.dist - b.dist);
 
-  return { running, planned, tankers };
+  // další zdroje: vodárny s vlastním zdrojem doplní vodu, ostatní služby zvlášť podle uid
+  const util = {};
+  for (const o of data.extra?.outages || []) {
+    if (!hitsOutage(o, sub)) continue;
+    if (o.utility === "voda") {
+      if (o.status === "planovana") planned.push({ id: o.uid, start: o.start, end: o.endEst, zdroj: o.provider });
+      else if (!running) running = { id: o.uid, end: o.endEst, nzv: Boolean(o.relief?.nahradniZasobovani), kind: "probiha", zdroj: o.provider };
+      continue;
+    }
+    util[o.uid] = { u: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, status: o.status, start: o.start, end: o.endEst, zdroj: o.provider };
+  }
+
+  return { running, planned, tankers, util };
 }
 
-function tankerLine(t) {
-  return `${t.adresa} (${t.instalovano ? "na místě" : "na cestě"}, ${fmtDist(t.dist)})`;
+function tankerLine(t, lang = "cs") {
+  return lang === "en" ? `${t.adresa} (${t.instalovano ? "on site" : "on the way"}, ${fmtDist(t.dist).replace(",", ".")})` : `${t.adresa} (${t.instalovano ? "na místě" : "na cestě"}, ${fmtDist(t.dist)})`;
 }
 
-/** Porovná předchozí a nový stav a vrátí seznam zpráv k odeslání. */
+/** Zprávy o teple, elektřině a plynu (podle uid výpadku). */
+function utilMessages(sub, prev, cur, name, en) {
+  const msgs = [];
+  if (!prev.util) return msgs; // první běh s touto funkcí: jen si zapamatovat stav
+  const L = (cs, e) => (en ? e : cs);
+  for (const [id, o] of Object.entries(cur.util || {})) {
+    const p = prev.util[id];
+    const t = UTIL_TEXT[o.u] || UTIL_TEXT.elektrina;
+    const w = who(o.zdroj, en ? "en" : "cs");
+    if (o.status === "planovana") {
+      if (!p)
+        msgs.push({
+          title: `📅 ${L(`Plánovaná odstávka ${t.gen}`, `Planned ${t.en.noun} shutdown`)}: ${name}`,
+          message: L(`${w} plánuje přerušení dodávky ${t.gen} od ${fmtTime(o.start)} do ${fmtTime(o.end)}.`, `${w} plans to cut ${t.en.noun} from ${fmtTimeEn(o.start)} to ${fmtTimeEn(o.end)}.`),
+          tags: ["calendar"],
+          priority: 3,
+        });
+      continue;
+    }
+    if (!p) {
+      msgs.push({
+        title: `${L(t.off, t.en.off)}: ${name}`,
+        message: L(`${w} hlásí přerušení dodávky ${t.gen}, předpokládaný konec ${endText(o.end)}.`, `${w} reports a ${t.en.noun} outage, estimated end ${endText(o.end, "en")}.`),
+        tags: ["warning"],
+        priority: 4,
+      });
+    } else if (p.status === "probiha" && p.end !== o.end && o.end) {
+      msgs.push({
+        title: `⏱️ ${L("Nový odhad konce", "New estimated end")}: ${name}`,
+        message: L(`${w} teď uvádí konec ${fmtTime(o.end)} (dříve ${fmtTime(p.end)}).`, `${w} now says ${fmtTimeEn(o.end)} (previously ${fmtTimeEn(p.end)}).`),
+        tags: ["hourglass"],
+        priority: 3,
+      });
+    }
+  }
+  for (const [id, p] of Object.entries(prev.util)) {
+    if (cur.util?.[id] || p.status !== "probiha") continue;
+    const t = UTIL_TEXT[p.u] || UTIL_TEXT.elektrina;
+    msgs.push({
+      title: `${L(t.back, t.en.back)}: ${name}`,
+      message: L(`Výpadek už není v přehledu (${who(p.zdroj)}).`, `The outage is no longer listed by ${who(p.zdroj, "en")}.`),
+      tags: ["white_check_mark"],
+      priority: 3,
+    });
+  }
+  return msgs;
+}
+
+/** Porovná předchozí a nový stav a vrátí seznam zpráv k odeslání (česky, nebo anglicky podle odběru). */
 export function diffStates(sub, prev, cur) {
   const msgs = [];
-  const name = sub.nazev && sub.nazev !== "Moje poloha" ? sub.nazev.replace(/, Praha$/, "") : "vaše poloha";
+  const en = sub.lang === "en";
+  const lang = en ? "en" : "cs";
+  const L = (cs, e) => (en ? e : cs);
+  const name = sub.nazev && sub.nazev !== "Moje poloha" ? sub.nazev.replace(/, Praha$/, "") : L("vaše poloha", "your location");
 
   // výluka na adrese
   if (!prev.running && cur.running) {
     const near = cur.tankers[0];
-    const k = KIND_TEXT[cur.running.kind] || KIND_TEXT.probiha;
+    const k = kindText(cur.running.kind, lang);
     msgs.push({
       title: `${k.title}: ${name}`,
       message:
-        `${who(cur.running.zdroj)} hlásí ${k.what}, předpokládaný konec ${endText(cur.running.end)}.` +
-        (near ? ` Nejbližší cisterna: ${tankerLine(near)}.` : cur.running.nzv ? " Náhradní zásobování má být zajištěno." : ""),
+        L(`${who(cur.running.zdroj)} hlásí ${k.what}, předpokládaný konec ${endText(cur.running.end)}.`, `${who(cur.running.zdroj, "en")} reports ${k.what}, estimated end ${endText(cur.running.end, "en")}.`) +
+        (near ? L(` Nejbližší cisterna: ${tankerLine(near)}.`, ` Nearest tanker: ${tankerLine(near, "en")}.`) : cur.running.nzv ? L(" Náhradní zásobování má být zajištěno.", " Alternative supply should be provided.") : ""),
       tags: ["droplet", "warning"],
       priority: 4,
     });
   } else if (prev.running && !cur.running) {
+    const w = prev.running.zdroj && prev.running.zdroj !== "PVK" ? (WHO[prev.running.zdroj] && WHO[prev.running.zdroj] !== "PVK" ? WHO[prev.running.zdroj] : L("vodárny", "the water company")) : "PVK";
     msgs.push({
-      title: `💧 Voda by měla téct: ${name}`,
-      message: `Výluka už není v přehledu ${prev.running.zdroj && prev.running.zdroj !== "PVK" ? "vodárny" : "PVK"}. Po napuštění může voda chvíli téct zakalená – nechte ji odtéct.`,
+      title: L(`💧 Voda by měla téct: ${name}`, `💧 Water should be back: ${name}`),
+      message: L(`Výluka už není v přehledu ${w}. Po napuštění může voda chvíli téct zakalená – nechte ji odtéct.`, `The outage is no longer listed by ${w}. The water may be cloudy at first – let it run for a while.`),
       tags: ["droplet", "white_check_mark"],
       priority: 3,
     });
   } else if (prev.running && cur.running && prev.running.end !== cur.running.end && cur.running.end) {
     msgs.push({
-      title: `⏱️ Nový odhad konce výluky: ${name}`,
-      message: `${who(cur.running.zdroj)} teď uvádí konec ${fmtTime(cur.running.end)} (dříve ${fmtTime(prev.running.end)}).`,
+      title: L(`⏱️ Nový odhad konce výluky: ${name}`, `⏱️ New estimated end: ${name}`),
+      message: L(`${who(cur.running.zdroj)} teď uvádí konec ${fmtTime(cur.running.end)} (dříve ${fmtTime(prev.running.end)}).`, `${who(cur.running.zdroj, "en")} now says ${fmtTimeEn(cur.running.end)} (previously ${fmtTimeEn(prev.running.end)}).`),
       tags: ["hourglass"],
       priority: 3,
     });
@@ -176,8 +299,8 @@ export function diffStates(sub, prev, cur) {
   for (const p of cur.planned) {
     if (prevPlanned.has(p.id)) continue;
     msgs.push({
-      title: `📅 Plánovaná výluka: ${name}`,
-      message: `${who(p.zdroj)} plánuje přerušení dodávky od ${fmtTime(p.start)} do ${fmtTime(p.end)}.`,
+      title: L(`📅 Plánovaná výluka: ${name}`, `📅 Planned water shutdown: ${name}`),
+      message: L(`${who(p.zdroj)} plánuje přerušení dodávky od ${fmtTime(p.start)} do ${fmtTime(p.end)}.`, `${who(p.zdroj, "en")} plans to cut the water supply from ${fmtTimeEn(p.start)} to ${fmtTimeEn(p.end)}.`),
       tags: ["calendar"],
       priority: 3,
     });
@@ -187,12 +310,16 @@ export function diffStates(sub, prev, cur) {
   if (cur.running) {
     const prevT = new Map((prev.tankers || []).map((t) => [t.key, t]));
     const curT = new Map(cur.tankers.map((t) => [t.key, t]));
+    const dist = (t) => (en ? fmtDist(t.dist).replace(",", ".") : fmtDist(t.dist));
     for (const t of cur.tankers) {
       const before = prevT.get(t.key);
       if (!before) {
         msgs.push({
-          title: `🚰 Cisterna ${fmtDist(t.dist)} od vás`,
-          message: `${t.adresa} – ${t.instalovano ? "na místě" : "na cestě, zatím nepotvrzeno"}. ${t.typ === "Rozvoz" ? "Rozvozová cisterna objíždí okolí, adresa je orientační." : ""}`.trim(),
+          title: L(`🚰 Cisterna ${dist(t)} od vás`, `🚰 Water tanker ${dist(t)} away`),
+          message: L(
+            `${t.adresa} – ${t.instalovano ? "na místě" : "na cestě, zatím nepotvrzeno"}. ${t.typ === "Rozvoz" ? "Rozvozová cisterna objíždí okolí, adresa je orientační." : ""}`,
+            `${t.adresa} – ${t.instalovano ? "on site" : "on the way, not confirmed yet"}. ${t.typ === "Rozvoz" ? "A mobile tanker drives around the area; the address is approximate." : ""}`,
+          ).trim(),
           tags: ["potable_water"],
           priority: 4,
           lat: t.lat,
@@ -200,8 +327,8 @@ export function diffStates(sub, prev, cur) {
         });
       } else if (!before.instalovano && t.instalovano) {
         msgs.push({
-          title: `🚰 Cisterna je na místě (${fmtDist(t.dist)})`,
-          message: `${t.adresa} – řidič potvrdil přistavení.`,
+          title: L(`🚰 Cisterna je na místě (${dist(t)})`, `🚰 The tanker is on site (${dist(t)})`),
+          message: L(`${t.adresa} – řidič potvrdil přistavení.`, `${t.adresa} – the driver confirmed it is there.`),
           tags: ["potable_water"],
           priority: 4,
           lat: t.lat,
@@ -212,8 +339,10 @@ export function diffStates(sub, prev, cur) {
     for (const [key, t] of prevT) {
       if (!curT.has(key) && t.instalovano) {
         msgs.push({
-          title: `Cisterna odjela: ${t.adresa}`,
-          message: cur.tankers.length ? `Další v okolí: ${tankerLine(cur.tankers[0])}.` : "V okolí teď PVK žádnou další cisternu neuvádí.",
+          title: L(`Cisterna odjela: ${t.adresa}`, `Tanker left: ${t.adresa}`),
+          message: cur.tankers.length
+            ? L(`Další v okolí: ${tankerLine(cur.tankers[0])}.`, `Another one nearby: ${tankerLine(cur.tankers[0], "en")}.`)
+            : L("V okolí teď PVK žádnou další cisternu neuvádí.", "PVK lists no other tanker nearby right now."),
           tags: ["truck"],
           priority: 3,
         });
@@ -221,21 +350,25 @@ export function diffStates(sub, prev, cur) {
     }
   }
 
+  msgs.push(...utilMessages(sub, prev, cur, name, en));
   return msgs;
 }
 
 /** Krátké shrnutí stavu pro uvítací zprávu. */
 export function summaryMessage(sub, state) {
-  const name = sub.nazev && sub.nazev !== "Moje poloha" ? sub.nazev.replace(/, Praha$/, "") : "vaši polohu";
-  let text = `Upozornění pro ${name} jsou zapnutá. `;
+  const en = sub.lang === "en";
+  const L = (cs, e) => (en ? e : cs);
+  const name = sub.nazev && sub.nazev !== "Moje poloha" ? sub.nazev.replace(/, Praha$/, "") : L("vaši polohu", "your location");
+  let text = L(`Upozornění pro ${name} jsou zapnutá. `, `Alerts for ${name} are on. `);
   if (state.running) {
-    text += `Teď tu ${who(state.running.zdroj)} hlásí ${(KIND_TEXT[state.running.kind] || KIND_TEXT.probiha).what}, konec ${endText(state.running.end)}.`;
-    if (state.tankers[0]) text += ` Nejbližší cisterna: ${tankerLine(state.tankers[0])}.`;
+    const k = kindText(state.running.kind, en ? "en" : "cs");
+    text += L(`Teď tu ${who(state.running.zdroj)} hlásí ${k.what}, konec ${endText(state.running.end)}.`, `${who(state.running.zdroj, "en")} currently reports ${k.what} here, end ${endText(state.running.end, "en")}.`);
+    if (state.tankers[0]) text += L(` Nejbližší cisterna: ${tankerLine(state.tankers[0])}.`, ` Nearest tanker: ${tankerLine(state.tankers[0], "en")}.`);
   } else {
-    text += "Teď tu žádný výpadek hlášený není.";
+    text += L("Teď tu žádný výpadek hlášený není.", "No outage is reported here right now.");
   }
-  if (state.planned.length) text += ` Plánováno: ${fmtTime(state.planned[0].start)} – ${fmtTime(state.planned[0].end)}.`;
-  return { title: "🔔 vypadlo.cz – odběr aktivní", message: text, tags: ["bell"], priority: 3 };
+  if (state.planned.length) text += L(` Plánováno: ${fmtTime(state.planned[0].start)} – ${fmtTime(state.planned[0].end)}.`, ` Planned: ${fmtTimeEn(state.planned[0].start)} – ${fmtTimeEn(state.planned[0].end)}.`);
+  return { title: L("🔔 vypadlo.cz – odběr aktivní", "🔔 vypadlo.cz – alerts on"), message: text, tags: ["bell"], priority: 3 };
 }
 
 export async function sendNtfy(sub, msg) {
@@ -252,7 +385,7 @@ export async function sendNtfy(sub, msg) {
       tags: msg.tags,
       priority: msg.priority,
       click,
-      actions: sub.origin ? [{ action: "view", label: "Otevřít mapu", url: sub.origin }] : undefined,
+      actions: sub.origin ? [{ action: "view", label: sub.lang === "en" ? "Open map" : "Otevřít mapu", url: sub.origin + (sub.lang === "en" ? "/en/" : "/") }] : undefined,
     }),
   });
   if (!res.ok) throw new Error(`ntfy ${res.status}: ${(await res.text()).slice(0, 200)}`);

@@ -89,3 +89,31 @@ test("zákal není hlášen jako výpadek dodávky", () => {
   const cur = computeState(sub, data([ev({ kind: "zakal" })]));
   assert.match(diffStates(sub, prev, cur)[0].title, /Zakalená voda/);
 });
+
+test("teplo a elektřina: shoda podle ulice a č. p., zprávy česky i anglicky", async () => {
+  const { computeState, diffStates, hitsOutage, cpOf, streetOf } = await import("../src/notify.js");
+  assert.equal(cpOf("Chorvatská 1398/15, Vinohrady, 10100 Praha 10"), "1398");
+  assert.equal(streetOf("Chorvatská 1398/15, Vinohrady, 10100 Praha 10"), "Chorvatská");
+  const sub = { id: "x", nazev: "Chorvatská 1398, Praha", plna: "Chorvatská 1398/15, Vinohrady, 10100 Praha 10", lat: 50.0751, lon: 14.4542 };
+  const pre = { uid: "pre:1", provider: "pre", utility: "elektrina", kind: "planovana", status: "planovana", obec: "Praha", castObce: "Vinohrady", lat: null, lon: null, start: "2026-12-01T08:00", endEst: "2026-12-01T16:00", addresses: [{ s: "Chorvatská", cp: "1398" }] };
+  assert.equal(hitsOutage(pre, sub), true);
+  assert.equal(hitsOutage({ ...pre, castObce: "Žižkov" }, sub), false);
+  assert.equal(hitsOutage(pre, { ...sub, lat: 49.2, lon: 16.6 }), false); // Brno – mimo Prahu
+  const data = (outs) => ({ events: [], havarie: [], extra: { outages: outs } });
+  const s0 = computeState(sub, data([]));
+  const s1 = computeState(sub, data([pre]));
+  assert.deepEqual(diffStates(sub, { running: null, planned: [], tankers: [] }, s1), [], "první běh bez util jen uloží stav");
+  assert.deepEqual(diffStates(sub, s0, s1).map((m) => m.title), ["📅 Plánovaná odstávka elektřiny: Chorvatská 1398"]);
+  const en = { ...sub, lang: "en" };
+  assert.deepEqual(diffStates(en, s0, s1).map((m) => m.title), ["📅 Planned power shutdown: Chorvatská 1398"]);
+  const s2 = computeState(sub, data([{ ...pre, status: "probiha" }]));
+  assert.deepEqual(diffStates(sub, s1, s2), [], "začátek ohlášené odstávky se znovu nehlásí");
+  assert.deepEqual(diffStates(sub, s2, s0).map((m) => m.title), ["✅ Proud by měl být zpět: Chorvatská 1398"]);
+  const heat = { uid: "vecr:1", provider: "ptas", utility: "teplo", subUtility: "tepla-voda", kind: "porucha", status: "probiha", lat: 50.0751, lon: 14.4542, endEst: "2026-12-01T16:00", addresses: [{ s: "Chorvatská", cp: "1398", lat: 50.07511, lon: 14.45421 }] };
+  assert.deepEqual(diffStates(en, s0, computeState(en, data([heat]))).map((m) => m.title), ["🚿 No hot water: Chorvatská 1398"]);
+  // vodárna s vlastním zdrojem (BVK) = voda
+  const bvk = { uid: "bvk:H1", provider: "bvk", utility: "voda", kind: "porucha", status: "probiha", endEst: "2026-12-01T16:00", addresses: [{ lat: 50.0751, lon: 14.4542 }] };
+  const w = diffStates(sub, s0, computeState(sub, data([bvk])));
+  assert.equal(w[0].title, "🚱 Bez vody: Chorvatská 1398");
+  assert.match(w[0].message, /^BVK hlásí/);
+});

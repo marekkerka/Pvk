@@ -101,6 +101,7 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
   const lat = Number(body.lat);
   const lon = Number(body.lon);
   const nazev = String(body.nazev || "").slice(0, 160);
+  const plna = body.plna ? String(body.plna).slice(0, 200) : null; // plná adresa z RÚIAN (ulice, č. p., část obce)
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || !inCzechia(lat, lon) || !nazev) {
     return json({ error: "Adresa musí být v Česku." }, 400);
@@ -125,6 +126,8 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
     const dup = mine.find((s) => s.nazev === nazev);
     if (dup) {
       dup.subscription = subscription;
+      if (plna) dup.plna = plna;
+      if (body.lang) dup.lang = body.lang === "en" ? "en" : "cs";
       await store.saveSub(dup);
       return json({ ok: true, channel, id: dup.id, token: dup.token, nazev, alreadyActive: true });
     }
@@ -138,7 +141,7 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
     if (dup) await store.deleteSub(dup.id); // znovu poslat potvrzení
   }
 
-  const sub = newSubscription({ nazev, lat, lon, origin, channel, email, subscription, lang: body.lang });
+  const sub = newSubscription({ nazev, plna, lat, lon, origin, channel, email, subscription, lang: body.lang });
   await store.saveSub(sub);
 
   if (channel === "email") {
