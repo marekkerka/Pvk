@@ -15,6 +15,9 @@ jako množiny bez ohledu na velikost písmen).
 | Gemma 4 26B (bez reasoning) | 95 % → 97,5 % po úpravě | 13/17 → 14/17 | ~7 | „Sladovní ulici“ → „Sladovna“ (opraveno zadáním); „montážní práce, nižší tlak“ jako plánovaná odstávka |
 | gpt-oss-120b (reasoning low) | 95,8 % | 13/17 | ~29 | vynechaná čísla domů; část obce jako obec |
 | Llama 3.3 70B fp8 | 95 % | 12/17 | ~29 | „Karla IV“ → „Karlova“ |
+| GLM 4.7 Flash (bez reasoning) | 82,4 % | 3/17 | ~6 | názvy nepřevádí do 1. pádu („Pardubicích“, „Znojmě“), vymyšlená cisterna, „nižší tlak“ jako odstávka |
+| GLM 5.3 Flash | – | – | – | Cloudflare model vyřadil 20. 11. 2026 |
+| GLM 5.3 | – | – | – | jen placený plán Workers |
 | DeepSeek V4.1 Flash | – | – | – | jen placený plán Workers |
 | EuroLLM 9B | – | – | – | chyba konfigurace na straně Cloudflare |
 | Clairic Flash | – | – | – | jiné API (`model`, `fields`), netestováno |
