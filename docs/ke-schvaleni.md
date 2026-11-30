@@ -11,3 +11,5 @@ Věci, na které je potřeba rozhodnutí nebo akce majitele. Průběžně doplň
 | 5 | Kontakt s distributory (EG.D, GasNet, Pražská plynárenská Distribuce, Mobilní rozhlas/Munipolis) | jejich weby blokují automatické čtení (WAF) | souhlas oslovit je s žádostí o přístup k datům / API |
 | 6 | Smazání staré větve `branding-vypadlo` na GitHubu | proxy v sandboxu mazání nedovolí | smazat ručně na GitHubu |
 | 7 | ČEZ Distribuce (elektřina, 11 krajů) | data jsou jen ve widgetu bezstavy.cz (`api.bezstavy.cz`), není to zveřejněné API – bez souhlasu ho nepoužívám | souhlas použít widget střídmě (jen obce s odběrateli, nejvýš jednou za 15 min), nebo raději požádat ČEZ o přístup / open data |
+| 8 | ČHMÚ výstrahy (vítr, náledí, bouřky) jako „riziko výpadků“ | XML má ~1,6 MB a území je po ORP – zpracování každou hodinu by na free plánu ukrojilo CPU | rozhodnout, zda to stojí za to (případně až s placeným plánem), nebo jen odkaz na ČHMÚ |
+| 9 | Lighthouse / audit přes `npx lighthouse` | v sandboxu nepovoleno stahovat a spouštět balíček; základní kontrolu přístupnosti a výkonu jsem udělal přes Playwright | případně povolit, nebo spustit PageSpeed Insights ručně |
