@@ -74,6 +74,7 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
   const tankers = allTankers(data)
     .filter((t) => typeof t.lat === "number")
     .map((t) => ({ ...t, vzdalenostM: Math.round(distanceM(here, t)) }))
+    .filter((t) => t.vzdalenostM <= 5000) // jako web: dál než 5 km cisternu nenabízíme
     .sort((a, b) => a.vzdalenostM - b.vzdalenostM)
     .slice(0, tankerLimit)
     .map((t) => ({
