@@ -16,8 +16,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
-- [~] Diagnostika otisku dat: proč cron často nepřeskočí běh beze změny (log `zmena`) → stabilizovat
-  pole, snížit CPU lehkých běhů ([ADR 0008](adr/0008-otisk-dat-cron.md)) (Claude, 30. 11.)
 
 ## Na řadě (priorita shora)
 
@@ -56,6 +54,9 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 30. 11. Revize kódu ČEZ: část obce (celá shoda, castObce jen u jedné části), sloučení stavu, meta `cezState`, obnova dohledaných výpadků na webu
+- [x] 30. 11. Výkon webu: CSS v HTML, data jako JSON, bez opakovaného Intl formátovače, data −12 %
+- [x] 30. 11. Otisk dat: ID Veolie vyřazena; cron přeskakuje ~⅓ běhů, zbytek jsou skutečné změny (ČEZ obměna, SčVK/SCV), CPU medián ~86 ms, max ~150 ms
 - [x] 30. 11. Kontrola dat proti zdrojům (3 kontroloři, 18 zdrojů): havárie PVK mimo mapu Veolie (ADR 0016), body bez adresy, ČEZ rozsahy čísel, Vyškov/Přerov chybějící odstávky, ulice SmVaK/VAS, KHP, BVK, Náchod, TB, „Nám.“, čerstvost ostatních vodáren, cisterny mimo Prahu v API
 - [x] 30. 11. Audit dat a upozornění (ADR 0014): stabilní klíč výluk Veolie, rozpočet požadavků s odkladem a opakováním, výpadek dílčího zdroje, výpadky celé obce, ČEZ u hlídaných obcí, plná adresa starých odběrů
 - [x] 30. 11. ČEZ: obce hlídaných adres mimo základní seznam (obec z RÚIAN podle polohy, meta `cezExtra`, ~1× za 16 min)
