@@ -27,23 +27,29 @@ export const providerOf = (zdroj) =>
  * Události z WFS -> Outage. PVK havárie (pvk.cz) doplní městskou část, upřesnění a cisterny,
  * když se shoduje ulice havárie s ulicí ve výpadku.
  */
+/** Stejný popisek jako eventPlace, ale z už spočítaných ulic a obcí (bez druhého průchodu adresami). */
+const placeOf = (streets, towns) =>
+  [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), towns.slice(0, 2).join(", ") + (towns.length > 2 ? " a další" : "")].filter(Boolean).join(" · ") || "Místo neuvedeno";
+
 export function fromVeoliaEvents(events, havarie = []) {
   const affecting = havarie.filter((h) => h.impactsUrl || h.supplyUrl);
   return events.map((ev) => {
-    const streets = [];
-    const towns = [];
+    const st = new Set();
+    const tw = new Set();
     for (const a of ev.addresses) {
       const { street, town } = splitAddress(a.adresa);
-      if (street && !streets.includes(street)) streets.push(street);
-      if (town && !towns.includes(town)) towns.push(town);
+      if (street) st.add(street);
+      if (town) tw.add(town);
     }
+    const streets = [...st];
+    const towns = [...tw];
     const o = {
       uid: `veolia:${veoliaKey(ev)}`,
       provider: providerOf(ev.zdroj),
       utility: "voda",
       kind: KIND_OF[ev.kind] || "porucha",
       status: ev.kind === "planovana" ? "planovana" : "probiha",
-      place: eventPlace(ev),
+      place: placeOf(streets, towns),
       obec: towns[0] || null,
       castObce: null,
       mestskaCast: null,

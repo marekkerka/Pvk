@@ -508,7 +508,9 @@ export function notifyFingerprint(data) {
   const addrs = (list) => (list || []).map((a) => `${a.adresa ?? a.t ?? ""}@${a.cp ?? ""}@${a.lat ?? ""}`).join(";");
   const parts = [
     ...(data.events || []).map((e) => `${e.id}|${e.kind}|${e.start}|${e.end}|${e.nzv ? 1 : 0}|${hashKey(addrs(e.addresses))}`),
-    ...(data.extra?.outages || []).map((o) => `${o.uid}|${o.status}|${o.start}|${o.endEst}|${o.lat ?? ""}|${(o.streets || []).join(",")}|${hashKey(addrs(o.addresses))}|${o.relief?.nahradniZasobovani ? 1 : 0}`),
+    ...(data.extra?.outages || []).map((o) => `${o.uid}|${o.status}|${o.start}|${o.endEst}|${o.lat ?? ""}|${(o.streets || []).join(",")}|${hashKey(addrs(o.addresses))}|${o.relief?.nahradniZasobovani ? 1 : 0}|${o.place}|${hashKey(o.description || "")}`),
+    // PVK havárie (doplňují výpadkům městskou část, upřesnění a cisterny)
+    ...(data.havarie || []).map((h) => `${h.id}|${h.impactsUrl ? 1 : 0}|${h.supplyUrl ? 1 : 0}|${hashKey(h.upresneni || "")}`),
     ...(data.havarie || []).flatMap((h) => (h.cisterny || []).map((c) => `${c.adresa}|${c.typ}|${c.instalovano ? 1 : 0}|${c.lat ?? ""}`)),
     ...(data.extra?.tankers || []).map((t) => `${t.id}|${t.lat}|${t.lon}|${t.instalovano ? 1 : 0}`),
     ...Object.entries(data.sources || {}).map(([k, v]) => `${k}:${v.ok && !v.archived ? 1 : 0}:${v.tankersComplete === false ? 0 : 1}`),
@@ -539,7 +541,9 @@ export default {
     let result = { skipped: "beze změny" };
     const fp = notifyFingerprint(data);
     const lastFp = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'notifyFp'").first().catch(() => null) : null;
-    if (!lastFp || lastFp.v !== fp || minute % 10 === 0) {
+    // beze změny dat (a mimo desetiminutovou kontrolu) přeskočíme i evidenci výpadků – šetří CPU i D1
+    const unchanged = lastFp && lastFp.v === fp && minute % 10 !== 0;
+    if (!unchanged) {
       result = await runNotifications(env, data);
       if (env.DB && (!lastFp || lastFp.v !== fp)) await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('notifyFp', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(fp).run().catch(() => {});
     }
@@ -551,12 +555,14 @@ export default {
       history = { error: String(err.message || err) };
     }
     // jednotný model výpadků (podklad pro články)
-    let outages;
-    try {
-      const { outages: list, providers, keepStreets } = collectOutages(data);
-      outages = await recordOutages(env.DB, list, { providers, keepStreets });
-    } catch (err) {
-      outages = { error: String(err.message || err) };
+    let outages = { skipped: "beze změny" };
+    if (!unchanged) {
+      try {
+        const { outages: list, providers, keepStreets } = collectOutages(data);
+        outages = await recordOutages(env.DB, list, { providers, keepStreets });
+      } catch (err) {
+        outages = { error: String(err.message || err) };
+      }
     }
     // IndexNow: nové havárie, nové a ukončené výpadky (články) a jejich místa (Seznam předá i Bingu)
     const ping = [];
