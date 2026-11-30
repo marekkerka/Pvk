@@ -16,11 +16,22 @@ jako množiny bez ohledu na velikost písmen).
 | gpt-oss-120b (reasoning low) | 95,8 % | 13/17 | ~29 | vynechaná čísla domů; část obce jako obec |
 | Llama 3.3 70B fp8 | 95 % | 12/17 | ~29 | „Karla IV“ → „Karlova“ |
 | GLM 4.7 Flash (bez reasoning) | 82,4 % | 3/17 | ~6 | názvy nepřevádí do 1. pádu („Pardubicích“, „Znojmě“), vymyšlená cisterna, „nižší tlak“ jako odstávka |
-| GLM 5.3 Flash | – | – | – | Cloudflare model vyřadil 20. 11. 2026 |
+| GLM 5.3 Flash | – | – | – | Cloudflare model vyřadil 20. 11. 2026; mimo Cloudflare viz níže |
 | GLM 5.3 | – | – | – | jen placený plán Workers |
 | DeepSeek V4.1 Flash | – | – | – | jen placený plán Workers |
 | EuroLLM 9B | – | – | – | chyba konfigurace na straně Cloudflare |
 | Clairic Flash | – | – | – | jiné API (`model`, `fields`), netestováno |
+
+### Mimo Cloudflare (1. 12. 2026, stejná sada a zadání)
+
+| Model / poskytovatel | Přesnost polí | Texty bez chyby | Latence (medián) | Poznámka |
+|---|---|---|---|---|
+| GLM 5.3 Flash – bezplatný endpoint NVIDIA (`z-ai/glm-5.3-flash`) | 97,5 % | 14/17 | **79 s** | reasoning nejde vypnout (`enable_thinking`, `thinking`, `reasoning_effort` ignoruje, ~410 reasoning tokenů na text); chyby jen hraniční: „Karla IV.“ s tečkou (text bez tečky), u Přerova „žádá o zajištění zásoby“ → `nahradni: false` místo null |
+| GLM 5.3 Flash – OrcaRouter free | – | – | – | bez volné kapacity, žádná odpověď |
+
+Kvalitou je GLM 5.3 Flash srovnatelný (chyby by z velké části prošly ověřením), ale proti Mistralu
+ve Workers AI nic nepřináší: externí služba s klíčem a limity bez záruky, ~80 s na text, data z oznámení
+by odcházela mimo Cloudflare. **Zůstává Mistral Small 3.1.**
 
 Úprava zadání, která pomohla všem: „Údaj jen v měsících (např. ‚od října do prosince‘) není termín → null.“
 
