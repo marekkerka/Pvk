@@ -27,7 +27,11 @@ rozhodnutí majitele: [docs/ke-schvaleni.md](docs/ke-schvaleni.md).
 - **Všechny služby** – voda (PVK, Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS), elektřina (PREdistribuce),
   teplo (Veolia Energie vč. PTAS, Plzeňská teplárenská, Teplárny Brno, EOP); registr zdrojů s rozvrhem
   v `src/sources.js`, jednotná evidence v D1 (`vypadky`), datový článek ke každému výpadku `/vypadek/<id>-<slug>`.
-- **Přehledy** – `/odstavky-vody`, `/vypadky-proudu`, `/vypadky-tepla`, obce `/obce` a `/obec/<slug>` (i anglicky).
+- **Přehledy** – `/odstavky-vody`, `/vypadky-proudu`, `/vypadky-tepla`, obce `/obce` a `/obec/<slug>` (i anglicky);
+  návody `/netece-voda-co-delat`, `/nejde-proud-co-delat`, `/netopi-teplo-co-delat`.
+- **Widget pro weby obcí** – `/widget/obec/<slug>` (iframe; jediná cesta bez `X-Frame-Options: DENY`).
+- **Hlídané adresy** – víc adres s upozorněním na jednom zařízení, rychlé přepínání na kartě adresy;
+  připomínka plánované odstávky večer předem.
 - **Statistiky** – `/statistiky`: kde a kdy bývají výpadky (historie v D1, všechny služby)
 - **Pro agenty** – `/llms.txt`, `/openapi.json`, `/api/status?adresa=…`, MCP server na `/mcp`
 - **Měření** – `Server-Timing` hlavičky, `/api/health` (latence a stáří zdrojů, počty odběrů, poslední cron)

@@ -513,7 +513,7 @@ function renderMine() {
     const ev = planned[0];
     cls = "s-plan";
     iconName = "calendar";
-    verdict = `${T("Plánovaná odstávka", "Planned shutdown")} ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`;
+    verdict = `${T("Plánovaná odstávka", "Planned shutdown")} ${eventWhen(ev)}`;
     parts.push(`<p class="meta">${planned.length > 1 ? `${T("Ohlášené odstávky", "Announced shutdowns")}: ${planned.length}. ` : ""}${T("Natočte si předem vodu do zásoby.", "Store some water in advance.")}</p>`);
   } else if (otherHits.length) {
     const o = otherHits[0];
@@ -522,7 +522,7 @@ function renderMine() {
     iconName = u.icon;
     verdict =
       o.kind === "planovana"
-        ? `${kindLabel(o)} ${fmtTime(o.start)} – ${fmtTime(o.end)}`
+        ? `${kindLabel(o)} ${eventWhen(o)}`
         : o.subUtility === "tepla-voda"
           ? T("Přerušená dodávka teplé vody", "Hot water supply interrupted")
           : T(`Přerušená dodávka ${u.gen[0]}`, `${u.en} supply interrupted`);
