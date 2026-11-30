@@ -129,6 +129,8 @@ export function articleLead(row, lang, now = new Date()) {
 
   if (lang === "en") {
     if (row.status === "zrusena") return `The planned ${u.en[0]} shutdown in ${loc}${start ? ` scheduled for ${start}` : ""} has been removed from ${who}'s list before it started, so it is most likely cancelled.`;
+    if (row.kind === "planovana" && row.status === "probiha")
+      return `A planned ${u.en[0]} shutdown is under way in ${loc}${streetTxt ? ` (${streetTxt})` : ""}${end ? `; ${who} expects it to end at ${end}` : ""}. It affects ${n}.${relief?.nahradniZasobovani ? " Alternative supply is provided." : ""}`;
     if (row.kind === "planovana" && row.status !== "ukoncena")
       return `${cap(who)} has announced a planned ${u.en[0]} shutdown in ${loc}${start ? ` from ${start}` : ""}${end ? ` to ${end}` : ""}. It affects ${n}${streetTxt ? ` in ${streetTxt}` : ""}.${relief?.nahradniZasobovani ? " Alternative supply is to be provided." : ""}`;
     if (row.status === "ukoncena") {
@@ -140,6 +142,8 @@ export function articleLead(row, lang, now = new Date()) {
   }
 
   if (row.status === "zrusena") return `Plánovaná odstávka ${u.cs[0]} v lokalitě ${loc}${start ? ` naplánovaná na ${start}` : ""} zmizela z přehledu (${who}) dřív, než začala – nejspíš byla zrušena.`;
+  if (row.kind === "planovana" && row.status === "probiha")
+    return `V lokalitě ${loc}${streetTxt ? ` (${streetTxt})` : ""} právě probíhá plánovaná odstávka ${u.cs[0]}${end ? `, konec se předpokládá ${end}` : ""}. Týká se ${plural(lang, row.addresses_count || 0, ["adresy", "adres", "adres"], ["address", "addresses"])}.${relief?.nahradniZasobovani ? " Náhradní zásobování je zajištěno." : ""}`;
   if (row.kind === "planovana" && row.status !== "ukoncena")
     return `${cap(who)} ohlašuje plánovanou odstávku ${u.cs[0]} v lokalitě ${loc}${start ? ` od ${start}` : ""}${end ? ` do ${end}` : ""}. Týká se ${plural(lang, row.addresses_count || 0, ["adresy", "adres", "adres"], ["address", "addresses"])}${streetTxt ? ` v ulicích ${streetTxt}` : ""}.${relief?.nahradniZasobovani ? " Náhradní zásobování má být zajištěno." : ""}`;
   if (row.status === "ukoncena") {
@@ -240,7 +244,7 @@ ${relief ? `<section class="card"><h2>${L("Náhradní zásobování", "Alternati
 ${row.description ? `<p class="meta" style="margin-top:8px">${L("Upřesnění zdroje", "Source note")}: ${esc(row.description)}</p>` : ""}</section>` : row.description ? `<section class="card"><h2>${L("Upřesnění zdroje", "Source note")}</h2><p>${esc(row.description)}</p></section>` : ""}
 
 <section class="card"><h2>${active ? L("Co dělat", "What to do") : L("Po obnovení dodávky", "After the supply is restored")}</h2><ul class="checklist">
-${(TIPS[row.utility] || TIPS.jine)[row.kind === "planovana" && active ? 0 : active ? 1 : 2][lang === "en" ? 1 : 0]}
+${(TIPS[row.utility] || TIPS.jine)[row.status === "planovana" ? 0 : active ? 1 : 2][lang === "en" ? 1 : 0]}
 </ul>${
   {
     voda: `<p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/no-water-what-to-do" : "/netece-voda-co-delat"}">${L("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")}</a></p>`,
