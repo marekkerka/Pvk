@@ -47,8 +47,8 @@ async function articleLinks(db) {
 }
 
 /** Data s odkazy na trvalé stránky havárií (h.udalost) a články k výpadkům (ev.clanek, ev.clanekEn). */
-async function dataWithLinks(env, data) {
-  const links = await eventLinks(env.DB).catch(() => new Map());
+async function dataWithLinks(env, data, lang = "cs") {
+  const links = await eventLinks(env.DB, lang).catch(() => new Map());
   const arts = await articleLinks(env.DB).catch(() => new Map());
   const events = (data.events || []).map((ev) => {
     const a = arts.get(`veolia:${ev.id}`);
@@ -191,12 +191,12 @@ async function route(request, env, ctx) {
     );
   }
 
-  if (path === "/api/stats" || path === "/statistiky") {
+  if (path === "/api/stats" || path === "/statistiky" || path === "/en/statistics") {
     if (!env.DB) return json({ error: "Statistiky nejsou na tomto serveru zapnuté." }, { status: 501, maxAge: 0 });
     const dni = [7, 30, 90, 365, 3650].includes(Number(url.searchParams.get("dni"))) ? Number(url.searchParams.get("dni")) : 90;
     const r = await cached(`stats:${dni}`, STATS_TTL, STATS_TTL, () => loadStats(env.DB, dni));
     if (path === "/api/stats") return json(r.value, { maxAge: 300 });
-    return statsPage({ origin, stats: r.value });
+    return statsPage({ origin, stats: r.value, lang: path.startsWith("/en/") ? "en" : "cs" });
   }
 
   if (path === "/api/config") {
@@ -228,9 +228,14 @@ async function route(request, env, ctx) {
       { loc: `${origin}/praha/`, lastmod: today, changefreq: "hourly", priority: "0.9" },
       { loc: `${origin}/netece-voda-co-delat`, changefreq: "weekly", priority: "0.8" },
       { loc: `${origin}/statistiky`, lastmod: today, changefreq: "daily", priority: "0.7" },
+      { loc: `${origin}/en/`, lastmod: today, changefreq: "always", priority: "0.8" },
+      { loc: `${origin}/en/prague/`, lastmod: today, changefreq: "hourly", priority: "0.6" },
+      { loc: `${origin}/en/no-water-what-to-do`, changefreq: "weekly", priority: "0.6" },
+      { loc: `${origin}/en/statistics`, lastmod: today, changefreq: "daily", priority: "0.5" },
     ];
     for (const h of index.sorted()) {
       urls.push({ loc: origin + hubUrl(h.slug), lastmod: today, changefreq: "hourly", priority: "0.8" });
+      urls.push({ loc: origin + hubUrl(h.slug, "en"), lastmod: today, changefreq: "hourly", priority: "0.5" });
       for (const c of h.casti.values()) urls.push({ loc: origin + castUrl(h.slug, c.slug), lastmod: (c.last || today).slice(0, 10), changefreq: "daily", priority: "0.6" });
     }
     if (env.DB) {
@@ -258,12 +263,14 @@ async function route(request, env, ctx) {
     return notFound(env, url);
   }
 
-  if (path === "/praha" || /^\/praha\/[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(path)) return Response.redirect(origin + path + "/", 301);
-  const place = /^\/praha\/(?:([a-z0-9-]{2,60})\/(?:([a-z0-9-]{2,60})\/)?)?$/.exec(path);
+  if (/^\/(?:praha|en\/prague)(?:\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)?$/.test(path)) return Response.redirect(origin + path + "/", 301);
+  const place = /^\/(praha|en\/prague)\/(?:([a-z0-9-]{2,60})\/(?:([a-z0-9-]{2,60})\/)?)?$/.exec(path);
   if (place) {
-    const { data, links } = await dataWithLinks(env, await getData());
+    const lang = place[1] === "praha" ? "cs" : "en";
+    place.splice(1, 1); // place[1] = městská část, place[2] = čtvrť
+    const { data, links } = await dataWithLinks(env, await getData(), lang);
     const index = await loadIndex(env.DB, data.havarie);
-    if (!place[1]) return prahaPage({ origin, index, data, links });
+    if (!place[1]) return prahaPage({ origin, index, data, links, lang });
     const hub = index.hubs.get(place[1]);
     if (!hub) return notFound(env, url);
     const cast = place[2] ? hub.casti.get(place[2]) : null;
@@ -277,23 +284,24 @@ async function route(request, env, ctx) {
       rows = (await q.all()).results;
       since = await sbiraniOd(env.DB);
     }
-    return placePage({ origin, hub, cast, index, data, rows, sbiraniOd: since, links });
+    return placePage({ origin, hub, cast, index, data, rows, sbiraniOd: since, links, lang });
   }
 
-  const ev = /^\/udalost\/(\d{1,9})(?:-[a-z0-9-]*)?$/.exec(path);
+  const ev = /^\/(?:udalost|en\/incident)\/(\d{1,9})(?:-[a-z0-9-]*)?$/.exec(path);
   if (ev) {
     if (!env.DB) return notFound(env, url);
+    const lang = path.startsWith("/en/") ? "en" : "cs";
     const row = await env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE id = ?`).bind(Number(ev[1])).first();
     if (!row) return notFound(env, url);
-    if (path !== eventUrl(row)) return Response.redirect(origin + eventUrl(row), 301);
+    if (path !== eventUrl(row, lang)) return Response.redirect(origin + eventUrl(row, lang), 301);
     const [{ results: log }, { results: related }] = await env.DB.batch([
       env.DB.prepare("SELECT at, typ, text FROM udalosti_log WHERE havarie_id = ? ORDER BY at, id").bind(row.id),
       row.cast_obce
         ? env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE cast_obce = ? AND id != ? ORDER BY first_seen DESC LIMIT 8`).bind(row.cast_obce, row.id)
         : env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE mestska_cast = ? AND id != ? ORDER BY first_seen DESC LIMIT 8`).bind(row.mestska_cast, row.id),
     ]);
-    const { data, links } = await dataWithLinks(env, await getData());
-    return eventPage({ origin, row, log, data, related, links });
+    const { data, links } = await dataWithLinks(env, await getData(), lang);
+    return eventPage({ origin, row, log, data, related, links, lang });
   }
 
   // datové články k výpadkům: /vypadek/<id>-<slug> (cs), /en/outage/<id>-<slug> (en)
@@ -326,12 +334,15 @@ async function route(request, env, ctx) {
     return articlePage({ origin, row, logs: logs.results, ctx, lang });
   }
 
-  if (path === "/netece-voda-co-delat") {
-    const { data, links } = await dataWithLinks(env, await getData());
-    return guidePage({ origin, data, links });
+  if (path === "/netece-voda-co-delat" || path === "/en/no-water-what-to-do") {
+    const lang = path.startsWith("/en/") ? "en" : "cs";
+    const { data, links } = await dataWithLinks(env, await getData(), lang);
+    return guidePage({ origin, data, links, lang });
   }
 
-  if (path === "/") {
+  if (path === "/en") return Response.redirect(origin + "/en/", 301);
+  if (path === "/" || path === "/en/") {
+    const lang = path === "/en/" ? "en" : "cs";
     // assets servírují index.html na "/" (cesta /index.html přesměrovává)
     const assetRes = await env.ASSETS.fetch(new Request(new URL("/", url), { headers: request.headers }));
     // Když jsou data v cache, vložíme je do HTML. Když ne, nečekáme na zdroje
@@ -351,7 +362,7 @@ async function route(request, env, ctx) {
       }
     }
     if (data) data = (await dataWithLinks(env, data)).data;
-    return enhanceIndex(assetRes, { origin, data, env });
+    return enhanceIndex(assetRes, { origin, data, env, lang });
   }
 
   return env.ASSETS.fetch(request);

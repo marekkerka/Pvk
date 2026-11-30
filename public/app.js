@@ -1,6 +1,11 @@
 /* global L */
 
 const REFRESH_MS = 60_000;
+// jazyk stránky (/en/ = angličtina); T("česky", "english") – pozor, L je Leaflet
+const LANG = window.__LANG === "en" ? "en" : "cs";
+const EN = LANG === "en";
+const T = (cs, en) => (EN ? en : cs);
+const HOME = EN ? "/en/" : "/";
 const CESKO = [49.8, 15.47];
 const STORE_KEY = "pvk-alert:adresa";
 
@@ -77,10 +82,12 @@ function walkMin(m) {
   return Math.max(1, Math.round((m * 1.3) / 80)); // ~80 m/min, ulice nejsou vzdušnou čarou
 }
 function fmtTime(iso) {
-  if (!iso) return "neuvedeno";
+  if (!iso) return T("neuvedeno", "not given");
   const [d, t] = iso.split("T");
   const [y, mo, da] = d.split("-");
-  return `${Number(da)}. ${Number(mo)}. ${t && t !== "00:00" ? t : ""}`.trim();
+  const time = t && t !== "00:00" ? t : "";
+  if (EN) return `${Number(da)} ${new Date(Date.UTC(y, mo - 1, da)).toLocaleDateString("en-GB", { timeZone: "UTC", month: "short" })} ${time}`.trim();
+  return `${Number(da)}. ${Number(mo)}. ${time}`.trim();
 }
 function navUrl(lat, lon) {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking`;
@@ -91,7 +98,8 @@ const slugify = (s) =>
 function placeLinks(h) {
   if (!h.mestskaCast) return esc(h.castObce || "");
   const mc = slugify(h.mestskaCast);
-  return `<a href="/praha/${mc}/">${esc(h.mestskaCast)}</a>${h.castObce ? `, <a href="/praha/${mc}/${slugify(h.castObce)}/">${esc(h.castObce)}</a>` : ""}`;
+  const base = EN ? "/en/prague" : "/praha";
+  return `<a href="${base}/${mc}/">${esc(h.mestskaCast)}</a>${h.castObce ? `, <a href="${base}/${mc}/${slugify(h.castObce)}/">${esc(h.castObce)}</a>` : ""}`;
 }
 /** Pražský čas „YYYY-MM-DDTHH:MM“ (stejný formát jako konec výluky). */
 function pragueNow() {
@@ -107,11 +115,11 @@ function pragueNow() {
 const isPoint = (h) => !h.nazev || h.nazev === "Moje poloha";
 const hitsHome = (ev, h) =>
   isPoint(h) ? ev.addresses.some((a) => distanceM(h, a) < 40) : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12);
-const homeLabel = (h) => (h.label || h.nazev || "").replace(/, Praha$/, "");
+const homeLabel = (h) => (h.nazev === "Moje poloha" ? T("Moje poloha", "My location") : (h.label || h.nazev || "").replace(/, Praha$/, ""));
 const inPrague = (h) => / Praha$|Praha( \d+)?$/.test(h.nazev || "") || (h.lat > 49.94 && h.lat < 50.18 && h.lon > 14.22 && h.lon < 14.71);
 const zdrojUrl = (z) => `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z || "PVK")}`;
 /** Kdo výpadek hlásí: PVK, jinak obecně vodárna. */
-const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : "vodárna");
+const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : T("vodárna", "the water company"));
 const streetOf = (nazev) => String(nazev || "").replace(/\s+\d+[a-zA-Z]?,.*$/, "").replace(/,.*$/, "").trim();
 
 function allTankers() {
@@ -154,17 +162,17 @@ function renderMap() {
   const nPlan = state.data.events.filter((e) => e.kind === "planovana").length;
   const lr = $("#legendRun");
   const lp = $("#legendPlan");
-  if (lr) lr.textContent = `Probíhá (${nRun})`;
-  if (lp) lp.textContent = `Plánovaná (${nPlan})`;
+  if (lr) lr.textContent = `${T("Probíhá", "Ongoing")} (${nRun})`;
+  if (lp) lp.textContent = `${T("Plánovaná", "Planned")} (${nPlan})`;
   if (state.showPlanned) layers.planned.addTo(map);
   else map.removeLayer(layers.planned);
 }
 
 function eventPopup(ev) {
-  const label = ev.kind === "planovana" ? "Plánovaná výluka" : ev.kind === "zakal" ? "Zákal vody" : ev.kind === "nepitna" ? "Nepitná voda" : "Přerušení dodávky";
-  return `${esc(label)}<br>od ${esc(ev.kind === "planovana" ? fmtTime(ev.start) : ev.startText === "Zahájeno" ? "probíhá" : fmtTime(ev.start))}
-    do ${esc(fmtTime(ev.end))}${ev.nzv ? "<br>Náhradní zásobování: ano" : ""}
-    <br><a href="${esc(zdrojUrl(ev.zdroj))}" target="_blank" rel="noopener">${ev.zdroj === "PVK" ? "Zdroj: PVK" : "Zdroj: mapa Veolie"}</a>`;
+  const label = KIND[ev.kind] || T("Výpadek", "Outage");
+  return `${esc(label)}<br>${T("od", "from")} ${esc(ev.kind === "planovana" ? fmtTime(ev.start) : ev.startText === "Zahájeno" ? T("probíhá", "ongoing") : fmtTime(ev.start))}
+    ${T("do", "to")} ${esc(fmtTime(ev.end))}${ev.nzv ? `<br>${T("Náhradní zásobování: ano", "Alternative supply: yes")}` : ""}${ev.clanek ? `<br><a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${T("Podrobnosti", "Details")}</a>` : ""}
+    <br><a href="${esc(zdrojUrl(ev.zdroj))}" target="_blank" rel="noopener">${ev.zdroj === "PVK" ? T("Zdroj: PVK", "Source: PVK") : T("Zdroj: mapa Veolie", "Source: Veolia map")}</a>`;
 }
 
 /** Bez uložené adresy ukázat mapu přes všechny hlášené výpadky (celá ČR). */
@@ -174,14 +182,17 @@ function fitAll() {
 }
 
 function tankerPopup(t) {
-  return `<strong>${esc(t.typ || "Cisterna")}</strong> – ${esc(t.adresa)}<br>
-    ${t.instalovano ? `Na místě (potvrzeno ${esc(t.potvrzeno || "")})` : "Na cestě – zatím nepotvrzeno"}<br>
-    <span class="muted">Havárie: ${esc(t.havarie.adresa)}</span><br>
+  return `<strong>${esc(t.typ || T("Cisterna", "Tanker"))}</strong> – ${esc(t.adresa)}<br>
+    ${t.instalovano ? `${T("Na místě (potvrzeno", "On site (confirmed")} ${esc(t.potvrzeno || "")})` : T("Na cestě – zatím nepotvrzeno", "On the way – not confirmed yet")}<br>
+    <span class="muted">${T("Havárie", "Incident")}: ${esc(t.havarie.adresa)}</span><br>
     <a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">Navigovat</a>`;
 }
 
-const KIND = { probiha: "Přerušení dodávky", zakal: "Zákal vody", nepitna: "Nepitná voda", planovana: "Plánovaná odstávka" };
-const plural = (n, one, few, many) => `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
+const KIND = EN
+  ? { probiha: "Supply interrupted", zakal: "Cloudy water", nepitna: "Non-drinkable water", planovana: "Planned shutdown" }
+  : { probiha: "Přerušení dodávky", zakal: "Zákal vody", nepitna: "Nepitná voda", planovana: "Plánovaná odstávka" };
+/** plural(n, "adresa", "adresy", "adres", ["address", "addresses"]) */
+const plural = (n, one, few, many, en) => (EN && en ? `${n} ${n === 1 ? en[0] : en[1]}` : `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`);
 
 /** „Dudkova 530, Praha“ -> {street, town}; „Lešetice, 41“ -> {street: null, town: "Lešetice"} */
 function splitAddress(a) {
@@ -197,15 +208,15 @@ function eventPlace(ev) {
     if (street && !streets.includes(street)) streets.push(street);
     if (town && !towns.includes(town)) towns.push(town);
   }
-  const st = streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : "");
-  const tw = towns.slice(0, 2).join(", ") + (towns.length > 2 ? " a další" : "");
-  return [st, tw].filter(Boolean).join(" · ") || "Místo neuvedeno";
+  const st = streets.slice(0, 3).join(", ") + (streets.length > 3 ? T(" a další", " and more") : "");
+  const tw = towns.slice(0, 2).join(", ") + (towns.length > 2 ? T(" a další", " and more") : "");
+  return [st, tw].filter(Boolean).join(" · ") || T("Místo neuvedeno", "Location not given");
 }
 function eventWhen(ev) {
   if (ev.kind === "planovana") return `${fmtTime(ev.start)} – ${ev.end ? fmtTime(ev.end) : "?"}`;
-  const start = ev.startText === "Zahájeno" || !ev.start ? "probíhá" : `od ${fmtTime(ev.start)}`;
+  const start = ev.startText === "Zahájeno" || !ev.start ? T("probíhá", "ongoing") : `${T("od", "since")} ${fmtTime(ev.start)}`;
   const passed = ev.end && ev.end < pragueNow();
-  return `${start} · ${ev.end ? (passed ? `odhad konce ${fmtTime(ev.end)} uplynul` : `konec ${fmtTime(ev.end)}`) : "konec zatím neuveden"}`;
+  return `${start} · ${ev.end ? (passed ? T(`odhad konce ${fmtTime(ev.end)} uplynul`, `estimated end ${fmtTime(ev.end)} has passed`) : `${T("konec", "end")} ${fmtTime(ev.end)}`) : T("konec zatím neuveden", "end not given yet")}`;
 }
 function outageRow(ev) {
   const planned = ev.kind === "planovana";
@@ -213,10 +224,10 @@ function outageRow(ev) {
   const where = ev.centroid ? ev.centroid.join(",") : "";
   const d = state.home && ev.centroid ? distanceM(state.home, { lat: ev.centroid[0], lon: ev.centroid[1] }) : null;
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned ? "calendar" : "drop-off")}</span>
-    <div class="row-main"><div class="row-kind">${esc(KIND[ev.kind] || "Výpadek")}</div>
-    <div class="row-title">${ev.clanek ? `<a href="${esc(ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
-    <div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres")}` : ""}${d != null ? ` · ${fmtDist(d)} od vás` : ""} · ${ev.zdroj === "PVK" ? "PVK" : "mapa Veolie"}</div></div>
-    ${where ? `<button class="go" type="button" data-fly="${where}" aria-label="Ukázat na mapě">${ic("map")}</button>` : ""}</li>`;
+    <div class="row-main"><div class="row-kind">${esc(KIND[ev.kind] || T("Výpadek", "Outage"))}</div>
+    <div class="row-title">${ev.clanek ? `<a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
+    <div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${ev.zdroj === "PVK" ? "PVK" : T("mapa Veolie", "Veolia map")}</div></div>
+    ${where ? `<button class="go" type="button" data-fly="${where}" aria-label="${T("Ukázat na mapě", "Show on map")}">${ic("map")}</button>` : ""}</li>`;
 }
 
 const LIST_LIMIT = 12;
@@ -237,13 +248,13 @@ function renderOutages() {
     list = [...list].sort((a, b) => (a.start || "").localeCompare(b.start || ""));
   }
   if (!list.length) {
-    el.innerHTML = `<li class="empty">${state.view === "planned" ? "Žádné plánované odstávky nejsou ohlášené." : "Teď není hlášený žádný výpadek vody."}</li>`;
+    el.innerHTML = `<li class="empty">${state.view === "planned" ? T("Žádné plánované odstávky nejsou ohlášené.", "No planned shutdowns are announced.") : T("Teď není hlášený žádný výpadek vody.", "No water outage is reported right now.")}</li>`;
     return;
   }
   const shown = state.showAll ? list : list.slice(0, LIST_LIMIT);
   el.innerHTML =
     shown.map(outageRow).join("") +
-    (list.length > shown.length ? `<li class="more"><button class="btn secondary" type="button" data-show-all>Zobrazit všech ${list.length}</button></li>` : "");
+    (list.length > shown.length ? `<li class="more"><button class="btn secondary" type="button" data-show-all>${T(`Zobrazit všech ${list.length}`, `Show all ${list.length}`)}</button></li>` : "");
 }
 
 function renderTankers() {
@@ -259,10 +270,10 @@ function renderTankers() {
   el.innerHTML = `<ul class="rows">${list
     .map(
       (t) => `<li class="row tank"><span class="badge-ic">${ic("truck")}</span><div class="row-main">
-        <div class="row-kind">${t.instalovano ? "Na místě" : "Na cestě"} · ${esc(t.typ || "cisterna")}</div>
+        <div class="row-kind">${t.instalovano ? T("Na místě", "On site") : T("Na cestě", "On the way")} · ${esc(t.typ || T("cisterna", "tanker"))}</div>
         <div class="row-title">${esc(t.adresa.replace(/^P\d+,\s*/, ""))}</div>
-        <div class="row-when meta">${state.home && isFinite(t.dist) ? `${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · ` : ""}havárie ${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
-        ${typeof t.lat === "number" ? `<div class="actions"><a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">Navigovat</a><a href="#" data-fly="${t.lat},${t.lon}">Na mapě</a></div>` : ""}
+        <div class="row-when meta">${state.home && isFinite(t.dist) ? T(`${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · `, `${fmtDist(t.dist)} away, about ${walkMin(t.dist)} min walk · `) : ""}${T("havárie", "incident")} ${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
+        ${typeof t.lat === "number" ? `<div class="actions"><a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a><a href="#" data-fly="${t.lat},${t.lon}">${T("Na mapě", "On map")}</a></div>` : ""}
       </div></li>`,
     )
     .join("")}</ul>`;
@@ -273,21 +284,21 @@ function renderHavarie() {
   if (!state.data) return;
   const list = state.data.havarie;
   if (!list.length) {
-    el.innerHTML = `<p class="empty">${state.data.sources.havarie?.ok ? "PVK teď nehlásí žádné havárie." : "Přehled PVK se nepodařilo načíst."}</p>`;
+    el.innerHTML = `<p class="empty">${state.data.sources.havarie?.ok ? T("PVK teď nehlásí žádné havárie.", "PVK reports no incidents right now.") : T("Přehled PVK se nepodařilo načíst.", "Could not load the PVK list.")}</p>`;
     return;
   }
   const item = (h) => {
     const affecting = h.impactsUrl || h.supplyUrl;
     return `<li class="row ${affecting ? "out" : "calm"}"><span class="badge-ic">${ic(affecting ? "drop-off" : "wrench")}</span><div class="row-main">
-      <div class="row-kind">${affecting ? "Omezení dodávky" : "Bez omezení dodávky"}${h.cisterny.length ? ` · ${h.cisterny.length}× cisterna` : ""}</div>
+      <div class="row-kind">${affecting ? T("Omezení dodávky", "Supply affected") : T("Bez omezení dodávky", "No supply impact")}${h.cisterny.length ? ` · ${h.cisterny.length}× ${T("cisterna", "tanker")}` : ""}</div>
       <div class="row-title">${h.udalost ? `<a href="${esc(h.udalost)}">${esc(h.adresa)}</a>` : esc(h.adresa)}</div>
       <div class="row-when meta">${placeLinks(h)}${h.upresneni ? ` · ${esc(h.upresneni)}` : ""}</div></div></li>`;
   };
   const affecting = list.filter((h) => h.impactsUrl || h.supplyUrl).sort((a, b) => (b.cisterny.length > 0) - (a.cisterny.length > 0));
   const other = list.filter((h) => !h.impactsUrl && !h.supplyUrl);
   el.innerHTML =
-    (affecting.length ? `<ul class="rows">${affecting.map(item).join("")}</ul>` : `<p class="empty">Žádná havárie teď neomezuje dodávku vody.</p>`) +
-    (other.length ? `<details class="more"><summary>Další havárie bez omezení dodávky (${other.length})</summary><ul class="rows">${other.map(item).join("")}</ul></details>` : "");
+    (affecting.length ? `<ul class="rows">${affecting.map(item).join("")}</ul>` : `<p class="empty">${T("Žádná havárie teď neomezuje dodávku vody.", "No incident is affecting the water supply right now.")}</p>`) +
+    (other.length ? `<details class="more"><summary>${T("Další havárie bez omezení dodávky", "Other incidents without supply impact")} (${other.length})</summary><ul class="rows">${other.map(item).join("")}</ul></details>` : "");
 }
 
 function renderMine() {
@@ -307,7 +318,7 @@ function renderMine() {
 
   if (!state.data) {
     el.className = "card result s-unknown";
-    head.innerHTML = resultHead("info", homeLabel(h), "Načítám stav…");
+    head.innerHTML = resultHead("info", homeLabel(h), T("Načítám stav…", "Loading status…"));
     return;
   }
 
@@ -330,7 +341,7 @@ function renderMine() {
 
   let cls = "s-ok";
   let iconName = "check";
-  let verdict = "Žádný výpadek tu teď hlášený není";
+  let verdict = T("Žádný výpadek tu teď hlášený není", "No outage is reported here right now");
   let parts = []; // nahoře: fakta a cisterna
   const extra = []; // pod upozorněním: co dělat, stáří dat, sdílení
 
@@ -340,61 +351,61 @@ function renderMine() {
     iconName = ev.kind === "probiha" ? "drop-off" : "alert";
     verdict =
       ev.kind === "zakal"
-        ? "Hlášený zákal vody – voda teče, ale může být zakalená"
+        ? T("Hlášený zákal vody – voda teče, ale může být zakalená", "Cloudy water reported – water flows but may be cloudy")
         : ev.kind === "nepitna"
-          ? "Hlášená nepitná voda – nepijte ji a nevařte z ní"
-          : "Přerušená dodávka vody";
+          ? T("Hlášená nepitná voda – nepijte ji a nevařte z ní", "Non-drinkable water reported – do not drink or cook with it")
+          : T("Přerušená dodávka vody", "Water supply interrupted");
     const passed = ev.end && ev.end < pragueNow();
     parts.push(`<div class="facts">
-      <div class="fact"><span>${passed ? "Odhad konce uplynul" : "Předpokládaný konec"}</span><b>${esc(ev.end ? fmtTime(ev.end) : "neuveden")}</b></div>
-      <div class="fact"><span>Od</span><b>${esc(ev.startText === "Zahájeno" || !ev.start ? "probíhá" : fmtTime(ev.start))}</b></div>
-      <div class="fact"><span>Náhradní voda</span><b>${ev.nzv ? "zajištěna" : "neuvedena"}</b></div></div>`);
-    if (passed) parts.push(`<p class="meta">${who(ev) === "PVK" ? "PVK obnovení dodávky zatím neohlásila." : "Obnovení dodávky zatím ohlášené není."}</p>`);
+      <div class="fact"><span>${passed ? T("Odhad konce uplynul", "Estimated end passed") : T("Předpokládaný konec", "Estimated end")}</span><b>${esc(ev.end ? fmtTime(ev.end) : T("neuveden", "not given"))}</b></div>
+      <div class="fact"><span>${T("Od", "Since")}</span><b>${esc(ev.startText === "Zahájeno" || !ev.start ? T("probíhá", "ongoing") : fmtTime(ev.start))}</b></div>
+      <div class="fact"><span>${T("Náhradní voda", "Alternative supply")}</span><b>${ev.nzv ? T("zajištěna", "provided") : T("neuvedena", "not stated")}</b></div></div>`);
+    if (passed) parts.push(`<p class="meta">${who(ev) === "PVK" ? T("PVK obnovení dodávky zatím neohlásila.", "PVK has not announced the restoration yet.") : T("Obnovení dodávky zatím ohlášené není.", "Restoration has not been announced yet.")}</p>`);
   } else if (planned.length) {
     const ev = planned[0];
     cls = "s-plan";
     iconName = "calendar";
-    verdict = `Plánovaná odstávka ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`;
-    parts.push(`<p class="meta">${planned.length > 1 ? `Ohlášené odstávky: ${planned.length}. ` : ""}Natočte si předem vodu do zásoby.</p>`);
+    verdict = `${T("Plánovaná odstávka", "Planned shutdown")} ${fmtTime(ev.start)} – ${fmtTime(ev.end)}`;
+    parts.push(`<p class="meta">${planned.length > 1 ? `${T("Ohlášené odstávky", "Announced shutdowns")}: ${planned.length}. ` : ""}${T("Natočte si předem vodu do zásoby.", "Store some water in advance.")}</p>`);
   } else if (h.pokryti === false) {
     cls = "s-unknown";
     iconName = "info";
-    verdict = "Pro tuto adresu zatím data nemáme";
-    parts.push(`<p class="meta">Hlídáme Prahu (PVK) a oblasti vodáren skupiny Veolia. Další vodárny, elektřinu a plyn postupně přidáváme – upozornění si můžete zapnout už teď.</p>`);
+    verdict = T("Pro tuto adresu zatím data nemáme", "We have no data for this address yet");
+    parts.push(`<p class="meta">${T("Hlídáme Prahu (PVK) a oblasti vodáren skupiny Veolia. Další vodárny, elektřinu a plyn postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover Prague (PVK) and areas of Veolia water companies. More water companies, electricity and gas are coming – you can turn on alerts already.")}</p>`);
   }
 
   if (!running.length && sameStreet.some((e) => e.kind !== "planovana")) {
-    parts.push(`<p class="meta">${ic("alert")} Ve vaší ulici jsou jiné adresy bez vody.</p>`);
+    parts.push(`<p class="meta">${ic("alert")} ${T("Ve vaší ulici jsou jiné adresy bez vody.", "Other addresses in your street have no water.")}</p>`);
   }
   if (nearest && (running.length || nearest.dist < 1500)) {
     parts.push(`<div class="tanker-near">${ic("truck")}<div><strong>${esc(nearest.adresa.replace(/^P\d+,\s*/, ""))}</strong>
-      <div class="meta">Cisterna ${nearest.instalovano ? "na místě" : "na cestě"} · ${fmtDist(nearest.dist)}, asi ${walkMin(nearest.dist)} min pěšky</div></div>
-      <a class="btn secondary" href="${navUrl(nearest.lat, nearest.lon)}" target="_blank" rel="noopener">Navigovat</a></div>`);
+      <div class="meta">${T("Cisterna", "Tanker")} ${nearest.instalovano ? T("na místě", "on site") : T("na cestě", "on the way")} · ${fmtDist(nearest.dist)}, ${T("asi", "about")} ${walkMin(nearest.dist)} ${T("min pěšky", "min walk")}</div></div>
+      <a class="btn secondary" href="${navUrl(nearest.lat, nearest.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a></div>`);
   } else if (running.length) {
     parts.push(
       inPrague(h)
-        ? `<p class="meta">PVK zatím neuvádí žádnou cisternu. Dovoz vody pro nemocné či nepohyblivé: <a href="tel:840111112">840 111 112</a>.</p>`
-        : `<p class="meta">Náhradní zásobování řeší váš vodárenský provozovatel – kontakt je na faktuře za vodu nebo na <a href="${esc(zdrojUrl(running[0].zdroj))}" target="_blank" rel="noopener">mapě Veolie</a>.</p>`,
+        ? `<p class="meta">${T("PVK zatím neuvádí žádnou cisternu. Dovoz vody pro nemocné či nepohyblivé:", "PVK lists no tanker yet. Water delivery for sick or immobile people:")} <a href="tel:840111112">840 111 112</a>.</p>`
+        : `<p class="meta">${T("Náhradní zásobování řeší váš vodárenský provozovatel – kontakt je na faktuře za vodu nebo na", "Alternative supply is handled by your water company – contact details are on your water bill or on the")} <a href="${esc(zdrojUrl(running[0].zdroj))}" target="_blank" rel="noopener">${T("mapě Veolie", "Veolia map")}</a>.</p>`,
     );
   }
   if (running.length) {
-    extra.push(`<details class="todo"><summary>Co dělat teď</summary><ul class="checklist">
-      <li>${nearest ? "Pitnou vodu berte z cisterny, vezměte si čisté nádoby." : inPrague(h) ? "Když PVK přistaví cisternu, uvidíte ji tady i na mapě. Vezměte si čisté nádoby." : "Pro pitnou vodu si připravte čisté nádoby."}</li>
-      <li>Až voda poteče, nechte ji chvíli odtéct – může být zakalená.</li>
-      ${nearest ? `<li>Dovoz vody pro nemocné či nepohyblivé: PVK <a href="tel:840111112">840 111 112</a>.</li>` : ""}
-      <li>Zapněte si upozornění níže – dáme vědět, až má voda znovu téct.</li></ul></details>`);
+    extra.push(`<details class="todo"><summary>${T("Co dělat teď", "What to do now")}</summary><ul class="checklist">
+      <li>${nearest ? T("Pitnou vodu berte z cisterny, vezměte si čisté nádoby.", "Get drinking water from the tanker and bring clean containers.") : inPrague(h) ? T("Když PVK přistaví cisternu, uvidíte ji tady i na mapě. Vezměte si čisté nádoby.", "If PVK sends a tanker, you will see it here and on the map. Bring clean containers.") : T("Pro pitnou vodu si připravte čisté nádoby.", "Prepare clean containers for drinking water.")}</li>
+      <li>${T("Až voda poteče, nechte ji chvíli odtéct – může být zakalená.", "When the water is back, let it run for a while – it may be cloudy.")}</li>
+      ${nearest ? `<li>${T("Dovoz vody pro nemocné či nepohyblivé: PVK", "Water delivery for sick or immobile people: PVK")} <a href="tel:840111112">840 111 112</a>.</li>` : ""}
+      <li>${T("Zapněte si upozornění níže – dáme vědět, až má voda znovu téct.", "Turn on alerts below – we will tell you when the water should be back.")}</li></ul></details>`);
   } else {
-    extra.push(`<details class="todo"><summary>Neteče vám i tak voda?</summary><ul class="checklist">
-      <li>Zeptejte se sousedů – když nemají vodu ani oni, jde o poruchu v ulici nebo v domě.</li>
-      <li>Zkontrolujte hlavní uzávěr u vodoměru.</li>
-      <li>V panelovém domě volejte správce (domovní čerpadlo). Jen teplá voda? Správce nebo dodavatel tepla.</li>
-      <li>${inPrague(h) ? `Nahlaste poruchu PVK nonstop: <a href="tel:840111112">840 111 112</a>.` : "Nahlaste poruchu svému vodárenskému provozovateli – číslo poruchové linky je na faktuře za vodu."}</li></ul>
-      <p class="meta"><a href="/netece-voda-co-delat">Celý postup, co dělat, když neteče voda</a></p></details>`);
+    extra.push(`<details class="todo"><summary>${T("Neteče vám i tak voda?", "Still no water?")}</summary><ul class="checklist">
+      <li>${T("Zeptejte se sousedů – když nemají vodu ani oni, jde o poruchu v ulici nebo v domě.", "Ask your neighbours – if they have no water either, the fault is in the street or the building.")}</li>
+      <li>${T("Zkontrolujte hlavní uzávěr u vodoměru.", "Check the main valve at the water meter.")}</li>
+      <li>${T("V panelovém domě volejte správce (domovní čerpadlo). Jen teplá voda? Správce nebo dodavatel tepla.", "In an apartment block, call the building manager (booster pump). Only hot water? Call the manager or heat supplier.")}</li>
+      <li>${inPrague(h) ? `${T("Nahlaste poruchu PVK nonstop:", "Report the fault to PVK (24/7):")} <a href="tel:840111112">840 111 112</a>.` : T("Nahlaste poruchu svému vodárenskému provozovateli – číslo poruchové linky je na faktuře za vodu.", "Report the fault to your water company – the fault line number is on your water bill.")}</li></ul>
+      <p class="meta"><a href="${EN ? "/en/no-water-what-to-do" : "/netece-voda-co-delat"}">${T("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")}</a></p></details>`);
   }
   const snap = state.data.sources?.havarie?.snapshot;
-  extra.push(`<div class="section-head"><p class="meta fresh">${inPrague(h) && snap ? `Přehled PVK k ${esc(snap)} · ` : ""}kontrolujeme každé 2 minuty. Poruchy uvnitř domu nevidíme.</p>
-    <button class="btn secondary" type="button" data-share-mine>${ic("share")}Sdílet</button></div>`);
-  state.shareText = `${homeLabel(h)}: ${running.length ? "hlášené přerušení dodávky vody" : planned.length ? "plánovaná odstávka vody" : "žádný hlášený výpadek vody"} – vypadlo.cz`;
+  extra.push(`<div class="section-head"><p class="meta fresh">${inPrague(h) && snap ? `${T("Přehled PVK k", "PVK list as of")} ${esc(snap)} · ` : ""}${T("kontrolujeme každé 2 minuty. Poruchy uvnitř domu nevidíme.", "checked every 2 minutes. We can't see faults inside buildings.")}</p>
+    <button class="btn secondary" type="button" data-share-mine>${ic("share")}${T("Sdílet", "Share")}</button></div>`);
+  state.shareText = `${homeLabel(h)}: ${running.length ? T("hlášené přerušení dodávky vody", "water supply interruption reported") : planned.length ? T("plánovaná odstávka vody", "planned water shutdown") : T("žádný hlášený výpadek vody", "no water outage reported")} – vypadlo.cz`;
 
   el.className = `card result ${cls}`;
   head.innerHTML = resultHead(iconName, homeLabel(h), verdict);
@@ -433,15 +444,15 @@ function renderStatus() {
   const s = state.data.sources;
   const now = state.data.events.filter((e) => e.kind !== "planovana").length;
   const planned = state.data.events.length - now;
-  if (live) live.innerHTML = `<strong>${plural(now, "výpadek", "výpadky", "výpadků")}</strong> teď · <strong>${planned}</strong> plánovaných`;
+  if (live) live.innerHTML = `<strong>${plural(now, "výpadek", "výpadky", "výpadků", ["outage", "outages"])}</strong> ${T("teď", "now")} · <strong>${planned}</strong> ${T("plánovaných", "planned")}`;
   const problems = [];
-  if (!s.havarie?.ok) problems.push("přehled PVK se nepodařilo načíst");
-  else if (s.havarie.stale) problems.push("přehled PVK je dočasně neaktuální");
-  if (!s.events?.ok) problems.push("mapu výluk se nepodařilo načíst");
-  else if (s.events.stale) problems.push("mapa výluk je dočasně neaktuální");
+  if (!s.havarie?.ok) problems.push(T("přehled PVK se nepodařilo načíst", "could not load the PVK list"));
+  else if (s.havarie.stale) problems.push(T("přehled PVK je dočasně neaktuální", "the PVK list is temporarily out of date"));
+  if (!s.events?.ok) problems.push(T("mapu výluk se nepodařilo načíst", "could not load the outage map"));
+  else if (s.events.stale) problems.push(T("mapa výluk je dočasně neaktuální", "the outage map is temporarily out of date"));
   const ago = Math.round((Date.now() - state.fetchedAt) / 1000);
   el.className = `status ${problems.length ? "warn" : ""}`;
-  el.textContent = (problems.length ? `${problems.join(", ")}. ` : "") + `aktualizováno před ${ago < 60 ? `${ago} s` : `${Math.round(ago / 60)} min`}`;
+  el.textContent = (problems.length ? `${problems.join(", ")}. ` : "") + `${T("aktualizováno před", "updated")} ${ago < 60 ? `${ago} s` : `${Math.round(ago / 60)} min`}${T("", " ago")}`;
 }
 
 function renderAll() {
@@ -503,48 +514,47 @@ function renderSubscribe(message = "") {
   if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // rozepsaný e-mail
   const sub = loadSubs()[state.home.nazev];
   const msg = message ? `<p class="msg">${message}</p>` : "";
-  const unsub = `<p><button class="btn secondary" data-unsub>Zrušit upozornění</button></p>`;
+  const unsub = `<p><button class="btn secondary" data-unsub>${T("Zrušit upozornění", "Turn off alerts")}</button></p>`;
 
   if (sub && sub.channel === "push") {
-    box.innerHTML = `<strong>Upozornění zapnutá na tomto zařízení</strong>
-      <p class="note">Ozveme se, jen když se tu něco stane: začne výpadek, změní se jeho konec, přijede cisterna, je plánovaná výluka nebo voda znovu poteče.</p>
-      <p class="actions-row"><button class="btn secondary" data-test-push>Poslat zkušební upozornění</button>
-      <button class="btn secondary" data-unsub>Zrušit upozornění</button></p>${msg}`;
+    box.innerHTML = `<strong>${T("Upozornění zapnutá na tomto zařízení", "Alerts are on for this device")}</strong>
+      <p class="note">${T("Ozveme se, jen když se tu něco stane: začne výpadek, změní se jeho konec, přijede cisterna, je plánovaná výluka nebo voda znovu poteče.", "We only notify you when something happens here: an outage starts, its end changes, a tanker arrives, a shutdown is planned or the water is back.")}</p>
+      <p class="actions-row"><button class="btn secondary" data-test-push>${T("Poslat zkušební upozornění", "Send a test alert")}</button>
+      <button class="btn secondary" data-unsub>${T("Zrušit upozornění", "Turn off alerts")}</button></p>${msg}`;
     return;
   }
   if (sub && sub.channel === "email") {
-    box.innerHTML = `<strong>${sub.pending ? "Čeká na potvrzení" : "Upozornění zapnutá"}</strong>
-      <p class="note">${sub.pending ? `Klikněte na odkaz v e-mailu, který jsme poslali na ${esc(sub.email)}.` : `Zprávy chodí na ${esc(sub.email)}.`}</p>${unsub}${msg}`;
+    box.innerHTML = `<strong>${sub.pending ? T("Čeká na potvrzení", "Waiting for confirmation") : T("Upozornění zapnutá", "Alerts are on")}</strong>
+      <p class="note">${sub.pending ? T(`Klikněte na odkaz v e-mailu, který jsme poslali na ${esc(sub.email)}.`, `Click the link in the e-mail we sent to ${esc(sub.email)}.`) : T(`Zprávy chodí na ${esc(sub.email)}.`, `Messages go to ${esc(sub.email)}.`)}</p>${unsub}${msg}`;
     return;
   }
   if (sub && sub.channel === "ntfy") {
-    box.innerHTML = `<strong>Upozornění přes ntfy zapnutá</strong>
-      <p class="note">V aplikaci <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> přidejte odběr tématu
-      <code>${esc(sub.topic)}</code>. Téma nikomu neukazujte.</p>${unsub}${msg}`;
+    box.innerHTML = `<strong>${T("Upozornění přes ntfy zapnutá", "ntfy alerts are on")}</strong>
+      <p class="note">${T("V aplikaci", "In the")} <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> ${T("přidejte odběr tématu", "app, subscribe to the topic")}
+      <code>${esc(sub.topic)}</code>. ${T("Téma nikomu neukazujte.", "Keep the topic private.")}</p>${unsub}${msg}`;
     return;
   }
 
-  const what = `<p class="note">Přijde upozornění, když tu začne výpadek, změní se odhad konce, poblíž přijede cisterna, je plánovaná výluka nebo voda znovu poteče. Bez registrace, zrušíte jedním klepnutím.</p>`;
-  const cta = `${ic("bell")}${state.homeRunning ? "Dát vědět, až voda poteče" : "Upozornit mě na výpadky tady"}`;
+  const what = `<p class="note">${T("Přijde upozornění, když tu začne výpadek, změní se odhad konce, poblíž přijede cisterna, je plánovaná výluka nebo voda znovu poteče. Bez registrace, zrušíte jedním klepnutím.", "You get an alert when an outage starts here, the estimated end changes, a tanker arrives nearby, a shutdown is planned or the water is back. No sign-up; turn it off with one tap.")}</p>`;
+  const cta = `${ic("bell")}${state.homeRunning ? T("Dát vědět, až voda poteče", "Tell me when the water is back") : T("Upozornit mě na výpadky tady", "Alert me about outages here")}`;
   const alt = [];
-  if (config.ntfy) alt.push(`<button class="linkish" data-sub-ntfy>aplikaci ntfy</button>`);
+  if (config.ntfy) alt.push(`<button class="linkish" data-sub-ntfy>${T("aplikaci ntfy", "the ntfy app")}</button>`);
   if (config.email) alt.push(`<button class="linkish" data-show-email>e-mail</button>`);
-  const altHtml = alt.length ? `<p class="note">Jiná možnost: ${alt.join(" nebo ")}.</p><div class="email-form" hidden></div>` : "";
+  const altHtml = alt.length ? `<p class="note">${T("Jiná možnost", "Other option")}: ${alt.join(T(" nebo ", " or "))}.</p><div class="email-form" hidden></div>` : "";
 
   let main;
   if (config.push && pushSupported()) {
     if (Notification.permission === "denied") {
-      main = `<p class="note">Upozornění máte pro tento web v prohlížeči zakázaná. Povolíte je v nastavení webu (ikona zámku nebo „i“ vedle adresy), pak stránku obnovte.</p>`;
+      main = `<p class="note">${T("Upozornění máte pro tento web v prohlížeči zakázaná. Povolíte je v nastavení webu (ikona zámku nebo „i“ vedle adresy), pak stránku obnovte.", "Notifications are blocked for this site in your browser. Allow them in the site settings (lock or “i” icon next to the address), then reload the page.")}</p>`;
     } else {
       main = `<p><button class="btn" data-sub-push>${cta}</button></p>${what}`;
     }
   } else if (config.push && isIos() && !isStandalone()) {
-    main = `<p class="note">Na iPhonu a iPadu fungují upozornění, když si web přidáte na plochu: klepněte na <strong>Sdílet</strong>
-      → <strong>Přidat na plochu</strong>, otevřete vypadlo.cz z plochy a zapněte upozornění tam.</p>`;
+    main = `<p class="note">${T("Na iPhonu a iPadu fungují upozornění, když si web přidáte na plochu: klepněte na <strong>Sdílet</strong> → <strong>Přidat na plochu</strong>, otevřete vypadlo.cz z plochy a zapněte upozornění tam.", "On iPhone and iPad, alerts work once you add the site to your Home Screen: tap <strong>Share</strong> → <strong>Add to Home Screen</strong>, open vypadlo.cz from there and turn on alerts.")}</p>`;
   } else {
-    main = `<p class="note">Tento prohlížeč push upozornění nepodporuje.</p>`;
+    main = `<p class="note">${T("Tento prohlížeč push upozornění nepodporuje.", "This browser does not support push notifications.")}</p>`;
   }
-  box.innerHTML = `<strong>Upozornění na výpadky na této adrese</strong>${main}${altHtml}${msg}`;
+  box.innerHTML = `<strong>${T("Upozornění na výpadky na této adrese", "Outage alerts for this address")}</strong>${main}${altHtml}${msg}`;
 }
 
 async function postSubscribe(payload) {
@@ -552,7 +562,7 @@ async function postSubscribe(payload) {
   const res = await fetch("/api/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...payload, nazev: h.nazev, lat: h.lat, lon: h.lon }),
+    body: JSON.stringify({ ...payload, nazev: h.nazev, lat: h.lat, lon: h.lon, lang: LANG }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -564,7 +574,7 @@ async function subscribePush() {
   await navigator.serviceWorker.ready;
   const perm = await Notification.requestPermission();
   if (perm !== "granted") {
-    throw new Error(perm === "denied" ? "Upozornění jste v prohlížeči zakázali. Povolíte je v nastavení webu." : "Bez povolení upozornění posílat nemůžeme.");
+    throw new Error(perm === "denied" ? T("Upozornění jste v prohlížeči zakázali. Povolíte je v nastavení webu.", "You blocked notifications in your browser. Allow them in the site settings.") : T("Bez povolení upozornění posílat nemůžeme.", "We can't send alerts without your permission."));
   }
   let ps = await reg.pushManager.getSubscription();
   if (!ps) {
@@ -576,8 +586,8 @@ async function subscribePush() {
     } catch (err) {
       throw new Error(
         err.message === "timeout"
-          ? "Push služba prohlížeče neodpovídá. Zkuste to prosím za chvíli znovu."
-          : "Prohlížeč upozornění nezaregistroval. Zkuste to znovu, případně v jiném prohlížeči (Chrome, Firefox, Edge, Safari).",
+          ? T("Push služba prohlížeče neodpovídá. Zkuste to prosím za chvíli znovu.", "The browser's push service is not responding. Please try again shortly.")
+          : T("Prohlížeč upozornění nezaregistroval. Zkuste to znovu, případně v jiném prohlížeči (Chrome, Firefox, Edge, Safari).", "The browser did not register the alerts. Try again or use another browser (Chrome, Firefox, Edge, Safari)."),
       );
     }
   }
@@ -585,7 +595,7 @@ async function subscribePush() {
   const subs = loadSubs();
   subs[state.home.nazev] = { id: data.id, token: data.token, channel: "push", pending: false };
   saveSubs(subs);
-  return "Upozornění jsou zapnutá. Teď se neozveme – první zpráva přijde, až se na adrese něco stane.";
+  return T("Upozornění jsou zapnutá. Teď se neozveme – první zpráva přijde, až se na adrese něco stane.", "Alerts are on. We won't message you now – the first alert comes when something happens at the address.");
 }
 
 async function subscribe(channel, email) {
@@ -595,12 +605,12 @@ async function subscribe(channel, email) {
     const subs = loadSubs();
     subs[h.nazev] = { id: data.id, token: data.token, channel, email, pending: false };
     saveSubs(subs);
-    return "Tahle adresa už je přihlášená.";
+    return T("Tahle adresa už je přihlášená.", "This address is already subscribed.");
   }
   const subs = loadSubs();
   subs[h.nazev] = { id: data.id, token: data.token, channel, email, topic: data.topic, pending: Boolean(data.pending) };
   saveSubs(subs);
-  return channel === "email" ? "Poslali jsme potvrzovací e-mail." : "Hotovo – do ntfy jsme poslali první zprávu se stavem.";
+  return channel === "email" ? T("Poslali jsme potvrzovací e-mail.", "We sent a confirmation e-mail.") : T("Hotovo – do ntfy jsme poslali první zprávu se stavem.", "Done – we sent the first status message to ntfy.");
 }
 
 document.addEventListener("submit", async (e) => {
@@ -621,7 +631,7 @@ document.addEventListener("click", async (e) => {
   if (e.target.closest("[data-sub-push]")) {
     const btn = e.target.closest("[data-sub-push]");
     btn.disabled = true;
-    btn.textContent = "Povolte upozornění v okně prohlížeče…";
+    btn.textContent = T("Povolte upozornění v okně prohlížeče…", "Allow notifications in the browser prompt…");
     try {
       renderSubscribe(await subscribePush());
     } catch (err) {
@@ -636,7 +646,7 @@ document.addEventListener("click", async (e) => {
       const r = await fetch(`/api/test-push?id=${encodeURIComponent(sub.id)}&token=${encodeURIComponent(sub.token)}`, { method: "POST" });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
-      renderSubscribe("Zkušební upozornění odesláno – mělo by přijít během pár sekund.");
+      renderSubscribe(T("Zkušební upozornění odesláno – mělo by přijít během pár sekund.", "Test alert sent – it should arrive within seconds."));
     } catch (err) {
       renderSubscribe(`${ic("alert")} ${esc(err.message)}`);
     }
@@ -645,8 +655,8 @@ document.addEventListener("click", async (e) => {
     const f = $("#mine .email-form");
     f.hidden = false;
     f.innerHTML = `<form data-sub-email><label for="subEmail" class="visually-hidden">E-mail</label>
-      <input id="subEmail" type="email" required placeholder="váš@email.cz" autocomplete="email" />
-      <button class="btn secondary" type="submit">Upozorňovat e-mailem</button></form>`;
+      <input id="subEmail" type="email" required placeholder="${T("váš@email.cz", "you@example.com")}" autocomplete="email" />
+      <button class="btn secondary" type="submit">${T("Upozorňovat e-mailem", "Alert me by e-mail")}</button></form>`;
     f.querySelector("input").focus();
   }
   if (e.target.closest("[data-sub-ntfy]")) {
@@ -665,7 +675,7 @@ document.addEventListener("click", async (e) => {
     }
     delete subs[state.home.nazev];
     saveSubs(subs);
-    renderSubscribe(sub?.id ? "Upozornění zrušena." : "Odhlásit se můžete odkazem v kterémkoli e-mailu.");
+    renderSubscribe(sub?.id ? T("Upozornění zrušena.", "Alerts turned off.") : T("Odhlásit se můžete odkazem v kterémkoli e-mailu.", "You can unsubscribe with the link in any e-mail."));
   }
 });
 
@@ -707,7 +717,7 @@ async function refresh() {
   } catch (err) {
     const el = $("#status");
     el.className = "status warn";
-    el.textContent = `Data se nepodařilo načíst (${err.message}). Zkusím to znovu za minutu.`;
+    el.textContent = T(`Data se nepodařilo načíst (${err.message}). Zkusím to znovu za minutu.`, `Could not load data (${err.message}). Retrying in a minute.`);
   }
 }
 
@@ -737,7 +747,7 @@ async function choose(a) {
     } catch {
       const el = $("#status");
       el.className = "status warn";
-      el.textContent = "Adresu se nepodařilo načíst, zkuste to prosím znovu.";
+      el.textContent = T("Adresu se nepodařilo načíst, zkuste to prosím znovu.", "Could not load the address, please try again.");
       return;
     }
   }
@@ -767,7 +777,7 @@ input.addEventListener("input", () => {
       active = -1;
       suggest.innerHTML = results.length
         ? results.map((a, i) => `<li role="option" data-i="${i}">${ic("pin")}<span>${esc(a.nazev.replace(/, Praha$/, ""))}</span></li>`).join("")
-        : `<li class="muted">Nic nenalezeno – zkuste „Ulice číslo“</li>`;
+        : `<li class="muted">${T("Nic nenalezeno – zkuste „Ulice číslo, obec“", "Nothing found – try “Street number, town”")}</li>`;
       suggest.hidden = false;
     } catch {
       /* ignorovat */
@@ -805,7 +815,7 @@ function locate() {
   if (!navigator.geolocation) return;
   const el = $("#status");
   el.className = "status muted";
-  el.textContent = "Zjišťuji polohu…";
+  el.textContent = T("Zjišťuji polohu…", "Finding your location…");
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
       const { latitude: lat, longitude: lon } = pos.coords;
@@ -828,8 +838,8 @@ function locate() {
       el.className = "status warn";
       el.textContent =
         err.code === 1
-          ? "Přístup k poloze je zakázaný – povolte ho v nastavení webu, nebo zadejte adresu."
-          : "Polohu se nepodařilo zjistit – zadejte prosím adresu.";
+          ? T("Přístup k poloze je zakázaný – povolte ho v nastavení webu, nebo zadejte adresu.", "Location access is blocked – allow it in the site settings or enter your address.")
+          : T("Polohu se nepodařilo zjistit – zadejte prosím adresu.", "Could not get your location – please enter your address.");
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
   );
@@ -870,9 +880,9 @@ document.addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-share-mine]");
   if (!b) return;
-  const url = location.origin + "/";
+  const url = location.origin + HOME;
   if (navigator.share) navigator.share({ title: document.title, text: state.shareText || "", url }).catch(() => {});
-  else if (navigator.clipboard) navigator.clipboard.writeText(`${state.shareText || ""} ${url}`).then(() => (b.textContent = "Zkopírováno"));
+  else if (navigator.clipboard) navigator.clipboard.writeText(`${state.shareText || ""} ${url}`).then(() => (b.textContent = T("Zkopírováno", "Copied")));
 });
 
 /** ?q=Ulice číslo (formuláře na stránkách městských částí): přesná shoda se rovnou vybere, jinak našeptávač. */

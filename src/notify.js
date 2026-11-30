@@ -57,8 +57,9 @@ function randomString(len) {
   return [...bytes].map((b) => alphabet[b % alphabet.length]).join("");
 }
 
-export function newSubscription({ nazev, lat, lon, origin, channel = "push", email = null, subscription = null }) {
+export function newSubscription({ nazev, lat, lon, origin, channel = "push", email = null, subscription = null, lang = "cs" }) {
   return {
+    lang: lang === "en" ? "en" : "cs",
     id: randomString(12),
     token: randomString(24),
     channel,

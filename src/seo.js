@@ -4,6 +4,7 @@
 
 import { allTankers } from "./data.js";
 import { SPRITE, icon, siteHeader, siteFooter } from "./icons.js";
+import { fmtLocal } from "./i18n.js";
 
 export const SITE_NAME = "vypadlo.cz – výpadky vody v Česku";
 
@@ -19,37 +20,39 @@ export function slugify(s) {
     .replace(/^-|-$/g, "");
 }
 
-function havarieItemHtml(h) {
+function havarieItemHtml(h, lang = "cs") {
   const mc = slugify(h.mestskaCast || "");
-  const where = h.mestskaCast ? `<a href="/praha/${mc}/">${esc(h.mestskaCast)}</a>` : "";
-  const area = h.castObce && mc ? ` · <a href="/praha/${mc}/${slugify(h.castObce)}/">${esc(h.castObce)}</a>` : h.castObce ? ` · ${esc(h.castObce)}` : "";
+  const base = lang === "en" ? "/en/prague" : "/praha";
+  const where = h.mestskaCast ? `<a href="${base}/${mc}/">${esc(h.mestskaCast)}</a>` : "";
+  const area = h.castObce && mc ? ` · <a href="${base}/${mc}/${slugify(h.castObce)}/">${esc(h.castObce)}</a>` : h.castObce ? ` · ${esc(h.castObce)}` : "";
   const title = h.udalost ? `<a href="${esc(h.udalost)}">${esc(h.adresa)}</a>` : esc(h.adresa);
   const affecting = h.impactsUrl || h.supplyUrl;
   return `<li class="row ${affecting ? "out" : "calm"}"><span class="badge-ic">${icon(affecting ? "drop-off" : "wrench")}</span><div class="row-main">
-<div class="row-kind">${affecting ? "Omezení dodávky" : "Havárie bez omezení dodávky"}${h.cisterny.length ? ` · ${h.cisterny.length}× cisterna` : ""}</div>
+<div class="row-kind">${affecting ? (lang === "en" ? "Supply affected" : "Omezení dodávky") : lang === "en" ? "No supply impact" : "Havárie bez omezení dodávky"}${h.cisterny.length ? ` · ${h.cisterny.length}× ${lang === "en" ? "tanker" : "cisterna"}` : ""}</div>
 <div class="row-title">${title}</div><div class="row-when meta">${where}${area}${h.upresneni ? ` · ${esc(h.upresneni)}` : ""}</div></div></li>`;
 }
 
 /** Statický výpis havárií omezujících dodávku (pro HTML bez JS). */
-export function havarieListHtml(data) {
+export function havarieListHtml(data, lang = "cs") {
   const affecting = data.havarie.filter((h) => h.impactsUrl || h.supplyUrl);
-  if (!affecting.length) return `<p class="empty">PVK teď nehlásí žádnou havárii s omezením dodávky vody.</p>`;
-  return `<ul class="rows">${affecting.map(havarieItemHtml).join("")}</ul>`;
+  if (!affecting.length) return `<p class="empty">${lang === "en" ? "PVK reports no incident affecting the water supply right now." : "PVK teď nehlásí žádnou havárii s omezením dodávky vody."}</p>`;
+  return `<ul class="rows">${affecting.map((h) => havarieItemHtml(h, lang)).join("")}</ul>`;
 }
 
-export function tankersListHtml(data) {
+export function tankersListHtml(data, lang = "cs") {
   const t = allTankers(data);
-  if (!t.length) return `<p class="empty">Teď nejsou hlášené žádné cisterny.</p>`;
+  if (!t.length) return `<p class="empty">${lang === "en" ? "No tankers are reported right now." : "Teď nejsou hlášené žádné cisterny."}</p>`;
   return `<ul class="rows">${t
     .map(
       (c) => `<li class="row tank"><span class="badge-ic">${icon("truck")}</span><div class="row-main">
-<div class="row-kind">${c.instalovano ? "Na místě" : "Na cestě"} · ${esc(c.typ || "cisterna")}</div><div class="row-title">${esc(c.adresa)}</div>
-<div class="row-when meta">Havárie ${esc([c.havarie.castObce, c.havarie.adresa].filter(Boolean).join(", "))}</div></div></li>`,
+<div class="row-kind">${c.instalovano ? (lang === "en" ? "On site" : "Na místě") : lang === "en" ? "On the way" : "Na cestě"} · ${esc(c.typ || "cisterna")}</div><div class="row-title">${esc(c.adresa)}</div>
+<div class="row-when meta">${lang === "en" ? "Incident" : "Havárie"} ${esc([c.havarie.castObce, c.havarie.adresa].filter(Boolean).join(", "))}</div></div></li>`,
     )
     .join("")}</ul>`;
 }
 
 const KIND = { probiha: "Přerušení dodávky", zakal: "Zákal vody", nepitna: "Nepitná voda", planovana: "Plánovaná odstávka" };
+const KIND_EN = { probiha: "Supply interrupted", zakal: "Cloudy water", nepitna: "Non-drinkable water", planovana: "Planned shutdown" };
 
 /** „Dudkova 530, Praha“ -> {street:"Dudkova", town:"Praha"}; „Lešetice, 41“ -> {street:null, town:"Lešetice"}. */
 export function splitAddress(a) {
@@ -59,7 +62,7 @@ export function splitAddress(a) {
 }
 
 /** Popisek místa výluky: „Dudkova, Bechyňská a další · Praha“. */
-export function eventPlace(ev) {
+export function eventPlace(ev, lang = "cs") {
   const streets = [];
   const towns = [];
   for (const a of ev.addresses) {
@@ -67,37 +70,37 @@ export function eventPlace(ev) {
     if (street && !streets.includes(street)) streets.push(street);
     if (town && !towns.includes(town)) towns.push(town);
   }
-  const s = streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : "");
-  const t = towns.slice(0, 2).join(", ") + (towns.length > 2 ? " a další" : "");
-  return [s, t].filter(Boolean).join(" · ") || "Místo neuvedeno";
+  const more = lang === "en" ? " and more" : " a další";
+  const s = streets.slice(0, 3).join(", ") + (streets.length > 3 ? more : "");
+  const t = towns.slice(0, 2).join(", ") + (towns.length > 2 ? more : "");
+  return [s, t].filter(Boolean).join(" · ") || (lang === "en" ? "Location not given" : "Místo neuvedeno");
 }
 
-const shortTime = (iso) => {
-  if (!iso) return null;
-  const [d, t] = iso.split("T");
-  const [, m, day] = d.split("-");
-  return `${Number(day)}. ${Number(m)}.${t && t !== "00:00" ? ` ${t}` : ""}`;
-};
+const shortTime = (iso, lang = "cs") => fmtLocal(lang, iso);
 
 /** Řádek výpadku (stejná struktura jako v app.js). */
-export function outageRowHtml(ev) {
+export function outageRowHtml(ev, lang = "cs") {
+  const en = lang === "en";
   const planned = ev.kind === "planovana";
   const when = planned
-    ? `${shortTime(ev.start)} – ${shortTime(ev.end) || "?"}`
-    : `${ev.startText === "Zahájeno" || !ev.start ? "probíhá" : `od ${shortTime(ev.start)}`} · konec ${shortTime(ev.end) || "zatím neuveden"}`;
+    ? `${shortTime(ev.start, lang)} – ${shortTime(ev.end, lang) || "?"}`
+    : `${ev.startText === "Zahájeno" || !ev.start ? (en ? "ongoing" : "probíhá") : `${en ? "since" : "od"} ${shortTime(ev.start, lang)}`} · ${en ? "end" : "konec"} ${shortTime(ev.end, lang) || (en ? "not given yet" : "zatím neuveden")}`;
   const n = ev.addresses.length;
-  const who = ev.zdroj === "PVK" ? "PVK" : "mapa Veolie";
+  const who = ev.zdroj === "PVK" ? "PVK" : en ? "Veolia map" : "mapa Veolie";
+  const link = en ? ev.clanekEn : ev.clanek;
+  const nTxt = n ? ` · ${en ? `${n} ${n === 1 ? "address" : "addresses"}` : `${n} ${n === 1 ? "adresa" : n < 5 ? "adresy" : "adres"}`}` : "";
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${icon(planned ? "calendar" : "drop-off")}</span><div class="row-main">
-<div class="row-kind">${KIND[ev.kind] || "Výpadek"}</div><div class="row-title">${ev.clanek ? `<a href="${esc(ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
-<div class="row-when meta">${esc(when)}${n ? ` · ${n} ${n === 1 ? "adresa" : n < 5 ? "adresy" : "adres"}` : ""} · ${who}</div></div></li>`;
+<div class="row-kind">${(en ? KIND_EN : KIND)[ev.kind] || (en ? "Outage" : "Výpadek")}</div><div class="row-title">${link ? `<a href="${esc(link)}">${esc(eventPlace(ev, lang))}</a>` : esc(eventPlace(ev, lang))}</div>
+<div class="row-when meta">${esc(when)}${nTxt} · ${who}</div></div></li>`;
 }
 
-export function outagesListHtml(data) {
+export function outagesListHtml(data, lang = "cs") {
   const now = data.events.filter((e) => e.kind !== "planovana");
-  if (!now.length) return `<li class="empty">Teď není hlášený žádný výpadek vody.</li>`;
-  return now.map(outageRowHtml).join("");
+  if (!now.length) return `<li class="empty">${lang === "en" ? "No water outage is reported right now." : "Teď není hlášený žádný výpadek vody."}</li>`;
+  return now.map((e) => outageRowHtml(e, lang)).join("");
 }
 
+/** Obohatí index.html o aktuální obsah. */
 function jsonLd(origin, data) {
   const graph = [
     {
@@ -135,15 +138,31 @@ class SetHtml {
   }
 }
 
-/** Obohatí index.html o aktuální obsah. */
-export function enhanceIndex(response, { origin, data, env }) {
+const HOME = {
+  cs: {
+    title: "Výpadky vody v Česku – havárie, odstávky, cisterny | vypadlo.cz",
+    desc: "Neteče vám voda? Zadejte adresu a zjistěte, jestli je hlášená havárie nebo plánovaná odstávka, kdy poteče voda a kde je cisterna. Upozornění na výpadek přímo do telefonu.",
+    og: "Zadejte adresu a zjistěte, jestli vám teče voda, do kdy potrvá výpadek a kde je nejbližší cisterna. Upozornění do telefonu.",
+  },
+  en: {
+    title: "Water outages in Czechia – incidents, shutdowns, tankers | vypadlo.cz",
+    desc: "No water? Enter your address to see whether an incident or planned shutdown is reported, when the water will be back and where the nearest tanker is. Outage alerts on your phone.",
+    og: "Enter your address to see whether you have water, how long an outage will last and where the nearest tanker is. Alerts on your phone.",
+  },
+};
+
+export function enhanceIndex(response, { origin, data, env, lang = "cs" }) {
+  const H = HOME[lang];
+  const self = lang === "en" ? `${origin}/en/` : `${origin}/`;
   const head = [
-    `<link rel="canonical" href="${origin}/" />`,
+    `<link rel="canonical" href="${self}" />`,
+    `<link rel="alternate" hreflang="cs" href="${origin}/" /><link rel="alternate" hreflang="en" href="${origin}/en/" /><link rel="alternate" hreflang="x-default" href="${origin}/" />`,
     `<meta property="og:type" content="website" />`,
-    `<meta property="og:url" content="${origin}/" />`,
-    `<meta property="og:title" content="Výpadky vody v Česku – havárie, odstávky, cisterny | vypadlo.cz" />`,
-    `<meta property="og:description" content="Zadejte adresu a zjistěte, jestli vám teče voda, do kdy potrvá výpadek a kde je nejbližší cisterna. Upozornění do telefonu." />`,
-    `<meta property="og:locale" content="cs_CZ" />`,
+    `<meta property="og:url" content="${self}" />`,
+    `<meta property="og:title" content="${esc(H.title)}" />`,
+    `<meta property="og:description" content="${esc(H.og)}" />`,
+    `<meta property="og:locale" content="${lang === "en" ? "en_GB" : "cs_CZ"}" />`,
+    `<script>window.__LANG=${JSON.stringify(lang)}</script>`,
     `<meta name="twitter:card" content="summary" />`,
     `<link rel="alternate" type="text/plain" href="/llms.txt" title="Popis pro AI agenty" />`,
     `<link rel="alternate" type="application/json" href="/api/data" title="Aktuální data (JSON)" />`,
@@ -162,13 +181,22 @@ export function enhanceIndex(response, { origin, data, env }) {
     },
   });
   rw = rw
-    .on("#hdr", { element: (el) => el.replace(SPRITE + siteHeader("mapa"), { html: true }) })
-    .on("#ftr", { element: (el) => el.replace(siteFooter(), { html: true }) });
+    .on("#hdr", { element: (el) => el.replace(SPRITE + siteHeader("mapa", lang, lang === "en" ? "/" : "/en/"), { html: true }) })
+    .on("#ftr", { element: (el) => el.replace(siteFooter(lang), { html: true }) });
+  if (lang === "en") {
+    rw = rw
+      .on("html", { element: (el) => el.setAttribute("lang", "en") })
+      .on("title", new SetHtml(esc(H.title)))
+      .on('meta[name="description"]', { element: (el) => el.setAttribute("content", H.desc) })
+      .on("[data-en]", { element: (el) => el.setInnerContent(el.getAttribute("data-en"), { html: true }) })
+      .on("[data-en-placeholder]", { element: (el) => el.setAttribute("placeholder", el.getAttribute("data-en-placeholder")) })
+      .on("[data-en-aria]", { element: (el) => el.setAttribute("aria-label", el.getAttribute("data-en-aria")) });
+  }
   if (data) {
     rw = rw
-      .on("#havarie", new SetHtml(havarieListHtml(data)))
-      .on("#tankers", new SetHtml(tankersListHtml(data)))
-      .on("#outages", new SetHtml(outagesListHtml(data)));
+      .on("#havarie", new SetHtml(havarieListHtml(data, lang)))
+      .on("#tankers", new SetHtml(tankersListHtml(data, lang)))
+      .on("#outages", new SetHtml(outagesListHtml(data, lang)));
   }
   const res = rw.transform(response);
   const headers = new Headers(res.headers);

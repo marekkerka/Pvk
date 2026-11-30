@@ -6,26 +6,35 @@ import { SPRITE, siteHeader, siteFooter } from "./icons.js";
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const PERIODS = [
-  [7, "7 dní"],
-  [30, "30 dní"],
-  [90, "90 dní"],
-  [365, "rok"],
-  [3650, "vše"],
+// jazyk stránky – nastaví statsPage() (vykreslení je synchronní, proto stačí proměnná modulu)
+let LG = "cs";
+const L = (cs, en) => (LG === "en" ? en : cs);
+const PERIODS = () => [
+  [7, L("7 dní", "7 days")],
+  [30, L("30 dní", "30 days")],
+  [90, L("90 dní", "90 days")],
+  [365, L("rok", "year")],
+  [3650, L("vše", "all")],
+];
+const DAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const NOTES_EN = [
+  "Incidents come from the PVK list; the start is when an incident first appeared in the list (PVK refreshes it roughly every 30–60 minutes).",
+  "Incidents already running when data collection started are counted, but not in start time and duration.",
+  "Unplanned outages = supply interruptions from the Veolia map, with the start time given by the operator.",
 ];
 
-const nf = (n) => new Intl.NumberFormat("cs-CZ").format(n);
-const fmtDate = (iso) => new Date(iso).toLocaleDateString("cs-CZ", { timeZone: "Europe/Prague", day: "numeric", month: "numeric", year: "numeric" });
-const plural = (n, one, few, many) => `${nf(n)} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
-const havText = (n) => plural(n, "havárie", "havárie", "havárií");
-const vylText = (n) => plural(n, "výluka", "výluky", "výluk");
+const nf = (n) => new Intl.NumberFormat(LG === "en" ? "en-GB" : "cs-CZ").format(n);
+const fmtDate = (iso) => new Date(iso).toLocaleDateString(LG === "en" ? "en-GB" : "cs-CZ", { timeZone: "Europe/Prague", day: "numeric", month: LG === "en" ? "short" : "numeric", year: "numeric" });
+const plural = (n, one, few, many, en) => (LG === "en" ? `${nf(n)} ${n === 1 ? en[0] : en[1]}` : `${nf(n)} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`);
+const havText = (n) => plural(n, "havárie", "havárie", "havárií", ["incident", "incidents"]);
+const vylText = (n) => plural(n, "výluka", "výluky", "výluk", ["shutdown", "shutdowns"]);
 
 function tile(value, label, note = "") {
   return `<div class="tile"><div class="tile-v">${esc(value)}</div><div class="tile-l">${esc(label)}</div>${note ? `<div class="tile-n">${esc(note)}</div>` : ""}</div>`;
 }
 
 /** Vodorovné pruhy (jedna řada). rows: [{nazev, value, tip}] */
-function hbars(rows, { series = "hav", empty = "Zatím žádná data." } = {}) {
+function hbars(rows, { series = "hav", empty = L("Zatím žádná data.", "No data yet.") } = {}) {
   if (!rows.length) return `<p class="muted">${esc(empty)}</p>`;
   const max = Math.max(...rows.map((r) => r.value), 1);
   return `<div class="hbars">${rows
@@ -42,10 +51,14 @@ function hbars(rows, { series = "hav", empty = "Zatím žádná data." } = {}) {
  * Sloupce, volitelně dvě řady vedle sebe. slots: [{label, short, values:[a,b]}]
  * series: [{key, name}] – pořadí odpovídá values.
  */
-const EMPTY_WHEN = "Zatím málo dat. Graf se plní, jak přibývají nové havárie a výluky (ty, které už trvaly při spuštění sběru, se do času začátku nepočítají).";
+const EMPTY_WHEN = () =>
+  L(
+    "Zatím málo dat. Graf se plní, jak přibývají nové havárie a výluky (ty, které už trvaly při spuštění sběru, se do času začátku nepočítají).",
+    "Not enough data yet. The chart fills in as new incidents and shutdowns come in (those already running when collection started are not counted by start time).",
+  );
 
 function columns(slots, series, { tickEvery = 1 } = {}) {
-  if (!slots.some((s) => s.values.some((v) => v > 0))) return `<p class="muted">${esc(EMPTY_WHEN)}</p>`;
+  if (!slots.some((s) => s.values.some((v) => v > 0))) return `<p class="muted">${esc(EMPTY_WHEN())}</p>`;
   const max = Math.max(1, ...slots.flatMap((s) => s.values));
   const legend =
     series.length > 1
@@ -69,42 +82,44 @@ function table(head, rows) {
     .join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
 }
 
-export function statsPage({ origin, stats }) {
+export function statsPage({ origin, stats, lang = "cs" }) {
+  LG = lang;
+  const base = lang === "en" ? "/en/statistics" : "/statistiky";
   const s = stats.souhrn;
   const dni = stats.dni;
   const since = stats.sbiraniOd ? fmtDate(stats.sbiraniOd) : null;
   const collectingDays = stats.sbiraniOd ? (Date.now() - Date.parse(stats.sbiraniOd)) / 86400000 : 0;
 
-  const periodNav = PERIODS.map(([d, label]) =>
-    d === dni ? `<span class="pill on" aria-current="page">${label}</span>` : `<a class="pill" href="/statistiky?dni=${d}">${label}</a>`,
+  const periodNav = PERIODS().map(([d, label]) =>
+    d === dni ? `<span class="pill on" aria-current="page">${label}</span>` : `<a class="pill" href="${base}?dni=${d}">${label}</a>`,
   ).join("");
 
   const notice = !since
-    ? `<p class="notice">Sběr dat se právě spouští. Statistiky se budou plnit průběžně.</p>`
+    ? `<p class="notice">${L("Sběr dat se právě spouští. Statistiky se budou plnit průběžně.", "Data collection is just starting. The statistics will fill in over time.")}</p>`
     : collectingDays < dni && dni < 3650
-      ? `<p class="notice">Data sbíráme od ${esc(since)}, takže zatím pokrývají jen ${esc(plural(Math.max(1, Math.round(collectingDays)), "den", "dny", "dní"))} z vybraného období. Výluky z mapy Veolie sahají i dál do minulosti.</p>`
+      ? `<p class="notice">${L(`Data sbíráme od ${esc(since)}, takže zatím pokrývají jen ${esc(plural(Math.max(1, Math.round(collectingDays)), "den", "dny", "dní", ["day", "days"]))} z vybraného období. Výluky z mapy Veolie sahají i dál do minulosti.`, `We have been collecting data since ${esc(since)}, so it covers only ${esc(plural(Math.max(1, Math.round(collectingDays)), "den", "dny", "dní", ["day", "days"]))} of the selected period. Shutdowns from the Veolia map go further back.`)}</p>`
       : "";
 
   const tiles = [
-    tile(nf(s.havarie), "havárií celkem"),
-    tile(nf(s.havarieSOmezenim), "s omezením dodávky"),
-    tile(nf(s.havarieSCisternou), "s cisternou"),
-    tile(nf(s.neplanovaneVyluky), "neplánovaných výluk"),
-    tile(nf(s.planovaneVyluky), "plánovaných výluk"),
-    tile(s.medianTrvaniHodin == null ? "–" : `${String(s.medianTrvaniHodin).replace(".", ",")} h`, "medián trvání", "havárie s omezením"),
+    tile(nf(s.havarie), L("havárií celkem", "incidents in total")),
+    tile(nf(s.havarieSOmezenim), L("s omezením dodávky", "affecting supply")),
+    tile(nf(s.havarieSCisternou), L("s cisternou", "with a tanker")),
+    tile(nf(s.neplanovaneVyluky), L("neplánovaných výluk", "unplanned outages")),
+    tile(nf(s.planovaneVyluky), L("plánovaných výluk", "planned shutdowns")),
+    tile(s.medianTrvaniHodin == null ? "–" : `${LG === "en" ? s.medianTrvaniHodin : String(s.medianTrvaniHodin).replace(".", ",")} h`, L("medián trvání", "median duration"), L("havárie s omezením", "incidents affecting supply")),
   ].join("");
 
-  const mcRows = stats.mestskeCasti.map((r) => ({ nazev: r.nazev, value: r.havarie, tip: `${r.nazev}\n${havText(r.havarie)}\nz toho s omezením dodávky: ${nf(r.omezeni)}` }));
-  const coRows = stats.castiObce.map((r) => ({ nazev: r.nazev, value: r.havarie, tip: `${r.nazev}\n${havText(r.havarie)}\nz toho s omezením dodávky: ${nf(r.omezeni)}` }));
-  const ulRows = stats.ulice.map((r) => ({ nazev: r.nazev, value: r.havarie, tip: `${r.nazev}\n${havText(r.havarie)}\nz toho s omezením dodávky: ${nf(r.omezeni)}` }));
+  const mcRows = stats.mestskeCasti.map((r) => ({ nazev: r.nazev, value: r.havarie, tip: `${r.nazev}\n${havText(r.havarie)}\n${L("z toho s omezením dodávky", "affecting supply")}: ${nf(r.omezeni)}` }));
+  const coRows = stats.castiObce.map((r) => ({ nazev: r.nazev, value: r.havarie, tip: `${r.nazev}\n${havText(r.havarie)}\n${L("z toho s omezením dodávky", "affecting supply")}: ${nf(r.omezeni)}` }));
+  const ulRows = stats.ulice.map((r) => ({ nazev: r.nazev, value: r.havarie, tip: `${r.nazev}\n${havText(r.havarie)}\n${L("z toho s omezením dodávky", "affecting supply")}: ${nf(r.omezeni)}` }));
   const uvRows = stats.uliceVyluk.map((r) => ({ nazev: r.nazev, value: r.vyluky, tip: `${r.nazev}\n${vylText(r.vyluky)}` }));
 
   const series = [
-    { key: "hav", name: "Havárie" },
-    { key: "vyl", name: "Neplánované výluky" },
+    { key: "hav", name: L("Havárie", "Incidents") },
+    { key: "vyl", name: L("Neplánované výluky", "Unplanned outages") },
   ];
   const hourSlots = stats.hodiny.map((h) => ({ label: `${h.hodina}:00–${h.hodina}:59`, short: String(h.hodina), values: [h.havarie, h.vyluky] }));
-  const daySlots = stats.dny.map((d) => ({ label: d.nazev, short: d.nazev.slice(0, 2), values: [d.havarie, d.vyluky] }));
+  const daySlots = stats.dny.map((d, i) => ({ label: LG === "en" ? DAYS_EN[i] : d.nazev, short: (LG === "en" ? DAYS_EN[i] : d.nazev).slice(0, 2), values: [d.havarie, d.vyluky] }));
   const trend = stats.poDnech.slice(-120);
   const trendSlots = trend.map((d) => {
     const [, m, day] = d.datum.split("-");
@@ -112,12 +127,15 @@ export function statsPage({ origin, stats }) {
   });
 
   const mapData = JSON.stringify(stats.mapa.slice(0, 500)).replace(/</g, "\\u003c");
-  const title = "Statistiky výpadků vody – kde a kdy | vypadlo.cz";
-  const desc = "Kde a kdy nejčastěji vypadává voda: havárie v Praze podle městských částí a ulic, výluky vodáren skupiny Veolia, denní doba a dny v týdnu. Průběžně sbíraná data.";
+  const title = L("Statistiky výpadků vody – kde a kdy | vypadlo.cz", "Water outage statistics – where and when | vypadlo.cz");
+  const desc = L(
+    "Kde a kdy nejčastěji vypadává voda: havárie v Praze podle městských částí a ulic, výluky vodáren skupiny Veolia, denní doba a dny v týdnu. Průběžně sbíraná data.",
+    "Where and when water outages happen most: Prague incidents by district and street, outages of Veolia water companies, time of day and weekday. Continuously collected data.",
+  );
 
-  const body = `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  const body = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
-<link rel="canonical" href="${esc(origin)}/statistiky"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
+<link rel="canonical" href="${esc(origin)}${base}"><link rel="alternate" hreflang="cs" href="${esc(origin)}/statistiky"><link rel="alternate" hreflang="en" href="${esc(origin)}/en/statistics"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
 :root{--s-hav:#0b5cab;--s-vyl:#e8890c;--track:var(--surface-2)}
@@ -154,42 +172,42 @@ export function statsPage({ origin, stats }) {
 .tip b{display:block}
 .grid2{display:grid;gap:16px}@media (min-width:760px){.grid2{grid-template-columns:1fr 1fr}}
 </style></head>
-<body>${SPRITE}${siteHeader("statistiky")}
+<body>${SPRITE}${siteHeader("statistiky", lang, lang === "en" ? "/statistiky" : "/en/statistics")}
 <main><div class="wrap stack">
-<h1 style="font-size:var(--fs-xxl)">Kde a kdy vypadává voda</h1>
-<nav class="pills" aria-label="Období">${periodNav}</nav>
+<h1 style="font-size:var(--fs-xxl)">${L("Kde a kdy vypadává voda", "Where and when the water fails")}</h1>
+<nav class="pills" aria-label="${L("Období", "Period")}">${periodNav}</nav>
 ${notice}
 <section class="tiles" aria-label="Souhrn">${tiles}</section>
 
 <section class="card"><h2>Kde</h2>
-<div id="smap" aria-label="Mapa havárií: velikost kruhu podle počtu havárií na místě"></div>
-<h3>Havárie v Praze podle městských částí</h3>
+<div id="smap" aria-label="${L("Mapa havárií: velikost kruhu podle počtu havárií na místě", "Incident map: circle size shows the number of incidents at the place")}"></div>
+<h3>${L("Havárie v Praze podle městských částí", "Prague incidents by district")}</h3>
 ${hbars(mcRows)}
-${table(["Městská část", "Havárie", "S omezením dodávky"], stats.mestskeCasti.map((r) => [r.nazev, nf(r.havarie), nf(r.omezeni)]))}
+${table([L("Městská část", "District"), L("Havárie", "Incidents"), L("S omezením dodávky", "Affecting supply")], stats.mestskeCasti.map((r) => [r.nazev, nf(r.havarie), nf(r.omezeni)]))}
 <div class="grid2">
-<div><h3>Části obce</h3>${hbars(coRows)}</div>
-<div><h3>Ulice s nejvíc haváriemi</h3>${hbars(ulRows)}</div>
+<div><h3>${L("Části obce", "Neighbourhoods")}</h3>${hbars(coRows)}</div>
+<div><h3>${L("Ulice s nejvíc haváriemi", "Streets with most incidents")}</h3>${hbars(ulRows)}</div>
 </div>
-<h3>Ulice nejčastěji dotčené výlukami</h3>
+<h3>${L("Ulice nejčastěji dotčené výlukami", "Streets most often affected by outages")}</h3>
 ${hbars(uvRows, { series: "vyl" })}
 </section>
 
 <section class="card"><h2>Kdy</h2>
-<h3>Denní doba začátku</h3>
+<h3>${L("Denní doba začátku", "Time of day the outage starts")}</h3>
 ${columns(hourSlots, series, { tickEvery: 3 })}
-${table(["Hodina", "Havárie", "Neplánované výluky"], stats.hodiny.map((h) => [`${h.hodina}:00`, nf(h.havarie), nf(h.vyluky)]))}
-<h3>Den v týdnu</h3>
+${table([L("Hodina", "Hour"), L("Havárie", "Incidents"), L("Neplánované výluky", "Unplanned outages")], stats.hodiny.map((h) => [`${h.hodina}:00`, nf(h.havarie), nf(h.vyluky)]))}
+<h3>${L("Den v týdnu", "Day of the week")}</h3>
 ${columns(daySlots, series)}
-${table(["Den", "Havárie", "Neplánované výluky"], stats.dny.map((d) => [d.nazev, nf(d.havarie), nf(d.vyluky)]))}
-<h3>Nové havárie po dnech</h3>
-${trendSlots.length ? columns(trendSlots, [series[0]], { tickEvery: Math.max(1, Math.ceil(trendSlots.length / 8)) }) : `<p class="muted">Zatím žádná data.</p>`}
-${table(["Den", "Nové havárie", "S omezením dodávky"], trend.map((d) => [d.datum, nf(d.havarie), nf(d.omezeni)]))}
+${table([L("Den", "Day"), L("Havárie", "Incidents"), L("Neplánované výluky", "Unplanned outages")], stats.dny.map((d, i) => [LG === "en" ? DAYS_EN[i] : d.nazev, nf(d.havarie), nf(d.vyluky)]))}
+<h3>${L("Nové havárie po dnech", "New incidents per day")}</h3>
+${trendSlots.length ? columns(trendSlots, [series[0]], { tickEvery: Math.max(1, Math.ceil(trendSlots.length / 8)) }) : `<p class="muted">${L("Zatím žádná data.", "No data yet.")}</p>`}
+${table([L("Den", "Day"), L("Nové havárie", "New incidents"), L("S omezením dodávky", "Affecting supply")], trend.map((d) => [d.datum, nf(d.havarie), nf(d.omezeni)]))}
 </section>
 
-<section class="card"><h2>Jak počítáme</h2><ul>${stats.poznamky.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
-<p>Data pro vlastní analýzu: <a href="/api/stats?dni=${dni}">/api/stats?dni=${dni}</a> (JSON).</p></section>
+<section class="card"><h2>${L("Jak počítáme", "How we count")}</h2><ul>${(LG === "en" ? NOTES_EN : stats.poznamky).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+<p>${L("Data pro vlastní analýzu", "Data for your own analysis")}: <a href="/api/stats?dni=${dni}">/api/stats?dni=${dni}</a> (JSON).</p></section>
 </div></main>
-${siteFooter()}
+${siteFooter(lang)}
 <div class="tip" id="tip" hidden></div>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script>
@@ -208,7 +226,7 @@ ${siteFooter()}
   pts.forEach(function(p){
     var m=L.circleMarker([p.lat,p.lon],{radius:5+4*Math.sqrt(p.pocet),color:"#fff",weight:2,fillColor:color,fillOpacity:.7});
     var d=document.createElement("div");var b=document.createElement("strong");b.textContent=p.adresa;d.appendChild(b);
-    d.appendChild(document.createElement("br"));d.appendChild(document.createTextNode((p.castObce?p.castObce+" · ":"")+p.pocet+"× havárie, s omezením "+p.omezeni+"×"));
+    d.appendChild(document.createElement("br"));d.appendChild(document.createTextNode((p.castObce?p.castObce+" · ":"")+p.pocet+${JSON.stringify(L("× havárie, s omezením ", "× incident, affecting supply "))}+p.omezeni+"×"));
     m.bindPopup(d).addTo(map);
   });
 })();

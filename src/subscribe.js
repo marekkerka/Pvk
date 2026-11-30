@@ -138,7 +138,7 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
     if (dup) await store.deleteSub(dup.id); // znovu poslat potvrzení
   }
 
-  const sub = newSubscription({ nazev, lat, lon, origin, channel, email, subscription });
+  const sub = newSubscription({ nazev, lat, lon, origin, channel, email, subscription, lang: body.lang });
   await store.saveSub(sub);
 
   if (channel === "email") {

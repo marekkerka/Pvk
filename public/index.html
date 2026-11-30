@@ -20,23 +20,23 @@
 
   <section class="hero">
     <div class="wrap">
-      <h1>Neteče voda? Zjistěte to podle adresy.</h1>
-      <p class="lead">Havárie, plánované odstávky a cisterny s pitnou vodou na jednom místě. Upozorníme vás, až se na vaší adrese něco stane.</p>
+      <h1 data-en="No water? Check your address.">Neteče voda? Zjistěte to podle adresy.</h1>
+      <p class="lead" data-en="Water outages, planned shutdowns and drinking-water tankers in one place. We alert you when something happens at your address.">Havárie, plánované odstávky a cisterny s pitnou vodou na jednom místě. Upozorníme vás, až se na vaší adrese něco stane.</p>
       <div class="finder">
         <div class="search">
           <svg class="ic ic-lead" aria-hidden="true"><use href="#i-search"/></svg>
-          <label for="q" class="visually-hidden">Vaše adresa</label>
-          <input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ulice a číslo, obec – třeba Masarykova 12, Brno" />
+          <label for="q" class="visually-hidden" data-en="Your address">Vaše adresa</label>
+          <input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ulice a číslo, obec – třeba Masarykova 12, Brno" data-en-placeholder="Street and number, town – e.g. Masarykova 12, Brno" />
           <ul id="suggest" class="suggest" role="listbox" hidden></ul>
         </div>
         <div class="finder-row">
-          <button id="locate" class="linkbtn" type="button" data-locate><svg class="ic" aria-hidden="true"><use href="#i-locate"/></svg>Použít moji polohu</button>
-          <span class="hint">Poloha slouží jen k nalezení nejbližší adresy.</span>
+          <button id="locate" class="linkbtn" type="button" data-locate><svg class="ic" aria-hidden="true"><use href="#i-locate"/></svg><span data-en="Use my location">Použít moji polohu</span></button>
+          <span class="hint" data-en="Your location is only used to find the nearest address.">Poloha slouží jen k nalezení nejbližší adresy.</span>
         </div>
       </div>
       <div class="live" aria-live="polite">
-        <span class="pill-live">Živě</span>
-        <span id="liveCounts">Načítám aktuální stav…</span>
+        <span class="pill-live" data-en="Live">Živě</span>
+        <span id="liveCounts" data-en="Loading the current status…">Načítám aktuální stav…</span>
         <span id="status" class="status"></span>
       </div>
     </div>
@@ -45,14 +45,14 @@
   <main>
     <div class="wrap layout">
       <section id="mine" class="card result" hidden></section>
-      <aside class="side stack" aria-label="Mapa">
+      <aside class="side stack" aria-label="Mapa" data-en-aria="Map">
         <section class="card map-card">
-          <div id="map" aria-label="Mapa výpadků vody a cisteren"></div>
+          <div id="map" aria-label="Mapa výpadků vody a cisteren" data-en-aria="Map of water outages and tankers"></div>
           <div class="legend">
-            <span><i class="dot out"></i><span id="legendRun">Probíhá</span></span>
-            <span><i class="dot plan"></i><span id="legendPlan">Plánovaná</span></span>
-            <span><i class="dot tank"></i>Cisterna</span>
-            <label class="toggle"><input type="checkbox" id="showPlanned" /> plánované na mapě</label>
+            <span><i class="dot out"></i><span id="legendRun" data-en="Ongoing">Probíhá</span></span>
+            <span><i class="dot plan"></i><span id="legendPlan" data-en="Planned">Plánovaná</span></span>
+            <span><i class="dot tank"></i><span data-en="Tanker">Cisterna</span></span>
+            <label class="toggle"><input type="checkbox" id="showPlanned" /> <span data-en="planned on map">plánované na mapě</span></label>
           </div>
         </section>
       </aside>
@@ -60,23 +60,23 @@
 
         <section class="card" aria-labelledby="hOut">
           <div class="section-head">
-            <h2 id="hOut">Výpadky vody</h2>
-            <div class="seg" role="group" aria-label="Které výpadky zobrazit">
-              <button type="button" data-view="now" aria-pressed="true">Teď <span id="cNow" class="num"></span></button>
-              <button type="button" data-view="planned" aria-pressed="false">Plánované <span id="cPlan" class="num"></span></button>
+            <h2 id="hOut" data-en="Water outages">Výpadky vody</h2>
+            <div class="seg" role="group" aria-label="Které výpadky zobrazit" data-en-aria="Which outages to show">
+              <button type="button" data-view="now" aria-pressed="true"><span data-en="Now">Teď</span> <span id="cNow" class="num"></span></button>
+              <button type="button" data-view="planned" aria-pressed="false"><span data-en="Planned">Plánované</span> <span id="cPlan" class="num"></span></button>
             </div>
           </div>
-          <ul id="outages" class="rows"><li class="empty">Načítám…</li></ul>
+          <ul id="outages" class="rows"><li class="empty" data-en="Loading…">Načítám…</li></ul>
         </section>
 
         <section class="card" id="tankersCard">
-          <h2>Cisterny s pitnou vodou</h2>
-          <div id="tankers"><p class="empty">Načítám…</p></div>
+          <h2 data-en="Drinking-water tankers">Cisterny s pitnou vodou</h2>
+          <div id="tankers"><p class="empty" data-en="Loading…">Načítám…</p></div>
         </section>
 
         <section class="card">
-          <h2>Havárie v Praze (PVK)</h2>
-          <div id="havarie"><p class="empty">Načítám…</p></div>
+          <h2 data-en="Incidents in Prague (PVK)">Havárie v Praze (PVK)</h2>
+          <div id="havarie"><p class="empty" data-en="Loading…">Načítám…</p></div>
         </section>
       </div>
 
@@ -84,18 +84,23 @@
 
     <div class="wrap stack" style="margin-top: 20px">
       <section class="card">
-        <h2>Kde výpadky hlídáme</h2>
+        <h2 data-en="Where we track outages">Kde výpadky hlídáme</h2>
         <ul class="coverage">
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Praha</strong> – havárie, plánované výluky a cisterny <a href="https://www.pvk.cz/aktuality/havarie/" target="_blank" rel="noopener">PVK</a>.</div></li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><div><strong>Oblasti dalších vodáren skupiny Veolia</strong>, třeba velká část Středočeského kraje – havárie a odstávky z <a href="https://mapy.veoliavoda.cz/udalosti/" target="_blank" rel="noopener">mapy Veolie</a>.</div></li>
-          <li class="soon"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><div><strong>Další vodárny, elektřina a plyn</strong> postupně přidáváme. Adresu najdete kdekoli v Česku; když pro ni data zatím nemáme, řekneme vám to.</div></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><div data-en="&lt;strong&gt;Prague&lt;/strong&gt; – incidents, planned shutdowns and tankers from &lt;a href=&quot;https://www.pvk.cz/aktuality/havarie/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;PVK&lt;/a&gt;."><strong>Praha</strong> – havárie, plánované výluky a cisterny <a href="https://www.pvk.cz/aktuality/havarie/" target="_blank" rel="noopener">PVK</a>.</div></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><div data-en="&lt;strong&gt;Areas of other Veolia water companies&lt;/strong&gt;, e.g. much of the Central Bohemian Region – incidents and shutdowns from the &lt;a href=&quot;https://mapy.veoliavoda.cz/udalosti/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;Veolia map&lt;/a&gt;."><strong>Oblasti dalších vodáren skupiny Veolia</strong>, třeba velká část Středočeského kraje – havárie a odstávky z <a href="https://mapy.veoliavoda.cz/udalosti/" target="_blank" rel="noopener">mapy Veolie</a>.</div></li>
+          <li class="soon"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><div data-en="&lt;strong&gt;More water companies, electricity, gas and heating&lt;/strong&gt; are being added. You can look up any address in Czechia; if we have no data for it yet, we will tell you."><strong>Další vodárny, elektřina a plyn</strong> postupně přidáváme. Adresu najdete kdekoli v Česku; když pro ni data zatím nemáme, řekneme vám to.</div></li>
         </ul>
-        <h3 style="margin-top: 18px">Praha podle městských částí</h3>
-        <div class="chips"><a href="/praha/praha-1/">Praha 1</a> <a href="/praha/praha-2/">Praha 2</a> <a href="/praha/praha-3/">Praha 3</a> <a href="/praha/praha-4/">Praha 4</a> <a href="/praha/praha-5/">Praha 5</a> <a href="/praha/praha-6/">Praha 6</a> <a href="/praha/praha-7/">Praha 7</a> <a href="/praha/praha-8/">Praha 8</a> <a href="/praha/praha-9/">Praha 9</a> <a href="/praha/praha-10/">Praha 10</a> <a href="/praha/praha-11/">Praha 11</a> <a href="/praha/praha-12/">Praha 12</a> <a href="/praha/praha-13/">Praha 13</a> <a href="/praha/praha-14/">Praha 14</a> <a href="/praha/praha-15/">Praha 15</a> <a href="/praha/praha-16/">Praha 16</a> <a href="/praha/praha-17/">Praha 17</a> <a href="/praha/praha-18/">Praha 18</a> <a href="/praha/praha-19/">Praha 19</a> <a href="/praha/praha-20/">Praha 20</a> <a href="/praha/praha-21/">Praha 21</a> <a href="/praha/praha-22/">Praha 22</a></div>
-        <p style="margin-top: 12px"><a href="/praha/">Přehled městských částí a plánovaných výluk</a> · <a href="/statistiky">Kde vypadává voda nejčastěji</a></p>
+        <h3 style="margin-top: 18px" data-en="Prague by district">Praha podle městských částí</h3>
+        <div class="chips" data-en="&lt;a href=&quot;/en/prague/praha-1/&quot;&gt;Prague 1&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-2/&quot;&gt;Prague 2&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-3/&quot;&gt;Prague 3&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-4/&quot;&gt;Prague 4&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-5/&quot;&gt;Prague 5&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-6/&quot;&gt;Prague 6&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-7/&quot;&gt;Prague 7&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-8/&quot;&gt;Prague 8&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-9/&quot;&gt;Prague 9&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-10/&quot;&gt;Prague 10&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-11/&quot;&gt;Prague 11&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-12/&quot;&gt;Prague 12&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-13/&quot;&gt;Prague 13&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-14/&quot;&gt;Prague 14&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-15/&quot;&gt;Prague 15&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-16/&quot;&gt;Prague 16&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-17/&quot;&gt;Prague 17&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-18/&quot;&gt;Prague 18&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-19/&quot;&gt;Prague 19&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-20/&quot;&gt;Prague 20&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-21/&quot;&gt;Prague 21&lt;/a&gt; &lt;a href=&quot;/en/prague/praha-22/&quot;&gt;Prague 22&lt;/a&gt;"><a href="/praha/praha-1/">Praha 1</a> <a href="/praha/praha-2/">Praha 2</a> <a href="/praha/praha-3/">Praha 3</a> <a href="/praha/praha-4/">Praha 4</a> <a href="/praha/praha-5/">Praha 5</a> <a href="/praha/praha-6/">Praha 6</a> <a href="/praha/praha-7/">Praha 7</a> <a href="/praha/praha-8/">Praha 8</a> <a href="/praha/praha-9/">Praha 9</a> <a href="/praha/praha-10/">Praha 10</a> <a href="/praha/praha-11/">Praha 11</a> <a href="/praha/praha-12/">Praha 12</a> <a href="/praha/praha-13/">Praha 13</a> <a href="/praha/praha-14/">Praha 14</a> <a href="/praha/praha-15/">Praha 15</a> <a href="/praha/praha-16/">Praha 16</a> <a href="/praha/praha-17/">Praha 17</a> <a href="/praha/praha-18/">Praha 18</a> <a href="/praha/praha-19/">Praha 19</a> <a href="/praha/praha-20/">Praha 20</a> <a href="/praha/praha-21/">Praha 21</a> <a href="/praha/praha-22/">Praha 22</a></div>
+        <p style="margin-top: 12px" data-en="&lt;a href=&quot;/en/prague/&quot;&gt;Districts and planned shutdowns&lt;/a&gt; · &lt;a href=&quot;/en/statistics&quot;&gt;Where outages happen most&lt;/a&gt;"><a href="/praha/">Přehled městských částí a plánovaných výluk</a> · <a href="/statistiky">Kde vypadává voda nejčastěji</a></p>
       </section>
 
-<section class="card faq">
+<section class="card faq" data-en="&lt;h2&gt;How it works&lt;/h2&gt;
+&lt;details&gt;&lt;summary&gt;I have no water – what should I do?&lt;/summary&gt;&lt;p&gt;Enter your address. If the water company reports an incident or a shutdown, you will see the estimated end and the nearest drinking-water tanker. Report an unlisted fault to your water company (in Prague PVK, &lt;a href=&quot;tel:840111112&quot;&gt;840 111 112&lt;/a&gt;). &lt;a href=&quot;/en/no-water-what-to-do&quot;&gt;Step-by-step guide&lt;/a&gt;.&lt;/p&gt;&lt;/details&gt;
+&lt;details&gt;&lt;summary&gt;How do I get outage alerts on my phone?&lt;/summary&gt;&lt;p&gt;After entering your address, tap “Alert me” and allow notifications in your browser – no sign-up, no e-mail. On iPhone, add the site to your Home Screen first. You get a message when an outage starts at your address, when the estimated end changes, when a tanker arrives nearby, when a shutdown is planned and when the water is back.&lt;/p&gt;&lt;/details&gt;
+&lt;details&gt;&lt;summary&gt;Where does the data come from and how fresh is it?&lt;/summary&gt;&lt;p&gt;From PVK&#x27;s incident and planned-shutdown lists and the Veolia outage map; we check them every two minutes. Your water company&#x27;s information is always authoritative.&lt;/p&gt;&lt;/details&gt;
+&lt;details&gt;&lt;summary&gt;Where in Prague does the water fail most often?&lt;/summary&gt;&lt;p&gt;We keep a history of incidents and shutdowns. The &lt;a href=&quot;/en/statistics&quot;&gt;Statistics&lt;/a&gt; page shows a map and breakdowns by district, street, time of day and weekday.&lt;/p&gt;&lt;/details&gt;
+&lt;details&gt;&lt;summary&gt;Can I use the data in an app or an AI assistant?&lt;/summary&gt;&lt;p&gt;Yes: &lt;a href=&quot;/api/status?adresa=Bellu%C5%A1ova%2050&quot;&gt;JSON API&lt;/a&gt;, &lt;a href=&quot;/openapi.json&quot;&gt;OpenAPI&lt;/a&gt;, &lt;a href=&quot;/llms.txt&quot;&gt;llms.txt&lt;/a&gt; and an MCP server at &lt;code&gt;/mcp&lt;/code&gt;.&lt;/p&gt;&lt;/details&gt;">
       <h2>Jak to funguje</h2>
       <details><summary>Neteče mi voda, co mám dělat?</summary>
         <p>Zadejte svou adresu. Pokud vodárna hlásí havárii nebo odstávku, uvidíte předpokládaný konec a nejbližší cisternu s pitnou vodou.

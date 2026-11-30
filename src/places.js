@@ -10,9 +10,10 @@ export const OBVODY = Array.from({ length: 22 }, (_, i) => `Praha ${i + 1}`);
 
 const INDEX_TTL = 10 * 60 * 1000;
 
-export const hubUrl = (mcSlug) => `/praha/${mcSlug}/`;
-export const castUrl = (mcSlug, coSlug) => `/praha/${mcSlug}/${coSlug}/`;
-export const eventUrl = (row) => `/udalost/${row.id}-${slugify(`${row.mestska_cast || row.cast_obce || "praha"} ${streetLabel(row.adresa)}`).slice(0, 70)}`;
+export const hubUrl = (mcSlug, lang = "cs") => `${lang === "en" ? "/en/prague" : "/praha"}/${mcSlug}/`;
+export const castUrl = (mcSlug, coSlug, lang = "cs") => `${lang === "en" ? "/en/prague" : "/praha"}/${mcSlug}/${coSlug}/`;
+export const eventUrl = (row, lang = "cs") =>
+  `${lang === "en" ? "/en/incident" : "/udalost"}/${row.id}-${slugify(`${row.mestska_cast || row.cast_obce || "praha"} ${streetLabel(row.adresa)}`).slice(0, 70)}`;
 
 /** „Dykova 1165/15“ -> „Dykova 1165/15“, „U Homolky 124/5; naproti“ -> „U Homolky 124/5“. */
 export function streetLabel(adresa) {
@@ -88,7 +89,7 @@ export function plannedPlace(p, index) {
 }
 
 /** Odkaz na stránku havárie podle hkey (poslední epizoda), cache 60 s. */
-export async function eventLinks(db) {
+export async function eventLinks(db, lang = "cs") {
   if (!db) return new Map();
   const r = await cached("eventLinks", 60 * 1000, 10 * 60 * 1000, async () => {
     const since = new Date(Date.now() - 7 * 86400000).toISOString();
@@ -96,6 +97,6 @@ export async function eventLinks(db) {
     return results;
   });
   const m = new Map();
-  for (const row of r.value) m.set(row.hkey, eventUrl(row));
+  for (const row of r.value) m.set(row.hkey, eventUrl(row, lang));
   return m;
 }
