@@ -11,7 +11,7 @@
 import { SOURCES } from "./sources.js";
 import { eventPlace, splitAddress } from "./seo.js";
 import { streetOf } from "./history.js";
-import { zdrojUrl, ZDROJE, veoliaKey } from "./wfs.js";
+import { zdrojUrl, ZDROJE, veoliaKey, pragueNow } from "./wfs.js";
 
 const REFRESH_MS = 6 * 60 * 60 * 1000; // last_seen beze změny obnovujeme nejvýš po 6 h (jen informativní; limit zápisů D1)
 
@@ -213,14 +213,7 @@ export async function recordOutages(db, outages, { providers, now = new Date() }
 }
 
 /** Pražský místní čas „YYYY-MM-DDTHH:MM“. */
-export function pragueLocal(date = new Date()) {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(date)
-      .map((x) => [x.type, x.value]),
-  );
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
-}
+export const pragueLocal = (date = new Date()) => pragueNow(date);
 
 /** Spustí všechny adaptéry nad daty jednoho běhu cronu. */
 export function collectOutages(data) {

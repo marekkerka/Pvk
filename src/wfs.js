@@ -98,6 +98,9 @@ export async function loadExtraEvents() {
   return results.filter((r) => r.status === "fulfilled").flatMap((r) => r.value);
 }
 
+// jeden collator pro všechna řazení (localeCompare s volbami ho vytváří při každém volání)
+const COLLATOR = new Intl.Collator("cs", { numeric: true });
+
 /** Featury vrstvy ppu_pu_om -> události seskupené podle id (centroid, polygony, adresy). */
 export function parseEventFeatures(features) {
   const events = new Map();
@@ -131,7 +134,10 @@ export function parseEventFeatures(features) {
       if (p.format === "C") {
         ev.centroid = [lat, lon];
       } else if (p.adresa) {
-        if (!ev.addresses.some((a) => a.adresa === p.adresa)) {
+        // množina místo hledání v poli – událost může mít přes tisíc adres
+        const seen = (ev._seen ||= new Set());
+        if (!seen.has(p.adresa)) {
+          seen.add(p.adresa);
           ev.addresses.push({ adresa: p.adresa, lat, lon });
         }
       }
@@ -151,27 +157,26 @@ export function parseEventFeatures(features) {
       const lon = ev.addresses.reduce((s, a) => s + a.lon, 0) / ev.addresses.length;
       ev.centroid = [lat, lon];
     }
-    ev.addresses.sort((a, b) => a.adresa.localeCompare(b.adresa, "cs", { numeric: true }));
+    delete ev._seen;
+    ev.addresses.sort((a, b) => COLLATOR.compare(a.adresa, b.adresa));
   }
   list.sort((a, b) => (a.kind === b.kind ? (a.start || "").localeCompare(b.start || "") : a.kind === "probiha" ? -1 : 1));
   return list;
 }
 
 /** Aktuální pražský čas ve tvaru "YYYY-MM-DDTHH:MM" (stejný formát jako start/end). */
+let PRAGUE_FMT = null;
 export function pragueNow(date = new Date()) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Prague",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(date)
-      .map((p) => [p.type, p.value]),
-  );
+  PRAGUE_FMT ||= new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Prague",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(PRAGUE_FMT.formatToParts(date).map((p) => [p.type, p.value]));
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 

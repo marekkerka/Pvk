@@ -4,7 +4,7 @@
 // Zápisy šetříme (free plán D1: 100 000 zapsaných řádků denně): řádek se přepíše jen
 // při změně nebo když je last_seen starší než 10 minut.
 
-import { geocodePvkAddress, veoliaKey } from "./wfs.js";
+import { geocodePvkAddress, veoliaKey, pragueNow } from "./wfs.js";
 
 const REFRESH_MS = 10 * 60 * 1000; // jak často nejvýš obnovit last_seen beze změny (havárie – „probíhá“ podle něj)
 const VYLUKY_REFRESH_MS = 30 * 60 * 1000; // výluky: stačí po 30 min (párování nových hlášenek hledá do 1 h)
@@ -252,20 +252,10 @@ export async function loadSnapshot(db) {
 const DAYS = ["pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota", "neděle"];
 
 /** Pražská hodina, den v týdnu (0 = pondělí) a datum pro ISO UTC čas. */
+let PARTS_FMT = null;
 function pragueParts(iso) {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Prague",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      weekday: "short",
-      hourCycle: "h23",
-    })
-      .formatToParts(new Date(iso))
-      .map((x) => [x.type, x.value]),
-  );
+  PARTS_FMT ||= new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", weekday: "short", hourCycle: "h23" });
+  const p = Object.fromEntries(PARTS_FMT.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
   const wd = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(p.weekday);
   return { hour: Number(p.hour), weekday: wd, date: `${p.year}-${p.month}-${p.day}` };
 }
@@ -457,14 +447,7 @@ export function computeOutageStats(rows, { since, now = new Date() } = {}) {
 }
 
 /** Pražský místní čas „YYYY-MM-DDTHH:MM“ pro Date. */
-function pragueLocalStr(date) {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(date)
-      .map((x) => [x.type, x.value]),
-  );
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
-}
+const pragueLocalStr = (date) => pragueNow(date);
 
 /** Načte řádky z D1 a spočítá statistiky za posledních `days` dní. */
 export async function loadStats(db, days, now = new Date()) {

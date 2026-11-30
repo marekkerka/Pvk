@@ -4,6 +4,7 @@
 // z posledního uloženého stavu – kvůli limitu 50 požadavků ven a CPU na jeden běh Workeru.
 
 import { fetchJson, fetchText } from "./http.js";
+import { pragueNow } from "./wfs.js";
 
 /** Krátký stabilní hash (FNV-1a) pro složené klíče. */
 export function hashKey(s) {
@@ -1048,14 +1049,7 @@ export function refreshStatus(list, nowLocal) {
   });
 }
 
-const pragueLocalNow = () => {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(new Date())
-      .map((x) => [x.type, x.value]),
-  );
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
-};
+const pragueLocalNow = () => pragueNow(new Date());
 
 /** Má se zdroj v tomto běhu cronu stáhnout? */
 export function isDue(src, minute, prevMeta, now = Date.now()) {
