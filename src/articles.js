@@ -164,11 +164,14 @@ function logText(l, lang) {
   }
   const f = (x) => fmtLocal(lang, x) || (lang === "en" ? "not given" : "neuvedeno");
   const T = {
-    zacatek: { cs: `Výpadek se objevil v přehledu${d.endEst ? `, předpokládaný konec ${f(d.endEst)}` : ""}.`, en: `The outage appeared in the source data${d.endEst ? `, estimated end ${f(d.endEst)}` : ""}.` },
+    zacatek:
+      d.kind === "planovana"
+        ? { cs: `Odstávka byla ohlášena${d.start ? ` na ${f(d.start)}` : ""}${d.endEst ? ` – ${f(d.endEst)}` : ""}.`, en: `The shutdown was announced${d.start ? ` for ${f(d.start)}` : ""}${d.endEst ? ` – ${f(d.endEst)}` : ""}.` }
+        : { cs: `Výpadek se objevil v přehledu${d.endEst ? `, předpokládaný konec ${f(d.endEst)}` : ""}.`, en: `The outage appeared in the source data${d.endEst ? `, estimated end ${f(d.endEst)}` : ""}.` },
     spusteno: { cs: "Plánovaná odstávka začala.", en: "The planned shutdown started." },
     "zmena-konce": { cs: `Nový odhad konce: ${f(d.to)} (dříve ${f(d.from)}).`, en: `New estimated end: ${f(d.to)} (previously ${f(d.from)}).` },
     cisterny: { cs: `Přistaveno cisteren s pitnou vodou: ${d.count}.`, en: `Water tankers on site: ${d.count}.` },
-    konec: { cs: "Výpadek zmizel z přehledu – dodávka by měla být obnovena.", en: "The outage disappeared from the source data – supply should be restored." },
+    konec: { cs: "Zmizelo z přehledu – dodávka by měla být obnovena.", en: "It disappeared from the source data – supply should be restored." },
     zruseno: { cs: "Odstávka zmizela z přehledu před začátkem – nejspíš zrušena.", en: "The shutdown disappeared before it started – most likely cancelled." },
     znovu: { cs: "Výpadek se znovu objevil v přehledu.", en: "The outage reappeared in the source data." },
   };
