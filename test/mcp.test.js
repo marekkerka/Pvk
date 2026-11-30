@@ -54,3 +54,24 @@ test("GET 405, cizí http Origin 403", async () => {
   const o = await handleMcp(new Request("https://vypadlo.cz/mcp", { method: "POST", headers: { Origin: "http://evil.example" }, body: "{}" }));
   assert.equal(o.status, 403);
 });
+
+test("stav adresy: vodárna s vlastním zdrojem jako voda, teplo a proud v ostatniSluzby", async () => {
+  const { addressStatus } = await import("../src/agents.js");
+  const addr = { nazev: "Chorvatská 1398, Praha", plna: "Chorvatská 1398/15, Vinohrady, 10100 Praha 10", lat: 50.0751, lon: 14.4542 };
+  const data = {
+    events: [],
+    havarie: [],
+    sources: {},
+    extra: {
+      outages: [
+        { uid: "pre:1", provider: "pre", utility: "elektrina", kind: "planovana", status: "planovana", obec: "Praha", castObce: "Vinohrady", start: "2099-01-01T08:00", endEst: "2099-01-01T16:00", addresses: [{ s: "Chorvatská", cp: "1398" }] },
+        { uid: "bvk:1", provider: "bvk", utility: "voda", kind: "porucha", status: "probiha", endEst: "2099-01-01T16:00", addresses: [{ lat: 50.0751, lon: 14.4542 }] },
+      ],
+    },
+  };
+  const s = addressStatus(addr, data);
+  assert.equal(s.teceVoda, false);
+  assert.equal(s.vypadek.provozovatel, "bvk");
+  assert.equal(s.ostatniSluzby.length, 1);
+  assert.equal(s.ostatniSluzby[0].sluzba, "elektrina");
+});
