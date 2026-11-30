@@ -977,17 +977,19 @@ export function parseKhp(html, nowLocal, { planned = false } = {}) {
     const dm = /^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(.+?)\.?$/.exec(title);
     if (!dm) continue;
     const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
-    if (day < today) continue; // starší zprávy už nejsou aktuální
-    const [obec, ...rest] = dm[4].split(/\s+[-–]\s+ul\.\s*|,?\s+ul\.\s*|\s+[-–]\s+|,\s*/);
-    const streets = splitStreets(rest.join(", "));
+    // obec a ulice: „Hradec Králové, ul. Na Břehách, Hradecká“; bez „ul.“ jsou za čárkou další obce
+    // („Lhota pod Libčany, Roudnice“) – ty do ulic nepatří
+    const ulAt = dm[4].search(/,?\s*(?:[-–]\s*)?ul\.\s*/);
+    const obec = (ulAt >= 0 ? dm[4].slice(0, ulAt) : dm[4].split(/\s+[-–]\s+|,\s*/)[0]).replace(/\bp\/O\b/, "pod Orebem").replace(/\bn\.\s*(?=\p{Lu})/u, "nad ").trim();
+    const streets = ulAt >= 0 ? splitStreets(dm[4].slice(ulAt).replace(/^,?\s*(?:[-–]\s*)?ul\.\s*/, "")) : [];
     const hm = (h, mi) => `${String(h).padStart(2, "0")}:${mi || "00"}`;
-    // „od 8,00 do 15,00“, „od 8 - 12 hod.“, „od 8 do 15h“, „do 15:00“
-    const range = /od\s*(\d{1,2})(?:[:,.](\d{2}))?\s*(?:-|do)\s*(\d{1,2})(?:[:,.](\d{2}))?/.exec(text);
+    // „od 8,00 do 15,00“, „od 8 - 12 hod.“, „od 8 do 15h“, „do 15:00“, „Odstávka 8,00 - 14,00 hod.“
+    const range = /od\s*(\d{1,2})(?:[:,.](\d{2}))?\s*(?:-|do)\s*(\d{1,2})(?:[:,.](\d{2}))?/.exec(text) || /(?:Odstávka|Oprava)\s+(\d{1,2})[:,.](\d{2})\s*[-–]\s*(\d{1,2})[:,.](\d{2})/.exec(text);
     const from = range ? [null, range[1], range[2]] : null;
     const to = range ? [null, range[3], range[4]] : /do\s*(\d{1,2})[:,.](\d{2})/.exec(text);
     const toDay = /Oprava\s+(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(text);
     const end = to ? `${day}T${hm(to[1], to[2])}` : toDay ? `${toDay[3]}-${toDay[2].padStart(2, "0")}-${toDay[1].padStart(2, "0")}T23:59` : `${day}T23:59`;
-    if (end <= nowLocal) continue;
+    if (end <= nowLocal || end.slice(0, 10) < today) continue; // starší zprávy už nejsou aktuální (vícedenní podle konce)
     out.push({
       uid: `khp:${(/\/([a-z0-9-]+)\/?$/.exec(m[1]) || [])[1] || hashKey(title)}`,
       provider: "khp",
