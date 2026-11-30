@@ -230,31 +230,55 @@ export async function geocodeText(text) {
  * s rozpočtem dotazů na jeden běh (limit požadavků ven).
  */
 export async function locate(outages, prevList, budget = 15, geo = null) {
-  const known = new Map((prevList || []).filter((o) => typeof o.lat === "number" || o.geoMiss).map((o) => [o.uid, o]));
+  // geoMiss: 2 = nenalezeno i novým postupem (starší „true“ zkusíme ještě jednou)
+  const known = new Map((prevList || []).filter((o) => typeof o.lat === "number" || o.geoMiss === 2).map((o) => [o.uid, o]));
   for (const o of outages) {
     const k = known.get(o.uid);
-    if (k?.geoMiss) {
+    if (k?.geoMiss === 2) {
       o.geoMiss = true; // RÚIAN adresu nenašel – znovu se neptáme
       continue;
     }
     if (k) {
       o.lat = k.lat;
       o.lon = k.lon;
-      if (o.addresses[0] && k.addresses?.[0]?.lat != null) Object.assign(o.addresses[0], { lat: k.addresses[0].lat, lon: k.addresses[0].lon });
+      if (k.geoCoarse) o.geoCoarse = true;
+      const i = k.geoIdx ?? 0;
+      if (o.addresses[i] && k.addresses?.[i]?.lat != null) Object.assign(o.addresses[i], { lat: k.addresses[i].lat, lon: k.addresses[i].lon });
+      if (k.geoIdx != null) o.geoIdx = k.geoIdx;
       continue;
     }
-    const a = o.addresses[0];
-    if (!a || budget <= 0 || !takeGeo(geo)) continue;
-    budget--;
-    try {
-      const g = await geocodeText(`${a.s} ${a.cp}, ${o.castObce ? o.castObce + ", " : ""}${o.obec}`);
-      if (g) {
-        o.lat = a.lat = g.lat;
-        o.lon = a.lon = g.lon;
-      } else o.geoMiss = true;
-    } catch {
-      /* příště */
+    // pokusy: 1. a 2. adresa s částí obce i bez ní (PRE někdy uvádí jinou část obce), jinak jen část obce (hrubě)
+    const tries = [];
+    o.addresses.slice(0, 2).forEach((a, i) => {
+      if (o.castObce) tries.push({ q: `${a.s} ${a.cp}, ${o.castObce}, ${o.obec}`, i });
+      tries.push({ q: `${a.s} ${a.cp}, ${o.obec}`, i });
+    });
+    if (o.castObce) tries.push({ q: `${o.castObce}, ${o.obec}`, coarse: true });
+    let found = false;
+    let failed = false;
+    let asked = 0;
+    for (const t of tries.slice(0, 3)) {
+      if (budget <= 0 || !takeGeo(geo)) break;
+      budget--;
+      asked++;
+      try {
+        const g = await geocodeText(t.q);
+        if (!g) continue;
+        o.lat = g.lat;
+        o.lon = g.lon;
+        if (t.coarse) o.geoCoarse = true;
+        else {
+          o.geoIdx = t.i;
+          Object.assign(o.addresses[t.i], { lat: g.lat, lon: g.lon });
+        }
+        found = true;
+        break;
+      } catch {
+        failed = true; // chyba spojení – zkusíme příště
+        break;
+      }
     }
+    if (!found && !failed && asked === Math.min(3, tries.length) && tries.length) o.geoMiss = 2;
   }
   return outages;
 }
