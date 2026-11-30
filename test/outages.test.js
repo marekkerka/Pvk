@@ -118,3 +118,10 @@ test("PVK výpadek mimo mapu Veolie, ale s havárií v přehledu PVK, se neukon�
   const r2 = await recordOutages(db, [], { providers: ["pvk"], now: new Date("2026-11-30T09:20:00Z"), keepStreets: [] });
   assert.equal(r2.ukoncene.length, 1);
 });
+
+test("otisk dat nezávisí na ID událostí mapy Veolie (mění se při přegenerování)", async () => {
+  const { notifyFingerprint } = await import("../src/index.js");
+  const ev = (id) => ({ id, zdroj: "SCVK", kind: "probiha", start: "2026-11-30T08:00", end: null, addresses: [{ adresa: "Hlavní 1, Děčín", lat: 50.7, lon: 14.2 }], polygons: [] });
+  assert.equal(notifyFingerprint({ events: [ev("51401151")] }), notifyFingerprint({ events: [ev("51401166")] }));
+  assert.notEqual(notifyFingerprint({ events: [ev("1")] }), notifyFingerprint({ events: [{ ...ev("1"), end: "2026-11-30T12:00" }] }));
+});

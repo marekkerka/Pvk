@@ -514,7 +514,8 @@ export function notifyFingerprint(data) {
   const addrs = (list) => (list || []).map((a) => `${a.adresa ?? a.t ?? a.s ?? ""}@${a.cp ?? a.co ?? ""}@${a.c ?? ""}@${a.lat ?? ""}`).join(";");
   const groups = {};
   const add = (g, s) => (groups[g] ||= []).push(s);
-  for (const e of data.events || []) add("E" + (e.zdroj || ""), `${e.id}|${e.kind}|${e.start}|${e.end}|${e.nzv ? 1 : 0}|${hashKey(addrs(e.addresses))}`);
+  // bez ID události: mapa Veolie (SčVK, VZ…) přiděluje při přegenerování nová ID téže události
+  for (const e of data.events || []) add("E" + (e.zdroj || ""), `${e.kind}|${e.start}|${e.end}|${e.nzv ? 1 : 0}|${hashKey(addrs(e.addresses))}|${(e.polygons || []).length}`);
   for (const o of data.extra?.outages || [])
     add("X" + (o.src || o.provider || ""), `${o.uid}|${o.status}|${o.start}|${o.endEst}|${o.lat ?? ""}|${(o.streets || []).join(",")}|${hashKey(addrs(o.addresses))}|${o.relief?.nahradniZasobovani ? 1 : 0}|${o.place}|${hashKey(o.description || "")}`);
   // PVK havárie (doplňují výpadkům městskou část, upřesnění a cisterny)
