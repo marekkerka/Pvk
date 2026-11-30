@@ -152,7 +152,8 @@ test("voda: SmVaK HTML tabulky", async () => {
   assert.equal(t.endEst, "2026-12-02T15:00");
   assert.equal(t.obec, "Frýdek-Místek");
   assert.equal(t.castObce, "Místek");
-  assert.equal(t.geoQuery, "Místek, Frýdek-Místek");
+  assert.equal(t.geoQuery, "Palackého, Frýdek-Místek");
+  assert.deepEqual(t.streets, ["Palackého"]);
   assert.equal(p.kind, "planovana");
   assert.equal(p.start, "2026-12-02T08:00");
   assert.deepEqual(p.streets, ["Na Chalupách"]);
@@ -207,4 +208,15 @@ test("voda: KHP krátké zprávy – jen dnešní a neskončené", async () => {
   assert.equal(o.kind, "planovana");
   assert.deepEqual(o.relief, { nahradniZasobovani: true });
   assert.equal(parseKhp(html, "2026-11-25T16:00").length, 0, "po konci zmizí");
+});
+
+test("ulice z textu poruchy a seznamy ulic", async () => {
+  const { streetFromLocation, splitStreets } = await import("../src/sources.js");
+  assert.equal(streetFromLocation("Místek, Palackého, čp. 127 - porucha na přípojce", ["Frýdek-Místek", "Místek"]), "Palackého");
+  assert.equal(streetFromLocation("Průmyslová č.p. 368 - porucha na hydrantu", ["Mošnov PZ 2"]), "Průmyslová");
+  assert.equal(streetFromLocation("Český Těšín, ul. Na Olšinách 365/4 - porucha", ["Český Těšín"]), "Na Olšinách");
+  assert.equal(streetFromLocation("Ke Koryčce u č.p. 757 - skrytá porucha", ["Kopřivnice"]), "Ke Koryčce");
+  assert.equal(streetFromLocation("Dobrá 59 - porucha na H", ["Dobrá"]), null);
+  assert.deepEqual(splitStreets("Pražská a Gočárova"), ["Pražská", "Gočárova"]);
+  assert.deepEqual(splitStreets("ul. Na Břehách, Hradecká"), ["Na Břehách", "Hradecká"]);
 });

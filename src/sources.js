@@ -494,9 +494,33 @@ export function parseSmvakTable(html, firstHeader) {
   return { rows, oblast };
 }
 
+/** Ulice z „Předběžné lokalizace poruchy“: „Místek, Palackého, čp. 127 - porucha…“ -> „Palackého“. */
+export function streetFromLocation(text, names = []) {
+  const head = String(text || "").split(/\s+-\s+/)[0];
+  const skip = new Set(names.filter(Boolean).map((x) => x.toLowerCase()));
+  for (let part of head.split(/\s*,\s*/)) {
+    part = part
+      .replace(/^ul\.\s*/i, "")
+      .replace(/\s+(u\s+)?(č\.\s?p\.|čp\.|č\.)\s*\d.*$/i, "")
+      .replace(/\s+\d+(\/\d+\w?)?\w?$/, "")
+      .trim();
+    if (!part || /^(č\.\s?p\.|čp\.)/i.test(part) || /^\d/.test(part) || skip.has(part.toLowerCase())) continue;
+    return part;
+  }
+  return null;
+}
+
+/** Seznam ulic ze zdroje: čárky, „a“ a pomlčky oddělují; „nám.“ = „náměstí“. */
+export const splitStreets = (text) =>
+  String(text || "")
+    .split(/\s*,\s*|\s+a\s+|\s+[–-]\s+/)
+    .map((x) => x.replace(/^ul\.\s*/i, "").trim())
+    .filter((x) => x && !/^\d/.test(x));
+
 function smvakOutage(r, { kind, oblast }) {
   const [obec, cast] = String(r["Obec"] || "").split(/,\s*/);
-  const street = r["Ulice"] || null;
+  const streetList = kind === "porucha" ? [streetFromLocation(r["Předběžná lokalizace poruchy"], [obec, cast])].filter(Boolean) : splitStreets(r["Ulice"]);
+  const street = streetList[0] || null;
   const nz = r["Způsob náhradního zásobování"] || "";
   const umisteni = r["Umístění náhradního zdroje pitné vody"] || "";
   const cisterna = /cistern/i.test(nz) || umisteni;
@@ -510,11 +534,11 @@ function smvakOutage(r, { kind, oblast }) {
     utility: "voda",
     kind,
     status: kind === "porucha" ? "probiha" : "planovana",
-    place: [street, [obec, castObce].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+    place: [streetList.slice(0, 3).join(", "), [obec, castObce].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
     obec: obec || null,
     castObce,
     mestskaCast: null,
-    streets: street ? [street] : [],
+    streets: streetList,
     addressesCount: 0,
     addresses: [],
     lat: null,
@@ -558,16 +582,21 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
     const k = known.get(o.uid);
     if (k && k.geoQuery === o.geoQuery) {
       if (k.geoMiss) o.geoMiss = true;
-      else [o.lat, o.lon] = [k.lat, k.lon];
+      else [o.lat, o.lon, o.geoCoarse] = [k.lat, k.lon, k.geoCoarse];
       continue;
     }
     if (!o.geoQuery || budget-- <= 0 || !takeGeo(geo)) continue;
     try {
       let g = await geocodeNear(o.geoQuery, o.geoNear || [49.8, 15.5]);
+      // poloha jen obce / části obce (ne ulice) = hrubá – párování podle ulice pak počítá s větším okruhem
+      let coarse = !(o.streets || []).length || !o.geoQuery.includes(o.streets[0]);
       // „Mošnov PZ 2“ (průmyslová zóna) apod. -> zkusit samotnou obec
       const simpler = String(o.obec || "").replace(/\s+[A-ZÚŽ]{1,3}\s*\d*$/, "");
-      if (!g && simpler && simpler !== o.geoQuery && budget-- > 0 && takeGeo(geo)) g = await geocodeNear(simpler, o.geoNear || [49.8, 15.5]);
-      if (g) [o.lat, o.lon] = [g.lat, g.lon];
+      if (!g && simpler && simpler !== o.geoQuery && budget-- > 0 && takeGeo(geo)) {
+        g = await geocodeNear(simpler, o.geoNear || [49.8, 15.5]);
+        coarse = true;
+      }
+      if (g) [o.lat, o.lon, o.geoCoarse] = [g.lat, g.lon, coarse || undefined];
       else o.geoMiss = true;
     } catch {
       /* příště */
@@ -840,8 +869,8 @@ export function parseKhp(html, nowLocal, { planned = false } = {}) {
     if (!dm) continue;
     const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
     if (day < today) continue; // starší zprávy už nejsou aktuální
-    const [obec, ...rest] = dm[4].split(/\s+-\s+ul\.\s*|,?\s+ul\.\s*|\s+-\s+|,\s*/);
-    const streets = rest.join(", ").split(/\s*,\s*/).map((x) => x.replace(/^ul\.\s*/, "").trim()).filter(Boolean);
+    const [obec, ...rest] = dm[4].split(/\s+[-–]\s+ul\.\s*|,?\s+ul\.\s*|\s+[-–]\s+|,\s*/);
+    const streets = splitStreets(rest.join(", "));
     const hm = (h, mi) => `${String(h).padStart(2, "0")}:${mi || "00"}`;
     // „od 8,00 do 15,00“, „od 8 - 12 hod.“, „od 8 do 15h“, „do 15:00“
     const range = /od\s*(\d{1,2})(?:[:,.](\d{2}))?\s*(?:-|do)\s*(\d{1,2})(?:[:,.](\d{2}))?/.exec(text);

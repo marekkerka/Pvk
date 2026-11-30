@@ -129,12 +129,15 @@ const hitsHome = (ev, h) =>
     ? ev.addresses.some((a) => distanceM(h, a) < 40)
     : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h)) || sameStreetTown(ev, h);
 /** Zdroj bez čísel domů (SmVaK, KHP…): stejná obec a ulice, do 3 km. */
+const normStreet = (x) => String(x || "").toLowerCase().replace(/^nám\.\s*/, "náměstí ").replace(/\s+/g, " ").trim();
 function sameStreetTown(ev, h) {
-  if ((ev.match || []).length || !(ev.streets || []).length || !ev.obec || !h.plna || isPoint(h)) return false;
-  const street = streetOf(h.nazev).toLowerCase();
-  const town = String(h.plna).split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim().toLowerCase();
-  if (!street || town !== ev.obec.toLowerCase() || !ev.streets.some((x) => x.toLowerCase() === street)) return false;
-  return !ev.centroid || distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 3000;
+  if ((ev.match || []).length || !(ev.streets || []).length || !ev.obec || !h.plna || isPoint(h) || !ev.centroid) return false;
+  const plna = String(h.plna).toLowerCase();
+  const street = normStreet(streetOf(h.nazev));
+  const town = plna.split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
+  if (!street || town !== ev.obec.toLowerCase() || !ev.streets.some((x) => normStreet(x) === street)) return false;
+  if (ev.castObce && !plna.includes(ev.castObce.toLowerCase())) return false;
+  return distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < (ev.geoCoarse ? 12000 : 3000);
 }
 /** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
 function sameHouse(a, ev, h) {
@@ -196,6 +199,7 @@ function extraToEvent(o) {
     addresses: pts.map((a) => ({ adresa: a.t, s: a.s, cp: a.cp, lat: a.lat, lon: a.lon })),
     match: o.addresses || [],
     streets: o.streets || [],
+    geoCoarse: o.geoCoarse,
     obec: o.obec,
     castObce: o.castObce,
     addressesCount: o.addressesCount,

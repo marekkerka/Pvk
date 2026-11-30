@@ -144,6 +144,11 @@ test("zdroj bez čísel domů: shoda obce a ulice", async () => {
   assert.equal(streetLevelHit(o, sub), true);
   assert.equal(streetLevelHit({ ...o, obec: "Karviná" }, sub), false);
   assert.equal(streetLevelHit({ ...o, streets: ["Jiná"] }, sub), false);
+  assert.equal(streetLevelHit({ ...o, lat: null, lon: null }, sub), false, "bez polohy výpadku ne");
+  assert.equal(streetLevelHit({ ...o, castObce: "Záblatí" }, sub), false, "jiná část obce");
+  assert.equal(streetLevelHit({ ...o, castObce: "Pudlov" }, sub), true);
+  assert.equal(streetLevelHit({ ...o, lat: 49.95, lon: 18.346 }, sub), false, "5 km od přesné polohy ulice");
+  assert.equal(streetLevelHit({ ...o, lat: 49.95, lon: 18.346, geoCoarse: true }, sub), true, "poloha jen obce – větší okruh");
   const data = (outs) => ({ events: [], havarie: [], extra: { outages: outs } });
   const msgs = diffStates(sub, computeState(sub, data([])), computeState(sub, data([o])));
   assert.equal(msgs.length, 1);

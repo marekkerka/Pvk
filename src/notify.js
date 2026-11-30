@@ -138,11 +138,34 @@ const inPrague = (p) => p.lat > 49.94 && p.lat < 50.18 && p.lon > 14.22 && p.lon
  */
 export function streetLevelHit(o, sub) {
   if (!o.obec || !(o.streets || []).length || !sub.plna) return false;
-  const street = streetOf(sub.nazev).toLowerCase();
-  if (!street || !o.streets.some((x) => x.toLowerCase() === street)) return false;
-  const town = String(sub.plna).split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim().toLowerCase();
-  if (town !== o.obec.toLowerCase()) return false;
-  return typeof o.lat !== "number" || distanceM({ lat: sub.lat, lon: sub.lon }, { lat: o.lat, lon: o.lon }) < 3000;
+  // bez polohy výpadku nepárujeme (stejnojmenné obce a ulice v jiném kraji)
+  if (typeof o.lat !== "number") return false;
+  const k = subKey(sub);
+  if (!k.street || k.town !== o.obec.toLowerCase()) return false;
+  if (!o.streets.some((x) => normStreet(x) === k.street)) return false;
+  if (o.castObce && !k.plna.includes(o.castObce.toLowerCase())) return false;
+  // poloha jen obce (ne ulice) -> větší okruh
+  return distanceM({ lat: sub.lat, lon: sub.lon }, { lat: o.lat, lon: o.lon }) < (o.geoCoarse ? 12000 : 3000);
+}
+
+/** „nám. Míru“ = „náměstí Míru“, malá písmena, jednotné mezery. */
+export const normStreet = (x) =>
+  String(x || "")
+    .toLowerCase()
+    .replace(/^nám\.\s*/, "náměstí ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// ulice a obec odběru spočítáme jednou za běh (odběrů může být hodně)
+const SUB_KEYS = new WeakMap();
+function subKey(sub) {
+  let k = SUB_KEYS.get(sub);
+  if (!k) {
+    const plna = String(sub.plna || "").toLowerCase();
+    k = { street: normStreet(streetOf(sub.nazev)), town: plna.split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim(), plna };
+    SUB_KEYS.set(sub, k);
+  }
+  return k;
 }
 
 /**
@@ -295,7 +318,7 @@ function reminders(sub, prev, cur, name, en, now) {
   const was = prev.reminded || {};
   cur.reminded = {};
   const items = [
-    ...(cur.planned || []).map((p) => ({ id: p.id, u: "voda", start: p.start, end: p.end, zdroj: p.zdroj })),
+    ...(cur.planned || []).map((p) => ({ id: p.id, u: "voda", start: p.start, end: p.end, zdroj: p.zdroj, approx: p.approx })),
     ...Object.entries(cur.util || {})
       .filter(([, o]) => o.status === "planovana")
       .map(([id, o]) => ({ id, u: o.u, start: o.start, end: o.end, zdroj: o.zdroj })),
@@ -316,8 +339,8 @@ function reminders(sub, prev, cur, name, en, now) {
     msgs.push({
       title: `⏰ ${L(`${today ? "Dnes" : "Zítra"} odstávka ${gen[0]}`, `${gen[1].charAt(0).toUpperCase() + gen[1].slice(1)} shutdown ${today ? "today" : "tomorrow"}`)}: ${name}`,
       message: L(
-        `${who(it.zdroj)} plánuje přerušení dodávky ${gen[0]} od ${t(it.start)} do ${it.end && it.end.slice(0, 10) !== it.start.slice(0, 10) ? fmtTime(it.end) : t(it.end)}.${it.u === "voda" ? " Natočte si vodu do zásoby." : it.u === "elektrina" ? " Nabijte si telefon a powerbanku." : ""}`,
-        `${who(it.zdroj, "en")} plans to cut ${gen[1]} from ${t(it.start)} to ${it.end && it.end.slice(0, 10) !== it.start.slice(0, 10) ? fmtTimeEn(it.end) : t(it.end)}.${it.u === "voda" ? " Store some water in advance." : it.u === "elektrina" ? " Charge your phone and power bank." : ""}`,
+        `${who(it.zdroj)} plánuje přerušení dodávky ${gen[0]} od ${t(it.start)} do ${it.end && it.end.slice(0, 10) !== it.start.slice(0, 10) ? fmtTime(it.end) : t(it.end)}.${it.approx ? " Týká se vaší ulice (zdroj neuvádí čísla domů)." : ""}${it.u === "voda" ? " Natočte si vodu do zásoby." : it.u === "elektrina" ? " Nabijte si telefon a powerbanku." : ""}`,
+        `${who(it.zdroj, "en")} plans to cut ${gen[1]} from ${t(it.start)} to ${it.end && it.end.slice(0, 10) !== it.start.slice(0, 10) ? fmtTimeEn(it.end) : t(it.end)}.${it.approx ? " It affects your street (the source lists no house numbers)." : ""}${it.u === "voda" ? " Store some water in advance." : it.u === "elektrina" ? " Charge your phone and power bank." : ""}`,
       ),
       tags: ["alarm_clock"],
       priority: 3,
@@ -436,6 +459,7 @@ export function summaryMessage(sub, state) {
   if (state.running) {
     const k = kindText(state.running.kind, en ? "en" : "cs");
     text += L(`Teď tu ${who(state.running.zdroj)} hlásí ${k.what}, konec ${endText(state.running.end)}.`, `${who(state.running.zdroj, "en")} currently reports ${k.what} here, end ${endText(state.running.end, "en")}.`);
+    if (state.running.approx) text += L(" Týká se vaší ulice (zdroj neuvádí čísla domů).", " It affects your street (the source lists no house numbers).");
     if (state.tankers[0]) text += L(` Nejbližší cisterna: ${tankerLine(state.tankers[0])}.`, ` Nearest tanker: ${tankerLine(state.tankers[0], "en")}.`);
   } else {
     text += L("Teď tu žádný výpadek hlášený není.", "No outage is reported here right now.");
