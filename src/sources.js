@@ -212,6 +212,9 @@ export function parsePre(html) {
   return out.filter((o) => (seen.has(o.uid) ? false : seen.add(o.uid)));
 }
 
+/** Společný rozpočet dotazů na RÚIAN v jednom běhu cronu (limit 50 požadavků ven). */
+const takeGeo = (geo) => !geo || geo.left-- > 0;
+
 const GEOCODE = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Vyhledavaci_sluzba_nad_daty_RUIAN/MapServer/exts/GeocodeSOE/findAddressCandidates";
 
 /** Poloha adresy z RÚIAN (volný text) -> {lat, lon} | null. */
@@ -226,7 +229,7 @@ export async function geocodeText(text) {
  * Doplní výpadkům polohu (první adresa) – z minulého stavu podle uid, jinak z RÚIAN
  * s rozpočtem dotazů na jeden běh (limit požadavků ven).
  */
-export async function locate(outages, prevList, budget = 15) {
+export async function locate(outages, prevList, budget = 15, geo = null) {
   const known = new Map((prevList || []).filter((o) => typeof o.lat === "number" || o.geoMiss).map((o) => [o.uid, o]));
   for (const o of outages) {
     const k = known.get(o.uid);
@@ -241,7 +244,7 @@ export async function locate(outages, prevList, budget = 15) {
       continue;
     }
     const a = o.addresses[0];
-    if (!a || budget <= 0) continue;
+    if (!a || budget <= 0 || !takeGeo(geo)) continue;
     budget--;
     try {
       const g = await geocodeText(`${a.s} ${a.cp}, ${o.castObce ? o.castObce + ", " : ""}${o.obec}`);
@@ -258,7 +261,7 @@ export async function locate(outages, prevList, budget = 15) {
 
 export async function loadPre(ctx = {}) {
   const list = parsePre(await fetchText(PRE_URL, { timeoutMs: 15000 }));
-  return locate(list, ctx.prev?.pre);
+  return locate(list, ctx.prev?.pre, 15, ctx.geo);
 }
 
 // ---------- voda: Brněnské vodárny a kanalizace (BVK) ----------
@@ -549,7 +552,7 @@ export async function geocodeNear(text, near) {
 }
 
 /** Doplní polohu podle o.geoQuery (paměť z minulého stavu, rozpočet dotazů). */
-export async function locateByQuery(outages, prevList, budget = 12) {
+export async function locateByQuery(outages, prevList, budget = 12, geo = null) {
   const known = new Map((prevList || []).filter((o) => typeof o.lat === "number" || o.geoMiss).map((o) => [o.uid, o]));
   for (const o of outages) {
     const k = known.get(o.uid);
@@ -558,12 +561,12 @@ export async function locateByQuery(outages, prevList, budget = 12) {
       else [o.lat, o.lon] = [k.lat, k.lon];
       continue;
     }
-    if (!o.geoQuery || budget-- <= 0) continue;
+    if (!o.geoQuery || budget-- <= 0 || !takeGeo(geo)) continue;
     try {
       let g = await geocodeNear(o.geoQuery, o.geoNear || [49.8, 15.5]);
       // „Mošnov PZ 2“ (průmyslová zóna) apod. -> zkusit samotnou obec
       const simpler = String(o.obec || "").replace(/\s+[A-ZÚŽ]{1,3}\s*\d*$/, "");
-      if (!g && simpler && simpler !== o.geoQuery && budget-- > 0) g = await geocodeNear(simpler, o.geoNear || [49.8, 15.5]);
+      if (!g && simpler && simpler !== o.geoQuery && budget-- > 0 && takeGeo(geo)) g = await geocodeNear(simpler, o.geoNear || [49.8, 15.5]);
       if (g) [o.lat, o.lon] = [g.lat, g.lon];
       else o.geoMiss = true;
     } catch {
@@ -576,7 +579,7 @@ export async function locateByQuery(outages, prevList, budget = 12) {
 
 export async function loadSmvak(ctx = {}) {
   const [t, p] = await Promise.all([fetchText(SMVAK + "TroubleView.aspx", { timeoutMs: 15000 }), fetchText(SMVAK + "PlannedShutdowns.aspx", { timeoutMs: 15000 })]);
-  return locateByQuery(parseSmvak(t, p), ctx.prev?.smvak);
+  return locateByQuery(parseSmvak(t, p), ctx.prev?.smvak, 12, ctx.geo);
 }
 
 // ---------- teplo: Plzeňská teplárenská a EOP (Pardubice, Hradec Králové) ----------
@@ -668,7 +671,7 @@ export function parseEop(html) {
 }
 
 /** Poloha každé adresy z RÚIAN (paměť podle textu adresy z minulého stavu). */
-export async function locateAddresses(outages, prevList, budget = 15) {
+export async function locateAddresses(outages, prevList, budget = 15, geo = null) {
   const known = new Map();
   for (const o of prevList || []) for (const a of o.addresses || []) if (typeof a.lat === "number" || a.geoMiss) known.set(`${o.obec}|${a.t}`, a);
   for (const o of outages) {
@@ -679,7 +682,7 @@ export async function locateAddresses(outages, prevList, budget = 15) {
         else [a.lat, a.lon] = [k.lat, k.lon];
         continue;
       }
-      if (budget-- <= 0) continue;
+      if (budget-- <= 0 || !takeGeo(geo)) continue;
       try {
         const g = await geocodeText(`${a.t}, ${o.obec}`);
         if (g) [a.lat, a.lon] = [g.lat, g.lon];
@@ -696,10 +699,10 @@ export async function locateAddresses(outages, prevList, budget = 15) {
 }
 
 export async function loadPltep(ctx = {}) {
-  return locateAddresses(parsePltep(await fetchText(PLTEP_URL, { timeoutMs: 15000 })), ctx.prev?.pltep);
+  return locateAddresses(parsePltep(await fetchText(PLTEP_URL, { timeoutMs: 15000 })), ctx.prev?.pltep, 15, ctx.geo);
 }
 export async function loadEop(ctx = {}) {
-  return locateAddresses(parseEop(await fetchText(EOP_URL, { timeoutMs: 15000 })), ctx.prev?.eop);
+  return locateAddresses(parseEop(await fetchText(EOP_URL, { timeoutMs: 15000 })), ctx.prev?.eop, 15, ctx.geo);
 }
 
 // ---------- registr zdrojů ----------
@@ -755,7 +758,8 @@ export function isDue(src, minute, prevMeta, now = Date.now()) {
  * Stáhne zdroje, které jsou na řadě; ostatní převezme z minulého stavu (prev = data.extra ze snapshotu).
  * Vrací {outages, meta: {[key]: {ok, fetchedAt, count, error?, reused?}}}.
  */
-export async function loadSources({ minute = new Date().getUTCMinutes(), prev = null, force = false, ctx = {} } = {}) {
+export async function loadSources({ minute = new Date().getUTCMinutes(), prev = null, force = false, ctx = {}, geoBudget = 12 } = {}) {
+  ctx = { geo: { left: geoBudget }, ...ctx };
   const meta = {};
   const outages = [];
   const nowLocal = pragueLocalNow();
