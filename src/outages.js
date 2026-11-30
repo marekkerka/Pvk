@@ -189,7 +189,7 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
     if ((prev.end_est || null) !== (o.endEst || null) && !reopened) log(prev.id, "zmena-konce", { from: prev.end_est, to: o.endEst });
     const tPrev = tankerCount(prev.relief);
     const tNow = o.relief?.cisterny?.length || 0;
-    if (tNow > tPrev) log(prev.id, "cisterny", { count: tNow });
+    if (tNow !== tPrev) log(prev.id, "cisterny", { count: tNow });
     const material = COLS.some((c) => String(prev[c] ?? "") !== String(row[c] ?? "")) || reopened;
     if (!material && now - Date.parse(prev.last_seen) < REFRESH_MS) continue;
     stmts.push(
