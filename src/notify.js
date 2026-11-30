@@ -118,7 +118,7 @@ export async function sendNotification(env, sub, msg) {
   return sendNtfy(sub, msg);
 }
 
-const WHO = { PVK: "PVK", pvk: "PVK", bvk: "BVK", ovak: "OVAK", vas: "VAS", SCVK: "SčVK", VP: "Vodárna Plzeň", pre: "PRE", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
+const WHO = { PVK: "PVK", pvk: "PVK", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", SCVK: "SčVK", VP: "Vodárna Plzeň", pre: "PRE", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
 /** Kdo výpadek hlásí (do vět): „PVK“, „BVK“…, jinak obecně „vodárna“. */
 export const who = (zdroj, lang = "cs") => (!zdroj ? "PVK" : WHO[zdroj] || (lang === "en" ? "The water company" : "Vodárna"));
 

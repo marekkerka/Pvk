@@ -138,3 +138,24 @@ test("voda: OVAK a VAS", async () => {
   assert.equal(refreshStatus(v, "2026-11-30T09:00")[0].status, "planovana");
   assert.equal(refreshStatus(v, "2026-12-02T09:00")[0].status, "probiha");
 });
+
+test("voda: SmVaK HTML tabulky", async () => {
+  const { parseSmvak } = await import("../src/sources.js");
+  const troubles = `<select><option value="">-- Všechny obce --</option><option value="3,1">Frýdek-Místek, Místek (Oblast Frýdek-Místek)</option></select>
+<table><tr><th>Datum</th><th>Plánované ukončení orientačně</th><th>Číslo</th><th>Obec</th><th>Předběžná lokalizace poruchy</th><th>Dotčená oblast</th><th>Zobrazení dotčené oblasti</th><th>Způsob náhradního zásobování</th><th>Typ poruchy</th></tr>
+<tr><td>12.11.2026</td><td>02.12.2026 15:00 ⚠</td><td>126478</td><td>Frýdek-Místek, Místek</td><td>Místek, Palackého, čp. 127 - porucha</td><td>Viz mapová příloha</td><td><a>Zobrazit</a></td><td>Umožněno předzásobení</td><td>Ověřená</td></tr></table>`;
+  const planned = `<table><tr><th>Číslo</th><th>Obec</th><th>Ulice</th><th>Dotčená oblast</th><th>Zobrazení dotčené oblasti</th><th>Plánované zahájení</th><th>Plánované ukončení</th><th>Způsob náhradního zásobování</th><th>Umístění náhradního zdroje pitné vody</th><th>Důvod odstávky</th></tr>
+<tr><td>12313</td><td>Bohumín, Pudlov</td><td>Na Chalupách</td><td>Viz mapová příloha</td><td>Zobrazit</td><td>02.12.2026 08:00</td><td>02.12.2026 15:00</td><td>Pojezd cisterny v dotčené oblasti</td><td></td><td>Rekonstrukce vodovodu</td></tr></table>`;
+  const [t, p] = parseSmvak(troubles, planned);
+  assert.equal(t.uid, "smvak:126478");
+  assert.equal(t.kind, "porucha");
+  assert.equal(t.endEst, "2026-12-02T15:00");
+  assert.equal(t.obec, "Frýdek-Místek");
+  assert.equal(t.castObce, "Místek");
+  assert.equal(t.geoQuery, "Místek, Frýdek-Místek");
+  assert.equal(p.kind, "planovana");
+  assert.equal(p.start, "2026-12-02T08:00");
+  assert.deepEqual(p.streets, ["Na Chalupách"]);
+  assert.deepEqual(p.relief, { nahradniZasobovani: true });
+  assert.equal(p.geoQuery, "Na Chalupách, Bohumín");
+});

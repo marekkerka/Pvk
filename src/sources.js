@@ -449,6 +449,133 @@ export async function loadVas() {
   return parseVas(await fetchJson(VAS_URL, { timeoutMs: 15000 }));
 }
 
+// ---------- voda: Severomoravské vodovody a kanalizace (SmVaK) – Moravskoslezsko mimo Ostravu ----------
+// HTML tabulky poruch a plánovaných odstávek. Polohu nemají – obec / ulici najdeme v RÚIAN
+// (u stejnojmenných obcí bereme tu nejblíž středu oblasti SmVaK).
+
+const SMVAK = "https://ps.smvak.cz/";
+const SMVAK_OBLAST = {
+  Karviná: [49.85, 18.54],
+  "Frýdek-Místek": [49.68, 18.35],
+  "Nový Jičín": [49.59, 18.01],
+  Opava: [49.94, 17.9],
+  Ostrava: [49.82, 18.26],
+  Bruntál: [49.99, 17.46],
+};
+
+const cellText = (c) => decode(c.replace(/<br\s*\/?>/gi, " "));
+
+/** Tabulka s danou hlavičkou -> [{sloupec: text}] + mapa obec -> oblast z rozbalovacího seznamu. */
+export function parseSmvakTable(html, firstHeader) {
+  const oblast = {};
+  for (const m of html.matchAll(/<option[^>]*value="[^"]+"[^>]*>([^<]+)<\/option>/g)) {
+    const t = decode(m[1]);
+    const mm = /^(.*?)\s*\(Oblast ([^)]+)\)$/.exec(t);
+    if (mm) oblast[mm[1]] = mm[2];
+  }
+  const rows = [];
+  for (const table of html.match(/<table[\s\S]*?<\/table>/g) || []) {
+    const trs = table.match(/<tr[\s\S]*?<\/tr>/g) || [];
+    const hi = trs.findIndex((tr) => cellText(tr.match(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/)?.[1] || "") === firstHeader);
+    if (hi < 0) continue;
+    const head = [...trs[hi].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((x) => cellText(x[1]));
+    for (const tr of trs.slice(hi + 1)) {
+      const cells = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => cellText(x[1]).replace(/\s*⚠\s*/g, "").trim());
+      if (cells.length !== head.length) continue;
+      rows.push(Object.fromEntries(head.map((h, i) => [h, cells[i]])));
+    }
+  }
+  return { rows, oblast };
+}
+
+function smvakOutage(r, { kind, oblast }) {
+  const [obec, cast] = String(r["Obec"] || "").split(/,\s*/);
+  const street = r["Ulice"] || null;
+  const nz = r["Způsob náhradního zásobování"] || "";
+  const umisteni = r["Umístění náhradního zdroje pitné vody"] || "";
+  const cisterna = /cistern/i.test(nz) || umisteni;
+  const area = r["Dotčená oblast"] && !/^viz map/i.test(r["Dotčená oblast"]) ? r["Dotčená oblast"] : "";
+  const start = kind === "porucha" ? czDateTime(`${r["Datum"]} 00:00`)?.slice(0, 10) + "T00:00" : czDateTime(r["Plánované zahájení"]);
+  const castObce = cast && cast !== obec ? cast : null;
+  return {
+    uid: `smvak:${r["Číslo"]}`,
+    provider: "smvak",
+    src: "smvak",
+    utility: "voda",
+    kind,
+    status: kind === "porucha" ? "probiha" : "planovana",
+    place: [street, [obec, castObce].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+    obec: obec || null,
+    castObce,
+    mestskaCast: null,
+    streets: street ? [street] : [],
+    addressesCount: 0,
+    addresses: [],
+    lat: null,
+    lon: null,
+    start: kind === "porucha" ? null : start,
+    endEst: czDateTime(r["Plánované ukončení orientačně"] || r["Plánované ukončení"]),
+    relief: cisterna ? { nahradniZasobovani: true, ...(umisteni ? { cisterny: [{ adresa: umisteni, naMiste: true }] } : {}) } : null,
+    description: [r["Předběžná lokalizace poruchy"], area, nz, r["Důvod odstávky"]].filter(Boolean).join(" – ").slice(0, 500) || null,
+    company: "Severomoravské vodovody a kanalizace",
+    sourceUrl: SMVAK + (kind === "porucha" ? "TroubleView.aspx" : "PlannedShutdowns.aspx"),
+    reportedOn: kind === "porucha" ? start?.slice(0, 10) : undefined,
+    geoQuery: street ? `${street}, ${obec}` : castObce ? `${castObce}, ${obec}` : obec,
+    geoNear: SMVAK_OBLAST[oblast[r["Obec"]] || oblast[obec]] || SMVAK_OBLAST.Ostrava,
+  };
+}
+
+export function parseSmvak(troublesHtml, plannedHtml) {
+  const t = parseSmvakTable(troublesHtml, "Datum");
+  const p = parseSmvakTable(plannedHtml, "Číslo");
+  return [
+    ...t.rows.filter((r) => r["Číslo"]).map((r) => smvakOutage(r, { kind: "porucha", oblast: t.oblast })),
+    ...p.rows.filter((r) => r["Číslo"]).map((r) => smvakOutage(r, { kind: "planovana", oblast: p.oblast })),
+  ];
+}
+
+/** Poloha z RÚIAN: kandidát nejblíž zadanému bodu (rozliší stejnojmenné obce). */
+export async function geocodeNear(text, near) {
+  const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: "5" });
+  const r = await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 });
+  const c = (r.candidates || []).filter((x) => x.score >= 90);
+  if (!c.length) return null;
+  const d = (x) => (x.location.y - near[0]) ** 2 + ((x.location.x - near[1]) * 0.65) ** 2;
+  const best = c.sort((a, b) => d(a) - d(b))[0];
+  return { lat: best.location.y, lon: best.location.x };
+}
+
+/** Doplní polohu podle o.geoQuery (paměť z minulého stavu, rozpočet dotazů). */
+export async function locateByQuery(outages, prevList, budget = 12) {
+  const known = new Map((prevList || []).filter((o) => typeof o.lat === "number" || o.geoMiss).map((o) => [o.uid, o]));
+  for (const o of outages) {
+    const k = known.get(o.uid);
+    if (k && k.geoQuery === o.geoQuery) {
+      if (k.geoMiss) o.geoMiss = true;
+      else [o.lat, o.lon] = [k.lat, k.lon];
+      continue;
+    }
+    if (!o.geoQuery || budget-- <= 0) continue;
+    try {
+      let g = await geocodeNear(o.geoQuery, o.geoNear || [49.8, 15.5]);
+      // „Mošnov PZ 2“ (průmyslová zóna) apod. -> zkusit samotnou obec
+      const simpler = String(o.obec || "").replace(/\s+[A-ZÚŽ]{1,3}\s*\d*$/, "");
+      if (!g && simpler && simpler !== o.geoQuery && budget-- > 0) g = await geocodeNear(simpler, o.geoNear || [49.8, 15.5]);
+      if (g) [o.lat, o.lon] = [g.lat, g.lon];
+      else o.geoMiss = true;
+    } catch {
+      /* příště */
+    }
+  }
+  for (const o of outages) delete o.geoNear;
+  return outages;
+}
+
+export async function loadSmvak(ctx = {}) {
+  const [t, p] = await Promise.all([fetchText(SMVAK + "TroubleView.aspx", { timeoutMs: 15000 }), fetchText(SMVAK + "PlannedShutdowns.aspx", { timeoutMs: 15000 })]);
+  return locateByQuery(parseSmvak(t, p), ctx.prev?.smvak);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -460,6 +587,7 @@ export const SOURCES = [
   { key: "bvk", name: "Brněnské vodárny a kanalizace", utility: "voda", providers: ["bvk"], every: 6, offset: 2, load: loadBvk, url: BVK_WEB },
   { key: "ovak", name: "Ostravské vodárny a kanalizace", utility: "voda", providers: ["ovak"], every: 6, offset: 4, load: loadOvak, url: OVAK_WEB },
   { key: "vas", name: "Vodárenská akciová společnost", utility: "voda", providers: ["vas"], every: 10, offset: 6, load: loadVas, url: VAS_ORIGIN + "/odstavky-a-havarie" },
+  { key: "smvak", name: "Severomoravské vodovody a kanalizace", utility: "voda", providers: ["smvak"], every: 10, offset: 8, load: loadSmvak, url: SMVAK + "TroubleView.aspx" },
   { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 
