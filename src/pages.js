@@ -164,6 +164,8 @@ export function placePage({ origin, hub, cast = null, index, data, rows, sbirani
   // v části jsou i odstávky proudu -> titulek je zmíní (lidé hledají „výpadek proudu Praha 9“)
   if (otherRows.some((r) => r.utility === "elektrina")) {
     title = title.replace(/^(Havárie a odstávky vody|Odstávky a havárie vody)/, L("Odstávky vody a proudu", "Water and power outages")).replace(/^Water outages and shutdowns/, "Water and power outages");
+    // probíhající odstávka proudu: „aktuálně bez poruch“ by neplatilo
+    if (otherRows.some((r) => r.utility === "elektrina" && r.status === "probiha")) title = title.replace(/– aktuálně bez poruch/, "– teď probíhá odstávka proudu").replace(/– no current incidents/, "– power cut in progress");
   }
   const plannedN = planned.filter((p) => !p.zruseno).length;
   const desc = L(

@@ -196,7 +196,7 @@ export function utilityPage({ origin, lang = "cs", utility, rows }) {
   const sources = {
     voda: L("PVK, mapa vodáren skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS a KHP", "PVK, the Veolia water map, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS and KHP"),
     elektrina: L("PREdistribuce (Praha); další distributory připravujeme", "PREdistribuce (Prague); more distributors are coming"),
-    teplo: L("Veolia Energie (vč. Pražské teplárenské a OLTERM), Plzeňská teplárenská, Teplárny Brno, EOP (Pardubice, Hradec Králové), ČEZ Teplárenská", "Veolia Energie (incl. Pražská teplárenská and OLTERM), Plzeňská teplárenská, Teplárny Brno, EOP (Pardubice, Hradec Králové)"),
+    teplo: L("Veolia Energie (vč. Pražské teplárenské a OLTERM), Plzeňská teplárenská, Teplárny Brno, EOP (Pardubice, Hradec Králové), ČEZ Teplárenská", "Veolia Energie (incl. Pražská teplárenská and OLTERM), Plzeňská teplárenská, Teplárny Brno, EOP (Pardubice, Hradec Králové), ČEZ Teplárenská"),
   }[utility];
   const body = `${c.html}
 <section class="card place-status ${running.length ? "bad" : planned.length ? "plan" : "ok"}">

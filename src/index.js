@@ -336,7 +336,7 @@ async function route(request, env, ctx) {
       // proud a teplo v městské části (PRE uvádí „Praha 9“, teplárny část obce)
       const oq = cast
         ? env.DB.prepare("SELECT id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, first_seen, addresses_count FROM vypadky WHERE utility != 'voda' AND status IN ('probiha','planovana') AND obec = 'Praha' AND cast_obce = ? ORDER BY start LIMIT 40").bind(cast.name)
-        : env.DB.prepare("SELECT id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, first_seen, addresses_count FROM vypadky WHERE utility != 'voda' AND status IN ('probiha','planovana') AND mestska_cast = ? ORDER BY start LIMIT 40").bind(hub.name);
+        : env.DB.prepare("SELECT id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, first_seen, addresses_count FROM vypadky WHERE utility != 'voda' AND status IN ('probiha','planovana') AND (mestska_cast = ? OR (obec = 'Praha' AND cast_obce IN (SELECT value FROM json_each(?)))) ORDER BY start LIMIT 40").bind(hub.name, JSON.stringify([...hub.casti.values()].map((c) => c.name)));
       otherRows = (await oq.all()).results;
     }
     return placePage({ origin, hub, cast, index, data, rows, sbiraniOd: since, links, lang, otherRows });
