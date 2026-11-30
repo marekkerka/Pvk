@@ -22,8 +22,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ### Data
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
 - [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): ČEZ č. ev. (`ev_nums`) do adres a párování;
-  Plzeňská teplárenská a Teplárny Brno ukládají č. o. jako č. p.; EOP „Fáblovka 400, Staré Hradiště“ bez polohy
-  (záložní dotaz na obec); `geoCoarse` u převzaté polohy přepočítat (SmVaK); Rychnov – zpráva o odložení
+  Plzeňská teplárenská a Teplárny Brno ukládají č. o. jako č. p.; `geoCoarse` u převzaté polohy přepočítat (SmVaK); Rychnov – zpráva o odložení
   nezruší odstávku, ulice z textu; Náchod „může dojít“ (produktové rozhodnutí: možné omezení?);
   PRE řádky bez č. p. bez ulice; VAS bod 25 km od obce (Trivium, Znojmo) – kontrola vzdálenosti od obce;
   PVK: konec z upřesnění („předpoklad do 16:00“) u událostí mapy bez konce; místo/obec u událostí jen s body
@@ -51,6 +50,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Teplo (PT Plzeň, EOP): adresa nenalezena → hrubá poloha obce (`geoCoarse`), neúspěch se pamatuje
 - [x] 30. 11. Ulice z popisů výpadků přes Mistral Small 3.1 (ADR 0019, tabulka `ai_extract`, AI cron `3-59/10`); VODAKVA lokalita se středníkem
 - [x] 30. 11. Workers AI (Gemma 4, zdarma): úvody týdenních přehledů s kontrolou čísel, cron `14 */6 * * *` (ADR 0018)
 - [x] 30. 11. Redakční články `/clanky` (4 texty z dat D1: odstávky elektřiny, havárie vodovodů, plánované odstávky vody, teplo) – `src/editorial.js`; nový článek = položka v poli `EDITORIAL`, čísla ověřit dotazem do D1

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseVecr, parseHouse, isDue, loadSources, SOURCES } from "../src/sources.js";
+import { parseVecr, parseHouse, isDue, loadSources, SOURCES, locateAddresses } from "../src/sources.js";
 import { collectOutages } from "../src/outages.js";
 
 const VECR = {
@@ -407,4 +407,31 @@ test("VODAKVA Karlovy Vary: export z dispečinku (windows-1250)", async () => {
   assert.equal(parseKv(html, "2026-12-03T00:00").length, 1); // plánovaná po konci zmizí, porucha zůstává, dokud ji hlásí
   const z = parseKv(`<p> Dne <B>1.12.2026</B> v <B>9:00</B> bude přerušena dodávka pitné vody v lokalitě <B>Žlutice; ul. Čechova a části ul. Purkyňova; </B> z důvodu opravy havárie vodovodního potrubí. Předpokládané ukončení <B>1.12.2026</B> v <B>13:00</B>. </p>`, "2026-12-01T08:00");
   assert.deepEqual([z[0].obec, z[0].streets], ["Žlutice", ["Čechova", "Purkyňova"]]);
+});
+
+test("locateAddresses: bez nalezené adresy hrubá poloha obce, neúspěch se pamatuje", async () => {
+  const orig = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (u) => {
+    const q = new URL(u).searchParams.get("SingleLine");
+    asked.push(q);
+    const hit = q === "Staré Hradiště" ? [{ score: 100, location: { x: 15.78, y: 50.06 } }] : [];
+    return new Response(JSON.stringify({ candidates: hit }), { headers: { "content-type": "application/json" } });
+  };
+  try {
+    const mk = (obec) => [{ uid: `eop:${obec}`, obec, addresses: [{ t: "Fáblovka 400" }] }];
+    const [o] = await locateAddresses(mk("Staré Hradiště"), [], 15);
+    assert.deepEqual([o.lat, o.lon, o.geoCoarse], [50.06, 15.78, true]);
+    const [x] = await locateAddresses(mk("Nikde"), [], 15);
+    assert.equal(x.lat, undefined);
+    assert.equal(x.geoTownMiss, true);
+    asked.length = 0;
+    const [o2] = await locateAddresses(mk("Staré Hradiště"), [o], 15);
+    const [x2] = await locateAddresses(mk("Nikde"), [x], 15);
+    assert.deepEqual(asked, []); // z minulého stavu, bez nových dotazů
+    assert.equal(o2.geoCoarse, true);
+    assert.equal(x2.geoTownMiss, true);
+  } finally {
+    globalThis.fetch = orig;
+  }
 });
