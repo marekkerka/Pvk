@@ -185,3 +185,31 @@ test("redakční články: stránka, rozcestník, interní odkazy vedou na exist
   }
   assert.match(await editorialsPage({ origin: "https://vypadlo.cz" }).text(), /Plánované odstávky elektřiny v prosinci 2026/);
 });
+
+test("Workers AI texty: kontrola čísel a češtiny, uložení úvodu k týdennímu přehledu", async () => {
+  const { validateAiText, numbersIn } = await import("../src/ai-text.js");
+  const facts = "V týdnu 23. 11. 2026 – 29. 11. 2026 jsme evidovali 16 výpadků: voda 15, teplo 1. Polovina skončila do 7,5 h. Ostrava 1 736 adres.";
+  assert.deepEqual(numbersIn("7,5 h a 1 736 adres"), ["7.5", "1736"]);
+  const ok = "Za týden od 23. 11. do 29. 11. 2026 evidujeme 16 výpadků, z toho 15 se týkalo vody a jeden tepla. Polovina skončila do 7,5 hodiny, v Ostravě šlo o 1 736 adres.";
+  assert.equal(validateAiText(ok, facts), ok);
+  assert.equal(validateAiText(ok.replace("16 výpadků", "18 výpadků"), facts), null); // vymyšlené číslo
+  assert.equal(validateAiText("In the week we recorded 16 outages, mostly water related and one heating outage in total, which is quite a lot for this time of the year.", facts), null); // není česky
+
+  const { refreshDigestAi, loadDigestAi, digestFacts } = await import("../src/digest.js");
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  await db.prepare("INSERT INTO vypadky (uid, provider, utility, kind, status, place, obec, start, first_seen, last_seen, updated_at, addresses_count, streets) VALUES ('a', 'pvk', 'voda', 'porucha', 'probiha', 'Lomená · Praha', 'Praha', '2026-11-30T14:11', '2026-11-30T13:11:00Z', '2026-11-30T13:11:00Z', '2026-11-30T13:11:00Z', 10, '[]')").run();
+  let calls = 0;
+  const env = { DB: db, AI: { run: async (model, { messages }) => { calls++; const f = messages[1].content; return { response: `Tento týden evidujeme ${/evidovali (\d+)/.exec(f)[1]} výpadek vody, a to v Praze v ulici Lomená, kde se oprava týká vodovodu. Další čísla se budou průběžně doplňovat podle údajů vodáren.` }; } } };
+  const now = new Date("2026-12-01T10:00:00Z");
+  const r = await refreshDigestAi(env, now);
+  assert.ok(r.digestAi.some((x) => x.ok), JSON.stringify(r));
+  const again = await refreshDigestAi(env, now);
+  assert.ok(again.digestAi.every((x) => x.skipped), "beze změny dat se model znovu nevolá");
+  assert.equal(calls, 1);
+  const { weekRows } = await import("../src/digest.js");
+  const rows = await weekRows(db, 2026, 49);
+  const st = await loadDigestAi(db, 2026, 49, digestFacts("cs", 2026, 49, rows, null, true));
+  assert.match(st.text, /Lomená/);
+});

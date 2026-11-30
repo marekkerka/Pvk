@@ -8,6 +8,8 @@ import { townUrl, UTIL_PAGES } from "./towns.js";
 import { slugify } from "./seo.js";
 import { krajOf, krajUrl, KRAJ_BY_SLUG } from "./kraje.js";
 import { pragueLocal } from "./outages.js";
+import { aiRewrite, AI_MODEL } from "./ai-text.js";
+import { hashKey } from "./sources.js";
 
 const COLS = "id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, ended_at, first_seen, addresses_count, streets, lat, lon";
 const mkL = (lang) => (cs, en) => (lang === "en" ? en : cs);
@@ -150,7 +152,7 @@ const krajName = (lang, slug, form = "name") => {
 const rowLink = (lang, r) => `<a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang))}</a>`;
 
 /** /prehled/2026-t48 */
-export function digestPage({ origin, lang = "cs", year, week, rows, prevRows = [], now = new Date() }) {
+export function digestPage({ origin, lang = "cs", year, week, rows, prevRows = [], now = new Date(), aiText = null }) {
   const L = mkL(lang);
   const other = lang === "en" ? "cs" : "en";
   const range = weekRange(year, week);
@@ -172,7 +174,7 @@ export function digestPage({ origin, lang = "cs", year, week, rows, prevRows = [
   const body = `${crumbs}
 <section class="card"><h1>${esc(L(`Výpadky vody, proudu a tepla: ${dr}`, `Water, power and heating outages: ${dr}`))}</h1>
 ${ongoing ? `<p class="meta">${L("Týden ještě probíhá – přehled se průběžně doplňuje.", "The week is still in progress – the summary is updated continuously.")}</p>` : ""}
-<p>${esc(lead)}</p>
+${lang === "cs" && aiText ? `<p>${esc(aiText)}</p><p class="meta">${esc(lead)}</p><p class="meta">Úvodní odstavec připravila automaticky jazyková AI jen z čísel výše; každé číslo kontrolujeme proti datům.</p>` : `<p>${esc(lead)}</p>`}
 <p class="links"><a href="${digestUrl(p.year, p.week, lang)}">← ${L("předchozí týden", "previous week")}</a>${ongoing ? "" : ` · <a href="${digestUrl(n.year, n.week, lang)}">${L("další týden", "next week")} →</a>`} · <a href="${digestsUrl(lang)}">${L("všechny přehledy", "all summaries")}</a></p></section>
 ${utilRows ? `<section class="card"><h2>${L("Podle služby", "By service")}</h2><ul class="rows">${utilRows}</ul></section>` : ""}
 ${s.kraje.length ? `<section class="card"><h2>${L("Podle krajů", "By region")}</h2><p class="links">${s.kraje.map(([k, c]) => `<a href="${krajUrl(k, lang)}">${esc(krajName(lang, k))}</a> <span class="muted">(${nf(lang, c)})</span>`).join(" · ")}</p></section>` : ""}
@@ -233,4 +235,68 @@ export function digestsPage({ origin, lang = "cs", weeks }) {
     body,
     nav: "",
   });
+}
+
+// ---------- úvod z Workers AI (ADR 0018) ----------
+
+/** Podklady pro model: šablonový úvod + seznamy (všechna čísla, která smí použít). */
+export function digestFacts(lang, year, week, rows, prevRows, ongoing) {
+  const range = weekRange(year, week);
+  const s = summarize(rows);
+  const prev = prevRows ? summarize(prevRows) : null;
+  const lines = [
+    digestLead(lang, s, ongoing ? null : prev, range),
+    ongoing ? "Týden ještě probíhá, čísla se průběžně doplňují." : "",
+    s.kraje.length ? `Kraje: ${s.kraje.slice(0, 6).map(([k, n]) => `${krajName(lang, k)} ${n}`).join(", ")}.` : "",
+    s.longest.length ? `Nejdelší neplánované výpadky: ${s.longest.slice(0, 4).map(({ r, h }) => `${r.place || r.obec} (${fmtH(lang, h)})`).join("; ")}.` : "",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+const DIGEST_INSTRUCTION =
+  "Napiš úvodní odstavec k týdennímu přehledu výpadků vody, elektřiny a tepla v Česku: 3 až 4 věty, nejvýš 600 znaků. Začni tím nejdůležitějším z podkladů, zmiň služby, nejpostiženější obce nebo kraje a případně nejdelší výpadek. Nepiš oslovení ani závěrečné fráze.";
+
+/** Vygeneruje a uloží úvody pro aktuální a minulý týden (samostatný cron, nejvýš 2 volání modelu). */
+export async function refreshDigestAi(env, now = new Date()) {
+  if (!env.DB || !env.AI) return { skipped: "bez DB nebo AI" };
+  const weeks = await digestWeeks(env.DB, now);
+  const out = [];
+  for (const [i, w] of weeks.slice(0, 2).entries()) {
+    const key = `digestAi:${w.year}-${w.week}`;
+    const prevW = i + 1 < weeks.length - 1 ? weeks[i + 1] : null;
+    const rows = await weekRows(env.DB, w.year, w.week);
+    if (!rows.length) continue;
+    const prevRows = prevW ? await weekRows(env.DB, prevW.year, prevW.week) : null;
+    const ongoing = i === 0 && pragueLocal(now).slice(0, 10) <= weekRange(w.year, w.week).to;
+    const facts = digestFacts("cs", w.year, w.week, rows, prevRows, ongoing);
+    const fh = hashKey(facts);
+    const old = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(key).first().catch(() => null);
+    const prevState = old ? JSON.parse(old.v) : null;
+    if (prevState?.factsHash === fh) {
+      out.push({ week: w.week, skipped: "beze změny" });
+      continue;
+    }
+    const text = await aiRewrite(env, facts, DIGEST_INSTRUCTION, { maxChars: 700 });
+    if (!text) {
+      out.push({ week: w.week, rejected: true });
+      continue;
+    }
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
+      .bind(key, JSON.stringify({ text, factsHash: fh, model: AI_MODEL, at: now.toISOString() }))
+      .run();
+    out.push({ week: w.week, ok: true });
+  }
+  return { digestAi: out };
+}
+
+/** Uložený úvod z AI pro týden, jen když odpovídá aktuálním datům (jinak null → šablona). */
+export async function loadDigestAi(db, year, week, facts) {
+  const row = await db.prepare("SELECT v FROM meta WHERE k = ?").bind(`digestAi:${year}-${week}`).first().catch(() => null);
+  if (!row) return null;
+  try {
+    const st = JSON.parse(row.v);
+    return st.factsHash === hashKey(facts) ? st : null;
+  } catch {
+    return null;
+  }
 }

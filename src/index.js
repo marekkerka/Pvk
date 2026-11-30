@@ -13,7 +13,7 @@ import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
 import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
-import { collectOutages, recordOutages } from "./outages.js";
+import { collectOutages, recordOutages, pragueLocal } from "./outages.js";
 import { articleUrl, articlePage } from "./articles.js";
 import { GUIDES, utilityGuidePage } from "./guides.js";
 import { sourcesPage } from "./sources-page.js";
@@ -21,11 +21,13 @@ import { feedRows, atomFeed } from "./feed.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES, regionRows, regionPage, regionsPage } from "./towns.js";
 import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
 import { EDITORIAL, editorialPage, editorialsPage, editorialUrl, findEditorial } from "./editorial.js";
-import { digestPage, digestsPage, digestWeeks, weekRows, parseDigestSlug, digestSlug, digestUrl, digestsUrl } from "./digest.js";
+import { digestPage, digestsPage, digestWeeks, weekRows, weekRange, parseDigestSlug, digestSlug, digestUrl, digestsUrl, digestFacts, loadDigestAi, refreshDigestAi } from "./digest.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
 const SEARCH_TTL = 60 * 60 * 1000;
+/** Cron pro texty z Workers AI (wrangler.jsonc triggers). */
+const AI_CRON = "14 */6 * * *";
 const STATS_TTL = 5 * 60 * 1000;
 
 function json(body, { status = 200, maxAge = 30, headers = {}, slim = false } = {}) {
@@ -484,7 +486,14 @@ async function route(request, env, ctx) {
     const prevW = i + 1 < weeks.length - 1 ? weeks[i + 1] : null;
     const rows = (await cached(`digest:${w.year}-${w.week}`, 5 * 60 * 1000, 60 * 60 * 1000, () => weekRows(env.DB, w.year, w.week))).value;
     const prevRows = prevW ? (await cached(`digest:${prevW.year}-${prevW.week}`, 5 * 60 * 1000, 60 * 60 * 1000, () => weekRows(env.DB, prevW.year, prevW.week))).value : null;
-    return digestPage({ origin, lang, year: w.year, week: w.week, rows, prevRows });
+    // úvod z Workers AI (jen česky a jen když sedí na aktuální data – jinak šablona)
+    let aiText = null;
+    if (lang === "cs") {
+      const ongoing = pragueLocal(new Date()).slice(0, 10) <= weekRange(w.year, w.week).to;
+      const facts = digestFacts("cs", w.year, w.week, rows, prevRows, ongoing);
+      aiText = (await cached(`digestAiText:${w.year}-${w.week}:${hashKey(facts)}`, 10 * 60 * 1000, 10 * 60 * 1000, async () => (await loadDigestAi(env.DB, w.year, w.week, facts))?.text || false)).value || null;
+    }
+    return digestPage({ origin, lang, year: w.year, week: w.week, rows, prevRows, aiText });
   }
   // kraje: /kraje, /kraj/<slug> (+ /en/regions, /en/region/<slug>)
   if (env.DB && (path === "/kraje" || path === "/en/regions")) {
@@ -639,6 +648,12 @@ export function fingerprintDiff(a, b) {
 
 export default {
   async scheduled(controller, env, ctx) {
+    // samostatný cron pro texty z Workers AI (vlastní limity požadavků, nezdržuje sběr dat)
+    if (controller.cron === AI_CRON) {
+      const r = await refreshDigestAi(env).catch((err) => ({ error: String(err.message || err) }));
+      console.log("ai-cron", JSON.stringify(r));
+      return;
+    }
     const t0 = Date.now();
     resetSubrequests();
     if (env.DB) setArchiveLoader(() => loadSnapshot(env.DB));
