@@ -17,6 +17,7 @@ export const KRAJE = [
   { kod: 141, slug: "zlinsky-kraj", cs: "Zlínský kraj", en: "Zlín Region", loc: "ve Zlínském kraji", locEn: "in the Zlín Region" },
   { kod: 60, slug: "ustecky-kraj", cs: "Ústecký kraj", en: "Ústí nad Labem Region", loc: "v Ústeckém kraji", locEn: "in the Ústí nad Labem Region" },
 ];
+KRAJE.sort((a, b) => a.cs.localeCompare(b.cs, "cs")); // česká abeceda (č, Ú)
 export const KRAJ_BY_SLUG = new Map(KRAJE.map((k) => [k.slug, k]));
 const KRAJ_BY_KOD = new Map(KRAJE.map((k) => [k.kod, k]));
 
