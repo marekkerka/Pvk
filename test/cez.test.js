@@ -103,7 +103,13 @@ test("ČEZ: obce navíc podle hlídaných adres", async () => {
   await ins("b", { nazev: "Masarykova 1, Kladno", lat: 50.14, lon: 14.1 });
   const fetcher = async (url) => ({ features: [{ attributes: url.includes("18.31") ? { kod: 598291, nazev: "Vratimov", okres: 3806 } : { kod: 532053, nazev: "Kladno", okres: 3203 } }] });
   const list = await refreshCezExtra(db, { fetcher });
-  assert.deepEqual(list.map((t) => t[0]), [598291]); // Kladno je v základním seznamu
-  const due = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => cezExtraDue(list, i * 120000));
-  assert.deepEqual(due.map((t) => t[0]), [598291]);
+  // i Kladno ze základního seznamu: ten se obmění jen jednou za ~100 min, hlídaná obec častěji
+  assert.deepEqual(list.map((t) => t[0]), [532053, 598291]);
+  const due = [0, 1, 2, 3].flatMap((i) => cezExtraDue(list, i * 120000));
+  assert.deepEqual(due.map((t) => t[0]), [532053, 598291], "obě obce jednou za 4 běhy (8 min)");
+  // víc obcí: vystřídají se všechny, po dvou za běh
+  const many = Array.from({ length: 30 }, (_, i) => [i + 1, `O${i}`, 50, 15]);
+  const seen = new Set(Array.from({ length: 15 }, (_, i) => cezExtraDue(many, i * 120000)).flat().map((t) => t[0]));
+  assert.equal(seen.size, 30);
+  assert.ok(Array.from({ length: 15 }, (_, i) => cezExtraDue(many, i * 120000)).every((x) => x.length === 2));
 });

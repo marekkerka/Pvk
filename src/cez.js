@@ -42,7 +42,10 @@ export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
     if (!item || item.cancelled_at) return;
     const start = local(item.opened_at);
     const endEst = local(item.fix_expected_at);
-    if (endEst && endEst <= nowLocal) return;
+    // plánované vypnutí po konci vynecháme; porucha trvá, dokud ji ČEZ hlásí (odhad opravy se často
+    // posouvá) – nejvýš 12 h po odhadu, kdyby zůstala v datech zapomenutá
+    const limit = isFault ? pragueNow(new Date(Date.parse(`${nowLocal}:00Z`) - 12 * 3600 * 1000)) : nowLocal;
+    if (endEst && endEst <= limit) return;
     for (const town of item.addresses?.towns || []) {
       const addresses = [];
       const parts = new Set();
@@ -111,6 +114,7 @@ export function inCezWindow(o, now = new Date()) {
  */
 export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], towns = [...cezTownsDue(now), ...cezExtraDue(extra, now)], fetcher = fetchJson } = {}) {
   const nowLocal = pragueNow(new Date(now));
+  towns = [...new Map(towns.map((t) => [t[0], t])).values()]; // hlídaná obec může být na řadě i v základní obměně
   const fresh = [];
   const refreshed = new Set();
   let errors = 0;
@@ -138,12 +142,14 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
   return [...byUid.values()];
 }
 
-// ---------- obce mimo seznam: podle hlídaných adres ----------
+// ---------- hlídané obce: podle adres s upozorněním (ADR 0014) ----------
 // Okresy v krajích ČEZ Distribuce (RÚIAN kódy okresů; kraje viz cez-towns.js).
 const CEZ_OKRESY = new Set([3201, 3202, 3203, 3204, 3205, 3206, 3207, 3208, 3209, 3210, 3211, 3212, 3401, 3402, 3403, 3404, 3405, 3406, 3407, 3408, 3409, 3410, 3501, 3502, 3503, 3504, 3505, 3506, 3507, 3508, 3509, 3510, 3602, 3603, 3604, 3605, 3606, 3607, 3608, 3609, 3610, 3611, 3705, 3708, 3709, 3711, 3801, 3802, 3803, 3804, 3805, 3806, 3807, 3808, 3809, 3810, 3811]);
 const RUIAN_OBEC = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Prohlizeci_sluzba_nad_daty_RUIAN/MapServer/12/query";
-/** Hlídaných obcí navíc nejvýš (a nejvýš 2 za běh, každá zhruba jednou za 16 minut). */
+/** Hlídaných obcí nejvýš; za běh 2, každá obec jednou za 8 min (do 8 obcí) až 40 min (40 obcí). */
 export const CEZ_EXTRA_MAX = 40;
+const CEZ_EXTRA_PER_RUN = 2;
+const CEZ_EXTRA_MIN_ROUNDS = 4; // ohleduplnost ke zdroji: jedna obec nejvýš jednou za 8 minut
 
 /** Obec podle polohy z RÚIAN -> {kod, nazev, cez: leží v kraji ČEZ?} nebo null. */
 export async function obecForPoint(lat, lon, fetcher = fetchJson) {
@@ -153,15 +159,22 @@ export async function obecForPoint(lat, lon, fetcher = fetchJson) {
   return a ? { kod: a.kod, nazev: a.nazev, cez: CEZ_OKRESY.has(a.okres) } : null;
 }
 
-/** Obce navíc na řadě v tomto běhu: každá ~1× za 16 min (8 běhů), nejvýš 2 za běh. */
+/**
+ * Hlídané obce na řadě v tomto běhu: dokola po dvou, takže se vystřídají všechny (dřív se při více
+ * než 16 obcích některé nedostaly na řadu nikdy). Patří sem i obce ze základního seznamu – ten se
+ * obmění jen jednou za ~100 minut, což je na poruchu u hlídané adresy moc.
+ */
 export function cezExtraDue(extra, now = Date.now()) {
-  const slot = Math.floor(now / 120000) % 8;
-  return (extra || []).filter((t, i) => i % 8 === slot && !TOWN_BY_CODE.has(t[0])).slice(0, 2);
+  const list = extra || [];
+  if (!list.length) return [];
+  const rounds = Math.max(CEZ_EXTRA_MIN_ROUNDS, Math.ceil(list.length / CEZ_EXTRA_PER_RUN));
+  const r = Math.floor(now / 120000) % rounds;
+  return list.slice(r * CEZ_EXTRA_PER_RUN, r * CEZ_EXTRA_PER_RUN + CEZ_EXTRA_PER_RUN);
 }
 
 /**
- * Doplní hlídaným adresám kód obce (nejvýš `budget` dotazů do RÚIAN) a vrátí seznam obcí ČEZ
- * mimo základní seznam [[kód, název, lat, lon]]. Uloží ho do meta `cezExtra`.
+ * Doplní hlídaným adresám kód obce (nejvýš `budget` dotazů do RÚIAN) a vrátí seznam hlídaných
+ * obcí v oblasti ČEZ [[kód, název, lat, lon]] (i ze základního seznamu). Uloží ho do meta `cezExtra`.
  */
 export async function refreshCezExtra(db, { budget = 3, fetcher = fetchJson } = {}) {
   const { results } = await db.prepare("SELECT id, data FROM odbery WHERE confirmed = 1").all();
@@ -185,7 +198,10 @@ export async function refreshCezExtra(db, { budget = 3, fetcher = fetchJson } = 
         /* příště */
       }
     }
-    if (d.obec?.cez && !TOWN_BY_CODE.has(d.obec.kod) && !towns.has(d.obec.kod)) towns.set(d.obec.kod, [d.obec.kod, d.obec.nazev, d.lat, d.lon]);
+    if (d.obec?.cez && !towns.has(d.obec.kod)) {
+      const base = TOWN_BY_CODE.get(d.obec.kod);
+      towns.set(d.obec.kod, base ? [base[0], base[1], base[2], base[3]] : [d.obec.kod, d.obec.nazev, d.lat, d.lon]);
+    }
   }
   const list = [...towns.values()].sort((a, b) => a[0] - b[0]).slice(0, CEZ_EXTRA_MAX);
   await db.prepare("INSERT INTO meta (k, v) VALUES ('cezExtra', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(list)).run();
