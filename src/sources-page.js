@@ -2,7 +2,7 @@
 // a kolik výpadků teď hlásí. Kvůli důvěryhodnosti a pro kontrolu, že žádný zdroj nevypadl.
 
 import { pageShell, esc } from "./shell.js";
-import { fmtIso, nf } from "./i18n.js";
+import { fmtIso, nf, plural } from "./i18n.js";
 import { SOURCES } from "./sources.js";
 
 const UT = { voda: ["Voda", "Water"], elektrina: ["Elektřina", "Power"], teplo: ["Teplo", "Heating"] };
@@ -44,7 +44,7 @@ export function sourcesPage({ origin, data, lang = "cs" }) {
 ${rows
   .map(
     (r) =>
-      `<tr><td><a href="${esc(r.url)}" rel="noopener" target="_blank">${esc(r.name)}</a></td><td>${esc((UT[r.utility] || ["", ""])[lang === "en" ? 1 : 0])}</td><td>${esc(ago(r.at))}</td><td>${r.count == null ? "–" : `${nf(lang, r.count)}${r.tankers ? ` ${L("cisteren", "tankers")}` : ""}`}</td><td>${r.ok ? L("v pořádku", "OK") : L("nedostupný – ukazujeme poslední stav", "unavailable – showing last state")}</td></tr>`,
+      `<tr><td><a href="${esc(r.url)}" rel="noopener" target="_blank">${esc(r.name)}</a></td><td>${esc((UT[r.utility] || ["", ""])[lang === "en" ? 1 : 0])}</td><td>${esc(ago(r.at))}</td><td>${r.count == null ? "–" : (r.tankers ? plural(lang, r.count, ["cisterna", "cisterny", "cisteren"], ["tanker", "tankers"]) : nf(lang, r.count))}</td><td>${r.ok ? L("v pořádku", "OK") : L("nedostupný – ukazujeme poslední stav", "unavailable – showing last state")}</td></tr>`,
   )
   .join("")}
 </tbody></table></div>

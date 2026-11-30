@@ -116,7 +116,7 @@ function kpis(lang, sum, sbiraniOd) {
   const L = mkL(lang);
   const since = sbiraniOd ? esc(fmtDate(lang, sbiraniOd)) : L("začátku sběru", "the start");
   return `<div class="kpis">
-<div><strong>${nf(lang, sum.total)}</strong><span>${L(sum.total === 1 ? "havárie" : "havárií", sum.total === 1 ? "incident" : "incidents")} ${L("od", "since")} ${since}</span></div>
+<div><strong>${nf(lang, sum.total)}</strong><span>${L(sum.total >= 1 && sum.total <= 4 ? "havárie" : "havárií", sum.total === 1 ? "incident" : "incidents")} ${L("od", "since")} ${since}</span></div>
 <div><strong>${nf(lang, sum.omezeni)}</strong><span>${L("s omezením dodávky", "affecting supply")}</span></div>
 <div><strong>${nf(lang, sum.cisterny)}</strong><span>${L("s cisternou", "with a tanker")}</span></div>
 <div><strong>${sum.median == null ? "–" : esc(fmtDuration(lang, sum.median))}</strong><span>${L("medián trvání", "median duration")}</span></div></div>`;
