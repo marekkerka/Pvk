@@ -67,6 +67,15 @@ async function sendWelcome(env, sub) {
   }
 }
 
+/** Výchozí stav nového (potvrzeného) odběru – cron pak hlásí změny už od první minuty. */
+async function saveBaseline(store, sub) {
+  try {
+    await store.saveStates({ [sub.id]: computeState(sub, await getData()) }, []);
+  } catch {
+    /* stav uloží první běh cronu */
+  }
+}
+
 /**
  * POST /api/subscribe {channel: "push"|"email"|"ntfy", nazev, lat, lon, subscription?, email?}
  * GET /api/subscribe?id&token (stav), DELETE /api/subscribe?id&token
@@ -158,6 +167,7 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
   // Push: žádné upozornění hned po povolení (Android takové hlásí jako možný spam).
   // Potvrzení ukáže stránka; zkušební zprávu pošleme jen na výslovnou žádost (/api/test-push).
   if (channel === "ntfy") await sendWelcome(env, sub);
+  await saveBaseline(store, sub);
   return json({ ok: true, channel, id: sub.id, token: sub.token, topic: sub.topic, nazev });
 }
 
@@ -212,6 +222,7 @@ export async function handleConfirm(request, env, url) {
   sub.confirmedAt = new Date().toISOString();
   await store.saveSub(sub);
   await sendWelcome(env, sub);
+  await saveBaseline(store, sub);
   return page(
     "Hotovo, odběr je aktivní",
     `<p>Upozornění pro <strong>${esc(sub.nazev)}</strong> budou chodit na ${esc(sub.email)}.

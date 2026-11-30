@@ -396,8 +396,13 @@ async function route(request, env, ctx) {
   const townM = /^\/(obec|en\/town)\/([a-z0-9-]{1,80})\/?$/.exec(path);
   if (env.DB && townM) {
     const lang = townM[1] === "obec" ? "cs" : "en";
-    const towns = await townsCached(env.DB);
-    const town = towns.find((t) => t.slug === townM[2]);
+    let towns = await townsCached(env.DB);
+    let town = towns.find((t) => t.slug === townM[2]);
+    if (!town) {
+      // obec mohla přibýt po načtení seznamu (cache 5 min) – zkusit čerstvý seznam
+      towns = await loadTowns(env.DB);
+      town = towns.find((t) => t.slug === townM[2]);
+    }
     if (!town) return notFound(env, url);
     if (path.endsWith("/")) return Response.redirect(origin + townUrl(town.slug, lang), 301);
     return townPage({ origin, lang, town, rows: await townRows(env.DB, town.obec), towns });
@@ -485,11 +490,12 @@ function withSecurityHeaders(res) {
 
 /** Otisk dat, na kterých závisí upozornění (výpadky, konce, cisterny, stav zdrojů). */
 export function notifyFingerprint(data) {
+  const addrs = (list) => (list || []).map((a) => `${a.adresa ?? a.t ?? ""}@${a.cp ?? ""}@${a.lat ?? ""}`).join(";");
   const parts = [
-    ...(data.events || []).map((e) => `${e.id}|${e.kind}|${e.end}|${(e.addresses || []).length}`),
-    ...(data.extra?.outages || []).map((o) => `${o.uid}|${o.status}|${o.endEst}`),
-    ...(data.havarie || []).flatMap((h) => (h.cisterny || []).map((c) => `${c.adresa}|${c.instalovano ? 1 : 0}|${c.lat ?? ""}`)),
-    ...(data.extra?.tankers || []).map((t) => `${t.id}|${t.lat}`),
+    ...(data.events || []).map((e) => `${e.id}|${e.kind}|${e.start}|${e.end}|${e.nzv ? 1 : 0}|${hashKey(addrs(e.addresses))}`),
+    ...(data.extra?.outages || []).map((o) => `${o.uid}|${o.status}|${o.start}|${o.endEst}|${o.lat ?? ""}|${(o.streets || []).join(",")}|${hashKey(addrs(o.addresses))}|${o.relief?.nahradniZasobovani ? 1 : 0}`),
+    ...(data.havarie || []).flatMap((h) => (h.cisterny || []).map((c) => `${c.adresa}|${c.typ}|${c.instalovano ? 1 : 0}|${c.lat ?? ""}`)),
+    ...(data.extra?.tankers || []).map((t) => `${t.id}|${t.lat}|${t.lon}|${t.instalovano ? 1 : 0}`),
     ...Object.entries(data.sources || {}).map(([k, v]) => `${k}:${v.ok && !v.archived ? 1 : 0}:${v.tankersComplete === false ? 0 : 1}`),
   ].sort();
   return hashKey(parts.join("\n"));

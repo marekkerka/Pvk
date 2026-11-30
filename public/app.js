@@ -665,7 +665,7 @@ function fitHomeAndTanker() {
 // ---------- upozornění ----------
 const SUBS_KEY = "pvk-alert:odbery";
 /** Adresa k uložení u odběru (pro přepínání mezi hlídanými adresami). */
-const homeSnap = () => (state.home ? { nazev: state.home.nazev, label: state.home.label, plna: state.home.plna, lat: state.home.lat, lon: state.home.lon, pokryti: state.home.pokryti } : null);
+const homeSnap = (h = state.home) => (h ? { nazev: h.nazev, label: h.label, plna: h.plna, lat: h.lat, lon: h.lon, pokryti: h.pokryti } : null);
 /** Další hlídané adresy (s uloženou polohou) jako rychlé přepínače. */
 function watchedHtml() {
   const others = Object.entries(loadSubs()).filter(([n, v]) => v?.home && typeof v.home.lat === "number" && n !== state.home?.nazev);
@@ -750,8 +750,7 @@ function renderSubscribe(message = "") {
   box.innerHTML = `<strong>${T("Upozornění na výpadky na této adrese", "Outage alerts for this address")}</strong>${main}${altHtml}${msg}`;
 }
 
-async function postSubscribe(payload) {
-  const h = state.home;
+async function postSubscribe(payload, h = state.home) {
   const res = await fetch("/api/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -763,6 +762,7 @@ async function postSubscribe(payload) {
 }
 
 async function subscribePush() {
+  const h = state.home; // adresa v okamžiku klepnutí (uživatel mezitím může přepnout jinam)
   const reg = await navigator.serviceWorker.register("/sw.js");
   await navigator.serviceWorker.ready;
   const perm = await Notification.requestPermission();
@@ -784,24 +784,24 @@ async function subscribePush() {
       );
     }
   }
-  const data = await postSubscribe({ channel: "push", subscription: ps.toJSON() });
+  const data = await postSubscribe({ channel: "push", subscription: ps.toJSON() }, h);
   const subs = loadSubs();
-  subs[state.home.nazev] = { id: data.id, token: data.token, channel: "push", pending: false, home: homeSnap() };
+  subs[h.nazev] = { id: data.id, token: data.token, channel: "push", pending: false, home: homeSnap(h) };
   saveSubs(subs);
   return T("Upozornění jsou zapnutá. Teď se neozveme – první zpráva přijde, až se na adrese něco stane.", "Alerts are on. We won't message you now – the first alert comes when something happens at the address.");
 }
 
 async function subscribe(channel, email) {
   const h = state.home;
-  const data = await postSubscribe({ channel, email });
+  const data = await postSubscribe({ channel, email }, h);
   if (data.alreadyActive) {
     const subs = loadSubs();
-    subs[h.nazev] = { id: data.id, token: data.token, channel, email, pending: false, home: homeSnap() };
+    subs[h.nazev] = { id: data.id, token: data.token, channel, email, pending: false, home: homeSnap(h) };
     saveSubs(subs);
     return T("Tahle adresa už je přihlášená.", "This address is already subscribed.");
   }
   const subs = loadSubs();
-  subs[h.nazev] = { id: data.id, token: data.token, channel, email, topic: data.topic, pending: Boolean(data.pending), home: homeSnap() };
+  subs[h.nazev] = { id: data.id, token: data.token, channel, email, topic: data.topic, pending: Boolean(data.pending), home: homeSnap(h) };
   saveSubs(subs);
   return channel === "email" ? T("Poslali jsme potvrzovací e-mail.", "We sent a confirmation e-mail.") : T("Hotovo – do ntfy jsme poslali první zprávu se stavem.", "Done – we sent the first status message to ntfy.");
 }
@@ -872,6 +872,31 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+/** Jednou po načtení ověří i ostatní hlídané adresy (odhlášení odkazem z e-mailu, zaniklý push). */
+async function syncAllSubs() {
+  const subs = loadSubs();
+  let changed = false;
+  await Promise.all(
+    Object.entries(subs)
+      .filter(([n, v]) => v?.id && n !== state.home?.nazev)
+      .map(async ([n, v]) => {
+        try {
+          const r = await (await fetch(`/api/subscribe?id=${encodeURIComponent(v.id)}&token=${encodeURIComponent(v.token)}`)).json();
+          if (!r.active) {
+            delete subs[n];
+            changed = true;
+          }
+        } catch {
+          /* ignorovat */
+        }
+      }),
+  );
+  if (changed) {
+    saveSubs(subs);
+    renderMine();
+  }
+}
+
 /** Ověří, že uložené odběry stále platí (např. potvrzení e-mailu proběhlo jinde). */
 async function syncSubscription() {
   const subs = loadSubs();
@@ -897,6 +922,7 @@ fetch("/api/config")
     config = c;
     renderSubscribe();
     syncSubscription();
+    syncAllSubs();
   })
   .catch(() => {});
 
@@ -1063,6 +1089,7 @@ document.addEventListener("click", (e) => {
       map.setView([h.lat, h.lon], 16);
       renderAll();
       renderSubscribe();
+      syncSubscription();
       $("#mine").scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }

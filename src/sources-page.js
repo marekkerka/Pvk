@@ -23,11 +23,14 @@ export function sourcesPage({ origin, data, lang = "cs" }) {
     ...BASE.map((b) => {
       const s = data.sources?.[b.key] || {};
       const count = b.key === "events" ? (data.events || []).length : b.key === "havarie" ? (data.havarie || []).length : (data.planovane || []).length;
-      return { ...b, ok: s.ok && !s.archived, at: s.fetchedAt, count };
+      const fresh = s.fetchedAt && Date.now() - Date.parse(s.fetchedAt) < 20 * 60 * 1000;
+      return { ...b, ok: s.ok && !s.archived && fresh, at: s.fetchedAt, count };
     }),
     ...SOURCES.map((src) => {
       const m = data.extra?.meta?.[src.key] || {};
-      return { name: src.name, utility: src.utility, url: src.url, ok: m.ok, at: m.fetchedAt, count: m.count ?? null, every: src.every };
+      // načteno dávno (víc než 3 intervaly) = zdroj teď nejde, ukazujeme poslední stav
+      const fresh = m.fetchedAt && Date.now() - Date.parse(m.fetchedAt) < src.every * 3 * 60 * 1000 + 5 * 60 * 1000;
+      return { name: src.name, utility: src.utility, url: src.url, ok: m.ok && fresh, at: m.fetchedAt, count: m.count ?? null, every: src.every, tankers: src.tankers };
     }),
   ];
   const body = `<nav class="crumbs" aria-label="${L("Drobečková navigace", "Breadcrumb")}"><a href="${lang === "en" ? "/en/" : "/"}">${L("Mapa", "Map")}</a> › <span aria-current="page">${L("Zdroje dat", "Data sources")}</span></nav>
@@ -41,7 +44,7 @@ export function sourcesPage({ origin, data, lang = "cs" }) {
 ${rows
   .map(
     (r) =>
-      `<tr><td><a href="${esc(r.url)}" rel="noopener" target="_blank">${esc(r.name)}</a></td><td>${esc((UT[r.utility] || ["", ""])[lang === "en" ? 1 : 0])}</td><td>${esc(ago(r.at))}</td><td>${r.count == null ? "–" : nf(lang, r.count)}</td><td>${r.ok ? L("v pořádku", "OK") : L("nedostupný – ukazujeme poslední stav", "unavailable – showing last state")}</td></tr>`,
+      `<tr><td><a href="${esc(r.url)}" rel="noopener" target="_blank">${esc(r.name)}</a></td><td>${esc((UT[r.utility] || ["", ""])[lang === "en" ? 1 : 0])}</td><td>${esc(ago(r.at))}</td><td>${r.count == null ? "–" : `${nf(lang, r.count)}${r.tankers ? ` ${L("cisteren", "tankers")}` : ""}`}</td><td>${r.ok ? L("v pořádku", "OK") : L("nedostupný – ukazujeme poslední stav", "unavailable – showing last state")}</td></tr>`,
   )
   .join("")}
 </tbody></table></div>
