@@ -89,3 +89,17 @@ Plzeň 8, PRE 69, teplárny 14…), žádné osobní údaje zhotovitelů PRE neu
 
 Cloudflare 3× za 3 hodiny ukončil běh cronu pro překročení CPU. Příčina: kvadratické odstraňování
 duplicitních adres (událost s 1 736 adresami) a pomalé řazení – zpracování mapy Veolie 128 ms → 11 ms.
+
+## 30. 11. odpoledne
+
+- **Elektřina ČEZ Distribuce** (schváleno, [ADR 0012](adr/0012-cez-bezstavy.md)): 152 větších obcí v 10 krajích
+  dokola (3 obce na běh, každá ~1× za 1,5 h), plánovaná vypnutí 72 h dopředu; obce hlídaných adres navíc
+  (~1× za 16 min); po výběru adresy kdekoli v oblasti ČEZ web hned dohledá vypnutí v její obci (`/api/cez`).
+- **Pro další agenty:** `AGENTS.md`, záznamy rozhodnutí `docs/adr/` (0001–0012), plán `docs/plan.md`.
+- **Opravy z kontroly UX:** cisterna nabízená přes 200 km (jen do 5 km), anglická úvodní stránka ukazovala
+  HTML jako text, záhlaví zakrývalo verdikt, sdílení jen o vodě, našeptávač (č. o. před č. p.), přístupnost
+  mapy a vyhledávání, anglické formáty, /zdroje na mobilu, patička.
+- **Cron:** otisk dat se měnil každých 6 minut, protože mapa Veolie dává událostem SčVK pokaždé nová ID –
+  opraveno (cron teď opravdu přeskakuje běhy beze změny; log `zmena` ukazuje, co se změnilo).
+- **Incident ~11:32–11:35 UTC:** web vracel 500 (řádek z cronu omylem i v obsluze webu). Opraveno do 3 minut,
+  přidán kouřový test `test/smoke.test.js`.
