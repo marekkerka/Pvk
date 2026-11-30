@@ -63,7 +63,7 @@ const TIPS_KVALITA = [
   "<li>Do not drink or cook with tap water until the water company resolves the problem – buy bottled water.</li><li>It can usually be used for washing and flushing; follow the water company's instructions.</li><li>Turn on alerts – we will tell you when the notice ends.</li>",
 ];
 const TIPS_VODA_BEZ_CISTERNY = [
-  "<li>Pitnou vodu si obstarejte předem (balená voda, sousedé mimo dotčenou oblast) – náhradní zásobování zdroj neuvádí.</li><li>Vypněte spotřebiče, které potřebují vodu (pračka, myčka, bojler).</li><li>Zapněte si upozornění – dáme vědět, až má voda znovu téct.</li><li>Nehlášenou poruchu nahlaste své vodárně.</li>",
+  "<li>Pitnou vodu si obstarejte jinde (balená voda, sousedé mimo dotčenou oblast) – náhradní zásobování zdroj neuvádí.</li><li>Vypněte spotřebiče, které potřebují vodu (pračka, myčka, bojler).</li><li>Zapněte si upozornění – dáme vědět, až má voda znovu téct.</li><li>Nehlášenou poruchu nahlaste své vodárně.</li>",
   "<li>Get drinking water elsewhere (bottled water, neighbours outside the area) – the source does not mention alternative supply.</li><li>Switch off appliances that need water (washing machine, dishwasher, boiler).</li><li>Turn on alerts – we will tell you when the water should be back.</li><li>Report an unlisted fault to your water company.</li>",
 ];
 /** Rady podle služby a stavu: zákal/nepitná voda a výpadek bez cisterny mají vlastní. */
