@@ -116,7 +116,7 @@ export async function handleStatus(url, env = {}) {
   return json(addressStatus(addr, data));
 }
 
-function outagesSummary(data, oblast) {
+function outagesSummary(data, oblast, sluzba = null) {
   const slug = oblast ? slugify(oblast) : null;
   const havarie = data.havarie
     .filter((h) => h.impactsUrl || h.supplyUrl)
@@ -136,7 +136,13 @@ function outagesSummary(data, oblast) {
     pocetAdres: ev.addresses.length,
     priklady: ev.addresses.slice(0, 5).map((a) => a.adresa),
   }));
-  return { havarie, vyluky: slug ? undefined : vyluky, aktualizovano: data.generatedAt };
+  // další zdroje: vodárny s vlastním zdrojem, elektřina, teplo (filtr obcí/částí funguje i mimo Prahu)
+  const ostatni = (data.extra?.outages || [])
+    .filter((o) => !sluzba || o.utility === sluzba)
+    .filter((o) => !slug || [o.obec, o.castObce, o.mestskaCast].some((x) => x && slugify(x) === slug))
+    .map((o) => ({ sluzba: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, typ: o.kind, stav: o.status, provozovatel: o.provider, misto: o.place, obec: o.obec, od: o.start, do: o.endEst, pocetAdres: o.addressesCount, popis: o.description || null, zdroj: o.sourceUrl }));
+  const water = !sluzba || sluzba === "voda";
+  return { havarie: water ? havarie : [], vyluky: slug || !water ? undefined : vyluky, ostatni, aktualizovano: data.generatedAt };
 }
 
 export function llmsTxt(origin) {
@@ -293,19 +299,22 @@ const MCP_TOOLS = [
   },
   {
     name: "list_outages",
-    title: "Výpadky vody",
-    description: "Aktuální havárie s omezením dodávky vody a probíhající i plánované výluky; volitelně jen pro část Prahy. / Lists current and planned water outages.",
+    title: "Výpadky vody, proudu a tepla",
+    description: "Aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla; volitelně jen pro obec nebo její část a jednu službu. / Lists current and planned water, power and heating outages.",
     inputSchema: {
       type: "object",
-      properties: { oblast: { type: "string", description: "Část obce nebo městská část, např. „Stodůlky“ nebo „Praha 13“" } },
+      properties: {
+        oblast: { type: "string", description: "Obec, část obce nebo městská část, např. „Brno“, „Stodůlky“ nebo „Praha 13“" },
+        sluzba: { type: "string", enum: ["voda", "elektrina", "teplo"], description: "Jen jedna služba" },
+      },
       additionalProperties: false,
     },
     outputSchema: {
       type: "object",
-      properties: { havarie: { type: "array", items: { type: "object" } }, vyluky: { type: "array", items: { type: "object" } }, aktualizovano: { type: "string" } },
+      properties: { havarie: { type: "array", items: { type: "object" } }, vyluky: { type: "array", items: { type: "object" } }, ostatni: { type: "array", items: { type: "object" } }, aktualizovano: { type: "string" } },
       required: ["havarie"],
     },
-    annotations: { title: "Výpadky vody", ...READ_ONLY },
+    annotations: { title: "Výpadky vody, proudu a tepla", ...READ_ONLY },
   },
 ];
 
@@ -321,7 +330,7 @@ async function callTool(name, args, env) {
     return { data: { cisterny: allTankers(data), aktualizovano: data.generatedAt } };
   }
   if (name === "list_outages") {
-    return { data: outagesSummary(await getData(), args?.oblast) };
+    return { data: outagesSummary(await getData(), args?.oblast, ["voda", "elektrina", "teplo"].includes(args?.sluzba) ? args.sluzba : null) };
   }
   return null;
 }
