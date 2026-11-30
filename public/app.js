@@ -129,7 +129,32 @@ const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || ""))
 const hitsHome = (ev, h) =>
   isPoint(h)
     ? ev.addresses.some((a) => distanceM(h, a) < 40)
-    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h)) || sameStreetTown(ev, h);
+    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h)) || sameStreetTown(ev, h) || sameTown(ev, h);
+/**
+ * Voda hlášená jen pro obec / část obce („Dyje“, „Znojmo – Oblekovice“) – stejně jako townLevelHit
+ * v src/notify.js (ADR 0014): místo = přesně obec, adresa v té obci (a části), do 12 km, popis neupřesňuje jinak.
+ */
+function sameTown(ev, h) {
+  if (utilOf(ev) !== "voda" || !ev.obec || (ev.streets || []).length || (ev.match || []).length || ev.addresses.length || !ev.centroid || isPoint(h)) return false;
+  const place = String(ev.place || "").trim();
+  if (!(ev.castObce ? place === `${ev.obec} – ${ev.castObce}` || place === ev.castObce : place === ev.obec)) return false;
+  const plna = String(h.plna || h.nazev || "").toLowerCase();
+  const segs = plna.split(",").map((x) => x.trim());
+  const town = segs[segs.length - 1].replace(/^\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
+  if (town !== ev.obec.toLowerCase()) return false;
+  const part = segs.length >= 3 ? segs[segs.length - 2] : null;
+  if (ev.castObce ? part !== ev.castObce.toLowerCase() : part && part !== town) return false;
+  if (distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) >= 12000) return false;
+  const d = String(ev.description || "").toLowerCase();
+  if (!d) return true;
+  const full = h.plna || h.nazev;
+  const cp = cpOf(full) || (/^č\.\s?p\.\s?(\d+)/i.exec(String(full)) || [])[1] || null;
+  const nums = /č\.?\s?p\.?\s*((?:\d+[a-z]?(?:\s*(?:,|a|;)\s*)?)+)/i.exec(d);
+  if (nums) return Boolean(cp) && nums[1].split(/\s*(?:,|a|;)\s*/).includes(cp);
+  const street = /^č\.\s?p\./i.test(String(h.nazev)) ? "" : normStreet(streetOf(h.nazev));
+  if (street.length >= 3 && normStreet(d).includes(street)) return true;
+  return !/\bul\.|\bulic|\bnám\.|náměstí|\btřída\b|\btř\./.test(d);
+}
 /** Zdroj bez čísel domů (SmVaK, KHP…): stejná obec a ulice, do 3 km. */
 const normStreet = (x) => String(x || "").toLowerCase().replace(/^nám\.\s*/, "náměstí ").replace(/\s+/g, " ").trim();
 function sameStreetTown(ev, h) {
@@ -530,7 +555,7 @@ function renderMine() {
   const street = isPoint(h) ? "" : streetOf(h.nazev);
   const exact = [];
   const sameStreet = [];
-  const approxHits = new Set(); // shoda jen podle ulice (zdroj neuvádí čísla domů)
+  const approxHits = new Set(); // shoda jen podle ulice (zdroj neuvádí čísla domů) nebo obce
   for (const ev of state.data.events) {
     if (hitsHome(ev, h)) {
       exact.push(ev);
@@ -598,7 +623,10 @@ function renderMine() {
     parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně, Ostravě a v oblastech vodáren skupiny Veolia, SčVK, SmVaK, VAS, KHP a Vodárny Plzeň; teplo u Veolia Energie, Pražské teplárenské, Plzeňské teplárenské, Tepláren Brno a EOP, elektřinu u PREdistribuce a ČEZ Distribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno, Ostrava and the areas of Veolia group, SčVK, SmVaK, VAS, KHP and Vodárna Plzeň; heating from Veolia Energie, Pražská teplárenská, Plzeňská teplárenská, Teplárny Brno and EOP; power from PREdistribuce and ČEZ Distribuce. More sources are coming – you can turn on alerts already.")}</p>`);
   }
 
-  if ([...running, ...planned, ...otherHits].some((e) => approxHits.has(e))) {
+  const approxAll = [...running, ...planned, ...otherHits].filter((e) => approxHits.has(e));
+  if (approxAll.length && approxAll.every((e) => !(e.streets || []).length)) {
+    parts.push(`<p class="meta">${ic("info")} ${T("Zdroj uvádí jen obec (část obce), ne ulice – výpadek se vás může týkat, rozsah si ověřte v odkazu.", "The source lists only the town (or its part), not streets – the outage may affect you, check the extent via the link.")}</p>`);
+  } else if (approxAll.length) {
     parts.push(`<p class="meta">${ic("info")} ${T("Výpadek se týká vaší ulice – zdroj neuvádí čísla domů, rozsah si ověřte v odkazu.", "The outage affects your street – the source lists no house numbers, check the extent via the link.")}</p>`);
   }
   if (otherHits.length) {

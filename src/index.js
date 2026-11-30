@@ -1,6 +1,6 @@
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
-import { slimStringify, compactForClient, fetchJson } from "./http.js";
+import { slimStringify, compactForClient, fetchJson, subrequests, resetSubrequests } from "./http.js";
 import { hashKey } from "./sources.js";
 import { refreshCezExtra, obecForPoint, parseCez, CEZ_API } from "./cez.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
@@ -573,6 +573,7 @@ export function fingerprintDiff(a, b) {
 export default {
   async scheduled(controller, env, ctx) {
     const t0 = Date.now();
+    resetSubrequests();
     if (env.DB) setArchiveLoader(() => loadSnapshot(env.DB));
     // ostatní vodárny (velká data) stahujeme jen každých 6 minut, mezitím je převezmeme z minulého stavu;
     // další zdroje (teplo, elektřina) mají vlastní rozvrh a mezi staženími se berou ze stavu taky
@@ -584,7 +585,7 @@ export default {
       if (snap?.data && Date.now() - Date.parse(snap.at) < 15 * 60 * 1000) {
         const ev = snap.data.sources?.events;
         const other = (snap.data.events || []).filter((e) => e.zdroj && e.zdroj !== "PVK");
-        if (minute % 6 !== 0 && ev?.otherFetchedAt) reuseOther = { events: other, fetchedAt: Date.parse(ev.otherFetchedAt) };
+        if (minute % 6 !== 0 && ev?.otherFetchedAt) reuseOther = { events: other, fetchedAt: Date.parse(ev.otherFetchedAt), failed: ev.otherFailed || [] };
       }
       if (snap?.data?.extra) extraPrev = snap.data.extra;
     }
@@ -607,8 +608,12 @@ export default {
     // beze změny dat (a mimo desetiminutovou kontrolu) přeskočíme i evidenci výpadků – šetří CPU i D1
     const unchanged = lastFp && lastFp.v === fp && minute % 10 !== 0;
     if (!unchanged) {
-      result = await runNotifications(env, data);
-      if (env.DB && (!lastFp || lastFp.v !== fp)) await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('notifyFp', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(fp).run().catch(() => {});
+      // rozpočet požadavků ven na rozesílání: limit běhu minus stažení zdrojů a rezerva na IndexNow a RÚIAN (ADR 0014)
+      const budget = Math.max(0, (Number(env.SUBREQUEST_LIMIT) || 50) - subrequests() - 6);
+      result = await runNotifications(env, data, console.log, undefined, { budget });
+      result.subreq = subrequests();
+      // odložené zprávy (nezbyl rozpočet): otisk neukládat, ať další běh nepřeskočí
+      if (env.DB && !result.deferred && (!lastFp || lastFp.v !== fp)) await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('notifyFp', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(fp).run().catch(() => {});
     }
     // historie pro statistiky + poslední stav dat jako záloha
     let history;

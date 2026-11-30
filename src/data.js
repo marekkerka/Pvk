@@ -1,5 +1,5 @@
 import { cached } from "./cache.js";
-import { loadEvents, loadExtraEvents, geocodePvkAddress, filterCurrentEvents, pragueNow, ZDROJE } from "./wfs.js";
+import { loadEvents, loadExtraEvents, geocodePvkAddress, filterCurrentEvents, pragueNow, ZDROJE, EXTRA_WFS } from "./wfs.js";
 import { loadHavarie, loadPlanned, PVK_HAVARIE, PVK_PLANOVANE } from "./pvk.js";
 import { mapLimit } from "./http.js";
 import { loadSources } from "./sources.js";
@@ -19,7 +19,7 @@ const OTHER_ZDROJE = ZDROJE.filter((z) => z !== "PVK");
  */
 async function loadAllEvents(opts, reuseOther = null) {
   const otherLoad = reuseOther
-    ? Promise.resolve({ value: { value: reuseOther.events, loadMs: 0 }, fetchedAt: reuseOther.fetchedAt, stale: false })
+    ? Promise.resolve({ value: { value: Object.assign(reuseOther.events, { failed: reuseOther.failed || [] }), loadMs: 0 }, fetchedAt: reuseOther.fetchedAt, stale: false })
     : cached(
         "events:other",
         OTHER_TTL,
@@ -28,7 +28,13 @@ async function loadAllEvents(opts, reuseOther = null) {
           // ostatní vodárny na mapě Veolie + vodárny s vlastním serverem (SčVK, Plzeň); výpadek jednoho nevadí
           const [veolia, extra] = await Promise.allSettled([loadEvents(OTHER_ZDROJE), loadExtraEvents()]);
           if (veolia.status === "rejected" && extra.status === "rejected") throw veolia.reason;
-          return [...(veolia.status === "fulfilled" ? veolia.value : []), ...(extra.status === "fulfilled" ? extra.value : [])];
+          const list = [...(veolia.status === "fulfilled" ? veolia.value : []), ...(extra.status === "fulfilled" ? extra.value : [])];
+          // nenačtené dílčí zdroje (pro upozornění: jejich výpadky nekončí, jen chybí data)
+          list.failed = [
+            ...(veolia.status === "rejected" ? OTHER_ZDROJE : []),
+            ...(extra.status === "rejected" ? EXTRA_WFS.map((x) => x.zdroj) : extra.value.failed || []),
+          ];
+          return list;
         }),
         { swrMs: DATA_STALE },
       );
@@ -38,7 +44,10 @@ async function loadAllEvents(opts, reuseOther = null) {
   ]);
   if (pvk.status === "rejected" && other.status === "rejected") throw pvk.reason;
   const parts = [pvk, other].filter((x) => x.status === "fulfilled").map((x) => x.value);
+  const otherFailed = other.status === "fulfilled" ? other.value.value.value.failed || [] : [...OTHER_ZDROJE, ...EXTRA_WFS.map((x) => x.zdroj)];
   return {
+    failed: [...(pvk.status === "rejected" ? ["PVK"] : []), ...otherFailed],
+    otherFailed,
     value: { value: parts.flatMap((p) => p.value.value), loadMs: Math.max(...parts.map((p) => p.value.loadMs)) },
     fetchedAt: Math.min(...parts.map((p) => p.fetchedAt)),
     otherFetchedAt: other.status === "fulfilled" ? other.value.fetchedAt : null,
@@ -131,6 +140,9 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
       ageS: Math.round((Date.now() - r.fetchedAt) / 1000),
       loadMs: r.value.loadMs,
       stale: r.stale,
+      // dílčí zdroje, které se nenačetly (PVK, vodárny mapy Veolie, SčVK, VP) – viz carryOver v notify.js
+      failed: r.failed.length ? r.failed : undefined,
+      otherFailed: r.otherFailed.length ? r.otherFailed : undefined,
       url: "https://mapy.veoliavoda.cz/udalosti/",
     };
   } else {

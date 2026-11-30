@@ -154,3 +154,136 @@ test("zdroj bez čísel domů: shoda obce a ulice", async () => {
   assert.equal(msgs.length, 1);
   assert.match(msgs[0].message, /SmVaK plánuje .*Týká se vaší ulice/);
 });
+
+test("výluka z mapy Veolie: nové ID téže hlášenky není nová výluka", () => {
+  const p = (id) => ev({ id, hlasenka: 4711, kind: "planovana", start: "2099-12-02T08:00", end: "2099-12-02T15:00" });
+  const a = computeState(sub, data([p("101")]));
+  const b = computeState(sub, data([p("102")])); // mapa se přegenerovala
+  assert.deepEqual(diffStates(sub, a, b), []);
+  assert.equal(b.planned[0].id, "h4711");
+});
+
+// běh cronu nad pamětí: odchycené zprávy (titulky) a volitelně chyba push služby
+async function harness(subs, states = {}) {
+  const { runNotifications } = await import("../src/notify.js");
+  const { memoryStore } = await import("../src/store.js");
+  const store = memoryStore(subs.map((s) => ({ ...s, confirmed: true })), states);
+  const sent = [];
+  let fail = null;
+  const run = async (d, opts) => {
+    const orig = globalThis.fetch;
+    globalThis.fetch = async (_u, init) => {
+      if (fail) throw new Error(fail);
+      sent.push(JSON.parse(init.body).title);
+      return { ok: true };
+    };
+    try {
+      return await runNotifications({}, d, () => {}, store, opts);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  };
+  return { store, sent, run, setFail: (f) => (fail = f) };
+}
+const live = (events, extra = {}) => ({ ...data(events), sources: { events: { ok: true, ...extra }, havarie: { ok: true } } });
+
+test("starý tvar stavu (bez verze): nový výchozí stav, žádné zprávy", async () => {
+  const old = { running: null, planned: [{ id: "999", start: "x", end: "y" }], tankers: [], util: {} };
+  const h = await harness([sub], { s1: old });
+  const r = await h.run(live([ev({ id: "p1", hlasenka: 5, kind: "planovana", start: "2099-12-02T08:00", end: "2099-12-02T15:00" })]));
+  assert.deepEqual(h.sent, []);
+  assert.equal(r.wrote, 1);
+  assert.equal(h.store._states.s1.v, (await import("../src/notify.js")).STATE_V);
+});
+
+test("rozpočet požadavků: co se nevejde, odejde v dalším běhu", async () => {
+  const sub2 = { ...sub, id: "s2" };
+  const h = await harness([sub, sub2]);
+  await h.run(live([])); // výchozí stavy
+  const d = live([ev()]);
+  const r1 = await h.run(d, { budget: 1 });
+  assert.equal(r1.sent, 1);
+  assert.equal(r1.deferred, 1);
+  const r2 = await h.run(d, { budget: 10 });
+  assert.equal(r2.sent, 1, "druhý odběr dostane zprávu teď");
+  assert.equal(r2.deferred, undefined);
+  assert.deepEqual(h.sent, ["🚱 Bez vody: Bellušova 50", "🚱 Bez vody: Bellušova 50"]);
+  const r3 = await h.run(d, { budget: 10 });
+  assert.equal(r3.sent, 0, "nic dvakrát");
+});
+
+test("výpadek push služby: zpráva se zkusí znovu (nejvýš MAX_RETRY×)", async () => {
+  const { MAX_RETRY } = await import("../src/notify.js");
+  const h = await harness([sub]);
+  await h.run(live([]));
+  h.setFail("push 503: unavailable");
+  const r = await h.run(live([ev()]));
+  assert.equal(r.deferred, 1);
+  assert.equal(h.store._states.s1.retry, 1);
+  h.setFail(null);
+  await h.run(live([ev()]));
+  assert.deepEqual(h.sent, ["🚱 Bez vody: Bellušova 50"]);
+  assert.equal(h.store._states.s1.retry, undefined);
+  // trvalá chyba: po MAX_RETRY pokusech zprávu zahodíme a uložíme nový stav
+  h.setFail("push 400: bad");
+  for (let i = 0; i <= MAX_RETRY; i++) await h.run(live([]));
+  assert.equal(h.store._states.s1.running, null);
+});
+
+test("nenačtený dílčí zdroj (SčVK) neukončí výpadek ani neohlásí znovu výluku", async () => {
+  const h = await harness([sub]);
+  const scvk = ev({ zdroj: "SCVK", hlasenka: 77 });
+  const plan = ev({ id: "p", zdroj: "SCVK", hlasenka: 78, kind: "planovana", start: "2099-12-02T08:00", end: "2099-12-02T15:00" });
+  await h.run(live([]));
+  await h.run(live([scvk, plan]));
+  assert.equal(h.sent.length, 2);
+  await h.run(live([], { failed: ["SCVK"] })); // server SčVK neodpověděl
+  await h.run(live([scvk, plan])); // je zpět
+  assert.equal(h.sent.length, 2, "žádné „voda teče“ ani nová výluka");
+  await h.run(live([]));
+  assert.deepEqual(h.sent.slice(2), ["💧 Voda by měla téct: Bellušova 50"]);
+});
+
+test("výpadek hlášený jen pro obec / část obce: možný výpadek", async () => {
+  const { townLevelHit, computeState, diffStates } = await import("../src/notify.js");
+  const vas = { uid: "vas:1", provider: "vas", utility: "voda", kind: "porucha", status: "probiha", place: "Dyje", obec: "Dyje", castObce: null, streets: [], addresses: [], lat: 48.852, lon: 16.103 };
+  const dyje = { id: "d", nazev: "č.p. 41, 66902 Dyje", plna: "č.p. 41, 66902 Dyje", lat: 48.853, lon: 16.105 };
+  assert.equal(townLevelHit(vas, dyje), true);
+  assert.equal(townLevelHit({ ...vas, place: "Dyje – výtlak na vodojem" }, dyje), false, "popis místo obce");
+  assert.equal(townLevelHit({ ...vas, utility: "teplo" }, dyje), false);
+  assert.equal(townLevelHit(vas, { ...dyje, lat: 50.08, lon: 14.42 }), false, "stejnojmenná obec daleko");
+  const opava = { ...vas, place: "Opava", obec: "Opava", lat: 49.938, lon: 17.902 };
+  assert.equal(townLevelHit(opava, { nazev: "Masarykova třída 198/5, Město, 74601 Opava", plna: "Masarykova třída 198/5, Město, 74601 Opava", lat: 49.938, lon: 17.903 }), false, "adresa v jiné části obce");
+  const obl = { ...vas, place: "Znojmo – Oblekovice", obec: "Znojmo", castObce: "Oblekovice", lat: 48.835, lon: 16.08 };
+  const inObl = { nazev: "Evropská 7/20, Oblekovice, 67181 Znojmo", plna: "Evropská 7/20, Oblekovice, 67181 Znojmo", lat: 48.836, lon: 16.081 };
+  assert.equal(townLevelHit(obl, inObl), true);
+  assert.equal(townLevelHit({ ...obl, place: "Znojmo – město", castObce: null }, inObl), false);
+  assert.equal(townLevelHit(obl, { ...inObl, plna: "Pražská 1, Přímětice, 66902 Znojmo" }), false);
+  const d = (outs) => ({ events: [], havarie: [], extra: { outages: outs } });
+  const msgs = diffStates(dyje, computeState(dyje, d([])), computeState(dyje, d([vas])));
+  assert.equal(msgs[0].title, "⚠️ Možný výpadek vody: č.p. 41, 66902 Dyje");
+  assert.match(msgs[0].message, /^VAS hlásí .*jen obec/);
+});
+
+test("pragueToMs: letní čas podle skutečných dat přechodu", async () => {
+  const { pragueToMs } = await import("../src/notify.js");
+  // 2026: letní čas od 29. 3., zimní od 25. 10.
+  assert.equal(new Date(pragueToMs("2026-03-28T12:00")).toISOString(), "2026-03-28T11:00:00.000Z");
+  assert.equal(new Date(pragueToMs("2026-03-30T12:00")).toISOString(), "2026-03-30T10:00:00.000Z");
+  assert.equal(new Date(pragueToMs("2026-10-24T12:00")).toISOString(), "2026-10-24T10:00:00.000Z");
+  assert.equal(new Date(pragueToMs("2026-10-26T12:00")).toISOString(), "2026-10-26T11:00:00.000Z");
+});
+
+test("výpadek obce s upřesněním v popisu: jen jmenované ulice a čísla domů", async () => {
+  const { townLevelHit, descriptionAllows } = await import("../src/notify.js");
+  const sl = { uid: "vas:2", utility: "voda", place: "Šlapanice", obec: "Šlapanice", streets: [], addresses: [], lat: 49.166, lon: 16.727, description: "Komenského ulice" };
+  const at = (nazev) => ({ nazev, plna: nazev, lat: 49.167, lon: 16.728 });
+  assert.equal(townLevelHit(sl, at("Komenského 12, 66451 Šlapanice")), true);
+  assert.equal(townLevelHit(sl, at("Brněnská 5, 66451 Šlapanice")), false);
+  const ch = "Dne 1.10.-30.11.2026 může dojít k výpadku dodávky vody pro část obce Chvalkovice (zejména čp 90, 47, 85, 48, 101)";
+  assert.equal(descriptionAllows(ch, { nazev: "č.p. 47, 55204 Chvalkovice" }), true);
+  assert.equal(descriptionAllows(ch, { nazev: "č.p. 4, 55204 Chvalkovice" }), false);
+  assert.equal(descriptionAllows("Oblekovice Nová Oblekovická, Barevná", { nazev: "Evropská 7/20, Oblekovice, 67181 Znojmo" }), true, "bez značky ulice platí pro celou část obce");
+  assert.equal(descriptionAllows("celá ul. Vinohrady, bytové domy na ul. Loucká", { nazev: "Loucká 3, 66902 Znojmo" }), true);
+  assert.equal(descriptionAllows("", { nazev: "x" }), true);
+});

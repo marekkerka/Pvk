@@ -1,7 +1,14 @@
 export const USER_AGENT =
   "vypadlo.cz/1.0 (+https://vypadlo.cz; neoficialni prehled vypadku)";
 
+// Požadavky ven v rámci isolate (cron je nuluje na začátku běhu): free plán dovolí 50 na jeden běh,
+// zbytek rozpočtu dostane rozesílání upozornění (ADR 0014).
+let SUBREQ = 0;
+export const subrequests = () => SUBREQ;
+export const resetSubrequests = () => (SUBREQ = 0);
+
 export async function fetchText(url, { timeoutMs = 15000 } = {}) {
+  SUBREQ++;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {

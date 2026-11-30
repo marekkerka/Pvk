@@ -95,7 +95,10 @@ export async function loadExtraEvents() {
   );
   results.forEach((r, i) => r.status === "rejected" && console.log(JSON.stringify({ source: EXTRA_WFS[i].zdroj, error: String(r.reason?.message || r.reason) })));
   if (results.every((r) => r.status === "rejected")) throw results[0].reason;
-  return results.filter((r) => r.status === "fulfilled").flatMap((r) => r.value);
+  const list = results.filter((r) => r.status === "fulfilled").flatMap((r) => r.value);
+  // které servery se nenačetly (upozornění pak jejich výpadky „neukončí“)
+  list.failed = EXTRA_WFS.filter((_, i) => results[i].status === "rejected").map((x) => x.zdroj);
+  return list;
 }
 
 // jeden collator pro všechna řazení (localeCompare s volbami ho vytváří při každém volání)

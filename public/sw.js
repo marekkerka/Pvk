@@ -16,7 +16,7 @@ self.addEventListener("push", (e) => {
       badge: "/badge-96.png",
       tag: d.tag,
       renotify: Boolean(d.tag),
-      lang: "cs",
+      lang: d.lang || "cs",
       data: { url: d.url || "/" },
     }),
   );
