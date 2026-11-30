@@ -58,6 +58,10 @@ const DICT = {
     "foot.map": "Mapa výpadků",
     "foot.prague": "Praha podle městských částí",
     "foot.stats": "Statistiky",
+    "foot.water": "Odstávky vody",
+    "foot.power": "Výpadky proudu",
+    "foot.heat": "Výpadky tepla",
+    "foot.towns": "Obce",
     "foot.guide": "Neteče voda – co dělat",
     "foot.dev": "Pro vývojáře a AI",
     "foot.disclaimer":
@@ -73,6 +77,10 @@ const DICT = {
     "foot.map": "Outage map",
     "foot.prague": "Prague by district",
     "foot.stats": "Statistics",
+    "foot.water": "Water outages",
+    "foot.power": "Power outages",
+    "foot.heat": "Heating outages",
+    "foot.towns": "Towns",
     "foot.guide": "No water – what to do",
     "foot.dev": "For developers and AI",
     "foot.disclaimer":
@@ -90,5 +98,9 @@ export const PATHS = {
   stats: { cs: "/statistiky", en: "/en/statistics" },
   guide: { cs: "/netece-voda-co-delat", en: "/en/no-water-what-to-do" },
   dev: { cs: "/llms.txt", en: "/llms.txt" },
+  water: { cs: "/odstavky-vody", en: "/en/water-outages" },
+  power: { cs: "/vypadky-proudu", en: "/en/power-outages" },
+  heat: { cs: "/vypadky-tepla", en: "/en/heating-outages" },
+  towns: { cs: "/obce", en: "/en/towns" },
 };
 export const path = (key, lang) => PATHS[key][lang] || PATHS[key].cs;

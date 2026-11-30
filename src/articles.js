@@ -232,7 +232,7 @@ ${(TIPS[row.utility] || TIPS.jine)[row.kind === "planovana" && active ? 0 : acti
 
 <section class="card"><h2>${L("V souvislostech", "In context")}</h2><p>${esc(context.join(" "))}</p>
 ${ctx.related?.length ? `<h3 style="margin-top:14px">${L("Další výpadky v okolí", "Other outages nearby")}</h3><ul class="hist">${ctx.related.map((r) => `<li><a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang))}</a></li>`).join("")}</ul>` : ""}
-<p class="meta" style="margin-top:10px"><a href="${lang === "en" ? "/en/statistics" : "/statistiky"}">${L("Statistiky výpadků", "Outage statistics")}</a></p></section>
+<p class="meta" style="margin-top:10px">${row.obec ? `<a href="${lang === "en" ? "/en/town/" : "/obec/"}${esc(slugify(row.obec))}">${L(`Všechny výpadky – ${row.obec}`, `All outages – ${row.obec}`)}</a> · ` : ""}<a href="${{ voda: L("/odstavky-vody", "/en/water-outages"), elektrina: L("/vypadky-proudu", "/en/power-outages"), teplo: L("/vypadky-tepla", "/en/heating-outages") }[row.utility] || (lang === "en" ? "/en/statistics" : "/statistiky")}">${L(`Výpadky ${(UTILITY[row.utility] || UTILITY.jine).cs[0]} v Česku`, `${cap((UTILITY[row.utility] || UTILITY.jine).en[0])} outages in Czechia`)}</a> · <a href="${lang === "en" ? "/en/statistics" : "/statistiky"}">${L("Statistiky výpadků", "Outage statistics")}</a></p></section>
 
 <section class="card"><h2>${L("Zdroj", "Source")}</h2><p>${L("Data", "Data")}: <a href="${esc(row.source_url || "#")}" rel="noopener">${esc(providerName(row.provider, lang))}</a>. ${L("Neoficiální služba – závazné jsou informace provozovatele.", "Unofficial service – the operator's information is authoritative.")}</p></section>
 </article>`;

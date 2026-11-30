@@ -12,6 +12,7 @@ import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
 import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
 import { collectOutages, recordOutages } from "./outages.js";
 import { articleUrl, articlePage } from "./articles.js";
+import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, UTIL_PAGES } from "./towns.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
@@ -64,6 +65,11 @@ async function dataWithLinks(env, data, lang = "cs") {
       }
     : data.extra;
   return { data: { ...data, events, extra, havarie: data.havarie.map((h) => (links.has(h.id) ? { ...h, udalost: links.get(h.id) } : h)) }, links };
+}
+
+async function townsCached(db) {
+  const r = await cached("towns", 5 * 60 * 1000, 60 * 60 * 1000, () => loadTowns(db));
+  return r.value;
 }
 
 async function sbiraniOd(db) {
@@ -263,6 +269,18 @@ async function route(request, env, ctx) {
         urls.push({ loc: origin + articleUrl(r, "en"), lastmod: r.updated_at.slice(0, 10), priority: "0.4" });
       }
     }
+    // přehledy podle služby a obce
+    for (const u of Object.values(UTIL_PAGES)) {
+      urls.push({ loc: origin + u.cs, lastmod: today, changefreq: "hourly", priority: "0.9" });
+      urls.push({ loc: origin + u.en, lastmod: today, changefreq: "hourly", priority: "0.6" });
+    }
+    if (env.DB) {
+      urls.push({ loc: origin + townsUrl("cs"), lastmod: today, changefreq: "daily", priority: "0.7" }, { loc: origin + townsUrl("en"), lastmod: today, changefreq: "daily", priority: "0.4" });
+      for (const t of await townsCached(env.DB).catch(() => [])) {
+        urls.push({ loc: origin + townUrl(t.slug), lastmod: today, changefreq: t.active ? "hourly" : "daily", priority: t.active ? "0.8" : "0.6" });
+        urls.push({ loc: origin + townUrl(t.slug, "en"), lastmod: today, changefreq: "daily", priority: "0.4" });
+      }
+    }
     return sitemapXml(urls);
   }
 
@@ -346,6 +364,27 @@ async function route(request, env, ctx) {
       related: related.results,
     };
     return articlePage({ origin, row, logs: logs.results, ctx, lang });
+  }
+
+  // obce a přehledy podle služby (jednotný model výpadků)
+  if (env.DB && (path === "/obce" || path === "/en/towns")) {
+    const lang = path === "/obce" ? "cs" : "en";
+    return townsPage({ origin, lang, towns: await townsCached(env.DB) });
+  }
+  const townM = /^\/(obec|en\/town)\/([a-z0-9-]{1,80})\/?$/.exec(path);
+  if (env.DB && townM) {
+    const lang = townM[1] === "obec" ? "cs" : "en";
+    const towns = await townsCached(env.DB);
+    const town = towns.find((t) => t.slug === townM[2]);
+    if (!town) return notFound(env, url);
+    if (path.endsWith("/")) return Response.redirect(origin + townUrl(town.slug, lang), 301);
+    return townPage({ origin, lang, town, rows: await townRows(env.DB, town.obec), towns });
+  }
+  const utilKey = Object.keys(UTIL_PAGES).find((k) => UTIL_PAGES[k].cs === path || UTIL_PAGES[k].en === path);
+  if (env.DB && utilKey) {
+    const lang = path.startsWith("/en/") ? "en" : "cs";
+    const r = await cached(`util:${utilKey}`, 60 * 1000, 10 * 60 * 1000, () => utilityRows(env.DB, utilKey));
+    return utilityPage({ origin, lang, utility: utilKey, rows: r.value });
   }
 
   if (path === "/netece-voda-co-delat" || path === "/en/no-water-what-to-do") {
