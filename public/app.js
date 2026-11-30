@@ -127,7 +127,15 @@ const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || ""))
 const hitsHome = (ev, h) =>
   isPoint(h)
     ? ev.addresses.some((a) => distanceM(h, a) < 40)
-    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h));
+    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h)) || sameStreetTown(ev, h);
+/** Zdroj bez čísel domů (SmVaK, KHP…): stejná obec a ulice, do 3 km. */
+function sameStreetTown(ev, h) {
+  if ((ev.match || []).length || !(ev.streets || []).length || !ev.obec || !h.plna || isPoint(h)) return false;
+  const street = streetOf(h.nazev).toLowerCase();
+  const town = String(h.plna).split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim().toLowerCase();
+  if (!street || town !== ev.obec.toLowerCase() || !ev.streets.some((x) => x.toLowerCase() === street)) return false;
+  return !ev.centroid || distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 3000;
+}
 /** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
 function sameHouse(a, ev, h) {
   if (!a.cp || !a.s || a.cp !== cpOf(h.plna || h.nazev) || streetOf(h.nazev).toLowerCase() !== a.s.toLowerCase()) return false;
@@ -187,6 +195,7 @@ function extraToEvent(o) {
     polygons: [],
     addresses: pts.map((a) => ({ adresa: a.t, s: a.s, cp: a.cp, lat: a.lat, lon: a.lon })),
     match: o.addresses || [],
+    streets: o.streets || [],
     obec: o.obec,
     castObce: o.castObce,
     addressesCount: o.addressesCount,

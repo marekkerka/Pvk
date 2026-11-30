@@ -136,3 +136,16 @@ test("připomínka plánované odstávky večer předem (jen jednou)", async () 
   const en = diffStates({ ...sub, lang: "en" }, s1, computeState(sub, data), evening);
   assert.equal(en[0].title, "⏰ Power shutdown tomorrow: Chorvatská 1398");
 });
+
+test("zdroj bez čísel domů: shoda obce a ulice", async () => {
+  const { computeState, diffStates, streetLevelHit } = await import("../src/notify.js");
+  const sub = { id: "s", nazev: "Na Chalupách 12, Bohumín", plna: "Na Chalupách 12, Pudlov, 73551 Bohumín", lat: 49.903, lon: 18.346 };
+  const o = { uid: "smvak:1", provider: "smvak", utility: "voda", kind: "planovana", status: "planovana", obec: "Bohumín", streets: ["Na Chalupách"], addresses: [], lat: 49.9035, lon: 18.3462, start: "2099-12-02T08:00", endEst: "2099-12-02T15:00" };
+  assert.equal(streetLevelHit(o, sub), true);
+  assert.equal(streetLevelHit({ ...o, obec: "Karviná" }, sub), false);
+  assert.equal(streetLevelHit({ ...o, streets: ["Jiná"] }, sub), false);
+  const data = (outs) => ({ events: [], havarie: [], extra: { outages: outs } });
+  const msgs = diffStates(sub, computeState(sub, data([])), computeState(sub, data([o])));
+  assert.equal(msgs.length, 1);
+  assert.match(msgs[0].message, /SmVaK plánuje .*Týká se vaší ulice/);
+});

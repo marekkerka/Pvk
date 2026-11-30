@@ -133,6 +133,19 @@ export const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev 
 const inPrague = (p) => p.lat > 49.94 && p.lat < 50.18 && p.lon > 14.22 && p.lon < 14.71;
 
 /**
+ * Zdroj bez seznamu adres (SmVaK, KHP…): shoda obce a ulice, výpadek do 3 km od adresy.
+ * Obec ověříme v plné adrese z RÚIAN („…, 73801 Frýdek-Místek“).
+ */
+export function streetLevelHit(o, sub) {
+  if (!o.obec || !(o.streets || []).length || !sub.plna) return false;
+  const street = streetOf(sub.nazev).toLowerCase();
+  if (!street || !o.streets.some((x) => x.toLowerCase() === street)) return false;
+  const town = String(sub.plna).split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim().toLowerCase();
+  if (town !== o.obec.toLowerCase()) return false;
+  return typeof o.lat !== "number" || distanceM({ lat: sub.lat, lon: sub.lon }, { lat: o.lat, lon: o.lon }) < 3000;
+}
+
+/**
  * Týká se výpadek z dalších zdrojů (teplo, elektřina, vodárny s vlastním zdrojem) adresy?
  * Bod adresy do 12 m (poloha do 40 m), jinak shoda ulice a č. p. v okolí (do 5 km od výpadku).
  */
@@ -142,6 +155,7 @@ export function hitsOutage(o, sub) {
   const addrs = o.addresses || [];
   if (addrs.some((a) => typeof a.lat === "number" && distanceM(here, a) < (point ? 40 : 12))) return true;
   if (point) return false;
+  if (!addrs.length) return streetLevelHit(o, sub);
   const cp = cpOf(sub.plna || sub.nazev);
   const street = streetOf(sub.nazev).toLowerCase();
   if (!cp || !street) return false;
@@ -199,9 +213,10 @@ export function computeState(sub, data) {
   const util = {};
   for (const o of data.extra?.outages || []) {
     if (!hitsOutage(o, sub)) continue;
+    const approx = !(o.addresses || []).length || undefined; // jen podle ulice (zdroj neuvádí čísla domů)
     if (o.utility === "voda") {
-      if (o.status === "planovana") planned.push({ id: o.uid, start: o.start, end: o.endEst, zdroj: o.provider });
-      else if (!running) running = { id: o.uid, end: o.endEst, nzv: Boolean(o.relief?.nahradniZasobovani), kind: "probiha", zdroj: o.provider };
+      if (o.status === "planovana") planned.push({ id: o.uid, start: o.start, end: o.endEst, zdroj: o.provider, approx });
+      else if (!running) running = { id: o.uid, end: o.endEst, nzv: Boolean(o.relief?.nahradniZasobovani), kind: "probiha", zdroj: o.provider, approx };
       continue;
     }
     util[o.uid] = { u: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, status: o.status, start: o.start, end: o.endEst, zdroj: o.provider };
@@ -327,6 +342,7 @@ export function diffStates(sub, prev, cur, now = Date.now()) {
       title: `${k.title}: ${name}`,
       message:
         L(`${who(cur.running.zdroj)} hlásí ${k.what}, předpokládaný konec ${endText(cur.running.end)}.`, `${who(cur.running.zdroj, "en")} reports ${k.what}, estimated end ${endText(cur.running.end, "en")}.`) +
+        (cur.running.approx ? L(" Týká se vaší ulice (zdroj neuvádí čísla domů).", " It affects your street (the source lists no house numbers).") : "") +
         (near ? L(` Nejbližší cisterna: ${tankerLine(near)}.`, ` Nearest tanker: ${tankerLine(near, "en")}.`) : cur.running.nzv ? L(" Náhradní zásobování má být zajištěno.", " Alternative supply should be provided.") : ""),
       tags: ["droplet", "warning"],
       priority: 4,
@@ -354,7 +370,9 @@ export function diffStates(sub, prev, cur, now = Date.now()) {
     if (prevPlanned.has(p.id)) continue;
     msgs.push({
       title: L(`📅 Plánovaná výluka: ${name}`, `📅 Planned water shutdown: ${name}`),
-      message: L(`${who(p.zdroj)} plánuje přerušení dodávky od ${fmtTime(p.start)} do ${fmtTime(p.end)}.`, `${who(p.zdroj, "en")} plans to cut the water supply from ${fmtTimeEn(p.start)} to ${fmtTimeEn(p.end)}.`),
+      message:
+        L(`${who(p.zdroj)} plánuje přerušení dodávky od ${fmtTime(p.start)} do ${fmtTime(p.end)}.`, `${who(p.zdroj, "en")} plans to cut the water supply from ${fmtTimeEn(p.start)} to ${fmtTimeEn(p.end)}.`) +
+        (p.approx ? L(" Týká se vaší ulice (zdroj neuvádí čísla domů).", " It affects your street (the source lists no house numbers).") : ""),
       tags: ["calendar"],
       priority: 3,
     });

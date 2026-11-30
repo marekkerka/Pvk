@@ -40,7 +40,7 @@ export async function mapLimit(items, limit, fn) {
 }
 
 // Pole, která prohlížeč nepotřebuje (zbytečně by zvětšovala data úvodní stránky a /api/data).
-const DROP = new Set(["ruian", "geoQuery", "geoMiss", "sourceUrl", "reportedOn", "streets", "relief"]);
+const DROP = new Set(["ruian", "geoQuery", "geoMiss", "sourceUrl", "reportedOn", "relief", "detailed"]);
 /** JSON pro prohlížeč: souřadnice a desetinná čísla na 5 míst (~1 m), bez interních polí. */
 export function slimStringify(data) {
   return JSON.stringify(data, (k, v) => {
