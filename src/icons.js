@@ -47,7 +47,7 @@ export function siteHeader(current = "", lang = "cs", alt = null) {
 /** Společná patička webu. */
 export function siteFooter(lang = "cs") {
   return `<footer><div class="wrap">
-<nav aria-label="${lang === "en" ? "Footer" : "Patička"}"><a href="${path("home", lang)}">${t(lang, "foot.map")}</a><a href="${path("prague", lang)}">${t(lang, "foot.prague")}</a><a href="${path("water", lang)}">${t(lang, "foot.water")}</a><a href="${path("power", lang)}">${t(lang, "foot.power")}</a><a href="${path("heat", lang)}">${t(lang, "foot.heat")}</a><a href="${path("towns", lang)}">${t(lang, "foot.towns")}</a><a href="${path("stats", lang)}">${t(lang, "foot.stats")}</a><a href="${path("guide", lang)}">${t(lang, "foot.guide")}</a><a href="/llms.txt">${t(lang, "foot.dev")}</a></nav>
+<nav aria-label="${lang === "en" ? "Footer" : "Patička"}"><a href="${path("home", lang)}">${t(lang, "foot.map")}</a><a href="${path("prague", lang)}">${t(lang, "foot.prague")}</a><a href="${path("water", lang)}">${t(lang, "foot.water")}</a><a href="${path("power", lang)}">${t(lang, "foot.power")}</a><a href="${path("heat", lang)}">${t(lang, "foot.heat")}</a><a href="${path("towns", lang)}">${t(lang, "foot.towns")}</a><a href="${path("stats", lang)}">${t(lang, "foot.stats")}</a><a href="${path("guide", lang)}">${t(lang, "foot.guide")}</a><a href="${path("sources", lang)}">${t(lang, "foot.sources")}</a><a href="/llms.txt">${t(lang, "foot.dev")}</a></nav>
 <p>${t(lang, "foot.disclaimer")}</p>
 </div></footer>`;
 }

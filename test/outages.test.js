@@ -88,3 +88,13 @@ test("návody proud a teplo", async () => {
     assert.match(html, lang === "cs" ? /1 probíhající výpadek/ : /1 ongoing outage/);
   }
 });
+
+test("stránka zdrojů", async () => {
+  const { sourcesPage } = await import("../src/sources-page.js");
+  const data = { generatedAt: new Date().toISOString(), sources: { havarie: { ok: true, fetchedAt: new Date().toISOString() } }, events: [], havarie: [{}], planovane: [], extra: { meta: { pre: { ok: true, count: 69, fetchedAt: new Date().toISOString() } } } };
+  for (const lang of ["cs", "en"]) {
+    const html = await sourcesPage({ origin: "https://vypadlo.cz", data, lang }).text();
+    assert.match(html, /PREdistribuce/);
+    assert.match(html, />69</);
+  }
+});

@@ -62,6 +62,7 @@ const DICT = {
     "foot.power": "Výpadky proudu",
     "foot.heat": "Výpadky tepla",
     "foot.towns": "Obce",
+    "foot.sources": "Zdroje dat",
     "foot.guide": "Neteče voda – co dělat",
     "foot.dev": "Pro vývojáře a AI",
     "foot.disclaimer":
@@ -81,6 +82,7 @@ const DICT = {
     "foot.power": "Power outages",
     "foot.heat": "Heating outages",
     "foot.towns": "Towns",
+    "foot.sources": "Data sources",
     "foot.guide": "No water – what to do",
     "foot.dev": "For developers and AI",
     "foot.disclaimer":
@@ -102,5 +104,6 @@ export const PATHS = {
   power: { cs: "/vypadky-proudu", en: "/en/power-outages" },
   heat: { cs: "/vypadky-tepla", en: "/en/heating-outages" },
   towns: { cs: "/obce", en: "/en/towns" },
+  sources: { cs: "/zdroje", en: "/en/sources" },
 };
 export const path = (key, lang) => PATHS[key][lang] || PATHS[key].cs;

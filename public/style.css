@@ -302,3 +302,7 @@ footer nav a { font-weight: 650; }
 .map-ic.util { width: 26px; height: 26px; } .map-ic.util .ic { width: 14px; height: 14px; }
 .map-ic.util.out { background: var(--out); } .map-ic.util.plan { background: var(--plan); }
 .embed { white-space: pre-wrap; word-break: break-all; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 13px; }
+.tbl-wrap { overflow-x: auto; }
+.src-table { border-collapse: collapse; width: 100%; font-size: var(--fs-s); }
+.src-table th, .src-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.src-table td:nth-child(4) { font-variant-numeric: tabular-nums; }

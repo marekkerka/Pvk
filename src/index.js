@@ -14,6 +14,7 @@ import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
 import { collectOutages, recordOutages } from "./outages.js";
 import { articleUrl, articlePage } from "./articles.js";
 import { GUIDES, utilityGuidePage } from "./guides.js";
+import { sourcesPage } from "./sources-page.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES } from "./towns.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
@@ -281,6 +282,7 @@ async function route(request, env, ctx) {
         urls.push({ loc: origin + articleUrl(r, "en"), lastmod: r.updated_at.slice(0, 10), priority: "0.4" });
       }
     }
+    urls.push({ loc: `${origin}/zdroje`, changefreq: "daily", priority: "0.5" }, { loc: `${origin}/en/sources`, changefreq: "daily", priority: "0.3" });
     for (const g of Object.values(GUIDES)) urls.push({ loc: origin + g.cs, changefreq: "weekly", priority: "0.8" }, { loc: origin + g.en, changefreq: "weekly", priority: "0.5" });
     // přehledy podle služby a obce
     for (const u of Object.values(UTIL_PAGES)) {
@@ -414,6 +416,8 @@ async function route(request, env, ctx) {
     const r = await cached(`util:${utilKey}`, 60 * 1000, 10 * 60 * 1000, () => utilityRows(env.DB, utilKey));
     return utilityPage({ origin, lang, utility: utilKey, rows: r.value });
   }
+
+  if (path === "/zdroje" || path === "/en/sources") return sourcesPage({ origin, data: await getData(), lang: path === "/zdroje" ? "cs" : "en" });
 
   const guideKey = Object.keys(GUIDES).find((k) => GUIDES[k].cs === path || GUIDES[k].en === path);
   if (guideKey) {
