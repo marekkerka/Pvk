@@ -578,6 +578,8 @@ function renderMine() {
       <p class="meta"><a href="${EN ? "/en/no-water-what-to-do" : "/netece-voda-co-delat"}">${T("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")}</a></p></details>`);
   }
   const snap = state.data.sources?.havarie?.snapshot;
+  const watched = watchedHtml();
+  if (watched) extra.push(watched);
   extra.push(`<div class="section-head"><p class="meta fresh">${inPrague(h) && snap ? `${T("Přehled PVK k", "PVK list as of")} ${esc(snap)} · ` : ""}${T("kontrolujeme každé 2 minuty. Poruchy uvnitř domu nevidíme.", "checked every 2 minutes. We can't see faults inside buildings.")}</p>
     <button class="btn secondary" type="button" data-share-mine>${ic("share")}${T("Sdílet", "Share")}</button></div>`);
   state.shareText = `${homeLabel(h)}: ${running.length ? T("hlášené přerušení dodávky vody", "water supply interruption reported") : planned.length ? T("plánovaná odstávka vody", "planned water shutdown") : T("žádný hlášený výpadek vody", "no water outage reported")} – vypadlo.cz`;
@@ -656,6 +658,16 @@ function fitHomeAndTanker() {
 
 // ---------- upozornění ----------
 const SUBS_KEY = "pvk-alert:odbery";
+/** Adresa k uložení u odběru (pro přepínání mezi hlídanými adresami). */
+const homeSnap = () => (state.home ? { nazev: state.home.nazev, label: state.home.label, plna: state.home.plna, lat: state.home.lat, lon: state.home.lon, pokryti: state.home.pokryti } : null);
+/** Další hlídané adresy (s uloženou polohou) jako rychlé přepínače. */
+function watchedHtml() {
+  const others = Object.entries(loadSubs()).filter(([n, v]) => v?.home && typeof v.home.lat === "number" && n !== state.home?.nazev);
+  if (!others.length) return "";
+  return `<div><p class="meta">${T("Další hlídané adresy", "Other watched addresses")}:</p><div class="chips">${others
+    .map(([n, v]) => `<button type="button" class="chip" data-watch="${esc(n)}">${ic("pin")}${esc(homeLabel(v.home))}</button>`)
+    .join("")}</div></div>`;
+}
 let config = { push: false, email: false, ntfy: false };
 
 function loadSubs() {
@@ -768,7 +780,7 @@ async function subscribePush() {
   }
   const data = await postSubscribe({ channel: "push", subscription: ps.toJSON() });
   const subs = loadSubs();
-  subs[state.home.nazev] = { id: data.id, token: data.token, channel: "push", pending: false };
+  subs[state.home.nazev] = { id: data.id, token: data.token, channel: "push", pending: false, home: homeSnap() };
   saveSubs(subs);
   return T("Upozornění jsou zapnutá. Teď se neozveme – první zpráva přijde, až se na adrese něco stane.", "Alerts are on. We won't message you now – the first alert comes when something happens at the address.");
 }
@@ -778,12 +790,12 @@ async function subscribe(channel, email) {
   const data = await postSubscribe({ channel, email });
   if (data.alreadyActive) {
     const subs = loadSubs();
-    subs[h.nazev] = { id: data.id, token: data.token, channel, email, pending: false };
+    subs[h.nazev] = { id: data.id, token: data.token, channel, email, pending: false, home: homeSnap() };
     saveSubs(subs);
     return T("Tahle adresa už je přihlášená.", "This address is already subscribed.");
   }
   const subs = loadSubs();
-  subs[h.nazev] = { id: data.id, token: data.token, channel, email, topic: data.topic, pending: Boolean(data.pending) };
+  subs[h.nazev] = { id: data.id, token: data.token, channel, email, topic: data.topic, pending: Boolean(data.pending), home: homeSnap() };
   saveSubs(subs);
   return channel === "email" ? T("Poslali jsme potvrzovací e-mail.", "We sent a confirmation e-mail.") : T("Hotovo – do ntfy jsme poslali první zprávu se stavem.", "Done – we sent the first status message to ntfy.");
 }
@@ -862,7 +874,10 @@ async function syncSubscription() {
   try {
     const r = await (await fetch(`/api/subscribe?id=${encodeURIComponent(sub.id)}&token=${encodeURIComponent(sub.token)}`)).json();
     if (!r.active) delete subs[state.home.nazev];
-    else sub.pending = !r.confirmed;
+    else {
+      sub.pending = !r.confirmed;
+      if (!sub.home) sub.home = homeSnap(); // starší odběry: doplnit adresu pro přepínání
+    }
     saveSubs(subs);
     renderSubscribe();
   } catch {
@@ -1031,6 +1046,19 @@ document.addEventListener("click", (e) => {
       renderMap();
     }
     renderOutages();
+  }
+  const w = e.target.closest("[data-watch]");
+  if (w) {
+    const h = loadSubs()[w.dataset.watch]?.home;
+    if (h) {
+      state.home = h;
+      saveHome(h);
+      input.value = homeLabel(h);
+      map.setView([h.lat, h.lon], 16);
+      renderAll();
+      renderSubscribe();
+      $("#mine").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
   const uc = e.target.closest("[data-util]");
   if (uc) {
