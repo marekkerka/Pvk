@@ -157,13 +157,21 @@ function sameTown(ev, h) {
 }
 /** Zdroj bez čísel domů (SmVaK, KHP…): stejná obec a ulice, do 3 km. */
 const normStreet = (x) => String(x || "").toLowerCase().replace(/^nám\.\s*/, "náměstí ").replace(/\s+/g, " ").trim();
+/** „M. Pujmanové“ = „Marie Pujmanové“ (stejně jako sameStreetName v src/notify.js). */
+function sameStreetName(src, street) {
+  const a = normStreet(src);
+  if (!a || !street) return false;
+  if (a === street) return true;
+  const m = /^(\p{L})\.\s*(.+)$/u.exec(a);
+  return Boolean(m) && street.startsWith(m[1]) && street.endsWith(" " + m[2]) && !street.slice(0, -m[2].length - 1).includes(" ");
+}
 function sameStreetTown(ev, h) {
   const full = h.plna || h.nazev; // „Moje poloha“ přes /api/reverse má jen „Ulice č, Obec“
   if ((ev.match || []).length || !(ev.streets || []).length || !ev.obec || !full || isPoint(h) || !ev.centroid) return false;
   const plna = String(full).toLowerCase();
   const street = normStreet(streetOf(h.nazev));
   const town = plna.split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
-  if (!street || town !== ev.obec.toLowerCase() || !ev.streets.some((x) => normStreet(x) === street)) return false;
+  if (!street || town !== ev.obec.toLowerCase() || !ev.streets.some((x) => sameStreetName(x, street))) return false;
   if (ev.castObce && !plna.includes(ev.castObce.toLowerCase())) return false;
   return distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < (ev.geoCoarse ? 12000 : 3000);
 }

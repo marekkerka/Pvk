@@ -287,3 +287,13 @@ test("výpadek obce s upřesněním v popisu: jen jmenované ulice a čísla dom
   assert.equal(descriptionAllows("celá ul. Vinohrady, bytové domy na ul. Loucká", { nazev: "Loucká 3, 66902 Znojmo" }), true);
   assert.equal(descriptionAllows("", { nazev: "x" }), true);
 });
+
+test("ulice se zkratkou jména ze zdroje", async () => {
+  const { sameStreetName } = await import("../src/notify.js");
+  assert.equal(sameStreetName("M. Pujmanové", "marie pujmanové"), true);
+  assert.equal(sameStreetName("B. Němcové", "boženy němcové"), true);
+  assert.equal(sameStreetName("M. Pujmanové", "pujmanové"), false);
+  assert.equal(sameStreetName("M. Pujmanové", "karla pujmanové"), false);
+  assert.equal(sameStreetName("M. Pujmanové", "marie a jana pujmanové"), false);
+  assert.equal(sameStreetName("nám. Míru", "náměstí míru"), true);
+});

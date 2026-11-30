@@ -160,7 +160,7 @@ export function streetLevelHit(o, sub) {
   if (typeof o.lat !== "number") return false;
   const k = subKey(sub);
   if (!k.street || k.town !== o.obec.toLowerCase()) return false;
-  if (!o.streets.some((x) => normStreet(x) === k.street)) return false;
+  if (!o.streets.some((x) => sameStreetName(x, k.street))) return false;
   if (o.castObce && !k.plna.includes(o.castObce.toLowerCase())) return false;
   // poloha jen obce (ne ulice) -> větší okruh
   return distanceM({ lat: sub.lat, lon: sub.lon }, { lat: o.lat, lon: o.lon }) < (o.geoCoarse ? 12000 : 3000);
@@ -206,6 +206,18 @@ export function descriptionAllows(description, sub) {
   // jmenuje ulice, ale ne tu naši
   if (/\bul\.|\bulic|\bnám\.|náměstí|\btřída\b|\btř\./.test(d)) return false;
   return true;
+}
+
+/**
+ * Stejná ulice i se zkratkou jména ze zdroje: „M. Pujmanové“ = „Marie Pujmanové“,
+ * „B. Němcové“ = „Boženy Němcové“ (RÚIAN píše jména celá).
+ */
+export function sameStreetName(src, street) {
+  const a = normStreet(src);
+  if (!a || !street) return false;
+  if (a === street) return true;
+  const m = /^(\p{L})\.\s*(.+)$/u.exec(a);
+  return Boolean(m) && street.startsWith(m[1]) && street.endsWith(" " + m[2]) && !street.slice(0, -m[2].length - 1).includes(" ");
 }
 
 /** „nám. Míru“ = „náměstí Míru“, malá písmena, jednotné mezery. */
