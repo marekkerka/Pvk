@@ -9,6 +9,7 @@ test("PVK: dotčené adresy havárie bez události na mapě Veolie", () => {
     { id: "letnany-letovska-552", adresa: "Letovská 552", impactsUrl: "u1" },
     { id: "vinohrady-dykova-15", adresa: "Dykova 1165/15", impactsUrl: "u2" },
     { id: "x", adresa: "Jiná 1" }, // bez dopadu na dodávku
+    { id: "y", adresa: "Lomená 10", impactsUrl: "u3", upresneni: "opraveno - probíhá napouštění" },
   ];
   const events = [{ zdroj: "PVK", addresses: [{ adresa: "Dykova 8, Praha" }] }];
   assert.deepEqual(havarieWithoutEvent(hav, events).map((h) => h.id), ["letnany-letovska-552"]);

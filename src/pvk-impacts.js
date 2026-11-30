@@ -31,7 +31,8 @@ export function endFromNote(note, nowLocal = pragueNow()) {
 /** Havárie s odkazem na dotčené adresy, jejichž ulice nemá žádná událost PVK na mapě Veolie. */
 export function havarieWithoutEvent(havarie, events) {
   const streets = new Set((events || []).filter((e) => (e.zdroj || "PVK") === "PVK").flatMap((e) => e.addresses.map((a) => streetOf(a.adresa))));
-  return (havarie || []).filter((h) => h.impactsUrl && !streets.has(streetOf(h.adresa)));
+  // „opraveno – probíhá napouštění“: mapa Veolie událost ukončila, voda se vrací – náhradní událost ne
+  return (havarie || []).filter((h) => h.impactsUrl && !streets.has(streetOf(h.adresa)) && !/opraveno|obnoveno|napouštění/i.test(h.upresneni || ""));
 }
 
 /**
