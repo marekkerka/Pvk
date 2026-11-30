@@ -83,6 +83,26 @@ function rowItem(lang, r, { showTown = false } = {}) {
 
 const list = (lang, rows, empty, opts) => (rows.length ? `<ul class="rows">${rows.map((r) => rowItem(lang, r, opts)).join("")}</ul>` : `<p class="muted">${empty}</p>`);
 
+let DAY_FMT = {};
+/** Plánované odstávky po dnech: „Dnes“, „Zítra“, „středa 2. 12.“ (lidé hledají „odstávka … zítra“). */
+function listByDay(lang, rows, empty, opts) {
+  if (!rows.length) return `<p class="muted">${empty}</p>`;
+  const L = mkL(lang);
+  const today = pragueLocal().slice(0, 10);
+  const tomorrow = pragueLocal(new Date(Date.now() + 86400 * 1000)).slice(0, 10);
+  DAY_FMT[lang] ||= new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "cs-CZ", { timeZone: "UTC", weekday: "long", day: "numeric", month: lang === "en" ? "short" : "numeric" });
+  const head = (d) => (d === today ? L("Dnes", "Today") : d === tomorrow ? L("Zítra", "Tomorrow") : d ? DAY_FMT[lang].format(new Date(`${d}T12:00:00Z`)) : L("Bez data", "No date"));
+  const groups = new Map();
+  for (const r of rows) {
+    const d = String(r.start || "").slice(0, 10);
+    if (!groups.has(d)) groups.set(d, []);
+    groups.get(d).push(r);
+  }
+  return [...groups.entries()]
+    .map(([d, list]) => `<h3 class="dayhead">${esc(head(d))} <span class="muted">(${list.length})</span></h3><ul class="rows">${list.map((r) => rowItem(lang, r, opts)).join("")}</ul>`)
+    .join("");
+}
+
 function crumbs(origin, lang, items) {
   return {
     html: `<nav class="crumbs" aria-label="${lang === "en" ? "Breadcrumb" : "Drobečková navigace"}">${items
@@ -147,7 +167,7 @@ ${searchForm(lang)}
 ${prague}
 </section>
 <section class="card"><h2>${L("Probíhá teď", "Ongoing now")} – ${esc(name)}</h2>${list(lang, running, L("Teď tu žádný výpadek hlášený není.", "No outage is reported here right now."))}</section>
-<section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")} – ${esc(name)}</h2>${list(lang, planned, L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."))}</section>
+<section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")} – ${esc(name)}</h2>${listByDay(lang, planned, L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."))}</section>
 <section class="card"><h2>${L("Nedávno skončené", "Recently ended")} – ${esc(name)}</h2>${list(lang, ended.slice(0, 40), L("Zatím tu nemáme zaznamenaný žádný skončený výpadek.", "No ended outage recorded here yet."))}
 <p class="meta"><a href="${townUrl(town.slug, lang)}/feed.xml">${L("Odběr novinek (RSS/Atom)", "Subscribe (RSS/Atom)")}</a> · ${L("Celkem evidujeme", "In total we have recorded")} ${plural(lang, rows.length, ["výpadek nebo odstávku", "výpadky a odstávky", "výpadků a odstávek"], ["outage or shutdown", "outages and shutdowns"])} ${L("v této obci.", "in this town.")}</p></section>
 <section class="card"><h2>${L("Další obce a služby", "Other towns and services")}</h2>${utilLinks(lang)}${nearby ? `<p class="links">${nearby}</p>` : ""}</section>
@@ -178,7 +198,7 @@ export function utilityPage({ origin, lang = "cs", utility, rows }) {
   const todayPlanned = planned.filter((r) => String(r.start || "").startsWith(today));
   const g = u.gen[lang === "en" ? 1 : 0];
   const title = L(
-    { voda: "Odstávky vody a havárie dnes – aktuální přehled pro celé Česko", elektrina: "Výpadky proudu dnes – aktuální a plánované odstávky elektřiny", teplo: "Výpadky tepla a teplé vody – aktuální poruchy a odstávky" }[utility],
+    { voda: "Odstávky vody a havárie dnes a zítra – přehled pro celé Česko", elektrina: "Výpadky proudu dnes a zítra – plánované odstávky elektřiny", teplo: "Výpadky tepla a teplé vody – aktuální poruchy a odstávky" }[utility],
     { voda: "Water outages today – current and planned shutdowns in Czechia", elektrina: "Power outages today – current and planned power cuts in Czechia", teplo: "Heating and hot water outages – current faults and shutdowns" }[utility],
   ) + " | vypadlo.cz";
   const headline = L(`Výpadky ${g}: teď ${running.length}, plánováno ${planned.length}`, `${u.name[1]} outages: ${running.length} now, ${planned.length} planned`);
@@ -208,7 +228,7 @@ ${searchForm(lang)}
 ${towns.length ? `<p class="links">${towns.slice(0, 40).map(([t, n]) => `<a href="${esc(townUrl(slugify(t), lang))}">${esc(t)}</a> <span class="muted">(${n})</span>`).join(" · ")}</p>` : ""}
 </section>
 <section class="card"><h2>${L("Probíhá teď", "Ongoing now")}</h2>${list(lang, running, L(`Teď není hlášený žádný výpadek ${g}.`, `No ${g} outage is reported right now.`), { showTown: true })}</section>
-<section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")}${todayPlanned.length ? ` <span class="muted">(${L("dnes", "today")} ${todayPlanned.length})</span>` : ""}</h2>${list(lang, planned.slice(0, 150), L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."), { showTown: true })}</section>
+<section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")}${todayPlanned.length ? ` <span class="muted">(${L("dnes", "today")} ${todayPlanned.length})</span>` : ""}</h2>${listByDay(lang, planned.slice(0, 150), L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."), { showTown: true })}</section>
 <section class="card"><h2>${L("Skončilo za posledních 30 dní", "Ended in the last 30 days")}</h2>${list(lang, ended.slice(0, 60), L("Zatím nic.", "Nothing yet."), { showTown: true })}</section>
 <section class="card"><h2>${L("Další služby", "Other services")}</h2>${utilLinks(lang)}</section>`;
   return pageShell({ lang, origin, path, altPath: u[other], title, desc, body, nav: "", modified: new Date().toISOString(), ld: [c.ld] });
@@ -325,7 +345,7 @@ ${searchForm(lang)}
 ${towns.length ? `<p class="links">${towns.slice(0, 60).map(([t, n]) => `<a href="${esc(townUrl(slugify(t), lang))}">${esc(t)}</a> <span class="muted">(${n})</span>`).join(" · ")}</p>` : ""}
 </section>
 <section class="card"><h2>${L("Probíhá teď", "Ongoing now")}</h2>${list(lang, running, L("Teď není hlášený žádný výpadek.", "No outage is reported right now."), { showTown: true })}</section>
-<section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")}</h2>${list(lang, planned.slice(0, 150), L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."), { showTown: true })}</section>
+<section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")}</h2>${listByDay(lang, planned.slice(0, 150), L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."), { showTown: true })}</section>
 <section class="card"><h2>${L("Skončilo za posledních 30 dní", "Ended in the last 30 days")}</h2>${list(lang, ended.slice(0, 40), L("Zatím nic.", "Nothing yet."), { showTown: true })}</section>
 <section class="card"><h2>${L("Další kraje", "Other regions")}</h2><p class="links">${KRAJE.filter((k) => k.slug !== kraj.slug).map((k) => `<a href="${krajUrl(k.slug, lang)}">${esc(lang === "en" ? k.en : k.cs)}</a>`).join(" · ")}</p>${utilLinks(lang)}</section>`;
   return pageShell({ lang, origin, path, altPath: krajUrl(kraj.slug, other), title, desc, body, nav: "obce", modified: new Date().toISOString(), ld: [c.ld, { "@type": "AdministrativeArea", name: kraj.cs, containedInPlace: { "@type": "Country", name: "Česko" } }] });

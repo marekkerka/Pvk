@@ -321,3 +321,6 @@ footer nav a { display: inline-block; padding-block: 4px; min-height: 24px; }
   .src-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
 }
 .src-table td.bad { color: var(--out, #c4352b); font-weight: 650; }
+/* plánované odstávky po dnech na stránkách služeb, krajů a obcí */
+h3.dayhead { font-size: var(--fs-s); font-weight: 700; color: var(--muted); margin: 14px 0 2px; }
+h3.dayhead::first-letter { text-transform: uppercase; }
