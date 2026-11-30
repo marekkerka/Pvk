@@ -159,3 +159,21 @@ test("voda: SmVaK HTML tabulky", async () => {
   assert.deepEqual(p.relief, { nahradniZasobovani: true });
   assert.equal(p.geoQuery, "Na Chalupách, Bohumín");
 });
+
+test("teplo: Plzeňská teplárenská a EOP", async () => {
+  const { parsePltep, parseEop, expandHouse } = await import("../src/sources.js");
+  assert.deepEqual(expandHouse("Macanova 2424-7").map((a) => a.cp), ["2424", "2425", "2426", "2427"]);
+  assert.deepEqual(expandHouse("Lábkova 16").map((a) => a.t), ["Lábkova 16"]);
+  const pl = parsePltep(`<table><tr class="shutdown__item"><td>L&aacute;bkova 16</td><td>9. 12. 2026 04:00</td><td>10. 12. 2026 18:00</td><td>Odstávka tepla a teplé vody.</td></tr>
+<tr class="shutdown__item"><td>Lábkova 18</td><td>9. 12. 2026 04:00</td><td>10. 12. 2026 18:00</td><td>Odstávka tepla a teplé vody.</td></tr></table>`);
+  assert.equal(pl.length, 1);
+  assert.equal(pl[0].obec, "Plzeň");
+  assert.equal(pl[0].start, "2026-12-09T04:00");
+  assert.deepEqual(pl[0].streets, ["Lábkova"]);
+  assert.equal(pl[0].addressesCount, 2);
+  const eop = parseEop(`<table><tr><td>Nerudova 1668, Pardubice</td><td>Pardubice</td><td>30.11. 2026 07:30</td><td>30.11. 2026 13:00</td></tr>
+<tr><td>Macanova 2424-5, Pardubice</td><td>Pardubice</td><td>30.11. 2026 07:30</td><td>30.11. 2026 13:00</td></tr></table>`);
+  assert.equal(eop.length, 1);
+  assert.deepEqual(eop[0].addresses.map((a) => a.t), ["Nerudova 1668", "Macanova 2424", "Macanova 2425"]);
+  assert.equal(eop[0].endEst, "2026-11-30T13:00");
+});

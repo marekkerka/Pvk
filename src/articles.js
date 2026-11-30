@@ -26,6 +26,8 @@ const PROVIDER = {
   ovak: { cs: "Ostravské vodárny a kanalizace (OVAK)", en: "OVAK (Ostrava Water)", short: "OVAK" },
   smvak: { cs: "Severomoravské vodovody a kanalizace (SmVaK)", en: "SmVaK (Moravian-Silesian water company)", short: "SmVaK" },
   vas: { cs: "Vodárenská akciová společnost (VAS)", en: "VAS (water company)", short: "VAS" },
+  pltep: { cs: "Plzeňská teplárenská", en: "Plzeňská teplárenská (Pilsen district heating)", short: "Plzeňská teplárenská" },
+  eop: { cs: "Elektrárny Opatovice (EOP)", en: "EOP (Pardubice and Hradec Králové district heating)", short: "EOP" },
   vecr: { cs: "Veolia Energie ČR", en: "Veolia Energie ČR (district heating)", short: "Veolia Energie" },
   ptas: { cs: "Pražská teplárenská", en: "Pražská teplárenská (Prague district heating)", short: "Pražská teplárenská" },
 };

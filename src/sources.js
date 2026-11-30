@@ -105,9 +105,12 @@ export async function loadVecr() {
 
 export const PRE_URL = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
 
+const ENT = { aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", yacute: "ý", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", Yacute: "Ý", ndash: "–", mdash: "—", bdquo: "„", ldquo: "“", rdquo: "”", hellip: "…", deg: "°", ouml: "ö", uuml: "ü", auml: "ä" };
 const decode = (s) =>
   String(s)
     .replace(/<[^>]+>/g, "")
+    .replace(/&([a-zA-Z]+);/g, (m, n) => ENT[n] ?? m)
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
@@ -576,6 +579,129 @@ export async function loadSmvak(ctx = {}) {
   return locateByQuery(parseSmvak(t, p), ctx.prev?.smvak);
 }
 
+// ---------- teplo: Plzeňská teplárenská a EOP (Pardubice, Hradec Králové) ----------
+// Obě stránky mají tabulku po adresách (adresa, od, do). Řádky se stejným termínem a popisem
+// tvoří jeden výpadek; každou adresu najdeme v RÚIAN (paměť mezi běhy, rozpočet dotazů).
+
+export const PLTEP_URL = "https://www.pltep.cz/odstavky/";
+export const EOP_URL = "https://www.eop.cz/odstavky-a-poruchy";
+
+/** „9. 12. 2026 04:00“ / „30.11. 2026 07:30“ -> „2026-12-09T04:00“ */
+export const czLooseDateTime = (s) => {
+  const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+(\d{1,2}):(\d{2})/.exec(String(s || ""));
+  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}T${m[4].padStart(2, "0")}:${m[5]}` : null;
+};
+
+/** „Macanova 2424-7“ -> čísla 2424…2427; „Lábkova 16“ -> [16] */
+export function expandHouse(text) {
+  const m = /^(.*?)\s+(\d+)(?:\s*-\s*(\d+))?(?:\/(\d+\w?))?$/.exec(String(text || "").trim());
+  if (!m) return [{ t: text, s: text, cp: null, co: null }];
+  const from = Number(m[2]);
+  let to = m[3] ? Number(m[3]) : from;
+  if (m[3] && m[3].length < m[2].length) to = Number(m[2].slice(0, m[2].length - m[3].length) + m[3]); // 2424-7 -> 2427
+  if (!(to >= from && to - from <= 30)) to = from;
+  const out = [];
+  for (let n = from; n <= to; n++) out.push({ t: `${m[1]} ${n}${m[4] ? `/${m[4]}` : ""}`, s: m[1], cp: String(n), co: m[4] || null });
+  return out;
+}
+
+const tableRows = (html) =>
+  (html.match(/<tr[\s\S]*?<\/tr>/g) || []).map((tr) => [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => cellText(x[1])));
+
+/** Seskupí řádky {addr, obec, start, end, info} do výpadků. */
+function groupHeat(rows, { provider, company, sourceUrl }) {
+  const groups = new Map();
+  for (const r of rows) {
+    const key = [r.obec, r.start, r.end, r.info || ""].join("|");
+    if (!groups.has(key)) groups.set(key, { ...r, addresses: [] });
+    for (const a of expandHouse(r.addr)) if (!groups.get(key).addresses.some((x) => x.t === a.t)) groups.get(key).addresses.push(a);
+  }
+  return [...groups.values()].map((g) => {
+    const streets = [...new Set(g.addresses.map((a) => a.s).filter(Boolean))];
+    const porucha = /havári|porucha|poruch/i.test(g.info || "");
+    return {
+      uid: `${provider}:${hashKey(`${g.obec}|${g.start}|${g.addresses[0]?.t}`)}`,
+      provider,
+      src: provider,
+      utility: "teplo",
+      subUtility: /teplé vody/i.test(g.info || "") && !/tepla a/i.test(g.info || "") ? "tepla-voda" : "teplo",
+      kind: porucha ? "porucha" : "planovana",
+      status: "planovana",
+      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), g.obec].filter(Boolean).join(" · "),
+      obec: g.obec,
+      castObce: null,
+      mestskaCast: null,
+      streets,
+      addressesCount: g.addresses.length,
+      addresses: g.addresses,
+      lat: null,
+      lon: null,
+      start: g.start,
+      endEst: g.end,
+      relief: null,
+      description: g.info ? g.info.slice(0, 400) : null,
+      company,
+      sourceUrl,
+    };
+  });
+}
+
+export function parsePltep(html) {
+  const rows = [];
+  for (const tr of html.match(/<tr[^>]*shutdown__item[\s\S]*?<\/tr>/g) || []) {
+    const c = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => cellText(x[1]));
+    const start = czLooseDateTime(c[1]);
+    if (c[0] && start) rows.push({ addr: c[0], obec: "Plzeň", start, end: czLooseDateTime(c[2]), info: c[3] || "" });
+  }
+  return groupHeat(rows, { provider: "pltep", company: "Plzeňská teplárenská", sourceUrl: PLTEP_URL });
+}
+
+export function parseEop(html) {
+  const rows = [];
+  for (const c of tableRows(html)) {
+    if (c.length < 4) continue;
+    const start = czLooseDateTime(c[2]);
+    if (!start) continue;
+    rows.push({ addr: c[0].replace(/,\s*[^,]+$/, ""), obec: c[1] || c[0].split(",").pop().trim(), start, end: czLooseDateTime(c[3]), info: "" });
+  }
+  return groupHeat(rows, { provider: "eop", company: "Elektrárny Opatovice (EOP)", sourceUrl: EOP_URL });
+}
+
+/** Poloha každé adresy z RÚIAN (paměť podle textu adresy z minulého stavu). */
+export async function locateAddresses(outages, prevList, budget = 15) {
+  const known = new Map();
+  for (const o of prevList || []) for (const a of o.addresses || []) if (typeof a.lat === "number" || a.geoMiss) known.set(`${o.obec}|${a.t}`, a);
+  for (const o of outages) {
+    for (const a of o.addresses) {
+      const k = known.get(`${o.obec}|${a.t}`);
+      if (k) {
+        if (k.geoMiss) a.geoMiss = true;
+        else [a.lat, a.lon] = [k.lat, k.lon];
+        continue;
+      }
+      if (budget-- <= 0) continue;
+      try {
+        const g = await geocodeText(`${a.t}, ${o.obec}`);
+        if (g) [a.lat, a.lon] = [g.lat, g.lon];
+        else a.geoMiss = true;
+        known.set(`${o.obec}|${a.t}`, a);
+      } catch {
+        /* příště */
+      }
+    }
+    const pts = o.addresses.filter((a) => typeof a.lat === "number");
+    if (pts.length) [o.lat, o.lon] = centroidOf(pts);
+  }
+  return outages;
+}
+
+export async function loadPltep(ctx = {}) {
+  return locateAddresses(parsePltep(await fetchText(PLTEP_URL, { timeoutMs: 15000 })), ctx.prev?.pltep);
+}
+export async function loadEop(ctx = {}) {
+  return locateAddresses(parseEop(await fetchText(EOP_URL, { timeoutMs: 15000 })), ctx.prev?.eop);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -588,6 +714,8 @@ export const SOURCES = [
   { key: "ovak", name: "Ostravské vodárny a kanalizace", utility: "voda", providers: ["ovak"], every: 6, offset: 4, load: loadOvak, url: OVAK_WEB },
   { key: "vas", name: "Vodárenská akciová společnost", utility: "voda", providers: ["vas"], every: 10, offset: 6, load: loadVas, url: VAS_ORIGIN + "/odstavky-a-havarie" },
   { key: "smvak", name: "Severomoravské vodovody a kanalizace", utility: "voda", providers: ["smvak"], every: 10, offset: 8, load: loadSmvak, url: SMVAK + "TroubleView.aspx" },
+  { key: "pltep", name: "Plzeňská teplárenská", utility: "teplo", providers: ["pltep"], every: 30, offset: 12, load: loadPltep, url: PLTEP_URL },
+  { key: "eop", name: "Elektrárny Opatovice (teplo)", utility: "teplo", providers: ["eop"], every: 30, offset: 16, load: loadEop, url: EOP_URL },
   { key: "pre", name: "PREdistribuce (elektřina)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
 
