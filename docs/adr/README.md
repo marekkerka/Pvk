@@ -42,4 +42,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0014](0014-spolehlive-upozorneni.md) | Spolehlivé upozornění: stabilní klíče výluk, rozpočet požadavků a odklad, výpadek dílčího zdroje, ČEZ u hlídaných obcí, výpadky celé obce | Přijato |
 | [0015](0015-jen-web-push.md) | Web nabízí jen Web Push (ntfy ne – vyžaduje aplikaci) | Přijato |
 | [0016](0016-havarie-pvk-bez-mapy.md) | Havárie PVK bez události na mapě Veolie: náhradní událost ze seznamu dotčených adres | Přijato |
-| [0017](0017-analytika-gtm-bez-cookies.md) | Analytika: GTM v Consent Mode „odmítnuto“, bez cookies a bez cookie lišty, události bez osobních údajů | Přijato |
+| [0017](0017-analytika-gtm-bez-cookies.md) | Analytika: GA4 bez cookies (`client_storage: none`), bez cookie lišty, události bez osobních údajů | Přijato |

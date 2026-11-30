@@ -525,22 +525,27 @@ const SECURITY_HEADERS = {
 };
 
 /**
- * Google Tag Manager (ADR 0017) v Consent Mode v2: všechna úložiště výchozí „odmítnuto“ – GA neukládá
- * cookies ani identifikátory, posílá jen anonymní pingy (proto bez cookie lišty). ID kontejneru v GTM_ID.
+ * Analytika (ADR 0017, upraveno 30. 11.): Google Analytics 4 přímo (gtag.js, GA_ID) **bez cookies** –
+ * `client_storage: 'none'` (nic se neukládá do prohlížeče, ID návštěvníka platí jen pro načtenou
+ * stránku), reklamní úložiště a signály vypnuté. Proto bez cookie lišty. Volitelně GTM (GTM_ID) –
+ * jen bez GA uvnitř kontejneru, jinak by se měřilo dvakrát a s cookies.
  */
-export function gtmSnippet(id) {
-  if (!/^GTM-[A-Z0-9]{4,12}$/.test(String(id || ""))) return "";
+export function analyticsSnippet({ GA_ID, GTM_ID } = {}) {
+  const ga = /^G-[A-Z0-9]{4,14}$/.test(String(GA_ID || "")) ? GA_ID : null;
+  const gtm = /^GTM-[A-Z0-9]{4,12}$/.test(String(GTM_ID || "")) ? GTM_ID : null;
+  if (!ga && !gtm) return "";
   return `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
-gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',functionality_storage:'denied',personalization_storage:'denied',security_storage:'granted'});
-gtag('set','ads_data_redaction',true);gtag('js',new Date());</script>
-<script async src="https://www.googletagmanager.com/gtm.js?id=${id}"></script>`;
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'${ga ? "granted" : "denied"}',functionality_storage:'denied',personalization_storage:'denied',security_storage:'granted'});
+gtag('set','ads_data_redaction',true);gtag('js',new Date());${ga ? `
+gtag('config','${ga}',{client_storage:'none',allow_google_signals:false,allow_ad_personalization_signals:false});` : ""}</script>
+${ga ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${ga}"></script>` : ""}${gtm ? `<script async src="https://www.googletagmanager.com/gtm.js?id=${gtm}"></script>` : ""}`;
 }
 
 /** Bezpečnostní hlavičky pro HTML odpovědi. */
 function withSecurityHeaders(res, env = {}) {
   if (!(res.headers.get("Content-Type") || "").includes("text/html")) return res;
   // analytika hned za <head> – ne u widgetu vkládaného do cizích webů
-  const tag = res.headers.get("X-Embeddable") === "1" ? "" : gtmSnippet(env.GTM_ID);
+  const tag = res.headers.get("X-Embeddable") === "1" ? "" : analyticsSnippet(env);
   const body = tag ? new HTMLRewriter().on("head", { element: (el) => el.prepend(tag, { html: true }) }).transform(res) : res;
   const out = new Response(body.body, body); // hlavičky z přepsané odpovědi (bez původní Content-Length)
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);

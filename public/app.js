@@ -15,7 +15,9 @@ const STORE_KEY = "pvk-alert:adresa";
  */
 const track = (event, params = {}) => {
   try {
-    (window.dataLayer = window.dataLayer || []).push({ event, lang: LANG, ...params });
+    // GA4 přes gtag (bez cookies, ADR 0017); dataLayer navíc pro případný GTM kontejner
+    if (typeof window.gtag === "function") window.gtag("event", event, { lang: LANG, ...params });
+    else (window.dataLayer = window.dataLayer || []).push({ event, lang: LANG, ...params });
   } catch {
     /* analytika nesmí rozbít web */
   }

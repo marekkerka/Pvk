@@ -19,11 +19,14 @@ test("obsluha webu: stránky a API odpoví bez chyby 500", async () => {
   }
 });
 
-test("GTM: značka jen s platným ID, Consent Mode odmítnuto", async () => {
-  const { gtmSnippet } = await import("../src/index.js");
-  assert.equal(gtmSnippet(""), "");
-  assert.equal(gtmSnippet("GTM-X\"><script>"), "");
-  const s = gtmSnippet("GTM-P3JMFGR9");
-  assert.match(s, /analytics_storage:'denied'/);
-  assert.ok(s.indexOf("consent") < s.indexOf("gtm.js"), "souhlas se nastaví dřív, než se GTM načte");
+test("analytika: GA bez cookies, jen s platným ID", async () => {
+  const { analyticsSnippet } = await import("../src/index.js");
+  assert.equal(analyticsSnippet({}), "");
+  assert.equal(analyticsSnippet({ GA_ID: "G-X\"><script>" }), "");
+  const s = analyticsSnippet({ GA_ID: "G-486YDWRGQS" });
+  assert.match(s, /client_storage:'none'/);
+  assert.match(s, /ad_storage:'denied'/);
+  assert.match(s, /gtag\/js\?id=G-486YDWRGQS/);
+  assert.doesNotMatch(s, /gtm\.js/);
+  assert.ok(s.indexOf("consent") < s.indexOf("gtag/js"), "souhlas a konfigurace před načtením gtag.js");
 });
