@@ -19,7 +19,7 @@ import { GUIDES, utilityGuidePage } from "./guides.js";
 import { sourcesPage } from "./sources-page.js";
 import { feedRows, atomFeed } from "./feed.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES, regionRows, regionPage, regionsPage } from "./towns.js";
-import { KRAJE, KRAJ_BY_SLUG, krajUrl, krajeUrl } from "./kraje.js";
+import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
@@ -694,6 +694,8 @@ export default {
       ping.push(env.CANONICAL_ORIGIN + articleUrl(r), env.CANONICAL_ORIGIN + articleUrl(r, "en"));
       // změnila se i stránka obce a přehled služby
       if (r.obec) ping.push(env.CANONICAL_ORIGIN + townUrl(slugify(r.obec)));
+      const kraj = krajOf(r);
+      if (kraj) ping.push(env.CANONICAL_ORIGIN + krajUrl(kraj.slug));
       if (r.utility && UTIL_PAGES[r.utility]) ping.push(env.CANONICAL_ORIGIN + UTIL_PAGES[r.utility].cs);
     }
     if (ping.length && env.CANONICAL_ORIGIN) ctx.waitUntil(pingIndexNow(env, ping).catch(() => {}));
