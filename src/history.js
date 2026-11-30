@@ -6,7 +6,8 @@
 
 import { geocodePvkAddress, veoliaKey } from "./wfs.js";
 
-const REFRESH_MS = 10 * 60 * 1000; // jak často nejvýš obnovit last_seen beze změny
+const REFRESH_MS = 10 * 60 * 1000; // jak často nejvýš obnovit last_seen beze změny (havárie – „probíhá“ podle něj)
+const VYLUKY_REFRESH_MS = 30 * 60 * 1000; // výluky: stačí po 30 min (párování nových hlášenek hledá do 1 h)
 const GEOCODE_PER_RUN = 10; // free plán: max. 50 požadavků ven na jeden běh Workeru
 const EPISODE_GAP_MS = 6 * 3600 * 1000; // havárie zmizí na déle -> další výskyt je nová havárie
 const UNKNOWN_START_MS = 15 * 60 * 1000; // havárie viděné hned při prvním běhu: začátek neznáme
@@ -182,7 +183,7 @@ export async function recordHistory(db, data, now = new Date()) {
       if (row) {
         const changed = row.kind !== ev.kind || row.start !== ev.start || row.end !== ev.end || row.adres !== adres || row.nzv !== (ev.nzv ? 1 : 0);
         // last_seen obnovujeme jen u aktuálních výluk (staré WFS jen „drží“)
-        const refresh = current.has(key) && now - Date.parse(row.last_seen) >= REFRESH_MS;
+        const refresh = current.has(key) && now - Date.parse(row.last_seen) >= VYLUKY_REFRESH_MS;
         if (!changed && !refresh) continue;
       }
       stmts.push(
