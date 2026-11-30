@@ -1,6 +1,7 @@
 /* global L */
 
 const REFRESH_MS = 60_000;
+const TANKER_MAX_M = 5000; // dál než 5 km cisternu nenabízíme
 // jazyk stránky (/en/ = angličtina); T("česky", "english") – pozor, L je Leaflet
 const LANG = window.__LANG === "en" ? "en" : "cs";
 const EN = LANG === "en";
@@ -261,7 +262,7 @@ function renderMap() {
     // proud a teplo: jedna značka s ikonou služby (adresy jsou v detailu)
     if (utilOf(ev) !== "voda") {
       const at = ev.centroid || (ev.addresses[0] && [ev.addresses[0].lat, ev.addresses[0].lon]);
-      if (at) L.marker(at, { icon: utilIcon(utilOf(ev), planned), zIndexOffset: planned ? 0 : 500 }).bindPopup(`<strong>${esc(eventPlace(ev))}</strong><br>${popup}`).addTo(target);
+      if (at) L.marker(at, { icon: utilIcon(utilOf(ev), planned), zIndexOffset: planned ? 0 : 500, title: `${kindLabel(ev)}: ${eventPlace(ev)}` }).bindPopup(`<strong>${esc(eventPlace(ev))}</strong><br>${popup}`).addTo(target);
       continue;
     }
     for (const poly of ev.polygons) {
@@ -279,7 +280,7 @@ function renderMap() {
 
   for (const t of allTankers()) {
     if (typeof t.lat !== "number") continue;
-    L.marker([t.lat, t.lon], { icon: tankerIcon(t.instalovano), zIndexOffset: 1000 })
+    L.marker([t.lat, t.lon], { icon: tankerIcon(t.instalovano), zIndexOffset: 1000, title: `${T("Cisterna", "Tanker")}: ${String(t.adresa || "").replace(/^P\d+,\s*/, "")}` })
       .bindPopup(tankerPopup(t))
       .addTo(layers.tankers);
   }
@@ -477,7 +478,7 @@ function renderMine() {
     return;
   }
   const h = state.home;
-  L.marker([h.lat, h.lon], { icon: homeIcon, zIndexOffset: 2000 }).addTo(layers.home);
+  L.marker([h.lat, h.lon], { icon: homeIcon, zIndexOffset: 2000, keyboard: false, title: homeLabel(h) }).addTo(layers.home);
   el.hidden = false;
   ensureMineSkeleton(el);
   const head = el.querySelector(".result-head-slot");
@@ -512,7 +513,8 @@ function renderMine() {
     .filter((t) => typeof t.lat === "number")
     .map((t) => ({ ...t, dist: distanceM(h, t) }))
     .sort((a, b) => a.dist - b.dist);
-  const nearest = tankers[0];
+  // cisternu nabídneme jen rozumně blízko (jinak by Brnu radila cisternu v Olomouci)
+  const nearest = tankers[0] && tankers[0].dist < (running.length ? TANKER_MAX_M : 1500) ? tankers[0] : null;
 
   let cls = "s-ok";
   let iconName = "check";
@@ -585,7 +587,7 @@ function renderMine() {
   if (!running.length && sameStreet.some((e) => isW(e) && e.kind !== "planovana")) {
     parts.push(`<p class="meta">${ic("alert")} ${T("Ve vaší ulici jsou jiné adresy bez vody.", "Other addresses in your street have no water.")}</p>`);
   }
-  if (nearest && (running.length || nearest.dist < 1500)) {
+  if (nearest) {
     parts.push(`<div class="tanker-near">${ic("truck")}<div><strong>${esc(nearest.adresa.replace(/^P\d+,\s*/, ""))}</strong>
       <div class="meta">${T("Cisterna", "Tanker")} ${nearest.instalovano ? T("na místě", "on site") : T("na cestě", "on the way")} · ${fmtDist(nearest.dist)}, ${T("asi", "about")} ${walkMin(nearest.dist)} ${T("min pěšky", "min walk")}</div></div>
       <a class="btn secondary" href="${navUrl(nearest.lat, nearest.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a></div>`);
@@ -600,7 +602,7 @@ function renderMine() {
     extra.push(`<details class="todo"><summary>${T("Co dělat teď", "What to do now")}</summary><ul class="checklist">
       <li>${nearest ? T("Pitnou vodu berte z cisterny, vezměte si čisté nádoby.", "Get drinking water from the tanker and bring clean containers.") : inPrague(h) ? T("Když PVK přistaví cisternu, uvidíte ji tady i na mapě. Vezměte si čisté nádoby.", "If PVK sends a tanker, you will see it here and on the map. Bring clean containers.") : T("Pro pitnou vodu si připravte čisté nádoby.", "Prepare clean containers for drinking water.")}</li>
       <li>${T("Až voda poteče, nechte ji chvíli odtéct – může být zakalená.", "When the water is back, let it run for a while – it may be cloudy.")}</li>
-      ${nearest ? `<li>${T("Dovoz vody pro nemocné či nepohyblivé: PVK", "Water delivery for sick or immobile people: PVK")} <a href="tel:840111112">840 111 112</a>.</li>` : ""}
+      ${nearest && inPrague(h) ? `<li>${T("Dovoz vody pro nemocné či nepohyblivé: PVK", "Water delivery for sick or immobile people: PVK")} <a href="tel:840111112">840 111 112</a>.</li>` : ""}
       <li>${T("Zapněte si upozornění níže – dáme vědět, až má voda znovu téct.", "Turn on alerts below – we will tell you when the water should be back.")}</li></ul></details>`);
   } else {
     extra.push(`<details class="todo"><summary>${T("Neteče vám i tak voda?", "Still no water?")}</summary><ul class="checklist">
@@ -613,9 +615,14 @@ function renderMine() {
   const snap = state.data.sources?.havarie?.snapshot;
   const watched = watchedHtml();
   if (watched) extra.push(watched);
-  extra.push(`<div class="section-head"><p class="meta fresh">${inPrague(h) && snap ? `${T("Přehled PVK k", "PVK list as of")} ${esc(snap)} · ` : ""}${T("kontrolujeme každé 2 minuty. Poruchy uvnitř domu nevidíme.", "checked every 2 minutes. We can't see faults inside buildings.")}</p>
+  extra.push(`<div class="section-head"><p class="meta fresh">${
+    inPrague(h) && snap
+      ? `${T("Přehled PVK k", "PVK list as of")} ${esc(snap)} · ${T("kontrolujeme každé 2 minuty.", "checked every 2 minutes.")}`
+      : T("Zdroje kontrolujeme každých 2–30 minut podle provozovatele.", "We check sources every 2–30 minutes depending on the operator.")
+  } ${T("Poruchy uvnitř domu nevidíme.", "We can't see faults inside buildings.")}</p>
     <button class="btn secondary" type="button" data-share-mine>${ic("share")}${T("Sdílet", "Share")}</button></div>`);
-  state.shareText = `${homeLabel(h)}: ${running.length ? T("hlášené přerušení dodávky vody", "water supply interruption reported") : planned.length ? T("plánovaná odstávka vody", "planned water shutdown") : T("žádný hlášený výpadek vody", "no water outage reported")} – vypadlo.cz`;
+  state.shareText = `${homeLabel(h)}: ${verdict} – vypadlo.cz`;
+  state.shareQuery = isPoint(h) ? "" : homeLabel(h);
 
   el.className = `card result ${cls}`;
   head.innerHTML = resultHead(iconName, homeLabel(h), verdict);
@@ -636,7 +643,7 @@ function resultHead(iconName, addr, verdict) {
 function ensureMineSkeleton(el) {
   if (el.querySelector(".mine-status")) return;
   el.innerHTML = `<div class="result-head"><div class="result-head-slot" style="display:contents"></div>
-    <button class="close" type="button" title="Zapomenout adresu" aria-label="Zapomenout adresu">${ic("x")}</button></div>
+    <button class="close" type="button" title="${T("Zapomenout adresu", "Forget address")}" aria-label="${T("Zapomenout adresu", "Forget address")}">${ic("x")}</button></div>
     <div class="result-body"><div class="mine-status" style="display:grid;gap:14px"></div><div class="subscribe"></div><div class="mine-more" style="display:grid;gap:14px"></div></div>`;
   el.querySelector(".close").onclick = () => {
     state.home = null;
@@ -689,8 +696,8 @@ function fitHomeAndTanker() {
     .filter((x) => typeof x.lat === "number")
     .map((x) => ({ ...x, dist: distanceM(state.home, x) }))
     .sort((a, b) => a.dist - b.dist)[0];
-  const affected = state.data.events.some((ev) => ev.kind !== "planovana" && hitsHome(ev, state.home));
-  if (t && affected) {
+  const affected = state.data.events.some((ev) => ev.kind !== "planovana" && utilOf(ev) === "voda" && hitsHome(ev, state.home));
+  if (t && affected && t.dist < TANKER_MAX_M) {
     map.fitBounds(L.latLngBounds([[state.home.lat, state.home.lon], [t.lat, t.lon]]), { padding: [40, 40], maxZoom: 17, animate: false });
     return true;
   }
@@ -989,6 +996,8 @@ let active = -1;
 function closeSuggest() {
   suggest.hidden = true;
   active = -1;
+  input.setAttribute("aria-expanded", "false");
+  input.removeAttribute("aria-activedescendant");
 }
 
 /** Výsledek našeptávače: z RÚIAN přijde jen kód – souřadnice a název pro párování doplní /api/address. */
@@ -1033,9 +1042,10 @@ input.addEventListener("input", () => {
       results = data.results || [];
       active = -1;
       suggest.innerHTML = results.length
-        ? results.map((a, i) => `<li role="option" data-i="${i}">${ic("pin")}<span>${esc(a.nazev.replace(/, Praha$/, ""))}</span></li>`).join("")
+        ? results.map((a, i) => `<li role="option" id="sg${i}" aria-selected="false" data-i="${i}">${ic("pin")}<span>${esc(a.nazev.replace(/, Praha$/, ""))}</span></li>`).join("")
         : `<li class="muted">${T("Nic nenalezeno – zkuste „Ulice číslo, obec“", "Nothing found – try “Street number, town”")}</li>`;
       suggest.hidden = false;
+      input.setAttribute("aria-expanded", "true");
     } catch {
       /* ignorovat */
     }
@@ -1048,6 +1058,7 @@ input.addEventListener("keydown", (e) => {
     e.preventDefault();
     active = (active + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
     [...suggest.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === active)));
+    input.setAttribute("aria-activedescendant", `sg${active}`);
   } else if (e.key === "Enter") {
     e.preventDefault();
     choose(results[active >= 0 ? active : 0]);
@@ -1109,7 +1120,13 @@ document.addEventListener("click", (e) => {
     state.showAll = false;
     if (state.view === "planned" && !state.showPlanned) {
       state.showPlanned = true;
+      state.autoPlanned = true; // zapnuto přepnutím na „Plánované“ – při návratu na „Teď“ zase vypneme
       $("#showPlanned").checked = true;
+      renderMap();
+    } else if (state.view !== "planned" && state.autoPlanned) {
+      state.showPlanned = false;
+      state.autoPlanned = false;
+      $("#showPlanned").checked = false;
       renderMap();
     }
     renderOutages();
@@ -1143,6 +1160,7 @@ document.addEventListener("click", (e) => {
 
 $("#showPlanned").addEventListener("change", (e) => {
   state.showPlanned = e.target.checked;
+  state.autoPlanned = false;
   renderMap();
 });
 
@@ -1158,7 +1176,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-share-mine]");
   if (!b) return;
-  const url = location.origin + HOME;
+  const url = location.origin + HOME + (state.shareQuery ? `?q=${encodeURIComponent(state.shareQuery)}` : "");
   if (navigator.share) navigator.share({ title: document.title, text: state.shareText || "", url }).catch(() => {});
   else if (navigator.clipboard) navigator.clipboard.writeText(`${state.shareText || ""} ${url}`).then(() => (b.textContent = T("Zkopírováno", "Copied")));
 });

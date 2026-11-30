@@ -27,7 +27,29 @@ const SOE = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Vyhledavaci_sluzba_n
 export async function suggestAddresses(q, limit = 10) {
   const p = new URLSearchParams({ text: q, f: "json", maxSuggestions: String(limit) });
   const r = await fetchJson(`${SOE}/suggest?${p}`, { timeoutMs: 6000 });
-  return (r.suggestions || []).filter((s) => s.type === "AdresniMisto" && /^1_\d+$/.test(s.magicKey)).map((s) => ({ nazev: s.text, key: s.magicKey }));
+  const list = (r.suggestions || []).filter((s) => s.type === "AdresniMisto" && /^1_\d+$/.test(s.magicKey)).map((s) => ({ nazev: s.text, key: s.magicKey }));
+  return rankByHouseNumber(list, q);
+}
+
+/**
+ * „Nálepkova 70“ myslí obvykle číslo orientační (na tabulce u dveří): adresy s č. o. 70
+ * (nebo jen č. p. 70 bez č. o.) dáme před „Nálepkova 70/71“ (č. p. 70, č. o. 71).
+ */
+export function rankByHouseNumber(list, q) {
+  const n = /\p{L}[\p{L}.\s-]*\s(\d+[a-zA-Z]?)\b/u.exec(String(q))?.[1]?.toLowerCase();
+  if (!n) return list;
+  const rank = (s) => {
+    const m = /\s(\d+)(?:\/(\d+[a-zA-Z]?))?\s*(?:,|$)/.exec(String(s.nazev).split(",")[0] + ",");
+    if (!m) return 2;
+    const cp = m[1].toLowerCase();
+    const co = m[2]?.toLowerCase();
+    if (co === n || (!co && cp === n)) return 0;
+    return cp === n ? 1 : 2;
+  };
+  return list
+    .map((s, i) => ({ s, i, r: rank(s) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.s);
 }
 
 /** „Bellušova 1867/50, Stodůlky, 15500 Praha 5“ -> „Bellušova 50, Praha 5“ (kratší popisek). */

@@ -218,7 +218,7 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
       .on("html", { element: (el) => el.setAttribute("lang", "en") })
       .on("title", new SetHtml(esc(H.title)))
       .on('meta[name="description"]', { element: (el) => el.setAttribute("content", H.desc) })
-      .on("[data-en]", { element: (el) => el.setInnerContent(el.getAttribute("data-en"), { html: true }) })
+      .on("[data-en]", { element: (el) => { el.setInnerContent(unescapeAttr(el.getAttribute("data-en")), { html: true }); el.removeAttribute("data-en"); } })
       .on("[data-en-placeholder]", { element: (el) => el.setAttribute("placeholder", el.getAttribute("data-en-placeholder")) })
       .on("[data-en-aria]", { element: (el) => el.setAttribute("aria-label", el.getAttribute("data-en-aria")) });
   }
@@ -261,4 +261,14 @@ ${urls
   .join("\n")}
 </urlset>`;
   return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+}
+
+/** HTMLRewriter vrací hodnotu atributu tak, jak je v HTML (s entitami) – pro vložení jako HTML je dekódujeme. */
+function unescapeAttr(v) {
+  return String(v || "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
 }

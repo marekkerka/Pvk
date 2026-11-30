@@ -26,7 +26,7 @@
         <div class="search">
           <svg class="ic ic-lead" aria-hidden="true"><use href="#i-search"/></svg>
           <label for="q" class="visually-hidden" data-en="Your address">Vaše adresa</label>
-          <input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Ulice a číslo, obec – třeba Masarykova 12, Brno" data-en-placeholder="Street and number, town – e.g. Masarykova 12, Brno" />
+          <input id="q" type="search" role="combobox" aria-autocomplete="list" aria-controls="suggest" aria-expanded="false" autocomplete="off" enterkeyhint="search" placeholder="Ulice a číslo, obec – třeba Masarykova 12, Brno" data-en-placeholder="Street and number, town – e.g. Masarykova 12, Brno" />
           <ul id="suggest" class="suggest" role="listbox" hidden></ul>
         </div>
         <div class="finder-row">

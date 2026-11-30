@@ -272,3 +272,10 @@ test("voda: VaK Přerov bez podpisů a telefonů", async () => {
   assert.equal(o.endEst, "2026-12-12T12:00");
   assert.ok(!/Novák|800 167/.test(JSON.stringify(o)));
 });
+
+test("našeptávač: číslo orientační má přednost před stejným číslem popisným", async () => {
+  const { rankByHouseNumber } = await import("../src/ruian.js");
+  const list = [{ nazev: "Nálepkova 70/71, Černá Pole, 60200 Brno" }, { nazev: "Nálepkova 319/70, Černá Pole, 60200 Brno" }];
+  assert.equal(rankByHouseNumber(list, "Nálepkova 70, Brno")[0].nazev, "Nálepkova 319/70, Černá Pole, 60200 Brno");
+  assert.equal(rankByHouseNumber(list, "Nálepkova")[0].nazev, list[0].nazev);
+});
