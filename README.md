@@ -33,7 +33,7 @@ rozhodnutí majitele: [docs/ke-schvaleni.md](docs/ke-schvaleni.md).
 - **Hlídané adresy** – víc adres s upozorněním na jednom zařízení, rychlé přepínání na kartě adresy;
   připomínka plánované odstávky večer předem.
 - **Statistiky** – `/statistiky`: kde a kdy bývají výpadky (historie v D1, všechny služby)
-- **Pro agenty** – `/llms.txt`, `/openapi.json`, `/api/status?adresa=…`, MCP server na `/mcp`
+- **Pro agenty** – MCP server na `/mcp`, rozcestník `/llms.txt` (hromadná data nerozdáváme, ADR 0023)
 - **Měření** – `Server-Timing` hlavičky, `/api/health` (latence a stáří zdrojů, počty odběrů, poslední cron)
 
 ## Odkud jsou data
@@ -57,7 +57,7 @@ stale-while-revalidate). Cron každé 2 minuty stahuje čerstvá data a rozesíl
 | Endpoint | Popis |
 |---|---|
 | `GET /api/status?adresa=Bellušova 50` | teče voda?, výpadek, plánované výluky, nejbližší cisterny |
-| `GET /api/data` | všechna data (havárie, cisterny, výluky s adresami a polygony) |
+| `GET /api/data?compact=1` | **jen pro vlastní web** (obnova mapy); jiným webům a skriptům 404 (ADR 0023) |
 | `GET /api/search?q=…` | našeptávač pražských adres |
 | `GET /api/health` | stav a latence zdrojů, odběry, poslední cron |
 | `POST /mcp` | MCP (Streamable HTTP): `check_address`, `list_water_tankers`, `list_outages` |

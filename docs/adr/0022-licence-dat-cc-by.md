@@ -1,6 +1,6 @@
 # 0022. Licence dat: CC BY 4.0
 
-- Stav: Přijato
+- Stav: **Nahrazeno [ADR 0023](0023-data-jen-pro-web-a-mcp.md)** (týž den – vlastník data nechce rozdávat)
 - Datum: 2026-12-01
 - Autor: vlastník projektu + Claude
 

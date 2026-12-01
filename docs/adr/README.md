@@ -47,4 +47,5 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0019](0019-ai-cteni-popisu.md) | Čtení popisů výpadků Mistral Small 3.1 – ulice z textu, ověřené proti zdroji, AI cron | Přijato |
 | [0020](0020-openrouter-texty.md) | Volitelně placený model pro redakční texty přes OpenRouter (secret + `TEXT_MODEL`), záloha Gemma a šablona | Navrženo |
 | [0021](0021-cloudflare-web-analytics.md) | Měření návštěvnosti: Cloudflare Web Analytics (bez cookies) místo GA4, které bez souhlasu neukazovalo data | Přijato |
-| [0022](0022-licence-dat-cc-by.md) | Licence dat CC BY 4.0 (naše zpracování; údaje od provozovatelů viz /zdroje) | Přijato |
+| [0022](0022-licence-dat-cc-by.md) | Licence dat CC BY 4.0 (naše zpracování; údaje od provozovatelů viz /zdroje) | Nahrazeno 0023 |
+| [0023](0023-data-jen-pro-web-a-mcp.md) | Data jen pro vlastní web a MCP: `/api/data` jen ze stránek webu, bez Dataset, bez licence, `llms.txt` jako rozcestník | Přijato |

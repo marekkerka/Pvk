@@ -19,6 +19,21 @@ test("obsluha webu: stránky a API odpoví bez chyby 500", async () => {
   }
 });
 
+test("/api/data: jen pro vlastní web (ADR 0023)", async () => {
+  const { isOwnSiteRequest } = await import("../src/index.js");
+  const r = (h) => new Request("https://vypadlo.cz/api/data?compact=1", { headers: h });
+  assert.equal(isOwnSiteRequest(r({ "Sec-Fetch-Site": "same-origin" })), true);
+  assert.equal(isOwnSiteRequest(r({ "Sec-Fetch-Site": "cross-site", Referer: "https://vypadlo.cz/" })), false);
+  assert.equal(isOwnSiteRequest(r({ "Sec-Fetch-Site": "none" })), false, "adresa zadaná přímo do prohlížeče");
+  assert.equal(isOwnSiteRequest(r({ Referer: "https://vypadlo.cz/obec/plzen" })), true);
+  assert.equal(isOwnSiteRequest(r({ Origin: "https://example.com" })), false);
+  assert.equal(isOwnSiteRequest(r({})), false, "curl bez hlaviček");
+  const { llmsTxt } = await import("../src/agents.js");
+  const txt = await llmsTxt("https://vypadlo.cz").text();
+  assert.doesNotMatch(txt, /api\/data|openapi|CC BY/);
+  assert.match(txt, /\/mcp/);
+});
+
 test("analytika: GA bez cookies, jen s platným ID", async () => {
   const { analyticsSnippet } = await import("../src/index.js");
   assert.equal(analyticsSnippet({}), "");

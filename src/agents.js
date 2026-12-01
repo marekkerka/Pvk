@@ -151,18 +151,8 @@ export function llmsTxt(origin) {
 
 > Neoficiální služba: aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla v Česku, místa cisteren s pitnou vodou a upozornění do telefonu pro konkrétní adresu. Zdroje: PVK, mapa vodáren skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, VaK Vyškov, Přerov, Náchod, Rychnov, Kroměříž, Mladá Boleslav, Pardubice, Břeclav, Havlíčkův Brod, VODAKVA Karlovy Vary a ŠPVS Šumperk; PREdistribuce (elektřina, Praha), ČEZ Distribuce (elektřina, větší obce v 10 krajích); Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP, ČEZ Teplárenská (teplo). Závazné jsou vždy informace provozovatele.
 
-Pro dotaz „teče voda / jde proud na adrese X?“ použij \`GET ${origin}/api/status?adresa=<Ulice číslo, obec>\` (pole \`vypadek\`, \`planovaneVyluky\` pro vodu, \`ostatniSluzby\` pro teplo a elektřinu).
+Pro dotaz „teče voda / jde proud na adrese X?“ použij MCP server \`${origin}/mcp\` (Model Context Protocol, Streamable HTTP, bezstavový) s nástrojem \`check_address\`; dále \`list_outages\` a \`list_water_tankers\`.
 Časy jsou pražský místní čas ve tvaru \`YYYY-MM-DDTHH:MM\`.
-
-## API
-
-- [Stav adresy](${origin}/api/status?adresa=Belluso%CC%8Cova%2050): výpadek, plánované výluky a nejbližší cisterny pro jednu adresu
-- [Všechna data](${origin}/api/data): havárie (pvk.cz), cisterny se souřadnicemi, výluky s dotčenými adresami a polygony (JSON)
-- [Hledání adres](${origin}/api/search?q=Bellušova): našeptávač pražských adres se souřadnicemi
-- [Statistiky](${origin}/api/stats?dni=90): kde a kdy bývají výpadky (městské části, ulice, hodiny, dny v týdnu); \`dni\` = 7, 30, 90, 365 nebo 3650
-- [OpenAPI](${origin}/openapi.json): strojový popis API
-- Licence dat: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – při převzetí uveďte zdroj „vypadlo.cz“ s odkazem; údaje pocházejí od provozovatelů ([zdroje](${origin}/zdroje))
-- [MCP server](${origin}/mcp): Model Context Protocol, specifikace 2026-07-28 (Streamable HTTP, bezstavový; podporuje i initialize pro klienty 2025-xx), nástroje \`check_address\`, \`list_water_tankers\`, \`list_outages\`
 
 ## Stránky
 
@@ -194,7 +184,6 @@ export function openApi(origin) {
     info: {
       title: "vypadlo.cz API",
       version: VERSION,
-      license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
       description:
         "Neoficiální API s výpadky vody a cisternami v Česku (data z PVK a z mapy Veolie, adresy z RÚIAN). Časy jsou pražský místní čas YYYY-MM-DDTHH:MM.",
     },
@@ -208,13 +197,6 @@ export function openApi(origin) {
             { name: "adresa", in: "query", required: true, schema: { type: "string" }, example: "Bellušova 50" },
           ],
           responses: { 200: { description: "Stav adresy" }, 404: { description: "Adresa nenalezena" } },
-        },
-      },
-      "/api/data": {
-        get: {
-          operationId: "getAllData",
-          summary: "Všechny aktuální havárie, cisterny a výluky.",
-          responses: { 200: { description: "Data" } },
         },
       },
       "/api/search": {

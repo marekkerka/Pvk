@@ -106,7 +106,7 @@
 &lt;details&gt;&lt;summary&gt;How do I get water or power outage alerts on my phone?&lt;/summary&gt;&lt;p&gt;After entering your address, tap “Alert me” and allow notifications in your browser – no sign-up, no e-mail. On iPhone, add the site to your Home Screen first. You get a message when a water, power or heating outage starts at your address, when the estimated end changes, when a tanker arrives nearby, when a shutdown is announced (with a reminder the evening before) and when the service is back.&lt;/p&gt;&lt;/details&gt;
 &lt;details&gt;&lt;summary&gt;Where does the data come from and how fresh is it?&lt;/summary&gt;&lt;p&gt;From public lists of water companies (PVK, Veolia, SčVK, BVK, OVAK, SmVaK, VAS, Vodárna Plzeň), the power distributors PREdistribuce and ČEZ Distribuce and heating companies (Veolia Energie, Plzeňská teplárenská, Teplárny Brno, EOP). We check them continuously – PVK every two minutes, others every 6 to 30 minutes. The operator&#x27;s information is always authoritative.&lt;/p&gt;&lt;/details&gt;
 &lt;details&gt;&lt;summary&gt;Where in Prague does the water fail most often?&lt;/summary&gt;&lt;p&gt;We keep a history of incidents and shutdowns. The &lt;a href=&quot;/en/statistics&quot;&gt;Statistics&lt;/a&gt; page shows a map and breakdowns by district, street, time of day and weekday.&lt;/p&gt;&lt;/details&gt;
-&lt;details&gt;&lt;summary&gt;Can I use the data in an app or an AI assistant?&lt;/summary&gt;&lt;p&gt;Yes: &lt;a href=&quot;/api/status?adresa=Bellu%C5%A1ova%2050&quot;&gt;JSON API&lt;/a&gt;, &lt;a href=&quot;/openapi.json&quot;&gt;OpenAPI&lt;/a&gt;, &lt;a href=&quot;/llms.txt&quot;&gt;llms.txt&lt;/a&gt; and an MCP server at &lt;code&gt;/mcp&lt;/code&gt;.&lt;/p&gt;&lt;/details&gt;">
+&lt;details&gt;&lt;summary&gt;Can I use the data in an app or an AI assistant?&lt;/summary&gt;&lt;p&gt;AI assistants can use the MCP server at &lt;code&gt;/mcp&lt;/code&gt; (address status, outages, tankers). We do not offer bulk data downloads.&lt;/p&gt;&lt;/details&gt;">
       <h2>Jak to funguje</h2>
       <details><summary>Neteče mi voda, co mám dělat?</summary>
         <p>Zadejte svou adresu. Pokud vodárna hlásí havárii nebo odstávku, uvidíte předpokládaný konec a nejbližší cisternu s pitnou vodou.
@@ -120,8 +120,7 @@
         <p>Havárie a výluky průběžně ukládáme. Na stránce <a href="/statistiky">Statistiky</a> je mapa a přehled podle městských částí,
         ulic, denní doby a dnů v týdnu.</p></details>
       <details><summary>Mohu data použít v aplikaci nebo AI asistentovi?</summary>
-        <p>Ano: <a href="/api/status?adresa=Bellu%C5%A1ova%2050">JSON API</a>, <a href="/openapi.json">OpenAPI</a>,
-        <a href="/llms.txt">llms.txt</a> a MCP server na adrese <code>/mcp</code>.</p></details>
+        <p>Pro AI asistenty je k dispozici MCP server na adrese <code>/mcp</code> (stav adresy, výpadky, cisterny). Hromadné stahování dat nenabízíme.</p></details>
     </section>
     </div>
   </main>

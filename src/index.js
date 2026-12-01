@@ -43,6 +43,23 @@ function json(body, { status = 200, maxAge = 30, headers = {}, slim = false } = 
   });
 }
 
+/**
+ * Data pro vlastní web (ADR 0023): /api/data není veřejné API – odpoví jen stránkám z téhož webu
+ * (prohlížeč posílá Sec-Fetch-Site, starší Origin/Referer). Cizí weby a skripty dostanou 404.
+ * Odhodlaného scrapera to nezastaví (data jsou i v HTML), jen přestáváme data rozdávat.
+ */
+export function isOwnSiteRequest(request) {
+  const own = new URL(request.url).origin;
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site) return site === "same-origin";
+  const from = request.headers.get("Origin") || request.headers.get("Referer");
+  try {
+    return Boolean(from) && new URL(from).origin === own;
+  } catch {
+    return false;
+  }
+}
+
 function notFound(env, url) {
   return env.ASSETS.fetch(new Request(new URL("/404.html", url))).then(
     (page) => new Response(page.body, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" } }),
@@ -172,15 +189,14 @@ async function route(request, env, ctx) {
   const path = url.pathname;
   const origin = siteOrigin(env, url);
 
+  // data pro vlastní web (obnova mapy a seznamů každou minutu) – ne veřejné API (ADR 0023)
   if (path === "/api/data") {
+    if (url.searchParams.get("compact") !== "1" || !isOwnSiteRequest(request)) return json({ error: "Not found" }, { status: 404, maxAge: 300 });
     const raw = await getData();
     const { data } = await dataWithLinks(env, raw);
-    return json(url.searchParams.get("compact") === "1" ? compactForClient(data) : data, {
-      maxAge: 30,
-      slim: true,
-      // licence dat CC BY 4.0 (ADR 0022) – v hlavičce, tvar JSON se nemění
-      headers: { "Server-Timing": serverTiming(raw), Link: '<https://creativecommons.org/licenses/by/4.0/>; rel="license"' },
-    });
+    const res = json(compactForClient(data), { slim: true, headers: { "Server-Timing": serverTiming(raw), "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex" } });
+    res.headers.delete("Access-Control-Allow-Origin");
+    return res;
   }
 
   if (path === "/api/search") {

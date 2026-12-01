@@ -132,24 +132,6 @@ function jsonLd(origin, data) {
       inLanguage: "cs",
       description: "Neoficiální přehled havárií, odstávek vody a cisteren s pitnou vodou v Česku s upozorněním do telefonu.",
     },
-    {
-      "@type": "Dataset",
-      name: "Aktuální výpadky vody, elektřiny a tepla v Česku",
-      description: "Probíhající a plánované výpadky dodávky pitné vody, elektřiny a tepla z veřejných dat provozovatelů a místa náhradního zásobování (cisterny).",
-      url: `${origin}/`,
-      isAccessibleForFree: true,
-      inLanguage: "cs",
-      dateModified: data.generatedAt,
-      creator: { "@type": "Organization", name: "vypadlo.cz", url: `${origin}/` },
-      // Google pro Dataset vyžaduje typ Place (Country hlásil „Invalid object type“)
-      spatialCoverage: { "@type": "Place", name: "Česko" },
-      distribution: [
-        { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${origin}/api/data` },
-      ],
-      // licence našeho zpracování (ADR 0022); údaje samotné pocházejí od provozovatelů (/zdroje)
-      license: "https://creativecommons.org/licenses/by/4.0/",
-      isBasedOn: ["https://www.pvk.cz/aktuality/havarie/", "https://mapy.veoliavoda.cz/udalosti/", `${origin}/zdroje`],
-    },
   ];
   return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
 }
@@ -199,7 +181,6 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<link rel="alternate" type="text/plain" href="/llms.txt" title="Popis pro AI agenty" />`,
     `<link rel="alternate" type="application/atom+xml" href="${lang === "en" ? "/en/feed.xml" : "/feed.xml"}" title="${lang === "en" ? "New outages" : "Nové výpadky"}" />`,
-    `<link rel="alternate" type="application/json" href="/api/data" title="Aktuální data (JSON)" />`,
   ];
   if (data) head.push(`<script type="application/ld+json">${jsonLd(origin, data)}</script>`);
   // data jako JSON (JSON.parse je u velkých dat rychlejší než parsování JS literálu – méně blokuje hlavní vlákno)
@@ -251,7 +232,7 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
 
 export function robotsTxt(origin) {
   return new Response(
-    `User-agent: *\nAllow: /\nDisallow: /api/confirm\nDisallow: /api/unsubscribe\nDisallow: /api/subscribe\n\nSitemap: ${origin}/sitemap.xml\n`,
+    `User-agent: *\nAllow: /\nDisallow: /api/confirm\nDisallow: /api/unsubscribe\nDisallow: /api/subscribe\nDisallow: /api/data\n\nSitemap: ${origin}/sitemap.xml\n`,
     { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } },
   );
 }
