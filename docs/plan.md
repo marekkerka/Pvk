@@ -30,7 +30,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
 - [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – zpráva o odložení
   nezruší odstávku, ulice z textu; Náchod „může dojít“ (produktové rozhodnutí: možné omezení?);
-  PRE řádky bez č. p. bez ulice; VAS bod 25 km od obce (Trivium, Znojmo) – kontrola vzdálenosti od obce;
+  PRE řádky bez č. p. bez ulice; VAS bod 25 km od obce – po opravě geokódování (1. 12.) ověřit, zda ještě nastává;
   PVK: konec z upřesnění („předpoklad do 16:00“) u událostí mapy bez konce; místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
 - [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
@@ -56,6 +56,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Geokódování: ČÚZK vrací na „Kladno“, „Znojmo“ nejdřív těžiště okresu/ORP/POÚ (6 až desítky km od obce) – vyřazeno, staré polohy se přepočítají (`geoV`)
 - [x] 1. 12. Teplo Plzeň a Brno: samotné číslo v adrese je č. o. (ověřeno v RÚIAN: Lábkova 16 = 921/16), párování upozornění podle č. o. a ulice
 - [x] 1. 12. ČEZ č. ev. (chaty) v adresách a párování; adresa „č.ev. 211“ se už nepáruje s č. p. 211; přehledy bez zdvojené první věty pod AI úvodem
 - [x] 1. 12. Data jen pro vlastní web a MCP (ADR 0023): `/api/data` jen ze stránek webu (jinak 404), bez Dataset a licence, `llms.txt` bez REST API

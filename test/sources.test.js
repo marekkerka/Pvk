@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseVecr, parseHouse, isDue, loadSources, SOURCES, locateAddresses } from "../src/sources.js";
+import { parseVecr, parseHouse, isDue, loadSources, SOURCES, locateAddresses, locateByQuery } from "../src/sources.js";
 import { collectOutages } from "../src/outages.js";
 
 const VECR = {
@@ -464,4 +464,31 @@ test("teplo Plzeň a Brno: samotné číslo je č. o. (Lábkova 16 = Lábkova 92
   const sub = (plna) => ({ nazev: plna.split(",")[0], plna, lat: 49.74, lon: 13.35 });
   assert.equal(hitsOutage(o, sub("Lábkova 921/16, Skvrňany, 31800 Plzeň")), true);
   assert.equal(hitsOutage(o, sub("Lábkova 16/3, Skvrňany, 31800 Plzeň")), false); // č. p. 16 je jiný dům
+});
+
+test("geokódování: těžiště okresu/ORP se nebere, staré polohy se spočítají znovu", async () => {
+  const orig = globalThis.fetch;
+  let asked = 0;
+  globalThis.fetch = async () => {
+    asked++;
+    return new Response(
+      JSON.stringify({
+        candidates: [
+          { score: 100, attributes: { Type: "Okres" }, location: { x: 14.082, y: 50.2 } },
+          { score: 100, attributes: { Type: "ObecSRozsirenouPusobnosti" }, location: { x: 14.078, y: 50.13 } },
+          { score: 100, attributes: { Type: "Obec" }, location: { x: 14.111, y: 50.149 } },
+        ],
+      }),
+    );
+  };
+  try {
+    const mk = () => [{ uid: "x:1", obec: "Kladno", geoQuery: "Kladno", streets: [], geoNear: [50.1, 14.1] }];
+    const old = [{ uid: "x:1", geoQuery: "Kladno", lat: 50.2, lon: 14.082 }]; // poloha okresu z dřívější verze
+    const [o] = await locateByQuery(mk(), old, 5);
+    assert.deepEqual([o.lat, o.lon, asked], [50.149, 14.111, 1]);
+    const [o2] = await locateByQuery(mk(), [o], 5);
+    assert.deepEqual([o2.lat, asked], [50.149, 1]); // nová verze se už nepočítá znovu
+  } finally {
+    globalThis.fetch = orig;
+  }
 });

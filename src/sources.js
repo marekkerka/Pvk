@@ -237,12 +237,18 @@ const takeGeo = (geo) => !geo || geo.left-- > 0;
 
 const GEOCODE = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Vyhledavaci_sluzba_nad_daty_RUIAN/MapServer/exts/GeocodeSOE/findAddressCandidates";
 
+/**
+ * Kandidáti geokodéru ČÚZK se skóre ≥ 90 bez správních obvodů: na „Znojmo“, „Kladno“ vrací jako první
+ * těžiště okresu, ORP a POÚ (u Kladna 6 km od obce, u menších obcí až desítky km) – ty nechceme.
+ */
+const ADMIN_AREA = /^(Okres|ObecSRozsirenouPusobnosti|ObecSPoverenymObecnimUradem|Vusc|Kraj|Region|RegionSoudrznosti|Stat)$/;
+export const placeCandidates = (r) => (r?.candidates || []).filter((x) => x.score >= 90 && !ADMIN_AREA.test(x.attributes?.Type || ""));
+
 /** Poloha adresy z RÚIAN (volný text) -> {lat, lon} | null. */
 export async function geocodeText(text) {
-  const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: "1" });
-  const r = await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 });
-  const c = (r.candidates || [])[0];
-  return c && c.score >= 90 ? { lat: c.location.y, lon: c.location.x } : null;
+  const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: "8" });
+  const c = placeCandidates(await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 }))[0];
+  return c ? { lat: c.location.y, lon: c.location.x } : null;
 }
 
 /**
@@ -667,9 +673,8 @@ export function parseSmvak(troublesHtml, plannedHtml) {
 
 /** Poloha z RÚIAN: kandidát nejblíž zadanému bodu (rozliší stejnojmenné obce). */
 export async function geocodeNear(text, near) {
-  const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: "5" });
-  const r = await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 });
-  const c = (r.candidates || []).filter((x) => x.score >= 90);
+  const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: "8" });
+  const c = placeCandidates(await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 }));
   if (!c.length) return null;
   const d = (x) => (x.location.y - near[0]) ** 2 + ((x.location.x - near[1]) * 0.65) ** 2;
   const best = c.sort((a, b) => d(a) - d(b))[0];
@@ -677,13 +682,16 @@ export async function geocodeNear(text, near) {
 }
 
 /** Doplní polohu podle o.geoQuery (paměť z minulého stavu, rozpočet dotazů). */
+// verze geokódování: polohy z dřívější verze (těžiště okresu/ORP místo obce) se spočítají znovu
+const GEO_V = 2;
 export async function locateByQuery(outages, prevList, budget = 12, geo = null) {
-  const known = new Map((prevList || []).filter((o) => typeof o.lat === "number" || o.geoMiss).map((o) => [o.uid, o]));
+  const known = new Map((prevList || []).filter((o) => (typeof o.lat === "number" || o.geoMiss) && o.geoV === GEO_V).map((o) => [o.uid, o]));
   for (const o of outages) {
     const k = known.get(o.uid);
     if (k && k.geoQuery === o.geoQuery) {
       if (k.geoMiss) o.geoMiss = true;
       else [o.lat, o.lon, o.geoCoarse] = [k.lat, k.lon, k.geoCoarse];
+      o.geoV = GEO_V;
       continue;
     }
     if (!o.geoQuery || budget-- <= 0 || !takeGeo(geo)) continue;
@@ -699,6 +707,7 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
       }
       if (g) [o.lat, o.lon, o.geoCoarse] = [g.lat, g.lon, coarse || undefined];
       else o.geoMiss = true;
+      o.geoV = GEO_V;
     } catch {
       /* příště */
     }
