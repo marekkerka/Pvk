@@ -18,6 +18,9 @@ export const PROBES = [
   { key: "vakbr", name: "VaK Bruntál", url: "https://vakbruntal.cz/prehled-odstavek-a-poruch/", empty: /nejsou evidovány žádné/i },
   { key: "vakjno", name: "VAK Jablonné nad Orlicí", url: "https://www.vak.cz/havarie-a-odstavky", empty: /počet nahlášených[^0-9]{0,120}:\s*0(?!\d)/i },
   { key: "vakvs", name: "VaK Vsetín", url: "https://www.vakvs.cz/poruchy-a-odstavky?ajax=1", empty: /"list":\[\],"feed":\[\]/, accept: "application/json", headers: true },
+  // EG.D: ze sandboxu 403 na všechno (Azure Application Gateway, i robots.txt) – zjistit, jestli je web
+  // dostupný aspoň ze sítě Cloudflare; empty nikdy neplatí, takže se uloží první vzorek (struktura stránky)
+  { key: "egd", name: "EG.D odstávky elektřiny", url: "https://www.egd.cz/odstavky-elektrina", empty: /(?!)/ },
   { key: "vakhod", name: "VaK Hodonín", url: "https://www.vak-hod.cz/pro-zakazniky/poruchy-odstavky", empty: /nejsou žádné poruchy a odstávky/i },
 ];
 

@@ -195,3 +195,17 @@ function findStreet(x) {
   }
   return null;
 }
+
+test("ČEZ: všechny obce území (ADR 0024) se vystřídají, na běh 3 ORP + 8 dalších", async () => {
+  const { CEZ_TOWNS_ALL } = await import("../src/cez-towns-all.js");
+  const { CEZ_ALL_PER_RUN } = await import("../src/cez.js");
+  assert.ok(CEZ_TOWNS_ALL.length > 4000);
+  const seen = new Set();
+  const rounds = Math.ceil(CEZ_TOWNS_ALL.length / CEZ_ALL_PER_RUN);
+  for (let i = 0; i < rounds; i++) for (const t of cezTownsDue(i * 120000, CEZ_ALL_PER_RUN, CEZ_TOWNS_ALL)) seen.add(t[0]);
+  assert.equal(seen.size, CEZ_TOWNS_ALL.length);
+  assert.ok((rounds * 2) / 60 < 18, "celé kolo do 18 h");
+  const asked = [];
+  await loadCezTowns({ now: 0, fetcher: async (u) => (asked.push(u), { outages: [], outages_in_town: [] }) });
+  assert.equal(asked.length, 3 + CEZ_ALL_PER_RUN);
+});

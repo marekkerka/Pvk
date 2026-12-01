@@ -87,8 +87,10 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 | Teplárna České Budějovice | ČB | `teplarna-cb.cz/omezeni-dodavek/` | PDF vývěsky | ⚠️ | M |
 | PTAS aktuality | Praha | `ptas.cz/aktuality/` | články (kryje Veolia Energie) | ✅ | – |
 
+**ČEZ (1. 12.):** všechny obce území – 152 ORP po 3 na běh + 4 104 dalších po 8 na běh (ADR 0024). bezstavy.cz přesměrovává na `cezdistribuce.cz/nejde-mi-elektrina` s reCAPTCHA (nepoužíváme), rozhraní widgetu po obcích funguje dál.
+
 **Hlídání prázdných zdrojů** (`src/probes.js`, od 1. 12.): Teplárna Liberec, SETEP, Energetika Třinec, Teplárna
-Strakonice, VaK Bruntál, VAK Jablonné, VaK Vsetín a VaK Hodonín – AI cron stáhne každý jednou za 6 h a změněnou
+Strakonice, VaK Bruntál, VAK Jablonné, VaK Vsetín, VaK Hodonín a EG.D (dostupnost ze sítě Cloudflare) – AI cron stáhne každý jednou za 6 h a změněnou
 stránku uloží do D1 `meta` (`probe:<key>`, první neprázdná `probe:<key>:prvni`, v logu `probe … empty:false`).
 Podle vzorku pak napsat parser.
 

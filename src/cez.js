@@ -7,17 +7,20 @@
 import { fetchJson } from "./http.js";
 import { pragueNow } from "./wfs.js";
 import { CEZ_TOWNS } from "./cez-towns.js";
+import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
 import { fullAddressNear } from "./ruian.js";
 
 export const CEZ_API = "https://api.bezstavy.cz/cezd/api/inspecttown/";
 export const CEZ_PLANNED_WEB = "https://www.cezdistribuce.cz/cs/pro-zakazniky/potrebuji-vyresit/stavajici-pripojeni/overeni-planovane-odstavky";
 export const CEZ_FAULT_WEB = "https://www.cezdistribuce.cz/nejde-mi-elektrina";
-/** Obcí na jeden běh cronu (limit 50 požadavků ven a ohleduplnost ke zdroji). */
+/** Obcí s rozšířenou působností na jeden běh cronu (limit 50 požadavků ven a ohleduplnost ke zdroji). */
 export const CEZ_PER_RUN = 3;
+/** Ostatních obcí území ČEZ na jeden běh (ADR 0024: vlastník povolil víc dotazů) – 4 104 obcí za ~17 h. */
+export const CEZ_ALL_PER_RUN = 8;
 /** Plánovaná vypnutí bereme jen na pár dní dopředu (velikost dat úvodní stránky a snapshotu). */
 export const CEZ_AHEAD_H = 72;
 
-const TOWN_BY_CODE = new Map(CEZ_TOWNS.map((t) => [t[0], t]));
+const TOWN_BY_CODE = new Map([...CEZ_TOWNS, ...CEZ_TOWNS_ALL].map((t) => [t[0], t]));
 
 /** Které obce jsou na řadě v tomto běhu (podle času, bez uloženého stavu). */
 export function cezTownsDue(now = Date.now(), perRun = CEZ_PER_RUN, towns = CEZ_TOWNS) {
@@ -123,27 +126,30 @@ export function inCezWindow(o, now = new Date()) {
  * Stáhne obce na řadě a sloučí je s minulým stavem: výpadky dotazovaných obcí se nahradí čerstvými,
  * ostatní zůstanou (refreshStatus v registru zdrojů je přepne na „probíhá“ a skončené zahodí).
  */
-export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], towns = [...cezTownsDue(now), ...cezExtraDue(extra, now)], fetcher = fetchJson } = {}) {
+export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], towns = [...cezTownsDue(now), ...cezTownsDue(now, CEZ_ALL_PER_RUN, CEZ_TOWNS_ALL), ...cezExtraDue(extra, now)], fetcher = fetchJson } = {}) {
   const nowLocal = pragueNow(new Date(now));
   towns = [...new Map(towns.map((t) => [t[0], t])).values()]; // hlídaná obec může být na řadě i v základní obměně
   const fresh = [];
   const refreshed = new Set();
   let errors = 0;
-  for (const [code] of towns) {
-    try {
-      const json = await fetcher(CEZ_API + code, { timeoutMs: 10000 });
-      const list = parseCez(json, code, nowLocal);
-      const ex = extra.find((t) => t[0] === code);
-      if (ex) for (const o of list) if (!o.geoNear) o.geoNear = [ex[2], ex[3]];
-      fresh.push(...list);
-      refreshed.add(code);
-    } catch {
-      errors++; // obec zkusíme v dalším kole
-    }
-  }
+  // souběžně (13 obcí na běh) – postupně by to trvalo několik sekund
+  await Promise.all(
+    towns.map(async ([code]) => {
+      try {
+        const json = await fetcher(CEZ_API + code, { timeoutMs: 10000 });
+        const list = parseCez(json, code, nowLocal);
+        const ex = extra.find((t) => t[0] === code);
+        if (ex) for (const o of list) if (!o.geoNear) o.geoNear = [ex[2], ex[3]];
+        fresh.push(...list);
+        refreshed.add(code);
+      } catch {
+        errors++; // obec zkusíme v dalším kole
+      }
+    }),
+  );
   if (errors && !refreshed.size) throw new Error(`ČEZ: nepodařilo se načíst ${errors} obce`);
   const byUid = new Map();
-  const known = new Set([...CEZ_TOWNS.map((t) => t[0]), ...extra.map((t) => t[0])]);
+  const known = new Set([...TOWN_BY_CODE.keys(), ...extra.map((t) => t[0])]);
   const oldFault = pragueNow(new Date(now - 6 * 3600 * 1000)); // porucha po odhadu konce nejvýš 6 h
   for (const o of prev || []) {
     if (refreshed.has(o.qt)) continue;

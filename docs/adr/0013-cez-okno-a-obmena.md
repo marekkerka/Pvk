@@ -1,6 +1,6 @@
 # 0013. ČEZ: obměna obcí, okno 72 h a úsporný tvar adres
 
-- Stav: Přijato
+- Stav: Přijato, seznam obcí nahrazen [ADR 0024](0024-cez-vsechny-obce.md)
 - Datum: 2026-11-30
 
 ## Kontext

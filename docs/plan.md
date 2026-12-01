@@ -55,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. ČEZ: všechny obce území (4 256), 8 obcí navíc na běh, kolo ~17 h (ADR 0024, vlastník povolil víc dotazů); EG.D: web z IP sandboxu vrací 403 všude (i robots.txt) – přidán do hlídání z Workeru
 - [x] 1. 12. Limity (GraphQL, 29. 11.–1. 12.): D1 čtení 1,3 mil./den (limit 5 mil.), zápis 19–31 tis./den (100 tis.), požadavky ~6–9 tis./den (100 tis.), KV zápisy ~3/den. 11× 503 `exceededResources` na `/api/data` (14:46–14:52) – hotový JSON se teď skládá jednou na stav dat
 - [x] 1. 12. Články výpadků: NewsArticle doplněn o `temporalCoverage` (doba výpadku) a `about`; `Event` záměrně ne (Google ho bere jen pro akce s účastí – riziko ručního zásahu), `SpecialAnnouncement` Google už nezobrazuje
 - [x] 1. 12. „Možné omezení“ (Náchod „může dojít“, nižší tlak; AI `mozne_omezeni`): na mapě a v seznamu, na kartě adresy mezi „v okolí“, bez push upozornění (článek zatím píše jako přerušení – sloupec v D1 chybí)
