@@ -17,12 +17,12 @@ tu nepoužíváme (ADR 0002). Rozhraní widgetu po obcích dál funguje bez ní.
 
 - `src/cez-towns-all.js`: všech 4 104 dalších obcí v okresech ČEZ (`CEZ_OKRESY`) z RÚIAN (kód, název, střed).
 - Na každý běh hlavního cronu (2 min): 3 obce ORP (kolo ~1,7 h, beze změny) + **8 dalších obcí** (kolo ~17 h)
-  + obce hlídaných adres (beze změny). Dotazy souběžně, 11–13 požadavků na běh.
+  + obce hlídaných adres (beze změny). Dotazy **postupně** (API má omezení rychlosti – nginx 429 při dávce), 11–13 požadavků na běh, ~4 s.
 - Okno 72 h, rozdělení výpadku po obcích a uchování výpadků neobnovených obcí jako dosud (ADR 0013).
 
 ## Důsledky
 
-Pokrytí ČEZ ze 152 na ~4 250 obcí. Plánovaná vypnutí v malé obci se objeví nejpozději ~17 h po zveřejnění
+Pokrytí ČEZ ze 152 na ~4 250 obcí; ve vzorku 48 malých obcí mělo výpadek 7. Plánovaná vypnutí v malé obci se objeví nejpozději ~17 h po zveřejnění
 (okno 72 h je pořád delší), porucha v obci bez hlídané adresy může mít zpoždění až ~17 h – hlídané adresy
 mají dál obměnu ~16 min. ~8 600 dotazů denně na bezstavy.cz (dřív ~2 200). Víc výpadků = větší data pro
 web; sledovat velikost `/api/data` a CPU cronu. Kdyby ČEZ widget omezil, vrátit `CEZ_ALL_PER_RUN` na 0.

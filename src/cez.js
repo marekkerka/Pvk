@@ -132,21 +132,19 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
   const fresh = [];
   const refreshed = new Set();
   let errors = 0;
-  // souběžně (13 obcí na běh) – postupně by to trvalo několik sekund
-  await Promise.all(
-    towns.map(async ([code]) => {
-      try {
-        const json = await fetcher(CEZ_API + code, { timeoutMs: 10000 });
-        const list = parseCez(json, code, nowLocal);
-        const ex = extra.find((t) => t[0] === code);
-        if (ex) for (const o of list) if (!o.geoNear) o.geoNear = [ex[2], ex[3]];
-        fresh.push(...list);
-        refreshed.add(code);
-      } catch {
-        errors++; // obec zkusíme v dalším kole
-      }
-    }),
-  );
+  // postupně: api.bezstavy.cz má omezení rychlosti (nginx 429 při dávce souběžných dotazů, ověřeno 1. 12.)
+  for (const [code] of towns) {
+    try {
+      const json = await fetcher(CEZ_API + code, { timeoutMs: 10000 });
+      const list = parseCez(json, code, nowLocal);
+      const ex = extra.find((t) => t[0] === code);
+      if (ex) for (const o of list) if (!o.geoNear) o.geoNear = [ex[2], ex[3]];
+      fresh.push(...list);
+      refreshed.add(code);
+    } catch {
+      errors++; // obec zkusíme v dalším kole
+    }
+  }
   if (errors && !refreshed.size) throw new Error(`ČEZ: nepodařilo se načíst ${errors} obce`);
   const byUid = new Map();
   const known = new Set([...TOWN_BY_CODE.keys(), ...extra.map((t) => t[0])]);
