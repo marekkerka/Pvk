@@ -35,7 +35,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
 - [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) a Hodonín – ověřeno 30. 11. 23:30 a 1. 12. 10:40 prázdné (další kontrola 3. 12.), zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
 - [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.); zkusit úřední desky obcí (OFN open data) jako částečný zdroj
-- [ ] Teplo: další teplárny (Olomouc mimo Veolii, Liberec, Zlín…)
+- [ ] Teplo: Jihlavské kotelny (RSS, úroveň ulice) a Teplárna Otrokovice (jen termín a oblast – text má kontakty zaměstnanců); prázdné, ověřit později: Teplárna Liberec, SETEP, Energetika Třinec, TEPO Kladno; voda: VaK Bruntál, VAK Jablonné (průzkum 1. 12. v zdroje.md)
 
 ### Web a UX (zbytek z kontroly 30. 11.)
 
@@ -55,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Nový zdroj DISTEP (Frýdek-Místek): teplo, teplá a pitná voda po domech s č. p. (WordPress REST)
 - [x] 1. 12. Rychnov: zpráva o odložení/zrušení vyřadí původní odstávku (stejná obec a den); PRE bez adres prověřeno (jen parcely a rozvaděče – ulici záměrně nepárujeme)
 - [x] 1. 12. Havárie PVK bez konce v mapě: předpokládaný konec z upřesnění („předpoklad do 15:00“, „Do 2. 12. 2026, 15:00“)
 - [x] 1. 12. Geokódování: ČÚZK vrací na „Kladno“, „Znojmo“ nejdřív těžiště okresu/ORP/POÚ (6 až desítky km od obce) – vyřazeno, staré polohy se přepočítají (`geoV`)

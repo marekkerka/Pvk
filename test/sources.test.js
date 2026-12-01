@@ -521,3 +521,28 @@ test("Rychnov: zpráva o odložení zruší původní odstávku ve stejné obci 
   assert.equal(parseRychnov(orig + other, "2026-11-24T00:00").length, 2);
   assert.deepEqual(parseRychnov(orig + other + off, "2026-11-24T00:00").map((o) => o.start.slice(0, 10)), ["2026-11-27"]);
 });
+
+test("DISTEP: oznámení s adresami -> teplo a voda, č. p., cisterna; bez adres vynechá", async () => {
+  const { parseDistep } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const posts = JSON.parse(readFileSync(new URL("./fixtures/distep.json", import.meta.url), "utf8"));
+  const out = parseDistep(posts, "2026-11-01T00:00");
+  const by = Object.fromEntries(out.map((o) => [o.uid.replace(/^distep:\d+:/, "") + ":" + o.start.slice(0, 10), o]));
+  const heat = by["teplo:2026-11-12"];
+  assert.equal(heat.start, "2026-11-12T07:00");
+  assert.equal(heat.endEst, "2026-11-12T19:00");
+  assert.equal(heat.subUtility, "teplo");
+  assert.equal(heat.obec, "Frýdek-Místek");
+  assert.equal(heat.castObce, "Frýdek");
+  assert.deepEqual(heat.addresses[0], { t: "Sadová 2379", s: "Sadová", cp: "2379", co: null });
+  assert.ok(heat.addresses.some((a) => a.s === "tř. T. G. Masaryka"));
+  const water = by["voda:2026-11-16"];
+  assert.equal(water.relief?.nahradniZasobovani, true);
+  assert.ok(water.addresses.some((a) => a.t === "Nad Stadionem 128"));
+  const hot = by["teplo:2026-11-16"]; // „PITNÉ A TEPLÉ VODY“ – teplá voda
+  assert.equal(hot.subUtility, "tepla-voda");
+  assert.ok(hot.addresses.some((a) => a.t === "El. Krásnohorské 139"));
+  assert.ok(!hot.addresses.some((a) => a.t === "Nad Stadionem 128")); // jen pitná voda
+  assert.ok(!out.some((o) => o.start.startsWith("2026-07"))); // celé město bez adres
+  assert.equal(parseDistep(posts, "2026-12-01T00:00").length, 0); // proběhlé
+});

@@ -1637,6 +1637,83 @@ export async function loadBv(ctx = {}) {
   return locateByQuery(parseBv(await fetchJson(BV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.bv, 4, ctx.geo);
 }
 
+// DISTEP (Frýdek-Místek): teplo, teplá a pitná voda v domech na vlastních rozvodech. WordPress REST,
+// oznámení „OZNÁMENÍ o přerušení dodávky …“: termín v prvním odstavci, nadpisy „… pro objekty:“ a pod nimi
+// adresy „Sadová 2379, Frýdek, 738 01 Frýdek-Místek“ (č. p. ověřeno v RÚIAN). Oznámení bez adres (celé
+// město – dubluje Veolia Energie) vynecháváme, ať se neupozorňuje celé město.
+export const DISTEP_URL = "https://www.distep.cz/wp-json/wp/v2/posts?per_page=10&_fields=id,date,link,title,content";
+export function parseDistep(posts, nowLocal) {
+  const out = [];
+  const pad = (n) => String(n).padStart(2, "0");
+  for (const p of Array.isArray(posts) ? posts : []) {
+    const title = decode(p.title?.rendered || "");
+    if (!/přerušení|odstávk/i.test(title)) continue;
+    // řádky z HTML (decode slučuje bílé znaky, proto po řádcích)
+    const raw = String(p.content?.rendered || "").replace(/<\/(p|h\d|tr|td|li|div)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").split(/\n/).map((l) => decode(l)).filter(Boolean);
+    const text = raw.join(" ");
+    const one = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}),?\s*od\s+(\d{1,2}):(\d{2})\s*do\s+(\d{1,2}):(\d{2})/i.exec(text);
+    const span = /od\s+\D{0,12}(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\s+do\s+\D{0,12}(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/i.exec(text);
+    let start, end;
+    if (one) [start, end] = [`${one[3]}-${pad(one[2])}-${pad(one[1])}T${pad(one[4])}:${one[5]}`, `${one[3]}-${pad(one[2])}-${pad(one[1])}T${pad(one[6])}:${one[7]}`];
+    else if (span) [start, end] = [`${span[3]}-${pad(span[2])}-${pad(span[1])}T00:00`, `${span[6]}-${pad(span[5])}-${pad(span[4])}T23:59`];
+    else continue;
+    if (end <= nowLocal) continue;
+    const groups = { teplo: new Map(), voda: new Map() };
+    let heatOnly = true; // jen teplá voda (bez vytápění)?
+    let cur = null;
+    for (const l of raw) {
+      if (/pro\s+objekty\s*:?\s*$/i.test(l)) {
+        const water = /PITN/i.test(l);
+        const hot = /TEPL[ÉE]\s+VOD/i.test(l) || /teplé vody/i.test(l);
+        const heat = /vytápění|tepla/i.test(l);
+        cur = { voda: water, teplo: hot || heat };
+        if (heat) heatOnly = false;
+        continue;
+      }
+      const a = /^(.+?)\s+(\d+[a-z]?),\s*([^,]+),\s*\d{3}\s?\d{2}\s+(.+)$/.exec(l);
+      if (!a || !cur) continue;
+      const addr = { t: `${a[1]} ${a[2]}`, s: a[1], cp: a[2], co: null, c: a[3] !== a[4] ? a[3] : undefined, obec: a[4] };
+      for (const u of ["teplo", "voda"]) if (cur[u]) groups[u].set(addr.t, addr);
+    }
+    const intro = (raw.find((l) => /\d{4}/.test(l)) || "").slice(0, 300);
+    for (const [utility, map] of Object.entries(groups)) {
+      const addresses = [...map.values()];
+      if (!addresses.length) continue;
+      const obec = addresses[0].obec;
+      const parts = [...new Set(addresses.map((a) => a.c).filter(Boolean))];
+      const streets = [...new Set(addresses.map((a) => a.s))];
+      out.push({
+        uid: `distep:${p.id}:${utility}`,
+        provider: "distep",
+        src: "distep",
+        utility,
+        ...(utility === "teplo" ? { subUtility: heatOnly ? "tepla-voda" : "teplo" } : {}),
+        kind: /porucha|havári/i.test(title + " " + intro) ? "porucha" : "planovana",
+        status: "planovana",
+        place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), [obec, parts.length === 1 ? parts[0] : null].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+        obec,
+        castObce: parts.length === 1 ? parts[0] : null,
+        mestskaCast: null,
+        streets,
+        addressesCount: addresses.length,
+        addresses: addresses.map(({ obec: _o, c, ...x }) => (c && parts.length > 1 ? { ...x, c } : x)),
+        lat: null,
+        lon: null,
+        start,
+        endEst: end,
+        relief: utility === "voda" && /cistern/i.test(text) ? { nahradniZasobovani: true } : null,
+        description: intro || null,
+        company: "DISTEP",
+        sourceUrl: p.link || "https://www.distep.cz/aktuality",
+      });
+    }
+  }
+  return out;
+}
+export async function loadDistep(ctx = {}) {
+  return locateAddresses(parseDistep(await fetchJson(DISTEP_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.distep, 10, ctx.geo);
+}
+
 // VaK Havlíčkův Brod: ručně psaná stránka (Joomla), bloky oddělené čarami „-----“
 export const HB_URL = "https://www.vakhb.cz/index.php/uvod/doporuceni/odstavky";
 export function parseHb(html, nowLocal) {
@@ -1767,6 +1844,7 @@ export const SOURCES = [
   { key: "vas", name: "Vodárenská akciová společnost", nameEn: "Vodárenská akciová společnost (VAS, water)", utility: "voda", providers: ["vas"], every: 10, offset: 6, load: loadVas, url: VAS_ORIGIN + "/odstavky-a-havarie" },
   { key: "smvak", name: "Severomoravské vodovody a kanalizace", nameEn: "North Moravian water company (SmVaK)", utility: "voda", providers: ["smvak"], every: 10, offset: 8, load: loadSmvak, url: SMVAK + "TroubleView.aspx" },
   { key: "pltep", name: "Plzeňská teplárenská", nameEn: "Plzeňská teplárenská (Pilsen heating)", utility: "teplo", providers: ["pltep"], every: 30, offset: 12, load: loadPltep, url: PLTEP_URL },
+  { key: "distep", name: "DISTEP Frýdek-Místek (teplo a voda)", nameEn: "DISTEP Frýdek-Místek (heating and water)", utility: "teplo", providers: ["distep"], every: 30, offset: 0, load: loadDistep, url: "https://www.distep.cz/aktuality" },
   { key: "eop", name: "Elektrárny Opatovice (teplo)", nameEn: "EOP (Pardubice and Hradec Králové heating)", utility: "teplo", providers: ["eop"], every: 30, offset: 16, load: loadEop, url: EOP_URL },
   { key: "tb", name: "Teplárny Brno", nameEn: "Teplárny Brno (Brno heating)", utility: "teplo", providers: ["tb"], every: 30, offset: 20, load: loadTb, url: TB_URL },
   { key: "nzv", name: "Cisterny vodáren Veolie mimo Prahu", nameEn: "Veolia water tankers outside Prague", utility: "voda", providers: [], tankers: true, every: 6, offset: 2, load: loadNzv, url: "https://mapy.veoliavoda.cz/udalosti/" },
