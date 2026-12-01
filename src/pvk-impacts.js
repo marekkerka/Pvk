@@ -32,7 +32,9 @@ export function endFromNote(note, nowLocal = pragueNow()) {
 export function havarieWithoutEvent(havarie, events) {
   const streets = new Set((events || []).filter((e) => (e.zdroj || "PVK") === "PVK").flatMap((e) => e.addresses.map((a) => streetOf(a.adresa))));
   // „opraveno – probíhá napouštění“: mapa Veolie událost ukončila, voda se vrací – náhradní událost ne
-  return (havarie || []).filter((h) => h.impactsUrl && !streets.has(streetOf(h.adresa)) && !/opraveno|obnoveno|napouštění/i.test(h.upresneni || ""));
+  // adresa havárie může jmenovat víc ulic („Mírového hnutí 2137/7 / Leopoldova“, „U Stavoservisu; Černokostelecká“)
+  const hasEvent = (h) => String(h.adresa || "").split(/\s+\/\s+|;|,/).some((part) => streets.has(streetOf(part)));
+  return (havarie || []).filter((h) => h.impactsUrl && !hasEvent(h) && !/opraveno|obnoveno|napouštění/i.test(h.upresneni || ""));
 }
 
 /**

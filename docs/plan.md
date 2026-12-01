@@ -20,6 +20,13 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ## Na řadě (priorita shora)
 
 ### Data
+- [ ] Z kontroly proti zdrojům 1. 12. (počty všech 16 zdrojů sedí, nic nechybí ani nepřebývá):
+  **KHP dvakrát** – odstávky z khp.cz jsou i na mapě Veolie (zdroj KHP); prosté vyřazení by stávající záznamy v D1 označilo
+  „zrušena“ (článek + upozornění) – potřeba sloučit tak, aby se starý záznam neukončil jako zrušený;
+  SmVaK „Mírová parcela 1531/1“ → ulice „Mírová“; Vyškov `Lhota` geokódovaná 42 km od Vyškova; Přerov bez obce (VDJ Polkovice) a jen první obec
+  („Staměřice“ bez Skoky), popis může u krátkých zpráv obsahovat podpis pracovníka (ADR 0003); `/zdroje` hlásí PVK plánované
+  „nedostupný“, i když health `ok` (různé isolaty / swr 12 h); `lastCron` v health hodinu starý; OVAK „Ostrava – Ostrava - Jih“;
+  článek Veolia Energie „první výpadek v obci“, i když jsou v Ostravě další
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
 - [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): ČEZ č. ev. (`ev_nums`) do adres a párování;
   Plzeňská teplárenská a Teplárny Brno ukládají č. o. jako č. p.; `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – zpráva o odložení
@@ -50,6 +57,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Kontrola dat proti zdrojům: Veolia Energie – teplo a teplá voda na stejném místě a dni měly stejné uid (druhá chyběla v D1); KHP „HK“ → Hradec Králové; havárie PVK s adresou „X / Y“ dostávala náhradní událost navíc k události na mapě
 - [x] 1. 12. Měření: GA4 bez souhlasu neukazovalo data (3 zobrazení za týden) → Cloudflare Web Analytics na všech stránkách, dřív vypnutý pro EU (ADR 0021); Dataset ve strukturovaných datech podle varování GSC (`spatialCoverage` Place, `creator`)
 - [x] 1. 12. Test psaní českých textů přes OpenRouter (8 modelů, nejlépe Sonnet 5.5) a napojení v kódu se zálohou Gemma (ADR 0020)
 - [x] 1. 12. AI úvody přehledů po prvním běhu: pravidla češtiny v zadání, jen uzavřené týdny, srovnání jen s celým sledovaným týdnem, přehledy jen od začátku sběru (169 → 2 týdny)

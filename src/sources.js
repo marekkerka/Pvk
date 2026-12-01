@@ -46,6 +46,7 @@ export function parseVecr(gj) {
     groups.get(fid).push(f);
   }
   const out = [];
+  const used = new Set();
   for (const feats of groups.values()) {
     const p = feats[0].properties || {};
     const addresses = [];
@@ -69,8 +70,11 @@ export function parseVecr(gj) {
     const key = hashKey(`${p.SPOLECNOST}|${oms[0] || p.ULICE}|${String(p.ZAHAJENI || "").slice(0, 10)}`);
     const streets = [...new Set(addresses.map((a) => a.s).filter(Boolean))];
     const town = p.MESTO || null;
+    // dvě události na stejném místě a dni (Teplo / Teplá voda) – druhá dostane klíč i s omezením a časy
+    const uid = used.has(key) ? hashKey(`${key}|${p.OMEZENI}|${p.ZAHAJENI}|${p.UKONCENI}`) : key;
+    used.add(key);
     out.push({
-      uid: `vecr:${key}`,
+      uid: `vecr:${uid}`,
       provider: /pražská teplárenská/i.test(p.SPOLECNOST || "") ? "ptas" : "vecr",
       src: "vecr",
       utility: "teplo",
@@ -1001,7 +1005,11 @@ export function parseKhp(html, nowLocal, { planned = false } = {}) {
     // obec a ulice: „Hradec Králové, ul. Na Břehách, Hradecká“; bez „ul.“ jsou za čárkou další obce
     // („Lhota pod Libčany, Roudnice“) – ty do ulic nepatří
     const ulAt = dm[4].search(/,?\s*(?:[-–]\s*)?ul\.\s*/);
-    const obec = (ulAt >= 0 ? dm[4].slice(0, ulAt) : dm[4].split(/\s+[-–]\s+|,\s*/)[0]).replace(/\bp\/O\b/, "pod Orebem").replace(/\bn\.\s*(?=\p{Lu})/u, "nad ").trim();
+    const obec = (ulAt >= 0 ? dm[4].slice(0, ulAt) : dm[4].split(/\s+[-–]\s+|,\s*/)[0])
+      .replace(/\bp\/O\b/, "pod Orebem")
+      .replace(/\bn\.\s*(?=\p{Lu})/u, "nad ")
+      .replace(/^(?:HK|H\.\s*Králové)$/, "Hradec Králové") // „3.12.2026 HK, ul. Vachkova…“
+      .trim();
     const streets = ulAt >= 0 ? splitStreets(dm[4].slice(ulAt).replace(/^,?\s*(?:[-–]\s*)?ul\.\s*/, "")) : [];
     const hm = (h, mi) => `${String(h).padStart(2, "0")}:${mi || "00"}`;
     // „od 8,00 do 15,00“, „od 8 - 12 hod.“, „od 8 do 15h“, „do 15:00“, „Odstávka 8,00 - 14,00 hod.“

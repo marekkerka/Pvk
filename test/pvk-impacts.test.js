@@ -13,6 +13,11 @@ test("PVK: dotčené adresy havárie bez události na mapě Veolie", () => {
   ];
   const events = [{ zdroj: "PVK", addresses: [{ adresa: "Dykova 8, Praha" }] }];
   assert.deepEqual(havarieWithoutEvent(hav, events).map((h) => h.id), ["letnany-letovska-552"]);
+  // adresa havárie se dvěma ulicemi („X 2137/7 / Y“) – událost na mapě má jen první (kontrola 1. 12.)
+  const two = [{ id: "chodov", adresa: "Mírového hnutí 2137/7 / Leopoldova", impactsUrl: "u4" }];
+  assert.deepEqual(havarieWithoutEvent(two, [{ zdroj: "PVK", addresses: [{ adresa: "Mírového hnutí 7, Praha" }] }]), []);
+  assert.deepEqual(havarieWithoutEvent(two, [{ zdroj: "PVK", addresses: [{ adresa: "Leopoldova 3, Praha" }] }]), []);
+  assert.equal(havarieWithoutEvent(two, events).length, 1);
   const f = (nazev, cp, co, lat, lon) => ({ properties: { nazev, cp, co }, geometry: { type: "Point", coordinates: [lon, lat] } });
   const parsed = [parseImpactAddress("Praha, Kladrubská 310"), parseImpactAddress("Praha, Dykova 1025/8")];
   const got = matchAddresses(parsed, [
