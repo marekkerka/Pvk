@@ -10,12 +10,12 @@ const HOME = EN ? "/en/" : "/";
 const CESKO = [49.8, 15.47];
 const STORE_KEY = "pvk-alert:adresa";
 /**
- * Událost pro Google Tag Manager (ADR 0017). Bez osobních údajů: žádné adresy ani dotazy,
- * jen druh akce a obecné parametry. Bez GTM (blokátor, lokální běh) nic nedělá.
+ * Událost pro GA4/GTM, pokud jsou zapnuté (ADR 0017, od ADR 0021 vypnuté – měří Cloudflare Web
+ * Analytics bez událostí). Bez osobních údajů: žádné adresy ani dotazy, jen druh akce.
  */
 const track = (event, params = {}) => {
   try {
-    // GA4 přes gtag (bez cookies, ADR 0017); dataLayer navíc pro případný GTM kontejner
+    // GA4 přes gtag; jinak dataLayer pro případný GTM kontejner (bez GA/GTM nic neodchází)
     if (typeof window.gtag === "function") window.gtag("event", event, { lang: LANG, ...params });
     else (window.dataLayer = window.dataLayer || []).push({ event, lang: LANG, ...params });
   } catch {

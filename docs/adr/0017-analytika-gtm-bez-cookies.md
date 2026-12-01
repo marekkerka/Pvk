@@ -1,6 +1,6 @@
 # 0017. Analytika: Google Analytics 4 bez cookies, bez cookie lišty
 
-- Stav: Přijato (30. 11. upraveno – původní Consent Mode „odmítnuto“ nedával žádná data)
+- Stav: **Nahrazeno [ADR 0021](0021-cloudflare-web-analytics.md)** (1. 12.: `client_storage: 'none'` GA4 nerespektuje, kód se vrátil na „odmítnuto“ a GA neukazovalo data)
 - Datum: 2026-11-30
 - Autor: vlastník projektu + Claude (data)
 

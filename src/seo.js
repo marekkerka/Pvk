@@ -134,13 +134,15 @@ function jsonLd(origin, data) {
     },
     {
       "@type": "Dataset",
-      name: "Aktuální výpadky vody a cisterny v Česku",
-      description: "Probíhající a plánované výluky dodávky pitné vody (PVK a vodárny skupiny Veolia) a místa náhradního zásobování.",
+      name: "Aktuální výpadky vody, elektřiny a tepla v Česku",
+      description: "Probíhající a plánované výpadky dodávky pitné vody, elektřiny a tepla z veřejných dat provozovatelů a místa náhradního zásobování (cisterny).",
       url: `${origin}/`,
       isAccessibleForFree: true,
       inLanguage: "cs",
       dateModified: data.generatedAt,
-      spatialCoverage: { "@type": "Country", name: "Česko" },
+      creator: { "@type": "Organization", name: "vypadlo.cz", url: `${origin}/` },
+      // Google pro Dataset vyžaduje typ Place (Country hlásil „Invalid object type“)
+      spatialCoverage: { "@type": "Place", name: "Česko" },
       distribution: [
         { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${origin}/api/data` },
       ],
@@ -200,11 +202,7 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
   if (data) head.push(`<script type="application/ld+json">${jsonLd(origin, data)}</script>`);
   // data jako JSON (JSON.parse je u velkých dat rychlejší než parsování JS literálu – méně blokuje hlavní vlákno)
   if (data) head.push(`<script id="initial-data" type="application/json">${slimStringify(compactForClient(data)).replace(/</g, "\\u003c")}</script>`);
-  if (env.CF_BEACON_TOKEN) {
-    head.push(
-      `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: env.CF_BEACON_TOKEN })}'></script>`,
-    );
-  }
+  // měření (Cloudflare Web Analytics) vkládá analyticsSnippet v src/index.js do všech HTML stránek
 
   let rw = new HTMLRewriter().on("head", {
     element(el) {

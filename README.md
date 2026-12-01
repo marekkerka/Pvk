@@ -129,8 +129,9 @@ ukazují počty podle městských částí, částí obce a ulic, mapu, denní d
 
 ### Měření návštěvnosti a rychlosti (volitelné)
 
-Cloudflare **Web Analytics** (bez cookies, včetně Core Web Vitals): vytvořit site, token dát do proměnné
-`CF_BEACON_TOKEN`. Logy a doby odpovědí jsou ve Workers Logs (observability je zapnutá).
+Cloudflare **Web Analytics** (bez cookies, včetně Core Web Vitals, ADR 0021): site v režimu „Enable with JS
+Snippet installation“ (ne „excluding EU“ – to by Čechy neměřilo), veřejný token je ve `wrangler.jsonc`
+(`CF_BEACON_TOKEN`). Logy a doby odpovědí jsou ve Workers Logs (observability je zapnutá).
 
 ### Výchozí měření (lokálně, Lighthouse mobil, 29. 11. 2026)
 

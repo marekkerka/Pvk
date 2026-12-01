@@ -42,7 +42,8 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0014](0014-spolehlive-upozorneni.md) | Spolehlivé upozornění: stabilní klíče výluk, rozpočet požadavků a odklad, výpadek dílčího zdroje, ČEZ u hlídaných obcí, výpadky celé obce | Přijato |
 | [0015](0015-jen-web-push.md) | Web nabízí jen Web Push (ntfy ne – vyžaduje aplikaci) | Přijato |
 | [0016](0016-havarie-pvk-bez-mapy.md) | Havárie PVK bez události na mapě Veolie: náhradní událost ze seznamu dotčených adres | Přijato |
-| [0017](0017-analytika-gtm-bez-cookies.md) | Analytika: GA4 bez cookies (`client_storage: none`), bez cookie lišty, události bez osobních údajů | Přijato |
+| [0017](0017-analytika-gtm-bez-cookies.md) | Analytika: GA4 bez cookies (`client_storage: none`), bez cookie lišty, události bez osobních údajů | Nahrazeno 0021 |
 | [0018](0018-workers-ai-texty.md) | Texty z Workers AI (Gemma 4, bezplatná kvóta) jen z podkladů, s kontrolou čísel, samostatný cron | Přijato |
 | [0019](0019-ai-cteni-popisu.md) | Čtení popisů výpadků Mistral Small 3.1 – ulice z textu, ověřené proti zdroji, AI cron | Přijato |
 | [0020](0020-openrouter-texty.md) | Volitelně placený model pro redakční texty přes OpenRouter (secret + `TEXT_MODEL`), záloha Gemma a šablona | Navrženo |
+| [0021](0021-cloudflare-web-analytics.md) | Měření návštěvnosti: Cloudflare Web Analytics (bez cookies) místo GA4, které bez souhlasu neukazovalo data | Přijato |

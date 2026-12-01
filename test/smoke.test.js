@@ -30,3 +30,14 @@ test("analytika: GA bez cookies, jen s platným ID", async () => {
   assert.doesNotMatch(s, /gtm\.js/);
   assert.ok(s.indexOf("consent") < s.indexOf("gtag/js"), "souhlas a konfigurace před načtením gtag.js");
 });
+
+test("analytika: Cloudflare Web Analytics jen s platným tokenem", async () => {
+  const { analyticsSnippet } = await import("../src/index.js");
+  const tok = "d0d324299e5f4eedbab24820656814ca";
+  const s = analyticsSnippet({ CF_BEACON_TOKEN: tok, GA_ID: "" });
+  assert.match(s, /static\.cloudflareinsights\.com\/beacon\.min\.js/);
+  assert.match(s, new RegExp(`"token":"${tok}"`));
+  assert.doesNotMatch(s, /gtag/);
+  assert.equal(analyticsSnippet({ CF_BEACON_TOKEN: "x'><script>" }), "");
+  assert.match(analyticsSnippet({ CF_BEACON_TOKEN: tok, GA_ID: "G-486YDWRGQS" }), /cloudflareinsights[\s\S]*gtag\/js/);
+});

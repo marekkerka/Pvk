@@ -50,6 +50,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Měření: GA4 bez souhlasu neukazovalo data (3 zobrazení za týden) → Cloudflare Web Analytics na všech stránkách, dřív vypnutý pro EU (ADR 0021); Dataset ve strukturovaných datech podle varování GSC (`spatialCoverage` Place, `creator`)
 - [x] 1. 12. Test psaní českých textů přes OpenRouter (8 modelů, nejlépe Sonnet 5.5) a napojení v kódu se zálohou Gemma (ADR 0020)
 - [x] 1. 12. AI úvody přehledů po prvním běhu: pravidla češtiny v zadání, jen uzavřené týdny, srovnání jen s celým sledovaným týdnem, přehledy jen od začátku sběru (169 → 2 týdny)
 - [x] 1. 12. Teplo (PT Plzeň, EOP): adresa nenalezena → hrubá poloha obce (`geoCoarse`), neúspěch se pamatuje

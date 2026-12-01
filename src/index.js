@@ -582,16 +582,17 @@ const SECURITY_HEADERS = {
 };
 
 /**
- * Analytika (ADR 0017, upraveno 30. 11.): Google Analytics 4 přímo (gtag.js, GA_ID) **bez cookies** –
- * `client_storage: 'none'` (nic se neukládá do prohlížeče, ID návštěvníka platí jen pro načtenou
- * stránku), reklamní úložiště a signály vypnuté. Proto bez cookie lišty. Volitelně GTM (GTM_ID) –
- * jen bez GA uvnitř kontejneru, jinak by se měřilo dvakrát a s cookies.
+ * Analytika (ADR 0021): Cloudflare Web Analytics (CF_BEACON_TOKEN) – bez cookies a bez ukládání do
+ * prohlížeče, proto bez cookie lišty. GA4 (GA_ID) je volitelné a vypnuté: bez souhlasu měří jen
+ * v režimu „odmítnuto“, jehož data GA neukazuje (ADR 0017). GTM (GTM_ID) jen bez GA v kontejneru.
  */
-export function analyticsSnippet({ GA_ID, GTM_ID } = {}) {
+export function analyticsSnippet({ GA_ID, GTM_ID, CF_BEACON_TOKEN } = {}) {
   const ga = /^G-[A-Z0-9]{4,14}$/.test(String(GA_ID || "")) ? GA_ID : null;
   const gtm = /^GTM-[A-Z0-9]{4,12}$/.test(String(GTM_ID || "")) ? GTM_ID : null;
-  if (!ga && !gtm) return "";
-  return `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+  const cf = /^[a-f0-9]{32}$/.test(String(CF_BEACON_TOKEN || "")) ? CF_BEACON_TOKEN : null;
+  const beacon = cf ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${cf}"}'></script>` : "";
+  if (!ga && !gtm) return beacon;
+  return `${beacon}<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
 gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',functionality_storage:'denied',personalization_storage:'denied',security_storage:'granted'});
 gtag('set','ads_data_redaction',true);gtag('js',new Date());${ga ? `
 gtag('config','${ga}',{client_storage:'none',allow_google_signals:false,allow_ad_personalization_signals:false});` : ""}</script>
