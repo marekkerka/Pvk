@@ -145,6 +145,7 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
   const fresh = [];
   const refreshed = new Set();
   let errors = 0;
+  const errMsgs = [];
   // postupně: api.bezstavy.cz má omezení rychlosti (nginx 429 při dávce souběžných dotazů, ověřeno 1. 12.)
   for (const [i, [code]] of towns.entries()) {
     if (i && gapMs) await new Promise((r) => setTimeout(r, gapMs)); // rozestup kvůli omezení rychlosti API
@@ -155,10 +156,12 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
       if (ex) for (const o of list) if (!o.geoNear) o.geoNear = [ex[2], ex[3]];
       fresh.push(...list);
       refreshed.add(code);
-    } catch {
+    } catch (err) {
       errors++; // obec zkusíme v dalším kole
+      errMsgs.push(String(err.message || err).slice(0, 40));
     }
   }
+  if (errors) console.log(JSON.stringify({ cez: "chyby", errors, ok: refreshed.size, statuses: [...new Set(errMsgs)].slice(0, 3) })); // např. 429 z omezení rychlosti
   if (errors && !refreshed.size) throw new Error(`ČEZ: nepodařilo se načíst ${errors} obce`);
   const byUid = new Map();
   const known = new Set([...TOWN_BY_CODE.keys(), ...extra.map((t) => t[0])]);
