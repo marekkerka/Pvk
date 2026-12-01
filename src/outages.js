@@ -31,6 +31,23 @@ export const providerOf = (zdroj) =>
 const placeOf = (streets, towns) =>
   [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), towns.slice(0, 2).join(", ") + (towns.length > 2 ? " a další" : "")].filter(Boolean).join(" · ") || "Místo neuvedeno";
 
+/**
+ * Předpokládaný konec z upřesnění PVK, když ho mapa Veolie nemá: „předpoklad do 15:00“ (den začátku,
+ * nebo další den, když čas už minul), „Do 2. 12. 2026, 15:00“. -> "YYYY-MM-DDTHH:MM" | null
+ */
+export function endFromNote(note, start) {
+  const t = String(note || "");
+  const full = /\bdo\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4}),?\s*(\d{1,2})[:.](\d{2})/i.exec(t);
+  const pad = (n) => String(n).padStart(2, "0");
+  if (full) return `${full[3]}-${pad(full[2])}-${pad(full[1])}T${pad(full[4])}:${full[5]}`;
+  const time = /\bdo\s+(\d{1,2})[:.](\d{2})\b/i.exec(t);
+  if (!time || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(start || "") || Number(time[1]) > 23) return null;
+  const hm = `${pad(time[1])}:${time[2]}`;
+  let day = start.slice(0, 10);
+  if (hm <= start.slice(11, 16)) day = new Date(Date.parse(`${day}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
+  return `${day}T${hm}`;
+}
+
 export function fromVeoliaEvents(events, havarie = []) {
   const affecting = havarie.filter((h) => h.impactsUrl || h.supplyUrl);
   return events.map((ev) => {
@@ -71,6 +88,7 @@ export function fromVeoliaEvents(events, havarie = []) {
         o.mestskaCast = h.mestskaCast || null;
         o.castObce = h.castObce || null;
         o.description = h.upresneni || null;
+        if (!o.endEst) o.endEst = endFromNote(h.upresneni, o.start);
         if (h.cisterny?.length) {
           o.relief = { nahradniZasobovani: true, cisterny: h.cisterny.map((c) => ({ adresa: String(c.adresa).replace(/^P\d+,\s*/, ""), typ: c.typ, naMiste: !!c.instalovano })) };
         }

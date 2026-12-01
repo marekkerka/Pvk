@@ -278,3 +278,12 @@ test("AI čtení popisů: ověření proti textu, uložení výsledku a doplněn
   assert.equal(fresh[0].aiStreets, true);
   assert.deepEqual(fresh[1].streets, ["Gagarinova"]);
 });
+
+test("PVK: předpokládaný konec z upřesnění, když ho mapa nemá", async () => {
+  const { endFromNote } = await import("../src/outages.js");
+  assert.equal(endFromNote("předpoklad do 15:00", "2026-12-01T09:00"), "2026-12-01T15:00");
+  assert.equal(endFromNote("předpoklad do 6:00", "2026-11-30T23:12"), "2026-12-01T06:00"); // přes půlnoc
+  assert.equal(endFromNote("Do 2. 12. 2026, 15:00", "2026-11-30T23:12"), "2026-12-02T15:00");
+  assert.equal(endFromNote("opraveno - probíhá napouštění", "2026-12-01T09:00"), null);
+  assert.equal(endFromNote("předpoklad do 15:00", null), null);
+});
