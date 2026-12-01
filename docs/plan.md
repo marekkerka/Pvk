@@ -35,7 +35,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   PVK: konec z upřesnění („předpoklad do 16:00“) u událostí mapy bez konce; místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
 - [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
-- [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) a Hodonín – ověřeno 30. 11. 23:30 prázdné, zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
+- [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) a Hodonín – ověřeno 30. 11. 23:30 a 1. 12. 10:40 prázdné (další kontrola 3. 12.), zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
 - [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.); zkusit úřední desky obcí (OFN open data) jako částečný zdroj
 - [ ] Teplo: další teplárny (Olomouc mimo Veolii, Liberec, Zlín…)
 
