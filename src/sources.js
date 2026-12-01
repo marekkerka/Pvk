@@ -677,13 +677,16 @@ export async function geocodeNear(text, near) {
   const c = placeCandidates(await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 }));
   if (!c.length) return null;
   const d = (x) => (x.location.y - near[0]) ** 2 + ((x.location.x - near[1]) * 0.65) ** 2;
-  const best = c.sort((a, b) => d(a) - d(b))[0];
+  // přesná shoda názvu má přednost před blízkostí („Návsí“ = obec, ne ulice „K Návsi, Ostrava“ blíž ke středu oblasti)
+  const norm = (t) => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const exact = (x) => (norm(x.address) === norm(text) ? 0 : 1);
+  const best = c.sort((a, b) => exact(a) - exact(b) || d(a) - d(b))[0];
   return { lat: best.location.y, lon: best.location.x };
 }
 
 /** Doplní polohu podle o.geoQuery (paměť z minulého stavu, rozpočet dotazů). */
 // verze geokódování: polohy z dřívější verze (těžiště okresu/ORP místo obce) se spočítají znovu
-const GEO_V = 2;
+const GEO_V = 3;
 export async function locateByQuery(outages, prevList, budget = 12, geo = null) {
   const known = new Map((prevList || []).filter((o) => (typeof o.lat === "number" || o.geoMiss) && o.geoV === GEO_V).map((o) => [o.uid, o]));
   for (const o of outages) {

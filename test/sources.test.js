@@ -492,3 +492,22 @@ test("geokódování: těžiště okresu/ORP se nebere, staré polohy se spočí
     globalThis.fetch = orig;
   }
 });
+
+test("geokódování: přesná shoda názvu před blízkostí ke středu oblasti", async () => {
+  const { geocodeNear } = await import("../src/sources.js");
+  const orig = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        candidates: [
+          { score: 100, address: "Návsí", attributes: { Type: "Obec" }, location: { x: 18.758, y: 49.592 } },
+          { score: 100, address: "K Návsi, Ostrava", attributes: { Type: "Ulice" }, location: { x: 18.329, y: 49.861 } },
+        ],
+      }),
+    );
+  try {
+    assert.deepEqual(await geocodeNear("Návsí", [49.82, 18.26]), { lat: 49.592, lon: 18.758 });
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
