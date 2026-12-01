@@ -55,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. SmVaK: porucha na přípojce s číslem domu se páruje jen s tím domem (dřív celá ulice)
 - [x] 1. 12. Události mapy Veolie bez adres (jen polygon): obec podle polohy z RÚIAN místo „Místo neuvedeno“
 - [x] 1. 12. Nový zdroj DISTEP (Frýdek-Místek): teplo, teplá a pitná voda po domech s č. p. (WordPress REST)
 - [x] 1. 12. Rychnov: zpráva o odložení/zrušení vyřadí původní odstávku (stejná obec a den); PRE bez adres prověřeno (jen parcely a rozvaděče – ulici záměrně nepárujeme)

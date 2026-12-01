@@ -628,6 +628,10 @@ function smvakOutage(r, { kind, oblast }) {
   const own = kind === "porucha" ? [streetFromLocation(r["Předběžná lokalizace poruchy"], [obec, cast])].filter(Boolean) : splitStreets(r["Ulice"]);
   const streetList = [...new Set([...own, ...smvakAreaStreets(r["Dotčená oblast"])])];
   const street = streetList[0] || null;
+  // porucha na přípojce = jeden dům: párovat podle čísla domu, ne celé ulice („Palackého, čp. 127“, „Na Olšinách 365/4“)
+  const loc = r["Předběžná lokalizace poruchy"] || "";
+  const hn = kind === "porucha" && street && /přípoj/i.test(loc) ? /(?:čp\.|č\.\s?p\.)\s*(\d+)|\s(\d+)\/(\d+[a-z]?)\b/i.exec(loc) : null;
+  const house = hn ? { t: `${street} ${hn[1] || `${hn[2]}/${hn[3]}`}`, s: street, cp: hn[1] || hn[2], co: hn[3] || null } : null;
   const nz = r["Způsob náhradního zásobování"] || "";
   const umisteni = r["Umístění náhradního zdroje pitné vody"] || "";
   const cisterna = /cistern/i.test(nz) || umisteni;
@@ -646,8 +650,8 @@ function smvakOutage(r, { kind, oblast }) {
     castObce,
     mestskaCast: null,
     streets: streetList,
-    addressesCount: 0,
-    addresses: [],
+    addressesCount: house ? 1 : 0,
+    addresses: house ? [house] : [],
     lat: null,
     lon: null,
     start, // u poruchy den nahlášení (bez času)
