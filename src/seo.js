@@ -146,7 +146,9 @@ function jsonLd(origin, data) {
       distribution: [
         { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${origin}/api/data` },
       ],
-      isBasedOn: ["https://www.pvk.cz/aktuality/havarie/", "https://mapy.veoliavoda.cz/udalosti/"],
+      // licence našeho zpracování (ADR 0022); údaje samotné pocházejí od provozovatelů (/zdroje)
+      license: "https://creativecommons.org/licenses/by/4.0/",
+      isBasedOn: ["https://www.pvk.cz/aktuality/havarie/", "https://mapy.veoliavoda.cz/udalosti/", `${origin}/zdroje`],
     },
   ];
   return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");

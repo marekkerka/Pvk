@@ -161,6 +161,7 @@ Pro dotaz „teče voda / jde proud na adrese X?“ použij \`GET ${origin}/api/
 - [Hledání adres](${origin}/api/search?q=Bellušova): našeptávač pražských adres se souřadnicemi
 - [Statistiky](${origin}/api/stats?dni=90): kde a kdy bývají výpadky (městské části, ulice, hodiny, dny v týdnu); \`dni\` = 7, 30, 90, 365 nebo 3650
 - [OpenAPI](${origin}/openapi.json): strojový popis API
+- Licence dat: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – při převzetí uveďte zdroj „vypadlo.cz“ s odkazem; údaje pocházejí od provozovatelů ([zdroje](${origin}/zdroje))
 - [MCP server](${origin}/mcp): Model Context Protocol, specifikace 2026-07-28 (Streamable HTTP, bezstavový; podporuje i initialize pro klienty 2025-xx), nástroje \`check_address\`, \`list_water_tankers\`, \`list_outages\`
 
 ## Stránky
@@ -193,6 +194,7 @@ export function openApi(origin) {
     info: {
       title: "vypadlo.cz API",
       version: VERSION,
+      license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
       description:
         "Neoficiální API s výpadky vody a cisternami v Česku (data z PVK a z mapy Veolie, adresy z RÚIAN). Časy jsou pražský místní čas YYYY-MM-DDTHH:MM.",
     },

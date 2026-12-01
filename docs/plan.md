@@ -57,6 +57,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Licence dat CC BY 4.0 (ADR 0022): Dataset, hlavička /api/data, OpenAPI, llms.txt, /zdroje
 - [x] 1. 12. Kontrola dat proti zdrojům: Veolia Energie – teplo a teplá voda na stejném místě a dni měly stejné uid (druhá chyběla v D1); KHP „HK“ → Hradec Králové; havárie PVK s adresou „X / Y“ dostávala náhradní událost navíc k události na mapě
 - [x] 1. 12. Měření: GA4 bez souhlasu neukazovalo data (3 zobrazení za týden) → Cloudflare Web Analytics na všech stránkách, dřív vypnutý pro EU (ADR 0021); Dataset ve strukturovaných datech podle varování GSC (`spatialCoverage` Place, `creator`)
 - [x] 1. 12. Test psaní českých textů přes OpenRouter (8 modelů, nejlépe Sonnet 5.5) a napojení v kódu se zálohou Gemma (ADR 0020)

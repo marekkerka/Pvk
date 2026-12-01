@@ -175,7 +175,12 @@ async function route(request, env, ctx) {
   if (path === "/api/data") {
     const raw = await getData();
     const { data } = await dataWithLinks(env, raw);
-    return json(url.searchParams.get("compact") === "1" ? compactForClient(data) : data, { maxAge: 30, slim: true, headers: { "Server-Timing": serverTiming(raw) } });
+    return json(url.searchParams.get("compact") === "1" ? compactForClient(data) : data, {
+      maxAge: 30,
+      slim: true,
+      // licence dat CC BY 4.0 (ADR 0022) – v hlavičce, tvar JSON se nemění
+      headers: { "Server-Timing": serverTiming(raw), Link: '<https://creativecommons.org/licenses/by/4.0/>; rel="license"' },
+    });
   }
 
   if (path === "/api/search") {

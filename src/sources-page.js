@@ -48,7 +48,11 @@ ${rows
   )
   .join("")}
 </tbody></table></div>
-<p class="meta">${L("Další zdroje přidáváme; přehled všech zkoumaných služeb je v dokumentaci projektu. Data pro vlastní použití:", "We keep adding sources. Data for your own use:")} <a href="/api/data">/api/data</a>, <a href="/llms.txt">llms.txt</a>, <a href="/openapi.json">OpenAPI</a>.</p></section>`;
+<p class="meta">${L("Další zdroje přidáváme; přehled všech zkoumaných služeb je v dokumentaci projektu. Data pro vlastní použití:", "We keep adding sources. Data for your own use:")} <a href="/api/data">/api/data</a>, <a href="/llms.txt">llms.txt</a>, <a href="/openapi.json">OpenAPI</a>.</p>
+<p class="meta">${L(
+    "Naše zpracování dat (sjednocení, polohy, texty) je pod licencí <a href=\"https://creativecommons.org/licenses/by/4.0/deed.cs\" rel=\"license\">CC BY 4.0</a>: můžete ho převzít i komerčně, uveďte zdroj „vypadlo.cz“ s odkazem. Samotné údaje o výpadcích pocházejí od provozovatelů uvedených výše.",
+    "Our processing of the data (merging, locations, texts) is licensed under <a href=\"https://creativecommons.org/licenses/by/4.0/\" rel=\"license\">CC BY 4.0</a>: you may reuse it, including commercially, with attribution “vypadlo.cz” and a link. The outage information itself comes from the operators listed above.",
+  )}</p></section>`;
   return pageShell({
     lang,
     origin,
