@@ -20,7 +20,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ## Na řadě (priorita shora)
 
 ### Data
-- [ ] Z kontroly proti zdrojům 1. 12. (počty všech 16 zdrojů sedí, nic nechybí ani nepřebývá):
+- [~] (Claude Code, 2. 12.) Z kontroly proti zdrojům 1. 12. (počty všech 16 zdrojů sedí, nic nechybí ani nepřebývá):
   **KHP dvakrát** – odstávky z khp.cz jsou i na mapě Veolie (zdroj KHP); prosté vyřazení by stávající záznamy v D1 označilo
   „zrušena“ (článek + upozornění) – potřeba sloučit tak, aby se starý záznam neukončil jako zrušený;
   SmVaK „Mírová parcela 1531/1“ → ulice „Mírová“; Vyškov `Lhota` geokódovaná 42 km od Vyškova; Přerov bez obce (VDJ Polkovice) a jen první obec
