@@ -22,7 +22,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ### Data
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
 - [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): ČEZ č. ev. (`ev_nums`) do adres a párování;
-  Plzeňská teplárenská a Teplárny Brno ukládají č. o. jako č. p.; `geoCoarse` u převzaté polohy přepočítat (SmVaK); Rychnov – zpráva o odložení
+  Plzeňská teplárenská a Teplárny Brno ukládají č. o. jako č. p.; `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – zpráva o odložení
   nezruší odstávku, ulice z textu; Náchod „může dojít“ (produktové rozhodnutí: možné omezení?);
   PRE řádky bez č. p. bez ulice; VAS bod 25 km od obce (Trivium, Znojmo) – kontrola vzdálenosti od obce;
   PVK: konec z upřesnění („předpoklad do 16:00“) u událostí mapy bez konce; místo/obec u událostí jen s body

@@ -249,6 +249,9 @@ export function digestsPage({ origin, lang = "cs", weeks }) {
 // ---------- úvod z Workers AI (ADR 0018) ----------
 
 /** Podklady pro model: šablonový úvod + seznamy (všechna čísla, která smí použít). */
+/** Místo pro podklady AI: obec (– část obce / městská část), ne výčet ulic („Dykova · Praha“). */
+const placeLabel = (r) => (r.obec ? [r.obec, r.cast_obce || r.mestska_cast].filter(Boolean).join(" – ") : r.place || "?");
+
 export function digestFacts(lang, year, week, rows, prevRows, ongoing) {
   const range = weekRange(year, week);
   const s = summarize(rows);
@@ -257,15 +260,19 @@ export function digestFacts(lang, year, week, rows, prevRows, ongoing) {
     digestLead(lang, s, ongoing ? null : prev, range),
     ongoing ? "Týden ještě probíhá, čísla se průběžně doplňují." : "",
     s.kraje.length ? `Kraje: ${s.kraje.slice(0, 6).map(([k, n]) => `${krajName(lang, k)} ${n}`).join(", ")}.` : "",
-    s.longest.length ? `Nejdelší neplánované výpadky: ${s.longest.slice(0, 4).map(({ r, h }) => `${r.place || r.obec} (${fmtH(lang, h)})`).join("; ")}.` : "",
+    s.longest.length ? `Nejdelší neplánované výpadky: ${s.longest.slice(0, 4).map(({ r, h }) => `${placeLabel(r)} (${fmtH(lang, h)})`).join("; ")}.` : "",
   ];
   return lines.filter(Boolean).join("\n");
 }
 
-// Ověřeno 1. 12. na Gemma 4 i Mistral Small 3.1: bez pravidel češtiny Gemma psala „byly evidovány 236 výpadků“,
-// „1 výpadku tepla“; s nimi věty sedí. Mistral v próze chyboval víc („Všechna 16 výpadků“).
+// Ověřeno 1. 12. na Gemma 4 i Mistral Small 3.1: bez pravidel Gemma psala „byly evidovány 236 výpadků“,
+// „1 výpadku tepla“, „nejvíce výpadků zaznamenali Moravskoslezský kraj, Praha…“. Se vzory vět (bez konkrétních
+// názvů – jinak je model opisuje) 4/4 správně. Mistral v próze chyboval víc („Všechna 16 výpadků“).
 export const DIGEST_INSTRUCTION = `Napiš úvodní odstavec k týdennímu přehledu výpadků vody, elektřiny a tepla v Česku: 3 až 4 celé věty (každá se slovesem), nejvýš 600 znaků. Začni celkovým počtem a rozdělením podle služeb, pak nejpostiženější kraje nebo obce, nakonec nejdelší neplánovaný výpadek. Nulové údaje vynech. Nepiš oslovení ani závěrečné fráze.
-Čeština: číslovka a podstatné jméno ve shodě (1 výpadek, 2–4 výpadky, 5 a více výpadků; „z toho 15 výpadků vody a 1 výpadek tepla“). Činný rod a „jsme“ hned za prvním větným členem („V týdnu … jsme evidovali …“). Názvy obcí ve správném pádě („v Brně“, „v Pardubicích“), místo s pomlčkou opiš beze změny.`;
+Čeština: číslovka a podstatné jméno ve shodě (1 výpadek, 2–4 výpadky, 5 a více výpadků). Vzory vět (hodnoty v <> nahraď údaji z podkladů):
+„V týdnu <od> – <do> jsme evidovali <N> výpadků, z toho <n> výpadků vody, <n> výpadků elektřiny a <n> výpadků tepla.“
+„Nejvíce výpadků bylo v <kraji v 6. pádě> (<počet>) a v <dalším kraji nebo obci v 6. pádě> (<počet>).“ Každé místo jmenuj jen jednou (Praha je kraj i obec).
+„Nejdéle trval výpadek v obci <název> (<délka>).“ Místo s pomlčkou opiš beze změny.`;
 
 /** Předchozí týden pro srovnání, jen když byl celý sledovaný (`full` z digestWeeks). */
 export const comparableWeek = (weeks, i) => (weeks[i + 1]?.full ? weeks[i + 1] : null);
