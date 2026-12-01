@@ -159,7 +159,7 @@ const HOME = {
   },
 };
 
-export function enhanceIndex(response, { origin, data, env, lang = "cs", towns = [], css = null }) {
+export function enhanceIndex(response, { origin, data, env, lang = "cs", towns = [], css = null, initialJson = null }) {
   const H = HOME[lang];
   const self = lang === "en" ? `${origin}/en/` : `${origin}/`;
   // ověření ve vyhledávačích (Google Search Console, Seznam Webmaster, Bing) – kódy z proměnných Workeru
@@ -185,7 +185,7 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
   ];
   if (data) head.push(`<script type="application/ld+json">${jsonLd(origin, data)}</script>`);
   // data jako JSON (JSON.parse je u velkých dat rychlejší než parsování JS literálu – méně blokuje hlavní vlákno)
-  if (data) head.push(`<script id="initial-data" type="application/json">${slimStringify(compactForClient(data)).replace(/</g, "\\u003c")}</script>`);
+  if (data) head.push(`<script id="initial-data" type="application/json">${(initialJson || slimStringify(compactForClient(data))).replace(/</g, "\\u003c")}</script>`);
   // měření (Cloudflare Web Analytics) vkládá analyticsSnippet v src/index.js do všech HTML stránek
 
   let rw = new HTMLRewriter().on("head", {

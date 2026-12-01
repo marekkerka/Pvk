@@ -194,10 +194,10 @@ async function route(request, env, ctx) {
   if (path === "/api/data") {
     if (url.searchParams.get("compact") !== "1" || !isOwnSiteRequest(request)) return json({ error: "Not found" }, { status: 404, maxAge: 300 });
     const raw = await getData();
-    const { data } = await dataWithLinks(env, raw);
-    const res = json(compactForClient(data), { slim: true, headers: { "Server-Timing": serverTiming(raw), "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex" } });
-    res.headers.delete("Access-Control-Allow-Origin");
-    return res;
+    // hotový JSON pro daný stav dat (mění se po 2 min) – sestavení stojí přes 10 ms CPU a free plán
+    // ho 1. 12. při častém obnovování ukončil (503 exceededResources)
+    const body = await clientJson(env, raw);
+    return new Response(body, { headers: { "Content-Type": "application/json; charset=utf-8", "Server-Timing": serverTiming(raw), "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex" } });
   }
 
   if (path === "/api/search") {
@@ -587,13 +587,24 @@ async function route(request, env, ctx) {
         data = { ...snap.data, timing: { totalMs: 0 } };
       }
     }
+    const initialJson = data ? await clientJson(env, data) : null;
     if (data) data = (await dataWithLinks(env, data)).data;
     const towns = env.DB ? await townsCached(env.DB).catch(() => []) : [];
     const css = await inlineCss(env, url);
-    return enhanceIndex(assetRes, { origin, data, env, lang, towns, css });
+    return enhanceIndex(assetRes, { origin, data, env, lang, towns, css, initialJson });
   }
 
   return env.ASSETS.fetch(request);
+}
+
+/** Data pro prohlížeč jako hotový JSON, jednou na stav dat (`generatedAt`) a izolát (drží se jen poslední). */
+let CLIENT_JSON = { key: null, value: null };
+async function clientJson(env, raw) {
+  const key = `${raw.generatedAt || ""}:${raw.timing?.fromSnapshot ? 1 : 0}`;
+  if (CLIENT_JSON.key === key && CLIENT_JSON.value) return CLIENT_JSON.value;
+  const value = slimStringify(compactForClient((await dataWithLinks(env, raw)).data));
+  CLIENT_JSON = { key, value };
+  return value;
 }
 
 const SECURITY_HEADERS = {
