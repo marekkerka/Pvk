@@ -24,8 +24,22 @@ export const PROBES = [
   { key: "vakhod", name: "VaK Hodonín", url: "https://www.vak-hod.cz/pro-zakazniky/poruchy-odstavky", empty: /nejsou žádné poruchy a odstávky/i },
   // ČEZ: souhrn poruch za celé území? `cezd/api/outages` na api.bezstavy.cz odpovídá 200 a `[]`, widget ho
   // nevolá (poruchy u adresy jsou za reCAPTCHA). Čekáme na první neprázdnou odpověď (ADR 0025).
+  // ČEVAK (jižní Čechy): každá stránka obce nese data mapy celého území (~1 700 bodů, robots povoluje);
+  // havárie = typ 6, aktuální odstávky 7, plánované 8 – vybereme jen ty (průzkum 1. 12.: zatím žádné)
+  { key: "cevak", name: "ČEVAK – mapa havárií a odstávek", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35", empty: /^\[\]$/, pick: cevakOutageMarkers },
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
+
+/** Z HTML stránky obce ČEVAK jen body mapy typu havárie / odstávka (JSON pole; „[]“ = nic). */
+export function cevakOutageMarkers(html) {
+  const m = String(html || "").match(/data-fragment="Map\.data">\s*(\{[\s\S]*?\})\s*<\/script>/);
+  if (!m) return "nenalezena data mapy";
+  try {
+    return JSON.stringify((JSON.parse(m[1]).data || []).filter((x) => [6, 7, 8].includes(x.type)));
+  } catch {
+    return "nečitelná data mapy";
+  }
+}
 
 const SLOT_MIN = 10; // AI cron běží po 10 minutách
 const CYCLE = 36; // 36 × 10 min = 6 h – každý zdroj jednou za 6 hodin
@@ -55,10 +69,11 @@ const pageText = (html) =>
 
 export async function runProbe(env, probe, { now = new Date(), fetcher = fetchText } = {}) {
   if (!env.DB || !probe) return null;
-  const html = await fetcher(probe.url, { timeoutMs: 15000, ...(probe.accept ? { accept: probe.accept } : {}), ...(probe.headers ? { headers: { "X-Requested-With": "xmlhttprequest" } } : {}) });
+  const raw = await fetcher(probe.url, { timeoutMs: 15000, ...(probe.accept ? { accept: probe.accept } : {}), ...(probe.headers ? { headers: { "X-Requested-With": "xmlhttprequest" } } : {}) });
+  const html = probe.pick ? probe.pick(raw) : raw; // velké stránky: jen část, která nás zajímá
   const text = pageText(html);
   const hash = hashKey(text);
-  const empty = probe.empty.test(probe.accept === "application/json" ? html : text);
+  const empty = probe.empty.test(probe.accept === "application/json" || probe.pick ? html : text);
   const key = `probe:${probe.key}`;
   const old = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(key).first().catch(() => null);
   const prev = old ? JSON.parse(old.v) : null;

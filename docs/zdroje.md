@@ -56,7 +56,8 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 | **VAS** (`vas`) | Brno-venkov, Znojmo, Třebíč, Žďár… ~450 tis. | `www.vodarenska.cz/get-water-shutdown-map-data` (markery danger/warning) + HTML detail | JSON + HTML | text, bod | v HTML | ✅ | S–M |
 | **SmVaK** (`smvak`) | Moravskoslezsko mimo Ostravu ~500 tis. | `ps.smvak.cz/TroubleView.aspx`, `PlannedShutdowns.aspx` | HTML tabulky (obec, ulice/č.p., náhradní zdroj a jeho umístění) | text | ✅ místo | ✅ | M |
 | KHP (pokud ne ve WFS) | Hradec Králové | `khp.cz/aktuality/aktualni-havarie/…` | HTML články | text | zmínka | ⚠️ | M |
-| ČEVAK, VaK Beroun | jižní Čechy ~600 tis., Berounsko | `…/moje-obec/detail?localPartId=` po obcích | HTML po obcích | obec | ? | ⚠️ | L |
+| ČEVAK | jižní Čechy ~600 tis. (vč. Tábora, Písku) | `cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35` – **každá stránka obce nese data mapy celého území** (`<script data-fragment="Map.data">`, ~1 700 bodů); havárie = typ 6, odstávky aktuální 7, plánované 8 | JSON v HTML (lat/lng, `shortDescription` HTML) | ? | ? | ⚠️ 1. 12. žádná havárie ani odstávka – sonda `cevak` | S |
+| VaK Beroun | Berounsko | `…/moje-obec/detail?localPartId=` po obcích | HTML po obcích | obec | ? | ⚠️ | L |
 | VAK Pardubice | Pardubicko | `vakpce.cz/havarie` | HTML články | text | ? | ⚠️ | M (LLM) |
 
 ### Elektřina
@@ -65,7 +66,7 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 |---|---|---|---|---|---|
 | **ČEZ Distribuce** (`cez`) | 11 krajů | widget bezstavy.cz: `api.bezstavy.cz/cezd/api/inspecttown/<kód obce RÚIAN>` | JSON: `outages` (poruchy), `outages_in_town` (plánovaná vypnutí: `id`, `opened_at`, `fix_expected_at` v UTC, `cancelled_at`, `announcement_key` = PDF, `addresses` = obce → části → ulice s č.p./č.e./č.o. a kódy RÚIAN) | ✅ (Ústí 16, HK 19, Kladno 2 vypnutí) | M – režim lookup podle obcí odběratelů, střídmě (nejde o veřejné API) |
 | **PREdistribuce** (`pre`) | Praha, Roztoky | `predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/` | HTML tabulka ~70 řádků: termín, lokalita („Praha 10 - Vinohrady“ + ulice a č.p.), zhotovitel (jména/telefony **neukládat**); věta o poruchách většího rozsahu | ✅ | S |
-| EG.D | jižní Morava, jižní Čechy | egd.cz | ? | ❌ 403 (Azure WAF) – zkusit z Workeru nebo dohodou | ? |
+| EG.D | jižní Morava, jižní Čechy | egd.cz; mapa volá `POST api.egd.cz/blackout/…` (GraphQL, zakódovaný dotaz `encodedQuery`) – jedna odpověď = všechny plánované odstávky (1. 12.: 386, 281 obcí, 12 336 adres s polohou) | ❌ `api.egd.cz/robots.txt`: `Disallow: /`, dotaz úmyslně zakódovaný → **nepoužívat**, jen dohodou s EG.D (ke-schvaleni #11) | ? |
 | Úřední desky obcí (OFN) | 234 obcí | NKOD SPARQL `data.gov.cz/sparql`, sady dle OFN úřední desky | JSON-LD (název, vyvěšení, URL; detaily v PDF) – např. „Oznámení o přerušení dodávky elektrické energie č. 110061059277“ (= ID ČEZ) | ✅ | M – záložní zdroj (EG.D, plyn, teplo) |
 
 ### Teplo a teplá voda
@@ -159,7 +160,7 @@ distributory.
 | VaK Mladá Boleslav (karty, stabilní číslo) | `mb` | voda | 10 min | obec + ulice (v okolí) |
 | ČEZ Distribuce | `cez` | elektřina | hlídané obce ~4 min, obce s poruchou 2 na běh, 152 ORP po 4 (~1,3 h), 4 104 dalších po 8 (~17 h), okno 72 h | ✅ ([ADR 0012](adr/0012-cez-bezstavy.md), [0024](adr/0024-cez-vsechny-obce.md)) |
 
-Další kandidáti z průzkumu 30. 11.: VaK Vsetín (JSON `?ajax=1`, ověřeno 30. 11. 23:30 – prázdné), VaK Hodonín (ověřeno 30. 11. 23:30 – prázdné, formát neznámý); VODAKVA plánované opravy jsou ručně psaný text na stránce (zatím „není žádné“), ChVaK Domažlice (karty, teď jen zákazy zalévání a výpadky elektřiny objektů), CHEVAK (texty bez časů), VaK Havlíčkův Brod (volný text – M). Průzkum 1. 12.: VaK Bruntál (HTML tabulka Akce|Stav|Začátek|Konec|Dotčené lokality, dnes prázdná), VAK Jablonné n. O. (`vak.cz/havarie-a-odstavky`, prázdné), VaK Trutnov (ručně psaný text), Šumavské VaK Klatovy (ručně psané akordeony s č. p.), VaK Jesenicka (články, zčásti obrázky). Nevhodné: ČEVAK (potvrzeno – jen stránky po obcích, kryje i Tábor a Písek), VAK Beroun, VS Chrudim, VHOS, Energie AG Kolín (stránky po obcích), Slovácké VaK (GIS na portu 8444).
+Další kandidáti z průzkumu 30. 11.: VaK Vsetín (JSON `?ajax=1`, ověřeno 30. 11. 23:30 – prázdné), VaK Hodonín (ověřeno 30. 11. 23:30 – prázdné, formát neznámý); VODAKVA plánované opravy jsou ručně psaný text na stránce (zatím „není žádné“), ChVaK Domažlice (karty, teď jen zákazy zalévání a výpadky elektřiny objektů), CHEVAK (texty bez časů), VaK Havlíčkův Brod (volný text – M). Průzkum 1. 12.: VaK Bruntál (HTML tabulka Akce|Stav|Začátek|Konec|Dotčené lokality, dnes prázdná), VAK Jablonné n. O. (`vak.cz/havarie-a-odstavky`, prázdné), VaK Trutnov (ručně psaný text), Šumavské VaK Klatovy (ručně psané akordeony s č. p.), VaK Jesenicka (články, zčásti obrázky). Nevhodné: VAK Beroun, VS Chrudim, VHOS, Energie AG Kolín (stránky po obcích), Slovácké VaK (GIS na portu 8444).
 
 Všechny další zdroje jsou v `src/sources.js` (registr `SOURCES`); mezi staženími se berou z uloženého
 stavu, chyba zdroje nechá minulá data (výpadky „neskončí“). RÚIAN se v jednom běhu ptáme nejvýš 12×.

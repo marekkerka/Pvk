@@ -562,6 +562,13 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.equal(seen.size, PROBES.length);
   assert.ok([...seen.values()].every((n) => n === 1));
   assert.equal(cleanSample("<p>a</p><script>x()</script><!-- c --><style>.a{}</style>"), "<p>a</p>");
+  const { cevakOutageMarkers } = await import("../src/probes.js");
+  const map = (pts) => `<div><script type="application/json" data-fragment="Map.data">\n{"data":[${pts.map((p) => JSON.stringify(p)).join(",")}]}\n</script></div>`;
+  const cevak = PROBES.find((p) => p.key === "cevak");
+  assert.ok(cevak.empty.test(cevakOutageMarkers(map([{ type: 3, id: 1 }, { type: 5, id: 2 }]))));
+  const hit = cevakOutageMarkers(map([{ type: 3, id: 1 }, { type: 6, id: 9, shortDescription: "Havárie vodovodu" }]));
+  assert.ok(!cevak.empty.test(hit) && /Havárie vodovodu/.test(hit));
+  assert.ok(!cevak.empty.test(cevakOutageMarkers("<p>jiná stránka</p>")), "změna stránky se uloží jako vzorek");
 
   const { memoryD1 } = await import("./d1.js");
   const db = await memoryD1();
