@@ -65,3 +65,7 @@ Závěr: na redakční texty (přehledy, články) je nejlepší **Claude Sonnet
 jde o desítky centů. Levná varianta Claude Haiku 5.5. Čtení ulic zůstává na bezplatném Mistralu ve Workers AI.
 Do provozu jen s trvalým klíčem (secret Workeru) a stropem útraty – viz ke-schvaleni #3.
 
+Opakovaný test (3 běhy × 3 úlohy, + článek o 146 odstávkách elektřiny): Sonnet 5.5 9/9 a Haiku 5.5 9/9 prošlo
+kontrolou čísel; Sonnet ~0,0075 USD za text, Haiku ~0,001 USD. Sonnet občas zopakuje údaj (EG.D dvakrát).
+Celý test stál ~0,13 USD.
+

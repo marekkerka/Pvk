@@ -226,6 +226,28 @@ test("Workers AI texty: kontrola čísel a češtiny, uložení úvodu k týdenn
   assert.match(st.text, /Lomená/);
 });
 
+test("AI texty: placený model přes OpenRouter má přednost, při chybě nebo zamítnutí Gemma", async () => {
+  const { aiRewriteWithModel, textModel, AI_MODEL } = await import("../src/ai-text.js");
+  const facts = "V týdnu jsme evidovali 16 výpadků: voda 15, teplo 1.";
+  const good = "V týdnu jsme evidovali 16 výpadků, z toho 15 se týkalo vody a jeden tepla. Všechny byly neplánované a týkaly se hlavně Moravskoslezského kraje a Prahy.";
+  const gemma = { run: async () => ({ response: good.replace("Všechny", "Ty") }) };
+  assert.equal(textModel({ AI: gemma }), AI_MODEL);
+  const orig = globalThis.fetch;
+  const sent = [];
+  try {
+    globalThis.fetch = async (u, init) => (sent.push(JSON.parse(init.body)), new Response(JSON.stringify({ choices: [{ message: { content: good } }] })));
+    const env = { AI: gemma, OPENROUTER_API_KEY: "k", TEXT_MODEL: "vendor/model-x" };
+    assert.deepEqual(await aiRewriteWithModel(env, facts, "Napiš."), { text: good, model: "vendor/model-x" });
+    assert.equal(sent[0].model, "vendor/model-x");
+    globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: good.replace("16", "18") } }] })); // vymyšlené číslo
+    assert.equal((await aiRewriteWithModel(env, facts, "Napiš.")).model, AI_MODEL);
+    globalThis.fetch = async () => new Response("{}", { status: 402 });
+    assert.equal((await aiRewriteWithModel(env, facts, "Napiš.")).model, AI_MODEL);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
 test("AI čtení popisů: ověření proti textu, uložení výsledku a doplnění ulic (ADR 0019)", async () => {
   const { validateExtraction, aiCandidates, refreshAiExtract, applyAiExtract, extractInput } = await import("../src/ai-extract.js");
   const text = "Obec: Kojetín. Popis: dne 3.12..2026 bude přerušena dodávka vody ve Sladovní ulici v Kojetíně, č.p. 12 a 14.";

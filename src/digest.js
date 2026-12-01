@@ -8,7 +8,7 @@ import { townUrl, UTIL_PAGES } from "./towns.js";
 import { slugify } from "./seo.js";
 import { krajOf, krajUrl, KRAJ_BY_SLUG } from "./kraje.js";
 import { pragueLocal } from "./outages.js";
-import { aiRewrite, AI_MODEL } from "./ai-text.js";
+import { aiRewriteWithModel, textModel } from "./ai-text.js";
 import { hashKey } from "./sources.js";
 
 const COLS = "id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, ended_at, first_seen, addresses_count, streets, lat, lon";
@@ -264,7 +264,7 @@ export function digestFacts(lang, year, week, rows, prevRows, ongoing) {
 
 // Ověřeno 1. 12. na Gemma 4 i Mistral Small 3.1: bez pravidel češtiny Gemma psala „byly evidovány 236 výpadků“,
 // „1 výpadku tepla“; s nimi věty sedí. Mistral v próze chyboval víc („Všechna 16 výpadků“).
-const DIGEST_INSTRUCTION = `Napiš úvodní odstavec k týdennímu přehledu výpadků vody, elektřiny a tepla v Česku: 3 až 4 celé věty (každá se slovesem), nejvýš 600 znaků. Začni celkovým počtem a rozdělením podle služeb, pak nejpostiženější kraje nebo obce, nakonec nejdelší neplánovaný výpadek. Nulové údaje vynech. Nepiš oslovení ani závěrečné fráze.
+export const DIGEST_INSTRUCTION = `Napiš úvodní odstavec k týdennímu přehledu výpadků vody, elektřiny a tepla v Česku: 3 až 4 celé věty (každá se slovesem), nejvýš 600 znaků. Začni celkovým počtem a rozdělením podle služeb, pak nejpostiženější kraje nebo obce, nakonec nejdelší neplánovaný výpadek. Nulové údaje vynech. Nepiš oslovení ani závěrečné fráze.
 Čeština: číslovka a podstatné jméno ve shodě (1 výpadek, 2–4 výpadky, 5 a více výpadků; „z toho 15 výpadků vody a 1 výpadek tepla“). Činný rod a „jsme“ hned za prvním větným členem („V týdnu … jsme evidovali …“). Názvy obcí ve správném pádě („v Brně“, „v Pardubicích“), místo s pomlčkou opiš beze změny.`;
 
 /** Předchozí týden pro srovnání, jen když byl celý sledovaný (`full` z digestWeeks). */
@@ -288,17 +288,19 @@ export async function refreshDigestAi(env, now = new Date()) {
     const fh = hashKey(facts);
     const old = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(key).first().catch(() => null);
     const prevState = old ? JSON.parse(old.v) : null;
-    if (prevState?.factsHash === fh) {
+    // beze změny dat a od stejného modelu nic nevoláme (po zapnutí placeného modelu se texty přepíší)
+    if (prevState?.factsHash === fh && prevState?.model === textModel(env)) {
       out.push({ week: w.week, skipped: "beze změny" });
       continue;
     }
-    const text = await aiRewrite(env, facts, DIGEST_INSTRUCTION, { maxChars: 700 });
+    const res = await aiRewriteWithModel(env, facts, DIGEST_INSTRUCTION, { maxChars: 700 });
+    const text = res?.text;
     if (!text) {
       out.push({ week: w.week, rejected: true });
       continue;
     }
     await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
-      .bind(key, JSON.stringify({ text, factsHash: fh, model: AI_MODEL, at: now.toISOString() }))
+      .bind(key, JSON.stringify({ text, factsHash: fh, model: res.model, at: now.toISOString() }))
       .run();
     out.push({ week: w.week, ok: true });
   }

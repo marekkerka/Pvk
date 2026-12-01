@@ -45,3 +45,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0017](0017-analytika-gtm-bez-cookies.md) | Analytika: GA4 bez cookies (`client_storage: none`), bez cookie lišty, události bez osobních údajů | Přijato |
 | [0018](0018-workers-ai-texty.md) | Texty z Workers AI (Gemma 4, bezplatná kvóta) jen z podkladů, s kontrolou čísel, samostatný cron | Přijato |
 | [0019](0019-ai-cteni-popisu.md) | Čtení popisů výpadků Mistral Small 3.1 – ulice z textu, ověřené proti zdroji, AI cron | Přijato |
+| [0020](0020-openrouter-texty.md) | Volitelně placený model pro redakční texty přes OpenRouter (secret + `TEXT_MODEL`), záloha Gemma a šablona | Navrženo |

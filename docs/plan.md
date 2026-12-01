@@ -35,7 +35,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ### Web a UX (zbytek z kontroly 30. 11.)
 
 ### SEO
-- [ ] Texty článků a přehledů z LLM – čeká na API klíč z Claude Console (ke-schvaleni #3); OAuth token z předplatného podmínky nepovolují
+- [ ] Texty článků a přehledů z placeného modelu – kód hotov (ADR 0020, OpenRouter), čeká na trvalý klíč (ke-schvaleni #3); pak automatické články z dat
 - [ ] Seznam Webmaster a Bing (import z GSC) – čeká na vlastníka (ke-schvaleni #1); v GSC odeslat sitemapu
 - [ ] Strukturovaná data (schema.org `Event`/`SpecialAnnouncement`) u článků – ověřit v Rich Results
 
@@ -50,6 +50,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Test psaní českých textů přes OpenRouter (8 modelů, nejlépe Sonnet 5.5) a napojení v kódu se zálohou Gemma (ADR 0020)
 - [x] 1. 12. AI úvody přehledů po prvním běhu: pravidla češtiny v zadání, jen uzavřené týdny, srovnání jen s celým sledovaným týdnem, přehledy jen od začátku sběru (169 → 2 týdny)
 - [x] 1. 12. Teplo (PT Plzeň, EOP): adresa nenalezena → hrubá poloha obce (`geoCoarse`), neúspěch se pamatuje
 - [x] 30. 11. Ulice z popisů výpadků přes Mistral Small 3.1 (ADR 0019, tabulka `ai_extract`, AI cron `3-59/10`); VODAKVA lokalita se středníkem
