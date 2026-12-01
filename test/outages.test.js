@@ -202,7 +202,18 @@ test("Workers AI texty: kontrola čísel a češtiny, uložení úvodu k týdenn
   await db.prepare("INSERT INTO vypadky (uid, provider, utility, kind, status, place, obec, start, first_seen, last_seen, updated_at, addresses_count, streets) VALUES ('a', 'pvk', 'voda', 'porucha', 'probiha', 'Lomená · Praha', 'Praha', '2026-11-30T14:11', '2026-11-30T13:11:00Z', '2026-11-30T13:11:00Z', '2026-11-30T13:11:00Z', 10, '[]')").run();
   let calls = 0;
   const env = { DB: db, AI: { run: async (model, { messages }) => { calls++; const f = messages[1].content; return { response: `Tento týden evidujeme ${/evidovali (\d+)/.exec(f)[1]} výpadek vody, a to v Praze v ulici Lomená, kde se oprava týká vodovodu. Další čísla se budou průběžně doplňovat podle údajů vodáren.` }; } } };
-  const now = new Date("2026-12-01T10:00:00Z");
+  const during = await refreshDigestAi(env, new Date("2026-12-01T10:00:00Z"));
+  assert.deepEqual(during.digestAi, []); // probíhající týden se nepíše – čísla by hned zastarala
+  const { digestWeeks, comparableWeek } = await import("../src/digest.js");
+  const wk = await digestWeeks(db, new Date("2026-12-15T10:00:00Z"));
+  assert.deepEqual(wk.map((w) => [w.week, w.full]), [[51, true], [50, true], [49, true]]);
+  await db.prepare("INSERT INTO vypadky (uid, provider, utility, kind, status, place, obec, start, first_seen, last_seen, updated_at, addresses_count, streets) VALUES ('old', 'vas', 'voda', 'porucha', 'probiha', 'Znojmo', 'Znojmo', '2023-09-13T07:00', '2026-11-30T13:12:00Z', '2026-11-30T13:12:00Z', '2026-11-30T13:12:00Z', 0, '[]')").run();
+  const wk2 = await digestWeeks(db, new Date("2026-12-15T10:00:00Z"));
+  assert.deepEqual(wk2.map((w) => [w.week, w.full]).slice(-2), [[49, true], [48, false]]); // ne až do roku 2023
+  await db.prepare("DELETE FROM vypadky WHERE uid = 'old'").run();
+  assert.equal(comparableWeek(wk, 1)?.week, 49);
+  assert.equal(comparableWeek(wk, 2), null);
+  const now = new Date("2026-12-08T10:00:00Z");
   const r = await refreshDigestAi(env, now);
   assert.ok(r.digestAi.some((x) => x.ok), JSON.stringify(r));
   const again = await refreshDigestAi(env, now);
@@ -210,7 +221,7 @@ test("Workers AI texty: kontrola čísel a češtiny, uložení úvodu k týdenn
   assert.equal(calls, 1);
   const { weekRows } = await import("../src/digest.js");
   const rows = await weekRows(db, 2026, 49);
-  const st = await loadDigestAi(db, 2026, 49, digestFacts("cs", 2026, 49, rows, null, true));
+  const st = await loadDigestAi(db, 2026, 49, digestFacts("cs", 2026, 49, rows, null, false));
   assert.match(st.text, /Lomená/);
 });
 

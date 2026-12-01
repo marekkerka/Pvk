@@ -198,13 +198,22 @@ ${s.longest.length ? `<section class="card"><h2>${L("Nejdelší neplánované v�
 
 /** Týdny od prvního záznamu do teď (nejnovější první). */
 export async function digestWeeks(db, now = new Date()) {
-  const row = await db.prepare("SELECT min(coalesce(start, substr(first_seen, 1, 16))) AS m FROM vypadky WHERE status != 'zrusena'").first();
-  const first = row?.m ? isoWeek(String(row.m).slice(0, 10)) : isoWeek(pragueLocal(now).slice(0, 10));
+  const row = await db.prepare("SELECT min(coalesce(start, substr(first_seen, 1, 16))) AS m, min(first_seen) AS tracked FROM vypadky WHERE status != 'zrusena'").first();
   const cur = isoWeek(pragueLocal(now).slice(0, 10));
+  // celý týden sledovaný = začal v den začátku sběru nebo později (starší týdny mají jen to, co zdroje
+  // ještě ukazovaly – srovnání s nimi by bylo zavádějící, např. „+1500 %“)
+  const tracked = row?.tracked ? pragueLocal(new Date(row.tracked)).slice(0, 10) : null;
+  // přehledy nejvýš od týdne před začátkem sběru – starší týdny by měly jen jednotlivé dlouhodobé
+  // výpadky (zdroje ukazují události od roku 2023) = prázdné stránky ve vyhledávačích
+  let first = row?.m ? isoWeek(String(row.m).slice(0, 10)) : cur;
+  if (tracked) {
+    const floor = shift(isoWeek(tracked).year, isoWeek(tracked).week, -1);
+    if (first.year < floor.year || (first.year === floor.year && first.week < floor.week)) first = floor;
+  }
   const out = [];
   let w = cur;
   for (let i = 0; i < 260; i++) {
-    out.push(w);
+    out.push({ ...w, full: !!tracked && weekRange(w.year, w.week).from >= tracked });
     if (w.year === first.year && w.week === first.week) break;
     w = shift(w.year, w.week, -1);
   }
@@ -253,21 +262,28 @@ export function digestFacts(lang, year, week, rows, prevRows, ongoing) {
   return lines.filter(Boolean).join("\n");
 }
 
-const DIGEST_INSTRUCTION =
-  "Napiš úvodní odstavec k týdennímu přehledu výpadků vody, elektřiny a tepla v Česku: 3 až 4 věty, nejvýš 600 znaků. Začni tím nejdůležitějším z podkladů, zmiň služby, nejpostiženější obce nebo kraje a případně nejdelší výpadek. Nepiš oslovení ani závěrečné fráze.";
+// Ověřeno 1. 12. na Gemma 4 i Mistral Small 3.1: bez pravidel češtiny Gemma psala „byly evidovány 236 výpadků“,
+// „1 výpadku tepla“; s nimi věty sedí. Mistral v próze chyboval víc („Všechna 16 výpadků“).
+const DIGEST_INSTRUCTION = `Napiš úvodní odstavec k týdennímu přehledu výpadků vody, elektřiny a tepla v Česku: 3 až 4 celé věty (každá se slovesem), nejvýš 600 znaků. Začni celkovým počtem a rozdělením podle služeb, pak nejpostiženější kraje nebo obce, nakonec nejdelší neplánovaný výpadek. Nulové údaje vynech. Nepiš oslovení ani závěrečné fráze.
+Čeština: číslovka a podstatné jméno ve shodě (1 výpadek, 2–4 výpadky, 5 a více výpadků; „z toho 15 výpadků vody a 1 výpadek tepla“). Činný rod a „jsme“ hned za prvním větným členem („V týdnu … jsme evidovali …“). Názvy obcí ve správném pádě („v Brně“, „v Pardubicích“), místo s pomlčkou opiš beze změny.`;
+
+/** Předchozí týden pro srovnání, jen když byl celý sledovaný (`full` z digestWeeks). */
+export const comparableWeek = (weeks, i) => (weeks[i + 1]?.full ? weeks[i + 1] : null);
 
 /** Vygeneruje a uloží úvody pro aktuální a minulý týden (samostatný cron, nejvýš 2 volání modelu). */
 export async function refreshDigestAi(env, now = new Date()) {
   if (!env.DB || !env.AI) return { skipped: "bez DB nebo AI" };
   const weeks = await digestWeeks(env.DB, now);
   const out = [];
-  for (const [i, w] of weeks.slice(0, 2).entries()) {
+  for (const [i, w] of weeks.slice(0, 3).entries()) {
     const key = `digestAi:${w.year}-${w.week}`;
-    const prevW = i + 1 < weeks.length - 1 ? weeks[i + 1] : null;
+    // jen uzavřené týdny – u probíhajícího se čísla mění každou chvíli a text by hned zastaral
+    if (pragueLocal(now).slice(0, 10) <= weekRange(w.year, w.week).to) continue;
+    const prevW = comparableWeek(weeks, i);
     const rows = await weekRows(env.DB, w.year, w.week);
     if (!rows.length) continue;
     const prevRows = prevW ? await weekRows(env.DB, prevW.year, prevW.week) : null;
-    const ongoing = i === 0 && pragueLocal(now).slice(0, 10) <= weekRange(w.year, w.week).to;
+    const ongoing = false;
     const facts = digestFacts("cs", w.year, w.week, rows, prevRows, ongoing);
     const fh = hashKey(facts);
     const old = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(key).first().catch(() => null);

@@ -27,3 +27,14 @@ mohou si vymýšlet.
 
 Náklady nulové (~10 neuronů na text, pár textů denně). Po vyčerpání kvóty volání selže a zůstane
 šablona. Při přechodu na API klíč Claude (ke-schvaleni #3) stačí vyměnit `aiRewrite`.
+
+## Doplněno 1. 12. 2026 (po prvním běhu)
+
+- Cron je teď součástí AI cronu `3-59/10` (v hodinách dělitelných 6), viz ADR 0019.
+- **Jen uzavřené týdny.** U probíhajícího týdne se čísla mění každých pár minut, text by hned neodpovídal
+  otisku a stránka by ho stejně neukázala.
+- **Pravidla češtiny v zadání** (shoda číslovky, činný rod, pády obcí): první texty měly „byly evidovány
+  236 výpadků“, „1 výpadku tepla“. Mistral Small 3.1 jsme pro prózu zkusili – chyboval víc než Gemma.
+- **Srovnání s minulým týdnem jen u celého sledovaného týdne** (`full` v `digestWeeks`, začátek sběru
+  = nejstarší `first_seen`); dřív vzniklo „+1500 %“ proti týdnu, kdy sběr ještě neběžel. Přehledy se
+  nabízejí nejvýš od týdne před začátkem sběru (dřív 169 téměř prázdných týdnů od roku 2023).

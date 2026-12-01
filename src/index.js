@@ -22,7 +22,7 @@ import { feedRows, atomFeed } from "./feed.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES, regionRows, regionPage, regionsPage } from "./towns.js";
 import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
 import { EDITORIAL, editorialPage, editorialsPage, editorialUrl, findEditorial } from "./editorial.js";
-import { digestPage, digestsPage, digestWeeks, weekRows, weekRange, parseDigestSlug, digestSlug, digestUrl, digestsUrl, digestFacts, loadDigestAi, refreshDigestAi } from "./digest.js";
+import { digestPage, digestsPage, digestWeeks, weekRows, weekRange, parseDigestSlug, digestSlug, digestUrl, digestsUrl, digestFacts, loadDigestAi, refreshDigestAi, comparableWeek } from "./digest.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
 import { emailEnabled } from "./email.js";
 
@@ -483,8 +483,8 @@ async function route(request, env, ctx) {
     if (!w || !weeks.some((x) => x.year === w.year && x.week === w.week)) return notFound(env, url);
     if (digM[2] !== digestSlug(w.year, w.week, lang)) return Response.redirect(origin + digestUrl(w.year, w.week, lang), 301);
     const i = weeks.findIndex((x) => x.year === w.year && x.week === w.week);
-    // první sledovaný týden je neúplný (sběr začal uprostřed) – se srovnáním s ním nepočítat
-    const prevW = i + 1 < weeks.length - 1 ? weeks[i + 1] : null;
+    // srovnání jen s týdnem, který byl celý sledovaný (první týdny sběru jsou neúplné)
+    const prevW = comparableWeek(weeks, i);
     const rows = (await cached(`digest:${w.year}-${w.week}`, 5 * 60 * 1000, 60 * 60 * 1000, () => weekRows(env.DB, w.year, w.week))).value;
     const prevRows = prevW ? (await cached(`digest:${prevW.year}-${prevW.week}`, 5 * 60 * 1000, 60 * 60 * 1000, () => weekRows(env.DB, prevW.year, prevW.week))).value : null;
     // úvod z Workers AI (jen česky a jen když sedí na aktuální data – jinak šablona)
