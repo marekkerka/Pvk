@@ -28,8 +28,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   „nedostupný“, i když health `ok` (různé isolaty / swr 12 h); `lastCron` v health hodinu starý; OVAK „Ostrava – Ostrava - Jih“;
   článek Veolia Energie „první výpadek v obci“, i když jsou v Ostravě další
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
-- [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): ČEZ č. ev. (`ev_nums`) do adres a párování;
-  Plzeňská teplárenská a Teplárny Brno ukládají č. o. jako č. p.; `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – zpráva o odložení
+- [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): Plzeňská teplárenská a Teplárny Brno ukládají č. o. jako č. p.; `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – zpráva o odložení
   nezruší odstávku, ulice z textu; Náchod „může dojít“ (produktové rozhodnutí: možné omezení?);
   PRE řádky bez č. p. bez ulice; VAS bod 25 km od obce (Trivium, Znojmo) – kontrola vzdálenosti od obce;
   PVK: konec z upřesnění („předpoklad do 16:00“) u událostí mapy bez konce; místo/obec u událostí jen s body
@@ -57,6 +56,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. ČEZ č. ev. (chaty) v adresách a párování; adresa „č.ev. 211“ se už nepáruje s č. p. 211; přehledy bez zdvojené první věty pod AI úvodem
 - [x] 1. 12. Data jen pro vlastní web a MCP (ADR 0023): `/api/data` jen ze stránek webu (jinak 404), bez Dataset a licence, `llms.txt` bez REST API
 - [x] 1. 12. Licence dat CC BY 4.0 (ADR 0022): Dataset, hlavička /api/data, OpenAPI, llms.txt, /zdroje
 - [x] 1. 12. Kontrola dat proti zdrojům: Veolia Energie – teplo a teplá voda na stejném místě a dni měly stejné uid (druhá chyběla v D1); KHP „HK“ → Hradec Králové; havárie PVK s adresou „X / Y“ dostávala náhradní událost navíc k události na mapě

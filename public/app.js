@@ -143,7 +143,9 @@ function pragueNow() {
 
 /** „Moje poloha“ nemá adresu – porovnáváme vzdálenost (stejně jako server, 40 m). */
 const isPoint = (h) => !h.nazev || h.nazev === "Moje poloha";
-const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null;
+const cpOf = (nazev) => (/č\.\s*ev\./i.test(String(nazev || "")) ? null : (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null);
+/** Číslo evidenční (chaty, „Staré Splavy č.ev. 211, 47163 Doksy“) – jiná řada než č. p. */
+const evOf = (nazev) => (/č\.\s*ev\.\s*(\d+)/i.exec(String(nazev || "")) || [])[1] || null;
 const hitsHome = (ev, h) =>
   isPoint(h)
     ? ev.addresses.some((a) => distanceM(h, a) < 40) || (ev.points || []).some((p) => distanceM(h, p) < 40)
@@ -212,7 +214,8 @@ function partOk(plna, part) {
 }
 function sameHouse(a, ev, h) {
   // ČEZ: u ulice buď č. p., nebo jen č. o.; část obce u adresy (a.c)
-  if (a.cp ? a.cp !== cpOf(h.plna || h.nazev) : !(a.co && a.s && String(a.co).toLowerCase() === coOf(h.plna || h.nazev))) return false;
+  const hn = h.plna || h.nazev;
+  if (a.cp ? a.cp !== cpOf(hn) : a.ce ? a.ce !== evOf(hn) : !(cpOf(hn) && a.co && a.s && String(a.co).toLowerCase() === coOf(hn))) return false;
   if (!partOk(h.plna, a.c)) return false;
   if (!a.s) {
     // jen číslo popisné (ČEZ Teplárenská): stejná obec a do 5 km
@@ -357,7 +360,7 @@ async function loadHomeExtra(h) {
 }
 /** Kdo výpadek hlásí: PVK, jinak obecně vodárna. */
 const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : T("vodárna", "the water company"));
-const streetOf = (nazev) => String(nazev || "").replace(/,.*$/, "").replace(/\s+(č\.\s*p\.\s*)?\d+(\/\d+\w*)?[a-zA-Z]?$/, "").trim();
+const streetOf = (nazev) => String(nazev || "").replace(/,.*$/, "").replace(/\s+(č\.\s*(?:p|ev)\.\s*)?\d+(\/\d+\w*)?[a-zA-Z]?$/, "").trim();
 
 function allTankers() {
   if (!state.data) return [];

@@ -142,10 +142,12 @@ export const who = (zdroj, lang = "cs") => (!zdroj ? "PVK" : WHO[zdroj] || (lang
 export const streetOf = (nazev) =>
   String(nazev || "")
     .replace(/,.*$/, "")
-    .replace(/\s+(č\.\s*p\.\s*)?\d+(\/\d+\w*)?[a-zA-Z]?$/, "")
+    .replace(/\s+(č\.\s*(?:p|ev)\.\s*)?\d+(\/\d+\w*)?[a-zA-Z]?$/, "")
     .trim();
 /** Číslo popisné z adresy: „Chorvatská 1398/15, …“ -> „1398“ */
-export const cpOf = (nazev) => (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null;
+export const cpOf = (nazev) => (/č\.\s*ev\./i.test(String(nazev || "")) ? null : (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null);
+/** Číslo evidenční (chaty, „Staré Splavy č.ev. 211, 47163 Doksy“) – jiná řada než č. p. */
+export const evOf = (nazev) => (/č\.\s*ev\.\s*(\d+)/i.exec(String(nazev || "")) || [])[1] || null;
 /**
  * Leží adresa v části obce? Porovná celý název části (ne podřetězec: „Frýdlant“ ≠ „Frýdlant nad Ostravicí“).
  * RÚIAN: „Ulice 1/2, Část, 12345 Obec“ (část je prostřední díl), bez ulic „Část 12, 12345 Obec“.
@@ -272,7 +274,8 @@ export function hitsOutage(o, sub) {
   const cp = cpOf(sub.plna || sub.nazev);
   const co = coOf(sub.plna || sub.nazev);
   const street = normStreet(streetOf(sub.nazev));
-  if (!cp) return false;
+  const ce = evOf(sub.plna || sub.nazev);
+  if (!cp && !ce) return false;
   // bez polohy výpadku (ČEZ před geokódováním) stačí shoda obce
   const near =
     typeof o.lat === "number"
@@ -285,7 +288,7 @@ export function hitsOutage(o, sub) {
   return addrs.some(
     (a) =>
       // ČEZ: u ulice buď č. p., nebo jen č. o.; část obce u adresy (č. p. se v částech obce opakují)
-      (a.cp ? a.cp === cp : Boolean(a.co && co && a.s && String(a.co).toLowerCase() === co)) &&
+      (a.cp ? a.cp === cp : a.ce ? a.ce === ce : Boolean(cp && a.co && co && a.s && String(a.co).toLowerCase() === co)) &&
       castOk &&
       partOk(sub.plna, a.c) &&
       (a.s

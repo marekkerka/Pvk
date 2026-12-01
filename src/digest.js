@@ -174,7 +174,7 @@ export function digestPage({ origin, lang = "cs", year, week, rows, prevRows = [
   const body = `${crumbs}
 <section class="card"><h1>${esc(L(`Výpadky vody, proudu a tepla: ${dr}`, `Water, power and heating outages: ${dr}`))}</h1>
 ${ongoing ? `<p class="meta">${L("Týden ještě probíhá – přehled se průběžně doplňuje.", "The week is still in progress – the summary is updated continuously.")}</p>` : ""}
-${lang === "cs" && aiText ? `<p>${esc(aiText)}</p><p class="meta">${esc(lead)}</p><p class="meta">Úvodní odstavec připravila automaticky jazyková AI jen z čísel výše; každé číslo kontrolujeme proti datům.</p>` : `<p>${esc(lead)}</p>`}
+${lang === "cs" && aiText ? `<p>${esc(aiText)}</p><p class="meta">${esc(lead.replace(/^.*?\.\s(?=\p{Lu})/u, ""))}</p><p class="meta">Úvodní odstavec připravila automaticky jazyková AI jen z čísel výše; každé číslo kontrolujeme proti datům.</p>` : `<p>${esc(lead)}</p>`}
 <p class="links"><a href="${digestUrl(p.year, p.week, lang)}">← ${L("předchozí týden", "previous week")}</a>${ongoing ? "" : ` · <a href="${digestUrl(n.year, n.week, lang)}">${L("další týden", "next week")} →</a>`} · <a href="${digestsUrl(lang)}">${L("všechny přehledy", "all summaries")}</a></p></section>
 ${utilRows ? `<section class="card"><h2>${L("Podle služby", "By service")}</h2><ul class="rows">${utilRows}</ul></section>` : ""}
 ${s.kraje.length ? `<section class="card"><h2>${L("Podle krajů", "By region")}</h2><p class="links">${s.kraje.map(([k, c]) => `<a href="${krajUrl(k, lang)}">${esc(krajName(lang, k))}</a> <span class="muted">(${nf(lang, c)})</span>`).join(" · ")}</p></section>` : ""}

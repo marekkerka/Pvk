@@ -170,3 +170,28 @@ test("ČEZ: sloučení zahodí výpadky obnovené obce i z jiného dotazu, nezn�
   const list = await loadCezTowns({ prev, now, towns: [[554821]], extra: [[598291, "Vratimov", 49.77, 18.31]], fetcher: async () => ({ outages: null, outages_in_town: [] }) });
   assert.deepEqual(list.map((o) => o.uid), ["cez:6:500496"]);
 });
+
+test("ČEZ: čísla evidenční (chaty) se párují jen s č. ev., ne s č. p.", () => {
+  const s = structuredClone(SAMPLE);
+  const st = s.data?.[0]?.addresses?.towns?.[0]?.town_districts?.[0]?.town_parts?.[0]?.streets?.[0] ?? findStreet(s);
+  st.ev_nums = "211";
+  const parsed = parseCez(s, 554821, "2026-11-30T12:00");
+  assert.ok(parsed.some((o) => o.addresses.some((a) => a.ce === "211")), "č. ev. z ev_nums");
+  const o = { obec: "Doksy", castObce: null, addresses: [{ s: null, c: "Staré Splavy", ce: "211" }, { s: null, c: "Staré Splavy", cp: "212" }] };
+  const sub = (plna) => ({ nazev: plna, plna, lat: 50.56, lon: 14.68 });
+  assert.equal(hitsOutage(o, sub("Staré Splavy č.ev. 211, 47163 Doksy")), true);
+  assert.equal(hitsOutage(o, sub("Staré Splavy 211, 47163 Doksy")), false); // č. p. 211 je jiný dům
+  assert.equal(hitsOutage(o, sub("Staré Splavy č.ev. 212, 47163 Doksy")), false); // č. ev. 212 ≠ č. p. 212
+  assert.equal(hitsOutage(o, sub("Staré Splavy 212, 47163 Doksy")), true);
+});
+
+function findStreet(x) {
+  if (x && typeof x === "object") {
+    if (Array.isArray(x.streets) && x.streets.length) return x.streets[0];
+    for (const v of Object.values(x)) {
+      const r = findStreet(v);
+      if (r) return r;
+    }
+  }
+  return null;
+}

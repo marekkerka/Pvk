@@ -66,6 +66,7 @@ export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
             const base = c ? { s, c } : { s };
             for (const cp of nums(st.house_nums)) addresses.push({ ...base, cp });
             for (const co of nums(st.street_nums)) addresses.push({ ...base, co });
+            for (const ce of nums(st.ev_nums)) addresses.push({ ...base, ce }); // č. ev. (chaty, zahrádky)
           }
         }
       }
