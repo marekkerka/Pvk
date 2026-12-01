@@ -42,7 +42,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ### SEO
 - [ ] Texty článků a přehledů z placeného modelu – kód hotov (ADR 0020, OpenRouter), čeká na trvalý klíč (ke-schvaleni #3); pak automatické články z dat
 - [ ] Seznam Webmaster a Bing (import z GSC) – čeká na vlastníka (ke-schvaleni #1); v GSC odeslat sitemapu
-- [ ] Strukturovaná data (schema.org `Event`/`SpecialAnnouncement`) u článků – ověřit v Rich Results
+
 
 ### Provoz
 - [ ] Hlídání zdrojů: `lastNonEmpty` hotovo (/zdroje, /api/health); případně upozornění vlastníkovi
@@ -55,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Články výpadků: NewsArticle doplněn o `temporalCoverage` (doba výpadku) a `about`; `Event` záměrně ne (Google ho bere jen pro akce s účastí – riziko ručního zásahu), `SpecialAnnouncement` Google už nezobrazuje
 - [x] 1. 12. „Možné omezení“ (Náchod „může dojít“, nižší tlak; AI `mozne_omezeni`): na mapě a v seznamu, na kartě adresy mezi „v okolí“, bez push upozornění (článek zatím píše jako přerušení – sloupec v D1 chybí)
 - [x] 1. 12. Menší vodárny: část obce uvedená jako obec („Staměřice“) se převede na obec a část (Dolní Újezd – Staměřice) podle RÚIAN
 - [x] 1. 12. Hlídání 8 slibných, zatím prázdných zdrojů (`src/probes.js`): vzorek stránky do D1, až se objeví položka

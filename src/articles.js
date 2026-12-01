@@ -342,6 +342,9 @@ ${ctx.related?.length ? `<h3 style="margin-top:14px">${L("Další výpadky v oko
       publisher: { "@type": "Organization", name: "vypadlo.cz", url: `${origin}/`, logo: { "@type": "ImageObject", url: `${origin}/icon-512.png` } },
       image: [`${origin}/icon-512.png`],
       isBasedOn: row.source_url || undefined,
+      // doba výpadku (schema.org temporalCoverage, interval ISO 8601; otevřený konec „..“)
+      temporalCoverage: row.start ? `${row.start}/${row.ended_at ? String(row.ended_at).slice(0, 16) : row.end_est || ".."}` : undefined,
+      about: { "@type": "Thing", name: L(`Výpadek ${(UTILITY[row.utility] || UTILITY.jine).cs[0]}`, `${cap((UTILITY[row.utility] || UTILITY.jine).en[0])} outage`) },
       contentLocation: row.lat
         ? { "@type": "Place", name: where(row, lang), geo: { "@type": "GeoCoordinates", latitude: row.lat, longitude: row.lon } }
         : { "@type": "Place", name: where(row, lang) },
