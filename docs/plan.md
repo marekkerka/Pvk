@@ -31,7 +31,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – ulice z textu; 
   VAS bod 25 km od obce – po opravě geokódování (1. 12.) ověřit, zda ještě nastává;
   místo/obec u událostí jen s body
-- [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
+- [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
 - [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) a Hodonín – ověřeno 30. 11. 23:30 a 1. 12. 10:40 prázdné (další kontrola 3. 12.), zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
 - [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.); zkusit úřední desky obcí (OFN open data) jako částečný zdroj
@@ -55,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. ČEZ: průzkum API bezstavy.cz (vlastník povolil celé API, ADR 0025) – plánovaná vypnutí jen po obcích (máme), poruchy jen za reCAPTCHA (neobcházíme), PROUD za přihlášením; sonda na `cezd/api/outages`
 - [x] 1. 12. ČEZ: všechny obce území (4 256), 8 obcí navíc na běh, kolo ~17 h (ADR 0024, vlastník povolil víc dotazů); EG.D: web z IP sandboxu vrací 403 všude (i robots.txt) – přidán do hlídání z Workeru
 - [x] 1. 12. Limity (GraphQL, 29. 11.–1. 12.): D1 čtení 1,3 mil./den (limit 5 mil.), zápis 19–31 tis./den (100 tis.), požadavky ~6–9 tis./den (100 tis.), KV zápisy ~3/den. 11× 503 `exceededResources` na `/api/data` (14:46–14:52) – hotový JSON se teď skládá jednou na stav dat
 - [x] 1. 12. Články výpadků: NewsArticle doplněn o `temporalCoverage` (doba výpadku) a `about`; `Event` záměrně ne (Google ho bere jen pro akce s účastí – riziko ručního zásahu), `SpecialAnnouncement` Google už nezobrazuje

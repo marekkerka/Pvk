@@ -22,6 +22,9 @@ export const PROBES = [
   // dostupný aspoň ze sítě Cloudflare; empty nikdy neplatí, takže se uloží první vzorek (struktura stránky)
   { key: "egd", name: "EG.D odstávky elektřiny", url: "https://www.egd.cz/odstavky-elektrina", empty: /(?!)/ },
   { key: "vakhod", name: "VaK Hodonín", url: "https://www.vak-hod.cz/pro-zakazniky/poruchy-odstavky", empty: /nejsou žádné poruchy a odstávky/i },
+  // ČEZ: souhrn poruch za celé území? `cezd/api/outages` na api.bezstavy.cz odpovídá 200 a `[]`, widget ho
+  // nevolá (poruchy u adresy jsou za reCAPTCHA). Čekáme na první neprázdnou odpověď (ADR 0025).
+  { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
 
 const SLOT_MIN = 10; // AI cron běží po 10 minutách
