@@ -43,3 +43,25 @@ by odcházela mimo Cloudflare. **Zůstává Mistral Small 3.1.**
   (ulice a čísla musí být v textu, časy musí jít rozparsovat) a AI výsledek jen **doplňuje** pravidla,
   nenahrazuje je.
 - Při změně modelu nebo zadání sadu znovu spustit a výsledek zapsat sem.
+
+## Psaní českých textů přes OpenRouter (1. 12. 2026)
+
+Dočasný testovací klíč vlastníka (limit 50 USD, 7 dní). Dvě úlohy z reálných dat: úvod týdenního přehledu
+(týden 48) a krátký článek „plánované odstávky vody v prosinci“ (40 odstávek, kraje, provozovatelé, příklady).
+Stejné systémové zadání jako v provozu, teplota 0,3, kontrola čísel `validateAiText`, češtinu hodnotil Claude Code.
+
+| Model | Čísla | Čeština a styl | Cena článku | Čas |
+|---|---|---|---|---|
+| **Claude Sonnet 5.5** | ✔ | nejlepší – přirozený zpravodajský text, správné pády („ve Frenštátu“, „v Ostravě – Polance“), „osmkrát“ | ~0,010 USD | 6 s |
+| Claude Haiku 5.5 | ✔ | dobrá; drobnosti („v Ostravě – Polanka nad Odrou“, „nejdelším výpadkem byl Šenov“) | ~0,001 USD | 9 s |
+| GPT-5.6 Luna | ✔ | dobrá; přidává nepodložené („nejméně 40“, „na začátek prosince“) | ~0,001 USD | 11 s |
+| Gemini 3.8 Flash | ✔ | dobrá; „ve Frenštátě“, „8. prosinec se 7 případy“ | ~0,003 USD | 5 s |
+| DeepSeek V4.1 Flash | ✔ | správně, ale suché, výčtové | ~0,003 USD | 5 s |
+| GLM 5.3 | ✔ | plynulé, ale **vložené čínské znaky** („s开始“) – nově odmítá `validateAiText` | ~0,004 USD | 3 s |
+| Mistral Large 4 | ✘ | vyčerpal 4 000 tokenů bez textu | – | 28–113 s |
+| Qwen 3.8 Flash | – | 429 (limit u poskytovatele) | – | – |
+
+Závěr: na redakční texty (přehledy, články) je nejlepší **Claude Sonnet 5.5** – i při 30 článcích měsíčně
+jde o desítky centů. Levná varianta Claude Haiku 5.5. Čtení ulic zůstává na bezplatném Mistralu ve Workers AI.
+Do provozu jen s trvalým klíčem (secret Workeru) a stropem útraty – viz ke-schvaleni #3.
+

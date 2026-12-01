@@ -22,6 +22,7 @@ export function validateAiText(text, facts, { minChars = 120, maxChars = 900 } =
   if (t.length < minChars || t.length > maxChars) return null;
   if (/https?:|www\.|[#*_`>|]|\bAs an AI\b|Jako AI/i.test(t)) return null;
   if (!/[ěščřžýáíéůú]/i.test(t)) return null; // musí být česky
+  if (/[\u0400-\u04ff\u0590-\u06ff\u3040-\u9fff\uac00-\ud7af]/.test(t)) return null; // vložená jiná písma (GLM 5.3: „s开始“)
   const allowed = new Set(numbersIn(facts));
   for (const n of numbersIn(t)) if (!allowed.has(n)) return null;
   return t;

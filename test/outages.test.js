@@ -193,6 +193,7 @@ test("Workers AI texty: kontrola čísel a češtiny, uložení úvodu k týdenn
   const ok = "Za týden od 23. 11. do 29. 11. 2026 evidujeme 16 výpadků, z toho 15 se týkalo vody a jeden tepla. Polovina skončila do 7,5 hodiny, v Ostravě šlo o 1 736 adres.";
   assert.equal(validateAiText(ok, facts), ok);
   assert.equal(validateAiText(ok.replace("16 výpadků", "18 výpadků"), facts), null); // vymyšlené číslo
+  assert.equal(validateAiText(ok.replace("evidujeme", "evidujeme s开始"), facts), null); // jiné písmo uprostřed textu
   assert.equal(validateAiText("In the week we recorded 16 outages, mostly water related and one heating outage in total, which is quite a lot for this time of the year.", facts), null); // není česky
 
   const { refreshDigestAi, loadDigestAi, digestFacts } = await import("../src/digest.js");
