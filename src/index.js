@@ -1,3 +1,4 @@
+import { probeDue, runProbe } from "./probes.js";
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
 import { slimStringify, compactForClient, fetchJson, subrequests, resetSubrequests } from "./http.js";
@@ -680,6 +681,9 @@ export default {
       if (snap?.data?.extra?.outages) r.extract = await refreshAiExtract(env, snap.data.extra.outages).catch((err) => ({ error: String(err.message || err) }));
       // úvody týdenních přehledů (Gemma 4, ADR 0018) – jednou za 6 hodin
       if (when.getUTCHours() % 6 === 0 && when.getUTCMinutes() < 10) r.digest = await refreshDigestAi(env).catch((err) => ({ error: String(err.message || err) }));
+      // slibné, zatím prázdné zdroje: vzorek stránky, až se na ní něco objeví (src/probes.js)
+      const probe = probeDue(when);
+      if (probe) r.probe = await runProbe(env, probe, { now: when }).catch((err) => ({ key: probe.key, error: String(err.message || err).slice(0, 120) }));
       console.log("ai-cron", JSON.stringify(r));
       return;
     }

@@ -551,3 +551,31 @@ test("DISTEP: oznámení s adresami -> teplo a voda, č. p., cisterna; bez adres
   assert.ok(!out.some((o) => o.start.startsWith("2026-07"))); // celé město bez adres
   assert.equal(parseDistep(posts, "2026-12-01T00:00").length, 0); // proběhlé
 });
+
+test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně, první neprázdný se drží", async () => {
+  const { PROBES, probeDue, runProbe, cleanSample } = await import("../src/probes.js");
+  const seen = new Map();
+  for (let t = Date.parse("2026-12-01T00:03:00Z"); t < Date.parse("2026-12-01T06:03:00Z"); t += 600000) {
+    const p = probeDue(new Date(t));
+    if (p) seen.set(p.key, (seen.get(p.key) || 0) + 1);
+  }
+  assert.equal(seen.size, PROBES.length);
+  assert.ok([...seen.values()].every((n) => n === 1));
+  assert.equal(cleanSample("<p>a</p><script>x()</script><!-- c --><style>.a{}</style>"), "<p>a</p>");
+
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const env = { DB: db };
+  const probe = PROBES.find((p) => p.key === "setep");
+  let page = "<div class=irows><p>V tuto chvíli neevidujeme žádné odstávky a poruchy.</p></div>";
+  const fetcher = async () => page;
+  assert.deepEqual(await runProbe(env, probe, { fetcher }), { key: "setep", empty: true, changed: true });
+  assert.deepEqual(await runProbe(env, probe, { fetcher }), { key: "setep", empty: true, changed: false });
+  page = "<div class=irows><div class=item>Odstávka tepla 3. 12. 2026 8:00–14:00, Most, ul. Jana Palacha 1</div></div>";
+  assert.deepEqual(await runProbe(env, probe, { fetcher }), { key: "setep", empty: false, changed: true });
+  page = "<div class=irows><p>V tuto chvíli neevidujeme žádné odstávky a poruchy.</p></div>";
+  await runProbe(env, probe, { fetcher });
+  const first = JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'probe:setep:prvni'").first()).v);
+  assert.match(first.sample, /Jana Palacha/);
+});

@@ -82,10 +82,15 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 | Teplárna Otrokovice (TOT) | Otrokovice, Zlín-Malenovice, Napajedla | `tot.cz/wp-json/wp/v2/posts` | termín v textu, oblast v titulku; **text obsahuje kontakty zaměstnanců – neukládat** | ✅ | M |
 | Teplárna Liberec (ENETIQA) | Liberec | `teplarnaliberec.cz/aktuality-a-odstavky?tag=odstavky` | karty článků; 1. 12. prázdné; skupina ENETIQA v robots.txt blokuje AI crawlery → ke-schvaleni | ⏳ | S–M |
 | Energetika Třinec | Třinec | `etas.trz.cz/odstavky` | HTML; 1. 12. prázdné | ⏳ | S? |
-| TEPO Kladno | Kladno | `tepo.cz/odstavky-sluzeb/` (plugin mapy přes admin-ajax – nepoužívat) | 1. 12. prázdné | ⏳ | M |
+| TEPO Kladno | Kladno | `tepo.cz/odstavky-sluzeb/` (plugin mapy přes admin-ajax – nepoužívat; v HTML nic) | nevhodné bez souhlasu | ❌ | M |
 | SETEP (United Energy) | Most, Litvínov | `setep.cz/odstavky-a-poruchy` | HTML seznam + mapa | ✅ (dnes prázdné) | S–M |
 | Teplárna České Budějovice | ČB | `teplarna-cb.cz/omezeni-dodavek/` | PDF vývěsky | ⚠️ | M |
 | PTAS aktuality | Praha | `ptas.cz/aktuality/` | články (kryje Veolia Energie) | ✅ | – |
+
+**Hlídání prázdných zdrojů** (`src/probes.js`, od 1. 12.): Teplárna Liberec, SETEP, Energetika Třinec, Teplárna
+Strakonice, VaK Bruntál, VAK Jablonné, VaK Vsetín a VaK Hodonín – AI cron stáhne každý jednou za 6 h a změněnou
+stránku uloží do D1 `meta` (`probe:<key>`, první neprázdná `probe:<key>:prvni`, v logu `probe … empty:false`).
+Podle vzorku pak napsat parser.
 
 ### Plyn
 

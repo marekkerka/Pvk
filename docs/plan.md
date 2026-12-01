@@ -55,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Hlídání 8 slibných, zatím prázdných zdrojů (`src/probes.js`): vzorek stránky do D1, až se objeví položka
 - [x] 1. 12. SmVaK: porucha na přípojce s číslem domu se páruje jen s tím domem (dřív celá ulice)
 - [x] 1. 12. Události mapy Veolie bez adres (jen polygon): obec podle polohy z RÚIAN místo „Místo neuvedeno“
 - [x] 1. 12. Nový zdroj DISTEP (Frýdek-Místek): teplo, teplá a pitná voda po domech s č. p. (WordPress REST)

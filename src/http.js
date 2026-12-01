@@ -7,13 +7,13 @@ let SUBREQ = 0;
 export const subrequests = () => SUBREQ;
 export const resetSubrequests = () => (SUBREQ = 0);
 
-export async function fetchText(url, { timeoutMs = 15000, accept = "text/html,application/json;q=0.9,*/*;q=0.8" } = {}) {
+export async function fetchText(url, { timeoutMs = 15000, accept = "text/html,application/json;q=0.9,*/*;q=0.8", headers = {} } = {}) {
   SUBREQ++;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
-      headers: { "User-Agent": USER_AGENT, Accept: accept },
+      headers: { ...headers, "User-Agent": USER_AGENT, Accept: accept },
       signal: ctrl.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status} pro ${url}`);
