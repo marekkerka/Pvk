@@ -14,13 +14,26 @@ export const CEZ_API = "https://api.bezstavy.cz/cezd/api/inspecttown/";
 export const CEZ_PLANNED_WEB = "https://www.cezdistribuce.cz/cs/pro-zakazniky/potrebuji-vyresit/stavajici-pripojeni/overeni-planovane-odstavky";
 export const CEZ_FAULT_WEB = "https://www.cezdistribuce.cz/nejde-mi-elektrina";
 /** Obcí s rozšířenou působností na jeden běh cronu (limit 50 požadavků ven a ohleduplnost ke zdroji). */
-export const CEZ_PER_RUN = 3;
+export const CEZ_PER_RUN = 4;
 /** Ostatních obcí území ČEZ na jeden běh (ADR 0024: vlastník povolil víc dotazů) – 4 104 obcí za ~17 h. */
 export const CEZ_ALL_PER_RUN = 8;
 /** Plánovaná vypnutí bereme jen na pár dní dopředu (velikost dat úvodní stránky a snapshotu). */
 export const CEZ_AHEAD_H = 72;
 
 const TOWN_BY_CODE = new Map([...CEZ_TOWNS, ...CEZ_TOWNS_ALL].map((t) => [t[0], t]));
+
+/**
+ * „Horké“ obce: kde ČEZ právě hlásí poruchu – při bouřce přibývají další a chceme vidět i konec.
+ * Dokola po 2 na běh (každá ~ každé 2–6 min při pár poruchách).
+ */
+export const CEZ_HOT_PER_RUN = 2;
+export function cezHotDue(prev = [], now = Date.now()) {
+  const codes = [...new Set((prev || []).filter((o) => o.kind === "porucha" && o.qt).map((o) => o.qt))].sort((a, b) => a - b);
+  if (!codes.length) return [];
+  const rounds = Math.ceil(codes.length / CEZ_HOT_PER_RUN);
+  const r = Math.floor(now / 120000) % rounds;
+  return codes.slice(r * CEZ_HOT_PER_RUN, r * CEZ_HOT_PER_RUN + CEZ_HOT_PER_RUN).map((c) => [c]);
+}
 
 /** Které obce jsou na řadě v tomto běhu (podle času, bez uloženého stavu). */
 export function cezTownsDue(now = Date.now(), perRun = CEZ_PER_RUN, towns = CEZ_TOWNS) {
@@ -126,14 +139,15 @@ export function inCezWindow(o, now = new Date()) {
  * Stáhne obce na řadě a sloučí je s minulým stavem: výpadky dotazovaných obcí se nahradí čerstvými,
  * ostatní zůstanou (refreshStatus v registru zdrojů je přepne na „probíhá“ a skončené zahodí).
  */
-export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], towns = [...cezTownsDue(now), ...cezTownsDue(now, CEZ_ALL_PER_RUN, CEZ_TOWNS_ALL), ...cezExtraDue(extra, now)], fetcher = fetchJson } = {}) {
+export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], towns = [...cezExtraDue(extra, now), ...cezHotDue(prev, now), ...cezTownsDue(now), ...cezTownsDue(now, CEZ_ALL_PER_RUN, CEZ_TOWNS_ALL)], fetcher = fetchJson, gapMs = 300 } = {}) {
   const nowLocal = pragueNow(new Date(now));
   towns = [...new Map(towns.map((t) => [t[0], t])).values()]; // hlídaná obec může být na řadě i v základní obměně
   const fresh = [];
   const refreshed = new Set();
   let errors = 0;
   // postupně: api.bezstavy.cz má omezení rychlosti (nginx 429 při dávce souběžných dotazů, ověřeno 1. 12.)
-  for (const [code] of towns) {
+  for (const [i, [code]] of towns.entries()) {
+    if (i && gapMs) await new Promise((r) => setTimeout(r, gapMs)); // rozestup kvůli omezení rychlosti API
     try {
       const json = await fetcher(CEZ_API + code, { timeoutMs: 10000 });
       const list = parseCez(json, code, nowLocal);
@@ -170,7 +184,7 @@ const RUIAN_OBEC = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Prohlizeci_sl
 /** Hlídaných obcí nejvýš; za běh 2, každá obec jednou za 8 min (do 8 obcí) až 40 min (40 obcí). */
 export const CEZ_EXTRA_MAX = 40;
 const CEZ_EXTRA_PER_RUN = 2;
-const CEZ_EXTRA_MIN_ROUNDS = 4; // ohleduplnost ke zdroji: jedna obec nejvýš jednou za 8 minut
+const CEZ_EXTRA_MIN_ROUNDS = 2; // hlídaná obec nejvýš jednou za 4 minuty (dřív 8)
 
 /** Obec podle polohy z RÚIAN -> {kod, nazev, cez: leží v kraji ČEZ?} nebo null. */
 export async function obecForPoint(lat, lon, fetcher = fetchJson) {

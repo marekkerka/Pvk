@@ -223,7 +223,7 @@ async function route(request, env, ctx) {
     try {
       const obec = await cached(`obec:${lat.toFixed(3)},${lon.toFixed(3)}`, 7 * 24 * 3600 * 1000, 7 * 24 * 3600 * 1000, async () => (await obecForPoint(lat, lon)) || false);
       if (!obec.value?.cez) return json({ outages: [], obec: obec.value || null }, { maxAge: 3600 });
-      const r = await cached(`cezTown:${obec.value.kod}`, 15 * 60 * 1000, 15 * 60 * 1000, async () => parseCez(await fetchJson(CEZ_API + obec.value.kod, { timeoutMs: 8000 }), obec.value.kod));
+      const r = await cached(`cezTown:${obec.value.kod}`, 5 * 60 * 1000, 15 * 60 * 1000, async () => parseCez(await fetchJson(CEZ_API + obec.value.kod, { timeoutMs: 8000 }), obec.value.kod));
       return json({ outages: r.value.map(({ geoQuery, geoNear, qt, ...o }) => o), obec: obec.value }, { maxAge: 600, slim: true });
     } catch {
       return json({ outages: [] }, { maxAge: 60 });

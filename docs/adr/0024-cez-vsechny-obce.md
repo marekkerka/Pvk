@@ -16,9 +16,21 @@ tu nepoužíváme (ADR 0002). Rozhraní widgetu po obcích dál funguje bez ní.
 ## Rozhodnutí
 
 - `src/cez-towns-all.js`: všech 4 104 dalších obcí v okresech ČEZ (`CEZ_OKRESY`) z RÚIAN (kód, název, střed).
-- Na každý běh hlavního cronu (2 min): 3 obce ORP (kolo ~1,7 h, beze změny) + **8 dalších obcí** (kolo ~17 h)
+- Na každý běh hlavního cronu (2 min), v tomto pořadí: obce hlídaných adres (každá ~4 min), **„horké“ obce**
+  s hlášenou poruchou (2 na běh – při bouřce přibývají další a chceme vidět i konec), 4 obce ORP (kolo ~1,3 h)
+  + **8 dalších obcí** (kolo ~17 h)
   + obce hlídaných adres (beze změny). Dotazy **postupně** (API má omezení rychlosti – nginx 429 při dávce), 11–13 požadavků na běh, ~4 s.
 - Okno 72 h, rozdělení výpadku po obcích a uchování výpadků neobnovených obcí jako dosud (ADR 0013).
+
+Lepší zdroj neexistuje (průzkum 1. 12.): web ČEZ (plánované odstávky, „Nejde mi elektřina“) volá totéž API
+bezstavy.cz; podle JS widgetu (`cdn.bezstavy.cz/assets/juiceless-widget.js`) umí jen `inspecttown`,
+`inspecttowndistrict` a `inspectaddress` – žádný souhrn za kraj ani RSS.
+
+Kde záleží na rychlosti:
+- **kontrola adresy na webu**: živě (`/api/cez`, obec v paměti nejvýš 5 min),
+- **upozornění na hlídanou adresu**: obec každé ~4 min,
+- **přehled, mapa a stránky obcí**: obce ORP ~1,3 h, ostatní ~17 h (plánovaná vypnutí ČEZ zveřejňuje
+  ≥ 15 dní předem, takže je zachytíme včas; porucha v obci bez hlídané adresy se na mapě může objevit pozdě).
 
 ## Důsledky
 

@@ -65,7 +65,7 @@ test("ČEZ: plánovaná vypnutí -> výpadky po obcích, č. p. / č. o., zruše
 
 test("ČEZ: obměna obcí pokryje všechny a okno 72 h", () => {
   const seen = new Set();
-  for (let i = 0; i < Math.ceil(CEZ_TOWNS.length / 3); i++) for (const t of cezTownsDue(i * 120000)) seen.add(t[0]);
+  for (let i = 0; i < Math.ceil(CEZ_TOWNS.length / 4); i++) for (const t of cezTownsDue(i * 120000)) seen.add(t[0]);
   assert.equal(seen.size, CEZ_TOWNS.length);
   const now = new Date("2026-11-30T11:00:00Z");
   assert.equal(inCezWindow({ status: "planovana", start: "2026-12-02T08:00" }, now), true);
@@ -105,8 +105,8 @@ test("ČEZ: obce navíc podle hlídaných adres", async () => {
   const list = await refreshCezExtra(db, { fetcher });
   // i Kladno ze základního seznamu: ten se obmění jen jednou za ~100 min, hlídaná obec častěji
   assert.deepEqual(list.map((t) => t[0]), [532053, 598291]);
-  const due = [0, 1, 2, 3].flatMap((i) => cezExtraDue(list, i * 120000));
-  assert.deepEqual(due.map((t) => t[0]), [532053, 598291], "obě obce jednou za 4 běhy (8 min)");
+  const due = [0, 1].flatMap((i) => cezExtraDue(list, i * 120000));
+  assert.deepEqual(due.map((t) => t[0]), [532053, 598291], "obě obce jednou za 2 běhy (4 min)");
   // víc obcí: vystřídají se všechny, po dvou za běh
   const many = Array.from({ length: 30 }, (_, i) => [i + 1, `O${i}`, 50, 15]);
   const seen = new Set(Array.from({ length: 15 }, (_, i) => cezExtraDue(many, i * 120000)).flat().map((t) => t[0]));
@@ -198,7 +198,7 @@ function findStreet(x) {
 
 test("ČEZ: všechny obce území (ADR 0024) se vystřídají, na běh 3 ORP + 8 dalších", async () => {
   const { CEZ_TOWNS_ALL } = await import("../src/cez-towns-all.js");
-  const { CEZ_ALL_PER_RUN } = await import("../src/cez.js");
+  const { CEZ_ALL_PER_RUN, CEZ_PER_RUN, cezHotDue } = await import("../src/cez.js");
   assert.ok(CEZ_TOWNS_ALL.length > 4000);
   const seen = new Set();
   const rounds = Math.ceil(CEZ_TOWNS_ALL.length / CEZ_ALL_PER_RUN);
@@ -206,6 +206,11 @@ test("ČEZ: všechny obce území (ADR 0024) se vystřídají, na běh 3 ORP + 8
   assert.equal(seen.size, CEZ_TOWNS_ALL.length);
   assert.ok((rounds * 2) / 60 < 18, "celé kolo do 18 h");
   const asked = [];
-  await loadCezTowns({ now: 0, fetcher: async (u) => (asked.push(u), { outages: [], outages_in_town: [] }) });
-  assert.equal(asked.length, 3 + CEZ_ALL_PER_RUN);
+  await loadCezTowns({ now: 0, gapMs: 0, fetcher: async (u) => (asked.push(u), { outages: [], outages_in_town: [] }) });
+  assert.equal(asked.length, CEZ_PER_RUN + CEZ_ALL_PER_RUN);
+  // obce s poruchou („horké“) navíc, dokola po dvou
+  const prev = [{ uid: "cez:1:111", qt: 111, kind: "porucha" }, { uid: "cez:2:222", qt: 222, kind: "porucha" }, { uid: "cez:3:333", qt: 333, kind: "porucha" }, { uid: "cez:4:444", qt: 444, kind: "planovana" }];
+  assert.deepEqual(cezHotDue(prev, 0), [[111], [222]]);
+  assert.deepEqual(cezHotDue(prev, 120000), [[333]]);
+  assert.deepEqual(cezHotDue([], 0), []);
 });

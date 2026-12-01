@@ -157,7 +157,7 @@ distributory.
 | ŠPVS Šumperk (JSON API webu) | `spvs` | voda | 10 min | obec + ulice (v okolí), bez čísel domů |
 | VaK Kroměříž (HTML tabulka; Accept jen text/html) | `km` | voda | 10 min | obec + ulice / část obce |
 | VaK Mladá Boleslav (karty, stabilní číslo) | `mb` | voda | 10 min | obec + ulice (v okolí) |
-| ČEZ Distribuce | `cez` | elektřina | 152 obcí s rozšířenou působností v 10 krajích, 3 obce na běh dokola (~1,5 h), okno 72 h | ✅ nasazeno 30. 11. ([ADR 0012](adr/0012-cez-bezstavy.md)) |
+| ČEZ Distribuce | `cez` | elektřina | hlídané obce ~4 min, obce s poruchou 2 na běh, 152 ORP po 4 (~1,3 h), 4 104 dalších po 8 (~17 h), okno 72 h | ✅ ([ADR 0012](adr/0012-cez-bezstavy.md), [0024](adr/0024-cez-vsechny-obce.md)) |
 
 Další kandidáti z průzkumu 30. 11.: VaK Vsetín (JSON `?ajax=1`, ověřeno 30. 11. 23:30 – prázdné), VaK Hodonín (ověřeno 30. 11. 23:30 – prázdné, formát neznámý); VODAKVA plánované opravy jsou ručně psaný text na stránce (zatím „není žádné“), ChVaK Domažlice (karty, teď jen zákazy zalévání a výpadky elektřiny objektů), CHEVAK (texty bez časů), VaK Havlíčkův Brod (volný text – M). Průzkum 1. 12.: VaK Bruntál (HTML tabulka Akce|Stav|Začátek|Konec|Dotčené lokality, dnes prázdná), VAK Jablonné n. O. (`vak.cz/havarie-a-odstavky`, prázdné), VaK Trutnov (ručně psaný text), Šumavské VaK Klatovy (ručně psané akordeony s č. p.), VaK Jesenicka (články, zčásti obrázky). Nevhodné: ČEVAK (potvrzeno – jen stránky po obcích, kryje i Tábor a Písek), VAK Beroun, VS Chrudim, VHOS, Energie AG Kolín (stránky po obcích), Slovácké VaK (GIS na portu 8444).
 
