@@ -4,6 +4,25 @@ import { loadHavarie, loadPlanned, PVK_HAVARIE, PVK_PLANOVANE } from "./pvk.js";
 import { mapLimit } from "./http.js";
 import { loadSources } from "./sources.js";
 import { pvkOnlyEvents } from "./pvk-impacts.js";
+import { obecForPoint } from "./cez.js";
+
+/**
+ * Události mapy Veolie bez adres (jen polygon, např. Vodárna Zlín) by se ukázaly jako „Místo neuvedeno“ –
+ * obec doplníme podle polohy z RÚIAN (nejvýš 3 dotazy na běh, výsledek v paměti na týden).
+ */
+export async function nameUnaddressedEvents(events, { max = 3, lookup = obecForPoint } = {}) {
+  let left = max;
+  for (const ev of events || []) {
+    if (ev.place || (ev.addresses || []).length || !ev.centroid) continue;
+    const [lat, lon] = ev.centroid;
+    const key = `obecpt:${lat.toFixed(3)},${lon.toFixed(3)}`;
+    const hit = await cached(key, 7 * 864e5, 7 * 864e5, async () => {
+      if (left-- <= 0) throw new Error("rozpočet");
+      return (await lookup(lat, lon))?.nazev || "";
+    }).catch(() => null);
+    if (hit?.value) ev.place = ev.obec = hit.value;
+  }
+}
 
 const DATA_TTL = 60 * 1000; // jak často se nejvýš ptáme zdrojů
 const DATA_STALE = 30 * 60 * 1000; // jak dlouho smíme ukazovat stará data, když zdroj nejde
@@ -202,6 +221,7 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
     out.events.push(...(await pvkOnlyEvents(out.havarie, out.events)));
   }
 
+  if (fresh) await nameUnaddressedEvents(out.events);
   out.extra = extraRes.status === "fulfilled" ? extraRes.value : extraPrev || { outages: [], meta: {} };
 
   timing.totalMs = Date.now() - t0;

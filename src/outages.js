@@ -66,8 +66,8 @@ export function fromVeoliaEvents(events, havarie = []) {
       utility: "voda",
       kind: KIND_OF[ev.kind] || "porucha",
       status: ev.kind === "planovana" ? "planovana" : "probiha",
-      place: placeOf(streets, towns),
-      obec: towns[0] || null,
+      place: towns.length || streets.length || !ev.place ? placeOf(streets, towns) : ev.place, // bez adres obec podle polohy
+      obec: towns[0] || ev.obec || null,
       castObce: null,
       mestskaCast: null,
       streets,

@@ -55,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Události mapy Veolie bez adres (jen polygon): obec podle polohy z RÚIAN místo „Místo neuvedeno“
 - [x] 1. 12. Nový zdroj DISTEP (Frýdek-Místek): teplo, teplá a pitná voda po domech s č. p. (WordPress REST)
 - [x] 1. 12. Rychnov: zpráva o odložení/zrušení vyřadí původní odstávku (stejná obec a den); PRE bez adres prověřeno (jen parcely a rozvaděče – ulici záměrně nepárujeme)
 - [x] 1. 12. Havárie PVK bez konce v mapě: předpokládaný konec z upřesnění („předpoklad do 15:00“, „Do 2. 12. 2026, 15:00“)

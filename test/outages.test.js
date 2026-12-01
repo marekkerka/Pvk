@@ -287,3 +287,21 @@ test("PVK: předpokládaný konec z upřesnění, když ho mapa nemá", async ()
   assert.equal(endFromNote("opraveno - probíhá napouštění", "2026-12-01T09:00"), null);
   assert.equal(endFromNote("předpoklad do 15:00", null), null);
 });
+
+test("událost Veolie bez adres: obec podle polohy místo „Místo neuvedeno“", async () => {
+  const { nameUnaddressedEvents } = await import("../src/data.js");
+  const { fromVeoliaEvents } = await import("../src/outages.js");
+  const { eventPlace } = await import("../src/seo.js");
+  const evs = [
+    { id: "1", zdroj: "VZ", kind: "probiha", centroid: [49.06734, 17.97349], addresses: [] },
+    { id: "2", zdroj: "VZ", kind: "probiha", centroid: [49.2, 17.7], addresses: [{ adresa: "Vodní 105, Zlín" }] },
+  ];
+  let calls = 0;
+  await nameUnaddressedEvents(evs, { lookup: async () => (calls++, { nazev: "Slavičín" }) });
+  assert.equal(calls, 1);
+  assert.equal(evs[0].place, "Slavičín");
+  assert.equal(evs[1].place, undefined);
+  assert.equal(eventPlace(evs[0]), "Slavičín");
+  const [o] = fromVeoliaEvents([evs[0]]);
+  assert.deepEqual([o.place, o.obec], ["Slavičín", "Slavičín"]);
+});
