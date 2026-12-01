@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseVecr, parseHouse, isDue, loadSources, SOURCES, locateAddresses, locateByQuery } from "../src/sources.js";
+import { parseVecr, parseHouse, isDue, loadSources, SOURCES, locateAddresses, locateByQuery, fixPartsAsTowns } from "../src/sources.js";
 import { collectOutages } from "../src/outages.js";
 
 const VECR = {
@@ -487,7 +487,7 @@ test("geokódování: těžiště okresu/ORP se nebere, staré polohy se spočí
     );
   };
   try {
-    const mk = () => [{ uid: "x:1", obec: "Kladno", geoQuery: "Kladno", streets: [], geoNear: [50.1, 14.1] }];
+    const mk = () => [{ uid: "x:1", src: "cez", obec: "Kladno", geoQuery: "Kladno", streets: [], geoNear: [50.1, 14.1] }]; // cez: bez kontroly části obce
     const old = [{ uid: "x:1", geoQuery: "Kladno", lat: 50.2, lon: 14.082 }]; // poloha okresu z dřívější verze
     const [o] = await locateByQuery(mk(), old, 5);
     assert.deepEqual([o.lat, o.lon, asked], [50.149, 14.111, 1]);
@@ -578,4 +578,36 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   await runProbe(env, probe, { fetcher });
   const first = JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'probe:setep:prvni'").first()).v);
   assert.match(first.sample, /Jana Palacha/);
+});
+
+test("část obce uvedená jako obec („Staměřice“) -> obec Dolní Újezd, část Staměřice", async () => {
+  const orig = globalThis.fetch;
+  let asked = 0;
+  globalThis.fetch = async (u) => {
+    asked++;
+    const q = new URL(u).searchParams.get("SingleLine");
+    const c =
+      q === "Staměřice"
+        ? [
+            { address: "Staměřice", attributes: { Type: "CastObce" } },
+            { address: "Staměřice 88, 75125 Dolní Újezd", attributes: { Type: "AdresniMisto" } },
+          ]
+        : [{ address: q, attributes: { Type: "Obec" } }];
+    return new Response(JSON.stringify({ candidates: c }));
+  };
+  try {
+    const mk = () => [
+      { uid: "prerov:1", src: "prerov", obec: "Staměřice", place: "výtlak · Staměřice" },
+      { uid: "prerov:2", src: "prerov", obec: "Tovačov", place: "Tovačov" },
+    ];
+    const [a, b] = await fixPartsAsTowns(mk(), []);
+    assert.deepEqual([a.obec, a.castObce, a.place], ["Dolní Újezd", "Staměřice", "výtlak · Dolní Újezd – Staměřice"]);
+    assert.deepEqual([b.obec, b.castObce], ["Tovačov", undefined]);
+    const n = asked;
+    const [a2] = await fixPartsAsTowns(mk(), [a]); // z minulého stavu bez dotazu
+    assert.equal(a2.obec, "Dolní Újezd");
+    assert.equal(asked, n);
+  } finally {
+    globalThis.fetch = orig;
+  }
 });

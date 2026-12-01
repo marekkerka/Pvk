@@ -689,9 +689,46 @@ export async function geocodeNear(text, near) {
 }
 
 /** Doplní polohu podle o.geoQuery (paměť z minulého stavu, rozpočet dotazů). */
+/**
+ * Zdroj uvádí jako obec část obce („Staměřice“ = část obce Dolní Újezd): RÚIAN nemá obec toho jména, jen
+ * část obce a adresy „Staměřice 88, 75125 Dolní Újezd“ -> {obec: "Dolní Újezd", castObce: "Staměřice"}.
+ * Výsledek se drží u výpadku (`obecFix`), dotaz jen u nového názvu. ČEZ a ČEZ Teplárenská mají obce z registru.
+ */
+const PART_FIX = new Map();
+export async function fixPartsAsTowns(outages, prevList, geo = null, budget = 3) {
+  const prev = new Map((prevList || []).filter((o) => o.obecFix).map((o) => [o.uid, o.obecFix]));
+  for (const o of outages) {
+    if (!o.obec || o.castObce || o.src === "cez" || o.src === "cezt") continue;
+    let fix = prev.get(o.uid);
+    if (fix?.from !== o.obec) fix = PART_FIX.get(o.obec);
+    if (fix === undefined) {
+      if (budget-- <= 0 || !takeGeo(geo)) continue;
+      try {
+        const p = new URLSearchParams({ SingleLine: o.obec, f: "json", outSR: "4326", maxLocations: "8" });
+        const c = (await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 })).candidates || [];
+        const name = (x) => String(x.address || "").toLowerCase();
+        const isTown = c.some((x) => x.attributes?.Type === "Obec" && name(x) === o.obec.toLowerCase());
+        const isPart = c.some((x) => x.attributes?.Type === "CastObce" && name(x) === o.obec.toLowerCase());
+        const parent = isTown || !isPart ? null : (/,\s*\d{3}\s?\d{2}\s+(.+)$/.exec(c.find((x) => x.attributes?.Type === "AdresniMisto")?.address || "") || [])[1];
+        fix = parent && parent !== o.obec ? { from: o.obec, to: parent } : null;
+        PART_FIX.set(o.obec, fix);
+      } catch {
+        continue;
+      }
+    }
+    if (!fix) continue;
+    o.castObce = fix.from;
+    o.obec = fix.to;
+    o.obecFix = fix;
+    if (o.place) o.place = o.place.replace(new RegExp(`(^|· )${fix.from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), `$1${fix.to} – ${fix.from}`);
+  }
+  return outages;
+}
+
 // verze geokódování: polohy z dřívější verze (těžiště okresu/ORP místo obce) se spočítají znovu
 const GEO_V = 3;
 export async function locateByQuery(outages, prevList, budget = 12, geo = null) {
+  await fixPartsAsTowns(outages, prevList, geo);
   const known = new Map((prevList || []).filter((o) => (typeof o.lat === "number" || o.geoMiss) && o.geoV === GEO_V).map((o) => [o.uid, o]));
   for (const o of outages) {
     const k = known.get(o.uid);
