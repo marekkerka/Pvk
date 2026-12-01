@@ -377,6 +377,7 @@ export function computeState(sub, data) {
   const util = {};
   for (const { o, box } of prep.extra) {
     if (!inBox(box, here)) continue;
+    if (o.maybe) continue; // možné omezení („může dojít“, nižší tlak) – na webu ano, upozornění ne
     if (!hitsOutage(o, sub)) continue;
     // jen podle ulice (zdroj neuvádí čísla domů), nebo jen podle obce („town“)
     const approx = (o.addresses || []).length ? undefined : (o.streets || []).length ? true : "town";

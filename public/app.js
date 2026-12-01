@@ -295,6 +295,7 @@ function extraToEvent(o) {
     subUtility: o.subUtility,
     kind: o.status === "planovana" ? "planovana" : "probiha",
     srcKind: o.kind,
+    maybe: o.maybe,
     start: o.start,
     end: o.endEst,
     startText: null,
@@ -493,7 +494,7 @@ function outageRow(ev) {
   const where = ev.centroid ? ev.centroid.join(",") : "";
   const d = state.home && ev.centroid ? distanceM(state.home, { lat: ev.centroid[0], lon: ev.centroid[1] }) : null;
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned && u === "voda" ? "calendar" : UTIL[u]?.icon || "alert")}</span>
-    <div class="row-main"><div class="row-kind">${esc(u === "voda" ? `${T("Voda", "Water")} – ${(KIND_ROW[ev.kind] || kindLabel(ev)).toLowerCase()}` : kindLabel(ev))}</div>
+    <div class="row-main"><div class="row-kind">${esc(ev.maybe ? `${T("Voda", "Water")} – ${T("možné omezení", "possible disruption")}` : u === "voda" ? `${T("Voda", "Water")} – ${(KIND_ROW[ev.kind] || kindLabel(ev)).toLowerCase()}` : kindLabel(ev))}</div>
     <div class="row-title">${ev.clanek ? `<a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
     ${ev.description && (u === "teplo" || !(ev.match?.length || ev.addresses.length)) ? `<div class="row-note meta">${esc(ev.description.length > 140 ? ev.description.slice(0, 137) + "…" : ev.description)}</div>` : ""}<div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${esc(srcLabel(ev.zdroj))}</div></div>
     ${where ? `<button class="go" type="button" data-fly="${where}" aria-label="${T("Ukázat na mapě", "Show on map")}">${ic("map")}</button>` : ""}</li>`;
@@ -624,7 +625,8 @@ function renderMine() {
   const sameStreet = [];
   const approxHits = new Set(); // shoda jen podle ulice (zdroj neuvádí čísla domů) nebo obce
   for (const ev of state.data.events) {
-    if (hitsHome(ev, h)) {
+    if (hitsHome(ev, h) && ev.maybe) sameStreet.push(ev); // jen možné omezení – mezi „v okolí“, ne jako výpadek
+    else if (hitsHome(ev, h)) {
       exact.push(ev);
       if (!ev.addresses.length && !(ev.match || []).length && !(ev.points || []).length) approxHits.add(ev);
     }

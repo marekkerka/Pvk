@@ -611,3 +611,14 @@ test("část obce uvedená jako obec („Staměřice“) -> obec Dolní Újezd, 
     globalThis.fetch = orig;
   }
 });
+
+test("Náchod „může dojít“ a AI „mozne_omezeni“ = možné omezení bez upozornění", async () => {
+  const { parseNachod } = await import("../src/sources.js");
+  const item = (id, title, text) => `<div id="aktualita_${id}" class="item"><div class="title"><h3>${title}</h3></div><div class="text">${text}</div></div>`;
+  const out = parseNachod(
+    item(1, "Odstávka - 3.12.2026 - Hronov, Palackého - Přerušení dodávky vody", "Dne 3.12.2026 může dojít k nižšímu tlaku nebo krátkodobému výpadku od 8:00 do 12:00.") +
+      item(2, "Odstávka - 3.12.2026 - Hronov, Nádražní - Přerušení dodávky vody", "Dne 3.12.2026 bude přerušena dodávka vody od 8:00 do 12:00."),
+    "2026-12-01T00:00",
+  );
+  assert.deepEqual(out.map((o) => [o.uid, Boolean(o.maybe)]), [["nachod:1", true], ["nachod:2", false]]);
+});

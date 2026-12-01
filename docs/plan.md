@@ -28,7 +28,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   „nedostupný“, i když health `ok` (různé isolaty / swr 12 h); `lastCron` v health hodinu starý; OVAK „Ostrava – Ostrava - Jih“;
   článek Veolia Energie „první výpadek v obci“, i když jsou v Ostravě další
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
-- [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – ulice z textu; Náchod „může dojít“ (produktové rozhodnutí: možné omezení?);
+- [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – ulice z textu; 
   VAS bod 25 km od obce – po opravě geokódování (1. 12.) ověřit, zda ještě nastává;
   místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
@@ -55,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. „Možné omezení“ (Náchod „může dojít“, nižší tlak; AI `mozne_omezeni`): na mapě a v seznamu, na kartě adresy mezi „v okolí“, bez push upozornění (článek zatím píše jako přerušení – sloupec v D1 chybí)
 - [x] 1. 12. Menší vodárny: část obce uvedená jako obec („Staměřice“) se převede na obec a část (Dolní Újezd – Staměřice) podle RÚIAN
 - [x] 1. 12. Hlídání 8 slibných, zatím prázdných zdrojů (`src/probes.js`): vzorek stránky do D1, až se objeví položka
 - [x] 1. 12. SmVaK: porucha na přípojce s číslem domu se páruje jen s tím domem (dřív celá ulice)

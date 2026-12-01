@@ -133,6 +133,7 @@ export async function applyAiExtract(db, outages) {
   let n = 0;
   for (const o of cands) {
     const r = res.get(inputHash(o));
+    if (r?.typ === "mozne_omezeni") o.maybe = true; // jen „může dojít“ / nižší tlak – bez upozornění
     if (!r?.ulice?.length || r.typ === "neni_vypadek") continue;
     o.streets = r.ulice;
     o.aiStreets = true;

@@ -1328,6 +1328,8 @@ export function parseNachod(html, nowLocal) {
         provider: "vakna",
         src: "nachod",
         kind: /havári|porucha/i.test(tp[0]) ? "porucha" : "planovana",
+        // „může dojít k omezení“, nižší tlak – možné omezení: ukázat, ale neupozorňovat
+        ...(/může dojít|mohou nastat|může být|nižší tlak|snížení tlaku|kolísání tlaku/i.test(`${title} ${text}`) && !/bude přerušen|dojde k přerušení|přerušena dodávka|bez vody/i.test(`${title} ${text}`) ? { maybe: true } : {}),
         place: [streets.join(", "), obec].filter(Boolean).join(" · "),
         obec: obec.trim(),
         streets: splitStreets(streets.join(", ")),
