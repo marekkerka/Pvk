@@ -1222,15 +1222,22 @@ export const RYCHNOV_URL = "https://vakrk.cz/feed/";
 const RK_SKIP_CAT = /^(havárie|omezení dodávek vody|nezařazené|skryte|aktuality|novinky)$/i;
 export function parseRychnov(xml, nowLocal) {
   const out = [];
-  for (const it of xml.match(/<item>[\s\S]*?<\/item>/g) || []) {
+  const items = (xml.match(/<item>[\s\S]*?<\/item>/g) || []).map((it) => {
     const tag = (t) => decode(((new RegExp(`<${t}>([\\s\\S]*?)</${t}>`).exec(it) || [])[1] || "").replace(/<!\[CDATA\[|\]\]>/g, ""));
-    const title = tag("title");
     const cats = [...it.matchAll(/<category><!\[CDATA\[(.*?)\]\]><\/category>/g)].map((x) => x[1]);
-    const text = tag("description").replace(/Článek .* se nejdříve objevil.*$/, "").trim();
+    return { it, tag, title: tag("title"), cats, obec: cats.find((c) => !RK_SKIP_CAT.test(c)) || "Rychnov nad Kněžnou", text: tag("description").replace(/Článek .* se nejdříve objevil.*$/, "").trim() };
+  });
+  // zprávy o odložení/zrušení: původní odstávku ve stejné obci a ve zmíněný den vynechat
+  const called = items.filter((x) => /odklád|odlož|zruš/i.test(x.title + " " + x.text));
+  const calledOff = (obec, day) => {
+    const [, m, d] = day.split("-").map(Number);
+    const re = new RegExp(`(^|\\D)${d}\\.\\s*${m}\\.`);
+    return called.some((x) => x.obec === obec && re.test(x.title + " " + x.text));
+  };
+  for (const { it, tag, title, cats, obec, text } of items) {
     if (!/odstávk|havári|přerušen/i.test(title + " " + text) || /odklád|odlož|zruš/i.test(title + " " + text)) continue;
     const tm = timesFromText(text);
-    if (!tm || tm.end <= nowLocal) continue;
-    const obec = cats.find((c) => !RK_SKIP_CAT.test(c)) || "Rychnov nad Kněžnou";
+    if (!tm || tm.end <= nowLocal || calledOff(obec, tm.day)) continue;
     let place = title.replace(/^(plánovaná\s+)?(odstávka|havárie)\s+(vodovodu|vodovod|vody)\s*/i, "").replace(/^[\s–-]+/, "").trim();
     if (/dodávk|vodovod|^vody?$/i.test(place)) place = "";
     out.push(

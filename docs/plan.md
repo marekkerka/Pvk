@@ -28,9 +28,8 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   „nedostupný“, i když health `ok` (různé isolaty / swr 12 h); `lastCron` v health hodinu starý; OVAK „Ostrava – Ostrava - Jih“;
   článek Veolia Energie „první výpadek v obci“, i když jsou v Ostravě další
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
-- [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – zpráva o odložení
-  nezruší odstávku, ulice z textu; Náchod „může dojít“ (produktové rozhodnutí: možné omezení?);
-  PRE řádky bez č. p. bez ulice; VAS bod 25 km od obce – po opravě geokódování (1. 12.) ověřit, zda ještě nastává;
+- [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – ulice z textu; Náchod „může dojít“ (produktové rozhodnutí: možné omezení?);
+  VAS bod 25 km od obce – po opravě geokódování (1. 12.) ověřit, zda ještě nastává;
   místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy (`outages`) – ověřit tvar dat, až nějaká bude (zatím jen předpoklad stejného tvaru)
 - [ ] EG.D – průzkum hotov (30. 11.): bez veřejného zdroje, čeká na vlastníka (ke-schvaleni #11)
@@ -56,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 1. 12. Rychnov: zpráva o odložení/zrušení vyřadí původní odstávku (stejná obec a den); PRE bez adres prověřeno (jen parcely a rozvaděče – ulici záměrně nepárujeme)
 - [x] 1. 12. Havárie PVK bez konce v mapě: předpokládaný konec z upřesnění („předpoklad do 15:00“, „Do 2. 12. 2026, 15:00“)
 - [x] 1. 12. Geokódování: ČÚZK vrací na „Kladno“, „Znojmo“ nejdřív těžiště okresu/ORP/POÚ (6 až desítky km od obce) – vyřazeno, staré polohy se přepočítají (`geoV`)
 - [x] 1. 12. Teplo Plzeň a Brno: samotné číslo v adrese je č. o. (ověřeno v RÚIAN: Lábkova 16 = 921/16), párování upozornění podle č. o. a ulice

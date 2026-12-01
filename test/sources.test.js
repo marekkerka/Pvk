@@ -511,3 +511,13 @@ test("geokódování: přesná shoda názvu před blízkostí ke středu oblasti
     globalThis.fetch = orig;
   }
 });
+
+test("Rychnov: zpráva o odložení zruší původní odstávku ve stejné obci a dni", async () => {
+  const { parseRychnov } = await import("../src/sources.js");
+  const item = (title, text, obec = "Liberk", g = title) => `<item><title>${title}</title><link>https://vakrk.cz/a</link><guid>${g}</guid><category><![CDATA[${obec}]]></category><description><![CDATA[${text}]]></description></item>`;
+  const orig = item("Odstávka vodovodu Prorubky", "Dne 25.11.2026 od 8:00 do 13:00 bude přerušena dodávka pitné vody v Prorubkách.");
+  const other = item("Odstávka vodovodu Liberk", "Dne 27.11.2026 od 8:00 do 13:00 bude přerušena dodávka pitné vody.", "Liberk", "g2");
+  const off = item("Odložení odstávky Prorubky", "Odstávka vody plánovaná na 25. 11. 2026 se odkládá.", "Liberk", "g3");
+  assert.equal(parseRychnov(orig + other, "2026-11-24T00:00").length, 2);
+  assert.deepEqual(parseRychnov(orig + other + off, "2026-11-24T00:00").map((o) => o.start.slice(0, 10)), ["2026-11-27"]);
+});
