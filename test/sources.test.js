@@ -453,3 +453,15 @@ test("locateAddresses: bez nalezené adresy hrubá poloha obce, neúspěch se pa
     globalThis.fetch = orig;
   }
 });
+
+test("teplo Plzeň a Brno: samotné číslo je č. o. (Lábkova 16 = Lábkova 921/16)", async () => {
+  const { expandHouse } = await import("../src/sources.js");
+  const { hitsOutage } = await import("../src/notify.js");
+  assert.deepEqual(expandHouse("Lábkova 16", { orient: true }), [{ t: "Lábkova 16", s: "Lábkova", cp: null, co: "16" }]);
+  assert.deepEqual(expandHouse("Hradecká 555"), [{ t: "Hradecká 555", s: "Hradecká", cp: "555", co: null }]); // EOP: č. p.
+  assert.equal(expandHouse("Lábkova 2424", { orient: true })[0].cp, "2424");
+  const o = { obec: "Plzeň", addresses: expandHouse("Lábkova 16", { orient: true }) };
+  const sub = (plna) => ({ nazev: plna.split(",")[0], plna, lat: 49.74, lon: 13.35 });
+  assert.equal(hitsOutage(o, sub("Lábkova 921/16, Skvrňany, 31800 Plzeň")), true);
+  assert.equal(hitsOutage(o, sub("Lábkova 16/3, Skvrňany, 31800 Plzeň")), false); // č. p. 16 je jiný dům
+});

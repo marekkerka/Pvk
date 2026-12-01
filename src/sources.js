@@ -726,7 +726,11 @@ export const czLooseDateTime = (s) => {
 };
 
 /** „Macanova 2424-7“ -> čísla 2424…2427; „Lábkova 16“ -> [16] */
-export function expandHouse(text) {
+/**
+ * „Ulice 12“, „Ulice 2424-7“, „Ulice 921/16“ → adresy. `orient`: samotné číslo pod 1000 je číslo orientační
+ * (Plzeňská teplárenská, Teplárny Brno: „Lábkova 16“ = Lábkova 921/16) – jinak by se párovalo s č. p.
+ */
+export function expandHouse(text, { orient = false } = {}) {
   const m = /^(.*?)\s+(\d+)(?:\s*-\s*(\d+))?(?:\/(\d+\w?))?$/.exec(String(text || "").trim());
   if (!m) return [{ t: text, s: text, cp: null, co: null }];
   const from = Number(m[2]);
@@ -734,7 +738,10 @@ export function expandHouse(text) {
   if (m[3] && m[3].length < m[2].length) to = Number(m[2].slice(0, m[2].length - m[3].length) + m[3]); // 2424-7 -> 2427
   if (!(to >= from && to - from <= 30)) to = from;
   const out = [];
-  for (let n = from; n <= to; n++) out.push({ t: `${m[1]} ${n}${m[4] ? `/${m[4]}` : ""}`, s: m[1], cp: String(n), co: m[4] || null });
+  for (let n = from; n <= to; n++) {
+    const co = !m[4] && orient && n < 1000;
+    out.push({ t: `${m[1]} ${n}${m[4] ? `/${m[4]}` : ""}`, s: m[1], cp: co ? null : String(n), co: co ? String(n) : m[4] || null });
+  }
   return out;
 }
 
@@ -742,12 +749,12 @@ const tableRows = (html) =>
   (html.match(/<tr[\s\S]*?<\/tr>/g) || []).map((tr) => [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => cellText(x[1])));
 
 /** Seskupí řádky {addr, obec, start, end, info} do výpadků. */
-function groupHeat(rows, { provider, company, sourceUrl }) {
+function groupHeat(rows, { provider, company, sourceUrl, orient = false }) {
   const groups = new Map();
   for (const r of rows) {
     const key = [r.obec, r.start, r.end, r.info || ""].join("|");
     if (!groups.has(key)) groups.set(key, { ...r, addresses: [] });
-    for (const a of expandHouse(r.addr.trim())) {
+    for (const a of expandHouse(r.addr.trim(), { orient })) {
       a.t = a.t.trim();
       a.s = a.s ? a.s.trim() : a.s;
       if (!groups.get(key).addresses.some((x) => x.t === a.t)) groups.get(key).addresses.push(a);
@@ -790,7 +797,7 @@ export function parsePltep(html) {
     const start = czLooseDateTime(c[1]);
     if (c[0] && start) rows.push({ addr: c[0], obec: "Plzeň", start, end: czLooseDateTime(c[2]), info: c[3] || "" });
   }
-  return groupHeat(rows, { provider: "pltep", company: "Plzeňská teplárenská", sourceUrl: PLTEP_URL });
+  return groupHeat(rows, { provider: "pltep", company: "Plzeňská teplárenská", sourceUrl: PLTEP_URL, orient: true });
 }
 
 export function parseEop(html) {
@@ -894,7 +901,7 @@ export function parseTbList(html) {
     const range = parseCzRange(cellText(/news__date">([\s\S]*?)<\/div>/.exec(body)?.[1] || ""));
     if (!title || !range?.from) continue;
     const addr = title.replace(/^(havarijní|plánovaná|neplánovaná)?\s*(odstávka|porucha|havárie)\s*(tepla|teplé vody|TUV|ÚT|vytápění)?\s*[-–:,]?\s*/i, "").trim();
-    const houses = addr ? expandHouse(addr) : [];
+    const houses = addr ? expandHouse(addr, { orient: true }) : [];
     const h = houses[0] || {};
     out.push({
       uid: `tb:${(/\/cs\/([a-z0-9-]+)/.exec(m[1]) || [])[1] || hashKey(title + range.from)}`,
