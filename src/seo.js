@@ -221,7 +221,6 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
   }
   if (data) {
     rw = rw
-      .on("#havarie", new SetHtml(havarieListHtml(data, lang)))
       .on("#tankers", new SetHtml(tankersListHtml(data, lang)))
       .on("#outages", new SetHtml(outagesListHtml(data, lang)));
   }

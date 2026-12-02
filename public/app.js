@@ -582,7 +582,7 @@ function renderTankers() {
 
 function renderHavarie() {
   const el = $("#havarie");
-  if (!state.data) return;
+  if (!el || !state.data) return; // sekce „Havárie v Praze“ z úvodní stránky odebrána (2. 12.)
   const list = state.data.havarie;
   if (!list.length) {
     el.innerHTML = `<p class="empty">${state.data.sources.havarie?.ok ? T("PVK teď nehlásí žádné havárie.", "PVK reports no incidents right now.") : T("Přehled PVK se nepodařilo načíst.", "Could not load the PVK list.")}</p>`;
