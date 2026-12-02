@@ -17,7 +17,7 @@ export function isValidEmail(s) {
 function layout({ heading, paragraphs, button, footer }) {
   const html = `<!doctype html><html lang="cs"><body style="margin:0;background:#f4f6f9;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1c2430">
   <div style="max-width:560px;margin:0 auto;padding:24px 16px">
-    <div style="background:#0b5cab;color:#fff;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:700;font-size:18px">💧 vypadlo.cz</div>
+    <div style="background:#0b5cab;color:#fff;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:700;font-size:18px">vypadlo.cz</div>
     <div style="background:#fff;padding:18px;border-radius:0 0 12px 12px;border:1px solid #e3e7ee;border-top:0">
       <h1 style="font-size:19px;margin:0 0 12px">${esc(heading)}</h1>
       ${paragraphs.map((p) => `<p style="margin:0 0 12px;line-height:1.5">${esc(p)}</p>`).join("")}
@@ -30,16 +30,16 @@ function layout({ heading, paragraphs, button, footer }) {
 }
 
 const FOOT_BASE =
-  "Neoficiální služba, nejde o službu Pražských vodovodů a kanalizací. Závazné jsou informace PVK, linka 840 111 112.";
+  "Neoficiální služba – neprovozuje ji žádná vodárna, distributor ani teplárna. Údaje přebíráme z veřejných zdrojů a za jejich úplnost, přesnost ani včasnost neručíme; závazné jsou informace provozovatele.";
 
 export function confirmEmail({ nazev, confirmUrl }) {
   const name = nazev.replace(/, Praha$/, "");
   return {
-    subject: `Potvrďte upozornění na výpadky vody – ${name}`,
+    subject: `Potvrďte upozornění na výpadky – ${name}`,
     ...layout({
       heading: "Potvrďte odběr upozornění",
       paragraphs: [
-        `Někdo (snad vy) požádal o upozornění na výpadky vody a cisterny pro adresu ${name}.`,
+        `Někdo (snad vy) požádal o upozornění na výpadky vody, elektřiny a tepla pro adresu ${name}.`,
         "Upozornění začnou chodit až po potvrzení. Pokud jste o nic nežádali, e-mail ignorujte – nic dalšího nepřijde.",
       ],
       button: { label: "Potvrdit odběr", url: confirmUrl },
