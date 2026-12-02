@@ -139,3 +139,14 @@ test("desky: AI cron použije LLM, jen když šablona nedá adresy (a nejvýš L
   assert.deepEqual(out[0].addresses.map((a) => a.co), ["23", "25"]);
   assert.equal(out[0].obec, "Ústí nad Labem");
 });
+
+test("desky: text z toMarkdown (slepené řádky, metadata se jménem) – šablona ČEZ zvládne, jméno pryč", async () => {
+  const { cleanPdfText } = await import("../src/desky.js");
+  const md = "# oznameni.pdf\n## Metadata\n- Author=Novák Jan, referent\n- dc:creator=Novák Jan\n\n" + fx("cez-md-hostisov.txt");
+  const clean = cleanPdfText(md);
+  assert.ok(!/Novák|Author|creator/.test(clean)); // osobní údaje z metadat pryč (ADR 0003)
+  const [n] = parseNotice(md);
+  assert.deepEqual([n.id, n.start, n.end, n.towns], ["110061130071", "2026-12-02T08:00", "2026-12-02T15:00", ["Votice"]]);
+  assert.deepEqual(n.addresses.filter((a) => a.cp).map((a) => [a.obec, a.c, a.cp]), [["Votice", "Hostišov", "12"], ["Votice", "Hostišov", "27"]]);
+  assert.ok(n.addresses.some((a) => a.ce === "18")); // č. ev.
+});

@@ -79,7 +79,7 @@ export function parseCezNotice(text) {
     else if (/^(městská část|kat\. území|katastrální)/.test(l)) continue;
     else if ((m = /^(.+?):\s*č\.\s*([op])\.\s*(.+)$/.exec(l)) && obec) {
       for (const n of nums(m[3])) addresses.push({ obec, s: m[1], [m[2] === "p" ? "cp" : "co"]: n, ...(c ? { c } : {}) });
-    } else if ((m = /^č\.\s*([pe])\.\s*(.+)$/.exec(l)) && obec) {
+    } else if ((m = /^č\.\s*([pe])v?\.\s*(.+)$/.exec(l)) && obec) {
       // obec bez ulic: „č. p. 12, 14“ (č. e. = evidenční)
       for (const n of nums(m[2])) addresses.push({ obec, s: null, [m[1] === "p" ? "cp" : "ce"]: n, ...(c ? { c } : {}) });
     }
@@ -95,8 +95,25 @@ export function parseCezNotice(text) {
   };
 }
 
+/**
+ * Text z toMarkdown: bez bloku „Metadata“ (autor PDF = jméno úředníka, ADR 0003) a se zpět rozdělenými
+ * řádky, které převod slepuje („…130071dne 2. 12.…hodinPlánovaná…“, „(okres Benešov)část obce…“).
+ */
+export function cleanPdfText(text) {
+  return String(text || "")
+    .replace(/## Metadata[\s\S]*?(?=## Contents|$)/, "")
+    .replace(/^#+ .*$/gm, "")
+    .replace(/(\d)(dne\s)/g, "$1\n$2")
+    .replace(/hodin(?=Plánovaná)/g, "hodin\n")
+    .replace(/\)(část obce|městská část)/g, ")\n$1")
+    .replace(/(\d[a-z]?)(č\.\s*(?:p|ev|e|o)\.)/g, "$1\n$2")
+    .replace(/(\d[a-z]?)(kat\. území)/g, "$1\n$2")
+    .replace(/([^\n])(UPOZORNĚNÍ)/g, "$1\n$2");
+}
+
 /** Text PDF (Workers AI toMarkdown) -> rozpoznaná oznámení [{distributor, …}] nebo []. */
 export function parseNotice(text) {
+  text = cleanPdfText(text);
   if (/Odstávka číslo:/.test(text)) return parseEgdNotice(text).map((n) => ({ distributor: "egd", ...n }));
   const c = parseCezNotice(text);
   return c ? [{ distributor: "cezd", ...c }] : [];
@@ -234,7 +251,7 @@ async function pdfText(env, url) {
   if (new TextDecoder().decode(buf.slice(0, 5)) !== "%PDF-") throw new Error("není PDF");
   const [r] = await env.AI.toMarkdown([{ name: "oznameni.pdf", blob: new Blob([buf], { type: "application/pdf" }) }]);
   if (r?.format === "error") throw new Error(String(r.error || "toMarkdown").slice(0, 80));
-  return String(r?.data || "");
+  return cleanPdfText(r?.data || ""); // hned bez metadat (jména autorů se nikam neuloží)
 }
 
 /**
