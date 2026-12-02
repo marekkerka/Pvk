@@ -116,7 +116,8 @@ export function cleanPdfText(text) {
     .replace(/(\d[a-z]?)(\p{Lu}[^\n:;]{1,60}:\s*č\.)/gu, "$1\n$2")
     .replace(/(\d[a-z]?)(č\.\s*(?:p|ev|e|o)\.)/g, "$1\n$2")
     .replace(/(\d[a-z]?)(kat\. území)/g, "$1\n$2")
-    .replace(/([^\n])(UPOZORNĚNÍ)/g, "$1\n$2");
+    .replace(/([^\n])(UPOZORNĚNÍ)/g, "$1\n$2")
+    .replace(/([^\n])(EG\.D, s\.r\.o\., jako provozovatel)/g, "$1\n$2"); // „…č.o. 29, 31, 33.EG.D, s.r.o., jako…“
 }
 
 /** Text PDF (Workers AI toMarkdown) -> rozpoznaná oznámení [{distributor, …}] nebo []. */
@@ -153,7 +154,7 @@ export function noticeInput(title, text) {
 }
 
 /** Ověří výstup LLM proti textu a převede ho na tvar parserů {distributor, id, start, end, towns, addresses}. */
-export function validateNotice(x, text) {
+export function validateNotice(x, text, title = "") {
   if (!x || typeof x !== "object") return null;
   const t = foldT(text);
   const has = (s) => {
@@ -162,6 +163,9 @@ export function validateNotice(x, text) {
     const stem = f.length > 5 ? f.slice(0, -2) : f; // „Třeboni“ ~ „Třeboň“
     return t.includes(f) || t.includes(stem);
   };
+  // obec smí být i jen v titulku z desky obce („… ul. Palackého Třebíč“) – dopis EG.D ji v textu nemá
+  const tt = foldT(title);
+  const hasPlace = (s) => has(s) || (foldT(s).length > 1 && tt.includes(foldT(s)));
   const iso = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
   const start = iso(x.od);
   const end = iso(x.do) || (start ? `${start.slice(0, 10)}T23:59` : null);
@@ -179,7 +183,7 @@ export function validateNotice(x, text) {
   const towns = new Set();
   for (const p of Array.isArray(x.mista) ? x.mista : []) {
     const obec = String(p?.obec || "").trim();
-    if (!obec || !has(obec)) continue;
+    if (!obec || !hasPlace(obec)) continue;
     towns.add(obec);
     const c = p.cast_obce && has(p.cast_obce) && foldT(p.cast_obce) !== foldT(obec) ? String(p.cast_obce).trim() : null;
     const su = p.ulice ? String(p.ulice).replace(/^ul\.\s*/i, "").trim() : "";
@@ -228,7 +232,7 @@ export async function noticeViaLlm(env, title, text) {
     { role: "user", content: noticeInput(title, text) },
   ]);
   const obj = typeof raw === "object" ? raw : JSON.parse(String(raw).slice(String(raw).indexOf("{"), String(raw).lastIndexOf("}") + 1));
-  return validateNotice(obj, text);
+  return validateNotice(obj, text, title);
 }
 
 /** Desky na řadě v tomto běhu AI cronu (dokola). */
@@ -313,7 +317,7 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
         parsed++;
         // rozpoznané číslo a termín, ale bez adres – uložit text, ať jde parser doladit
         if (n.kind === "el" && list.every((x) => !(x.addresses || []).length)) note = `bez adres: ${t.slice(0, 2500)}`;
-      } else note = t.replace(/\s+/g, " ").slice(0, 600) || "prázdný text (sken?)";
+      } else note = t.replace(/\s+/g, " ").trim().slice(0, 600) || "prázdný text (sken?)";
     } catch (err) {
       note = `chyba: ${String(err.message || err).slice(0, 120)}`;
       failed++;

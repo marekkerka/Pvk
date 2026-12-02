@@ -174,3 +174,15 @@ test("desky LLM: ulice v cast_obce se opraví, č. o. bez ulice se zahodí", asy
   ] }, text);
   assert.deepEqual(v.addresses, [{ obec: "Česká Třebová", s: "Moravská", cp: "870" }, { obec: "Česká Třebová", s: "Moravská", cp: "929" }]);
 });
+
+test("desky LLM: dopis EG.D bez obce v textu – obec z titulku desky, č. o. u ulice", async () => {
+  const { validateNotice, cleanPdfText } = await import("../src/desky.js");
+  const text = cleanPdfText("Odstávka číslo: 260519052\nDne\n10.12.2026 od 09:30 do 10.12.2026 15:00\nVypnutá oblast:\nul. Palackého d.č.o. 29, 31, 33.EG.D, s.r.o., jako provozovatel distribuční soustavy je k provedení");
+  assert.match(text, /33\.\nEG\.D/);
+  const title = "Oznámení o přerušení dodávky elektrické energie - ul. Palackého Třebíč";
+  const x = { distributor: "egd", cislo: "260519052", od: "2026-12-10T09:30", do: "2026-12-10T15:00", mista: [{ obec: "Třebíč", cast_obce: null, ulice: "Palackého", cisla_popisna: [], cisla_orientacni: ["29", "31", "33"] }] };
+  assert.equal(validateNotice(x, text).addresses.length, 0); // bez titulku obec neprojde
+  const v = validateNotice(x, text, title);
+  assert.deepEqual(v.addresses, ["29", "31", "33"].map((co) => ({ obec: "Třebíč", s: "Palackého", co })));
+  assert.equal(validateNotice({ ...x, mista: [{ ...x.mista[0], obec: "Jihlava" }] }, text, title).addresses.length, 0);
+});
