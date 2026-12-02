@@ -11,17 +11,12 @@ import { hashKey } from "./sources.js";
  * načítá jen přes admin-ajax pluginu (interní API) a text „nejsou žádné poruchy“ je v HTML vždy.
  */
 export const PROBES = [
-  { key: "teplib", name: "Teplárna Liberec", url: "https://www.teplarnaliberec.cz/aktuality-a-odstavky?page=1&tag=odstavky", empty: /neevidujeme žádné odstávky/i },
   { key: "setep", name: "SETEP Most a Litvínov", url: "https://setep.cz/odstavky-a-poruchy", empty: /neevidujeme žádné odstávky/i },
   { key: "etas", name: "Energetika Třinec", url: "https://etas.trz.cz/odstavky", empty: /bez odstávek/i },
   { key: "tstrak", name: "Teplárna Strakonice", url: "https://www.teplarnastrakonice.cz/poruchy", empty: /bez hlášených poruch/i },
   { key: "vakbr", name: "VaK Bruntál", url: "https://vakbruntal.cz/prehled-odstavek-a-poruch/", empty: /nejsou evidovány žádné/i },
   { key: "vakjno", name: "VAK Jablonné nad Orlicí", url: "https://www.vak.cz/havarie-a-odstavky", empty: /počet nahlášených[^0-9]{0,120}:\s*0(?!\d)/i },
   { key: "vakvs", name: "VaK Vsetín", url: "https://www.vakvs.cz/poruchy-a-odstavky?ajax=1", empty: /"list":\[\],"feed":\[\]/, accept: "application/json", headers: true },
-  // EG.D: ze sandboxu 403 na všechno (Azure Application Gateway, i robots.txt) – zjistit, jestli je web
-  // dostupný aspoň ze sítě Cloudflare; empty nikdy neplatí, takže se uloží první vzorek (struktura stránky)
-  { key: "egd", name: "EG.D odstávky elektřiny", url: "https://www.egd.cz/odstavky-elektrina", empty: /(?!)/ },
-  { key: "vakhod", name: "VaK Hodonín", url: "https://www.vak-hod.cz/pro-zakazniky/poruchy-odstavky", empty: /nejsou žádné poruchy a odstávky/i },
   // ČEZ: souhrn poruch za celé území? `cezd/api/outages` na api.bezstavy.cz odpovídá 200 a `[]`, widget ho
   // nevolá (poruchy u adresy jsou za reCAPTCHA). Čekáme na první neprázdnou odpověď (ADR 0025).
   // ČEVAK (jižní Čechy): každá stránka obce nese data mapy celého území (~1 700 bodů, robots povoluje);

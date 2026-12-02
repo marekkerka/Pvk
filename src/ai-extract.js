@@ -7,7 +7,7 @@ import { hashKey } from "./sources.js";
 
 export const EXTRACT_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 /** Zdroje, jejichž popisy čteme (obec + volný text, ulice často jen v popisu). */
-export const AI_SOURCES = new Set(["vas", "smvak", "khp", "prerov", "nachod", "rychnov", "vyskov", "hb", "bv", "pce", "km", "mb", "spvs", "kv"]);
+export const AI_SOURCES = new Set(["vas", "smvak", "khp", "prerov", "nachod", "rychnov", "vyskov", "hb", "bv", "pce", "km", "mb", "spvs", "kv", "hod"]);
 /** Nových textů nejvýš za jeden běh AI cronu (~21 neuronů na text, denní kvóta 10 000). */
 export const AI_PER_RUN = 8;
 

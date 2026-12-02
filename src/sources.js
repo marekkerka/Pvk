@@ -1198,6 +1198,12 @@ export function timesFromText(text) {
     const d = (dd, mm) => `${rg[5]}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
     return { day: d(rg[1], rg[2]), start: `${d(rg[1], rg[2])}T00:00`, end: `${d(rg[3], rg[4])}T23:59` };
   }
+  // rozsah dní v jednom měsíci „1.-2.12.2026“
+  const sr = /(\d{1,2})\.\s*[-–]\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(t);
+  if (sr) {
+    const d = (dd) => `${sr[4]}-${sr[3].padStart(2, "0")}-${dd.padStart(2, "0")}`;
+    return { day: d(sr[1]), start: `${d(sr[1])}T00:00`, end: `${d(sr[2])}T23:59` };
+  }
   const dm = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(t);
   if (!dm) return null;
   const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
@@ -1344,6 +1350,48 @@ export function parseNachod(html, nowLocal) {
     );
   }
   return out;
+}
+
+// VaK Hodonín: Drupal, <article class="node-breakdown_downtime"> s titulkem, datem a začátkem textu
+export const HOD_URL = "https://www.vak-hod.cz/pro-zakazniky/poruchy-odstavky";
+export function parseHodonin(html, nowLocal) {
+  const out = [];
+  for (const m of html.matchAll(/<article data-history-node-id="(\d+)" class="node-breakdown_downtime[^"]*"[^>]*>([\s\S]*?)<\/article>/g)) {
+    const body = m[2];
+    const title = cellText((/<h3>([\s\S]*?)<\/h3>/.exec(body) || [])[1] || "");
+    const text = cellText(body.replace(/<h3>[\s\S]*?<\/h3>/, "").replace(/<a [^>]*class="link"[\s\S]*?<\/a>/, "")).replace(/^\d{1,2}\.\s?\d{1,2}\.\s?\d{4}\s*/, "").replace(/\.{3}$/, "…");
+    if (!title || !/přeruš|odstávk|porucha|havári|výpadek/i.test(title)) continue;
+    const tm = timesFromText(`${title} ${text}`);
+    if (!tm || tm.end <= nowLocal) continue;
+    const href = (/<a href="([^"]+)" class="link"/.exec(body) || [])[1];
+    // „v obci Rohatec“ / „v Hodoníně“; ulice „na ulici Brandlova“, „v ulici …“
+    const obec = (/\bv obci\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} -]+?)(?=[,.]|\s+(?:na|v|ve|od|dne)\b|$)/u.exec(`${title} ${text}`) || [])[1] || (/Hodonín/i.test(`${title} ${text}`) ? "Hodonín" : null);
+    if (!obec) continue;
+    const street = (/\b(?:na|v)\s+ulic[iíe]\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} .]+?)(?=[,.;]|\s+(?:a|od|dne|č\.)\b|$)/u.exec(text) || [])[1];
+    out.push(
+      smallWater({
+        uid: `hod:${m[1]}`,
+        provider: "vakhod",
+        src: "hod",
+        kind: /poruch|havári/i.test(`${title} ${text}`) ? "porucha" : "planovana",
+        place: [street, obec].filter(Boolean).join(" · "),
+        obec,
+        streets: street ? [street] : [],
+        start: tm.start,
+        endEst: tm.end,
+        relief: /náhradní(ho)? zásobování|cistern/i.test(text) ? { nahradniZasobovani: true } : null,
+        description: text.slice(0, 400) || null,
+        company: "Vodovody a kanalizace Hodonín",
+        sourceUrl: href ? new URL(href, HOD_URL).href : HOD_URL,
+        geoQuery: street ? `${street}, ${obec}` : obec,
+        geoNear: [48.85, 17.13],
+      }),
+    );
+  }
+  return out;
+}
+export async function loadHodonin(ctx = {}) {
+  return locateByQuery(parseHodonin(await fetchText(HOD_URL, { timeoutMs: 15000, accept: "text/html" }), pragueLocalNow()), ctx.prev?.hod, 3, ctx.geo);
 }
 
 export async function loadVyskov(ctx = {}) {
@@ -1899,6 +1947,7 @@ export const SOURCES = [
   { key: "prerov", name: "Vodovody a kanalizace Přerov", nameEn: "Přerov water company", utility: "voda", providers: ["vakprerov"], every: 20, offset: 14, load: loadPrerov, url: PREROV_URL },
   { key: "kv", name: "Vodárny a kanalizace Karlovy Vary (VODAKVA)", nameEn: "Karlovy Vary water company (VODAKVA)", utility: "voda", providers: ["vodakva"], every: 10, offset: 6, load: loadKv, url: KV_WEB },
   { key: "hb", name: "Vodovody a kanalizace Havlíčkův Brod", nameEn: "Havlíčkův Brod water company", utility: "voda", providers: ["vakhb"], every: 20, offset: 16, load: loadHb, url: HB_URL },
+  { key: "hod", name: "Vodovody a kanalizace Hodonín", nameEn: "Hodonín water company", utility: "voda", providers: ["vakhod"], every: 20, offset: 4, load: loadHodonin, url: HOD_URL },
   { key: "bv", name: "Vodovody a kanalizace Břeclav", nameEn: "Břeclav water company", utility: "voda", providers: ["vakbv"], every: 20, offset: 6, load: loadBv, url: "https://www.vak-bv.cz/" },
   { key: "pce", name: "Vodovody a kanalizace Pardubice", nameEn: "Pardubice water company", utility: "voda", providers: ["vakpce"], every: 10, offset: 2, load: loadPce, url: PCE_URL },
   { key: "spvs", name: "Šumperská provozní vodohospodářská", nameEn: "Šumperk water company (ŠPVS)", utility: "voda", providers: ["spvs"], every: 10, offset: 4, load: loadSpvs, url: SPVS_WEB },

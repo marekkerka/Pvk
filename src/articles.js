@@ -35,6 +35,7 @@ const PROVIDER = {
   vodakva: { cs: "Vodárny a kanalizace Karlovy Vary", en: "Karlovy Vary water company", short: "VODAKVA" },
   vakhb: { cs: "Vodovody a kanalizace Havlíčkův Brod", en: "Havlíčkův Brod water company", short: "VaK Havlíčkův Brod" },
   vakbv: { cs: "Vodovody a kanalizace Břeclav", en: "Břeclav water company", short: "VaK Břeclav" },
+  vakhod: { cs: "Vodovody a kanalizace Hodonín", en: "Hodonín water company", short: "VaK Hodonín" },
   distep: { cs: "DISTEP (teplo a voda, Frýdek-Místek)", en: "DISTEP (heating and water, Frýdek-Místek)", short: "DISTEP" },
   vakpce: { cs: "Vodovody a kanalizace Pardubice", en: "Pardubice water company", short: "VAK Pardubice" },
   spvs: { cs: "Šumperská provozní vodohospodářská", en: "Šumperk water company", short: "ŠPVS" },

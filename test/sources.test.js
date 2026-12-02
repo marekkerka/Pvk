@@ -629,3 +629,18 @@ test("Náchod „může dojít“ a AI „mozne_omezeni“ = možné omezení be
   );
   assert.deepEqual(out.map((o) => [o.uid, Boolean(o.maybe)]), [["nachod:1", true], ["nachod:2", false]]);
 });
+
+test("VaK Hodonín: porucha s ulicí, rozsah dní „1.-2.12.2026“, náhradní zásobování", async () => {
+  const { parseHodonin, timesFromText } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  assert.deepEqual(timesFromText("Hodonín 1.-2.12.2026"), { day: "2026-12-01", start: "2026-12-01T00:00", end: "2026-12-02T23:59" });
+  assert.equal(timesFromText("15.10.-12.11.2026").end, "2026-11-12T23:59"); // rozsah přes měsíce dál funguje
+  const html = readFileSync(new URL("./fixtures/hodonin.html", import.meta.url), "utf8");
+  const [o] = parseHodonin(html, "2026-12-01T00:00");
+  assert.equal(o.uid, "hod:367");
+  assert.equal(o.kind, "porucha");
+  assert.deepEqual([o.obec, o.streets, o.start, o.endEst], ["Hodonín", ["Brandlova"], "2026-12-01T00:00", "2026-12-02T23:59"]);
+  assert.equal(o.relief?.nahradniZasobovani, true);
+  assert.match(o.sourceUrl, /^https:\/\/www\.vak-hod\.cz\/pro-spotrebitele\//);
+  assert.equal(parseHodonin(html, "2026-12-03T00:00").length, 0);
+});

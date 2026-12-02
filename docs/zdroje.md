@@ -81,7 +81,7 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 | **DISTEP** (`distep`) | Frýdek-Místek (domovní rozvody tepla, teplé a pitné vody) | `distep.cz/wp-json/wp/v2/posts` | WordPress REST, adresy s č. p. pod nadpisy „… pro objekty:“ | ✅ zapojeno 1. 12. | S |
 | Jihlavské kotelny | Jihlava | `jihlavskekotelny.cz/odstavky?action=atom` (RSS, `dueDate`/`endDate`) | titulek = lokalita/ulice, adresy jen v PDF | ✅ | S (úroveň ulice) |
 | Teplárna Otrokovice (TOT) | Otrokovice, Zlín-Malenovice, Napajedla | `tot.cz/wp-json/wp/v2/posts` | termín v textu, oblast v titulku; **text obsahuje kontakty zaměstnanců – neukládat** | ✅ | M |
-| Teplárna Liberec (ENETIQA) | Liberec | `teplarnaliberec.cz/aktuality-a-odstavky?tag=odstavky` | karty článků; 1. 12. prázdné; skupina ENETIQA v robots.txt blokuje AI crawlery → ke-schvaleni | ⏳ | S–M |
+| Teplárna Liberec (ENETIQA) | Liberec | `teplarnaliberec.cz/aktuality-a-odstavky?tag=odstavky` | od 2. 12. za ochranou proti botům Anubis (proof-of-work) – **neobcházíme**, vyřazeno z hlídání | ❌ | – |
 | Energetika Třinec | Třinec | `etas.trz.cz/odstavky` | HTML; 1. 12. prázdné | ⏳ | S? |
 | TEPO Kladno | Kladno | `tepo.cz/odstavky-sluzeb/` (plugin mapy přes admin-ajax – nepoužívat; v HTML nic) | nevhodné bez souhlasu | ❌ | M |
 | SETEP (United Energy) | Most, Litvínov | `setep.cz/odstavky-a-poruchy` | HTML seznam + mapa | ✅ (dnes prázdné) | S–M |
@@ -146,6 +146,7 @@ distributory.
 | Plzeňská teplárenská | `pltep` | teplo | 30 min | každá adresa z RÚIAN |
 | EOP (Pardubice, HK) | `eop` | teplo | 30 min | každá adresa z RÚIAN |
 | Teplárny Brno | `tb` | teplo | 30 min | adresa z titulku (RÚIAN) |
+| VaK Hodonín | `hod` | voda | 20 min | ulice z textu (RÚIAN), AI čtení popisu |
 | DISTEP (Frýdek-Místek) | `distep` | teplo + voda | 30 min | každá adresa z RÚIAN (č. p. z oznámení) |
 | ČEZ Teplárenská | `cezt` | teplo | 30 min | obec + číslo popisné |
 | KHP (Hradecko) | `khp` | voda | 10 min | obec + ulice (v okolí) |
@@ -160,7 +161,7 @@ distributory.
 | VaK Mladá Boleslav (karty, stabilní číslo) | `mb` | voda | 10 min | obec + ulice (v okolí) |
 | ČEZ Distribuce | `cez` | elektřina | hlídané obce ~4 min, obce s poruchou 2 na běh, 152 ORP po 4 (~1,3 h), 4 104 dalších po 8 (~17 h), okno 72 h | ✅ ([ADR 0012](adr/0012-cez-bezstavy.md), [0024](adr/0024-cez-vsechny-obce.md)) |
 
-Další kandidáti z průzkumu 30. 11.: VaK Vsetín (JSON `?ajax=1`, ověřeno 30. 11. 23:30 – prázdné), VaK Hodonín (ověřeno 30. 11. 23:30 – prázdné, formát neznámý); VODAKVA plánované opravy jsou ručně psaný text na stránce (zatím „není žádné“), ChVaK Domažlice (karty, teď jen zákazy zalévání a výpadky elektřiny objektů), CHEVAK (texty bez časů), VaK Havlíčkův Brod (volný text – M). Průzkum 1. 12.: VaK Bruntál (HTML tabulka Akce|Stav|Začátek|Konec|Dotčené lokality, dnes prázdná), VAK Jablonné n. O. (`vak.cz/havarie-a-odstavky`, prázdné), VaK Trutnov (ručně psaný text), Šumavské VaK Klatovy (ručně psané akordeony s č. p.), VaK Jesenicka (články, zčásti obrázky). Nevhodné: VAK Beroun, VS Chrudim, VHOS, Energie AG Kolín (stránky po obcích), Slovácké VaK (GIS na portu 8444).
+Další kandidáti z průzkumu 30. 11.: VaK Vsetín (JSON `?ajax=1`, ověřeno 30. 11. 23:30 – prázdné), VaK Hodonín (**zapojeno 2. 12.** podle první položky zachycené hlídáním); VODAKVA plánované opravy jsou ručně psaný text na stránce (zatím „není žádné“), ChVaK Domažlice (karty, teď jen zákazy zalévání a výpadky elektřiny objektů), CHEVAK (texty bez časů), VaK Havlíčkův Brod (volný text – M). Průzkum 1. 12.: VaK Bruntál (HTML tabulka Akce|Stav|Začátek|Konec|Dotčené lokality, dnes prázdná), VAK Jablonné n. O. (`vak.cz/havarie-a-odstavky`, prázdné), VaK Trutnov (ručně psaný text), Šumavské VaK Klatovy (ručně psané akordeony s č. p.), VaK Jesenicka (články, zčásti obrázky). Nevhodné: VAK Beroun, VS Chrudim, VHOS, Energie AG Kolín (stránky po obcích), Slovácké VaK (GIS na portu 8444).
 
 Všechny další zdroje jsou v `src/sources.js` (registr `SOURCES`); mezi staženími se berou z uloženého
 stavu, chyba zdroje nechá minulá data (výpadky „neskončí“). RÚIAN se v jednom běhu ptáme nejvýš 12×.

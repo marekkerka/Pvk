@@ -34,7 +34,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] ČEVAK – sonda `cevak` (data mapy celého území v každé stránce obce); až se objeví typ 6/7/8, napsat parser a přidat zdroj
-- [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) a Hodonín – ověřeno 30. 11. 23:30 a 1. 12. 10:40 prázdné (další kontrola 3. 12.), zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
+- [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) – prázdné, hlídá `src/probes.js`, zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
 - [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.); zkusit úřední desky obcí (OFN open data) jako částečný zdroj
 - [ ] Teplo: Jihlavské kotelny (RSS, úroveň ulice) a Teplárna Otrokovice (jen termín a oblast – text má kontakty zaměstnanců); prázdné, ověřit později: Teplárna Liberec, SETEP, Energetika Třinec, TEPO Kladno; voda: VaK Bruntál, VAK Jablonné (průzkum 1. 12. v zdroje.md)
 
@@ -56,6 +56,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 2. 12. VaK Hodonín zapojen podle první položky z hlídání (rozsah dní „1.-2.12.2026“ v `timesFromText`); Teplárna Liberec za Anubis a EG.D (403 i z Cloudflare) vyřazeny z hlídání
 - [x] 1. 12. Průzkum větších zdrojů: ČEVAK má mapu celého území v každé stránce obce (sonda), EG.D má jedno rozhraní pro celé území, ale robots ho zakazuje
 - [x] 1. 12. ČEZ: průzkum API bezstavy.cz (vlastník povolil celé API, ADR 0025) – plánovaná vypnutí jen po obcích (máme), poruchy jen za reCAPTCHA (neobcházíme), PROUD za přihlášením; sonda na `cezd/api/outages`
 - [x] 1. 12. ČEZ: všechny obce území (4 256), 8 obcí navíc na běh, kolo ~17 h (ADR 0024, vlastník povolil víc dotazů); EG.D: web z IP sandboxu vrací 403 všude (i robots.txt) – přidán do hlídání z Workeru
