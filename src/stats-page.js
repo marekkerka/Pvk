@@ -158,7 +158,7 @@ export function statsPage({ origin, stats, lang = "cs" }) {
 <div class="kpi-l"><svg class="ic" aria-hidden="true"><use href="#i-${icon}"/></svg>${esc(name)}${u.ted ? `<span class="now" title="${esc(L("právě probíhá", "ongoing now"))}">${esc(L("teď", "now"))} ${nf(u.ted)}</span>` : ""}</div>
 <div class="kpi-v">${nf(u.celkem)}</div>
 <div class="mix" aria-hidden="true"><i class="f" style="width:${((u.poruchy / sum) * 100).toFixed(1)}%"></i><i class="p" style="width:${((u.planovane / sum) * 100).toFixed(1)}%"></i></div>
-<div class="kpi-n"><span><i class="dot f"></i>${esc(L("poruchy", "faults"))} ${nf(u.poruchy)}</span><span><i class="dot p"></i>${esc(L("plánované", "planned"))} ${nf(u.planovane)}</span></div></a>`;
+<div class="kpi-n">${k === "elektrina" && !u.poruchy ? `<span title="${esc(L("Zdroje elektřiny dávají veřejně jen plánované odstávky.", "Power sources publish only planned shutdowns."))}">${esc(L("poruchy zatím nesledujeme", "faults not tracked yet"))}</span>` : `<span><i class="dot f"></i>${esc(L("poruchy", "faults"))} ${nf(u.poruchy)}</span>`}<span><i class="dot p"></i>${esc(L("plánované", "planned"))} ${nf(u.planovane)}</span></div></a>`;
   };
   const hours = (n) => (n == null ? "–" : `${LG === "en" ? n : String(n).replace(".", ",")} h`);
   const faults = [{ key: "hav", name: L("Poruchy", "Faults") }];

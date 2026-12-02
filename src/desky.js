@@ -78,8 +78,14 @@ export function parseCezNotice(text) {
       towns.add(obec);
     } else if ((m = /^část obce\s+(.+)$/.exec(l))) c = m[1] !== obec ? m[1] : null;
     else if (/^(městská část|kat\. území|katastrální)/.test(l)) continue;
-    else if ((m = /^(.+?):\s*č\.\s*([op])\.\s*(.+)$/.exec(l)) && obec) {
-      for (const n of nums(m[3])) addresses.push({ obec, s: m[1], [m[2] === "p" ? "cp" : "co"]: n, ...(c ? { c } : {}) });
+    else if ((m = /^(.+?):\s*(č\.\s*[ope]v?\.[\s\S]+)$/.exec(l)) && obec) {
+      // „Slezská: č. o. 8, 10, 12; č. p. 1483“ – víc druhů čísel za jednou ulicí
+      for (const seg of m[2].split(/;\s*/)) {
+        const g = /^č\.\s*([ope])v?\.\s*(.+)$/.exec(seg.trim());
+        if (!g) continue;
+        const key = { p: "cp", o: "co", e: "ce" }[g[1]];
+        for (const n of nums(g[2])) addresses.push({ obec, s: m[1], [key]: n, ...(c ? { c } : {}) });
+      }
     } else if ((m = /^č\.\s*([pe])v?\.\s*(.+)$/.exec(l)) && obec) {
       // obec bez ulic: „č. p. 12, 14“ (č. e. = evidenční)
       for (const n of nums(m[2])) addresses.push({ obec, s: null, [m[1] === "p" ? "cp" : "ce"]: n, ...(c ? { c } : {}) });
@@ -106,7 +112,8 @@ export function cleanPdfText(text) {
     .replace(/^#+ .*$/gm, "")
     .replace(/(\d)(dne\s)/g, "$1\n$2")
     .replace(/hodin(?=Plánovaná)/g, "hodin\n")
-    .replace(/\)(část obce|městská část)/g, ")\n$1")
+    .replace(/(\(okres [^)\n]+\))(?=[^\s])/g, "$1\n")
+    .replace(/(\d[a-z]?)(\p{Lu}[^\n:;]{1,60}:\s*č\.)/gu, "$1\n$2")
     .replace(/(\d[a-z]?)(č\.\s*(?:p|ev|e|o)\.)/g, "$1\n$2")
     .replace(/(\d[a-z]?)(kat\. území)/g, "$1\n$2")
     .replace(/([^\n])(UPOZORNĚNÍ)/g, "$1\n$2");
@@ -124,7 +131,7 @@ export function parseNotice(text) {
 
 export const NOTICE_SYSTEM = `Jsi extraktor údajů z oznámení distributorů elektřiny o plánovaném přerušení dodávky (ČEZ Distribuce, EG.D, PRE). Vrať POUZE jeden JSON objekt.
 Schéma: {"distributor": "cez"|"egd"|"pre"|"jiny", "cislo": string|null, "od": "YYYY-MM-DDTHH:MM"|null, "do": "YYYY-MM-DDTHH:MM"|null, "zruseno": true|false, "mista": [{"obec": string, "cast_obce": string|null, "ulice": string|null, "cisla_popisna": [string], "cisla_orientacni": [string]}]}
-Pravidla: cislo = číslo odstávky/oznámení (jen číslice). obec a cast_obce v 1. pádě přesně podle textu. ulice bez „ul.“. Čísla domů jako v textu, rozsah ponech jako „4-17“. „č. o.“ = orientační, „č. p.“/„Čp.“ = popisné. Parcely a evidenční čísla vynech.
+Pravidla: cislo = číslo odstávky/oznámení (jen číslice). obec a cast_obce v 1. pádě přesně podle textu. ulice bez „ul.“. Čísla domů jako v textu, rozsah ponech jako „4-17“. „č. o.“ = orientační, „č. p.“/„Čp.“ = popisné. „Název: č. p. …“ (název a dvojtečka) je ulice, ne část obce. Parcely a evidenční čísla vynech.
 zruseno = true jen když text výslovně říká, že odstávka je zrušena. Nic nedomýšlej – co v textu není, dej null nebo [].`;
 
 const foldT = (s) =>
@@ -176,10 +183,13 @@ export function validateNotice(x, text) {
     towns.add(obec);
     const c = p.cast_obce && has(p.cast_obce) && foldT(p.cast_obce) !== foldT(obec) ? String(p.cast_obce).trim() : null;
     const su = p.ulice ? String(p.ulice).replace(/^ul\.\s*/i, "").trim() : "";
-    const s = su && has(su) ? su : null;
-    const base = { obec, s, ...(c ? { c } : {}) };
+    let s = su && has(su) ? su : null;
+    let part = c;
+    // model občas dá ulici do cast_obce – „Moravská: č. p. 870“ / „ul. Moravská“ je ulice
+    if (!s && part && (t.includes(`${foldT(part)}:`) || t.includes(`ul. ${foldT(part)}`))) [s, part] = [part, null];
+    const base = { obec, s, ...(part ? { c: part } : {}) };
     const cps = okNums(p.cisla_popisna);
-    const cos = okNums(p.cisla_orientacni);
+    const cos = s ? okNums(p.cisla_orientacni) : []; // orientační číslo bez ulice nic neurčuje
     for (const cp of cps) addresses.push({ ...base, cp });
     for (const co of cos) addresses.push({ ...base, co });
     if (!cps.length && !cos.length && s) addresses.push({ ...base, cp: null }); // celá ulice

@@ -150,3 +150,27 @@ test("desky: text z toMarkdown (slepené řádky, metadata se jménem) – šabl
   assert.deepEqual(n.addresses.filter((a) => a.cp).map((a) => [a.obec, a.c, a.cp]), [["Votice", "Hostišov", "12"], ["Votice", "Hostišov", "27"]]);
   assert.ok(n.addresses.some((a) => a.ce === "18")); // č. ev.
 });
+
+test("desky: slepené řádky z produkce (Český Těšín, Louny) a víc druhů čísel u ulice", () => {
+  const head = "UPOZORNĚNÍ\nna odstávku elektřiny\nč. 110061132291\ndne 7. 12. 2026 od 7:30 do 9:00 hodin\nPlánovaná odstávka zahrnuje tyto lokality:\n";
+  const tail = "\nUPOZORNĚNÍDotčené zařízení distribuční soustavy je nutné i v době odstávky považovat za pod napětím.";
+  const [a] = parseNotice(head + "Český Těšín (okres Karviná)Slezská: č. o. 8, 10, 12, 14; č. p. 1483" + tail);
+  assert.deepEqual(a.towns, ["Český Těšín"]);
+  assert.deepEqual(a.addresses.map((x) => [x.s, x.co || x.cp]), [["Slezská", "8"], ["Slezská", "10"], ["Slezská", "12"], ["Slezská", "14"], ["Slezská", "1483"]]);
+  assert.equal(a.addresses.at(-1).cp, "1483");
+  const [b] = parseNotice(head + "Louny (okres Louny)Holubova: č. p. 862Prof. Krátkého: č. p. 863, 1984-1992" + tail);
+  assert.deepEqual(b.addresses.filter((x) => x.s === "Holubova").map((x) => x.cp), ["862"]);
+  const pk = b.addresses.filter((x) => x.s === "Prof. Krátkého").map((x) => x.cp);
+  assert.equal(pk.length, 10);
+  assert.ok(pk.includes("863") && pk.includes("1984") && pk.includes("1992"));
+});
+
+test("desky LLM: ulice v cast_obce se opraví, č. o. bez ulice se zahodí", async () => {
+  const { validateNotice } = await import("../src/desky.js");
+  const text = "UPOZORNĚNÍ na odstávku elektřiny č. 110061126812 dne 4. 12. 2026 od 8:00 do 16:00 hodin\nČeská Třebová (okres Ústí nad Orlicí)\nMoravská: č. p. 870, 929\nčást obce Parník\nč. o. 2";
+  const v = validateNotice({ distributor: "cez", cislo: "110061126812", od: "2026-12-04T08:00", do: "2026-12-04T16:00", mista: [
+    { obec: "Česká Třebová", cast_obce: "Moravská", ulice: null, cisla_popisna: ["870", "929"], cisla_orientacni: [] },
+    { obec: "Česká Třebová", cast_obce: "Parník", ulice: null, cisla_popisna: [], cisla_orientacni: ["2"] },
+  ] }, text);
+  assert.deepEqual(v.addresses, [{ obec: "Česká Třebová", s: "Moravská", cp: "870" }, { obec: "Česká Třebová", s: "Moravská", cp: "929" }]);
+});
