@@ -90,3 +90,52 @@ test("desky: AI cron uloží oznámení, hlavní cron z nich udělá výpadky (b
   out = await loadDeskyOutages(db, { now });
   assert.deepEqual(out.map((o) => o.provider), ["cezd"]);
 });
+
+test("desky LLM: ověření výstupu proti textu a převod na adresy", async () => {
+  const { validateNotice, noticeInput } = await import("../src/desky.js");
+  const text = fx("cez-usti.txt");
+  const good = {
+    distributor: "cez",
+    cislo: "110061131564",
+    od: "2026-12-09T07:30",
+    do: "2026-12-09T14:30",
+    zruseno: false,
+    mista: [
+      { obec: "Ústí nad Labem", cast_obce: "Střekov", ulice: "Českých bratří", cisla_popisna: [], cisla_orientacni: ["2", "4-17", "17a"] },
+      { obec: "Ústí nad Labem", cast_obce: "Střekov", ulice: "Vymyšlená", cisla_popisna: [], cisla_orientacni: ["5"] },
+      { obec: "Praha", cast_obce: null, ulice: "Kojetická", cisla_popisna: [], cisla_orientacni: ["23"] },
+    ],
+  };
+  const v = validateNotice(good, text);
+  assert.equal(v.id, "110061131564");
+  assert.equal(v.distributor, "cezd");
+  assert.ok(v.addresses.some((a) => a.s === "Českých bratří" && a.co === "10" && a.c === "Střekov")); // rozsah rozvinut
+  assert.ok(!v.addresses.some((a) => a.s === "Vymyšlená")); // ulice mimo text -> bez ulice
+  assert.ok(!v.towns.includes("Praha")); // obec mimo text pryč
+  assert.equal(validateNotice({ ...good, cislo: "999999999" }, text), null); // vymyšlené číslo
+  assert.equal(validateNotice({ ...good, od: "2026-12-10T07:30" }, text), null); // den není v textu
+  const inp = noticeInput("Oznámení č. 110061131564", text);
+  assert.ok(inp.length < text.length && !/Registrujte/.test(inp) && /Českých bratří/.test(inp)); // bez patiček
+});
+
+test("desky: AI cron použije LLM, jen když šablona nedá adresy (a nejvýš LLM_PER_RUN)", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const now = new Date("2026-12-02T10:00:00Z");
+  // text bez řádků lokalit v šabloně (jiný tvar z převodu PDF) – parser najde jen číslo a termín
+  const odd = "UPOZORNĚNÍ na odstávku elektřiny č. 110061131564\ndne 9. 12. 2026 od 7:30 do 14:30 hodin\nPlánovaná odstávka zahrnuje tyto lokality: | Ústí nad Labem (okres Ústí nad Labem) | část obce Střekov | Kojetická: č. o. 23, 25 |\nUPOZORNĚNÍ";
+  const board = { informace: [{ název: { cs: "Oznámení o přerušení dodávky elektrické energie" }, vyvěšení: { datum: "2026-11-20" }, dokument: [{ url: "https://obec.cz/x.pdf" }] }] };
+  let calls = 0;
+  const env = {
+    DB: db,
+    AI: {
+      run: async () => (calls++, { response: JSON.stringify({ distributor: "cez", cislo: "110061131564", od: "2026-12-09T07:30", do: "2026-12-09T14:30", zruseno: false, mista: [{ obec: "Ústí nad Labem", cast_obce: "Střekov", ulice: "Kojetická", cisla_popisna: [], cisla_orientacni: ["23", "25"] }] }) }),
+    },
+  };
+  const r = await refreshDesky(env, { now, boards: ["b"], fetcher: async () => JSON.stringify(board), text: async () => odd });
+  assert.deepEqual([r.parsed, r.llm, calls], [1, 1, 1]);
+  const out = await loadDeskyOutages(db, { now });
+  assert.deepEqual(out[0].addresses.map((a) => a.co), ["23", "25"]);
+  assert.equal(out[0].obec, "Ústí nad Labem");
+});

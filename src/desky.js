@@ -10,9 +10,11 @@ import { hashKey } from "./sources.js";
 import { nums } from "./cez.js";
 import { DESKY } from "./desky-list.js";
 import { pragueNow } from "./wfs.js";
+import { EXTRACT_MODEL } from "./ai-extract.js";
 
 export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 289 desek ≈ jednou za 10 h
 export const PDF_PER_RUN = 3; // nových PDF na běh
+export const LLM_PER_RUN = 2; // nejvýš tolik oznámení na běh přes LLM (kvóta Workers AI, ~50 neuronů na text)
 const MAX_AGE_DAYS = 30; // starší vyvěšení neprocházíme
 
 const norm = (t) => String(t || "").replace(/\r/g, "").replace(/[ \t ]+/g, " ");
@@ -100,6 +102,107 @@ export function parseNotice(text) {
   return c ? [{ distributor: "cezd", ...c }] : [];
 }
 
+// ---------- LLM: odolné vytažení údajů, když šablona nesedí (tvar textu z PDF se může změnit) ----------
+
+export const NOTICE_SYSTEM = `Jsi extraktor údajů z oznámení distributorů elektřiny o plánovaném přerušení dodávky (ČEZ Distribuce, EG.D, PRE). Vrať POUZE jeden JSON objekt.
+Schéma: {"distributor": "cez"|"egd"|"pre"|"jiny", "cislo": string|null, "od": "YYYY-MM-DDTHH:MM"|null, "do": "YYYY-MM-DDTHH:MM"|null, "zruseno": true|false, "mista": [{"obec": string, "cast_obce": string|null, "ulice": string|null, "cisla_popisna": [string], "cisla_orientacni": [string]}]}
+Pravidla: cislo = číslo odstávky/oznámení (jen číslice). obec a cast_obce v 1. pádě přesně podle textu. ulice bez „ul.“. Čísla domů jako v textu, rozsah ponech jako „4-17“. „č. o.“ = orientační, „č. p.“/„Čp.“ = popisné. Parcely a evidenční čísla vynech.
+zruseno = true jen když text výslovně říká, že odstávka je zrušena. Nic nedomýšlej – co v textu není, dej null nebo [].`;
+
+const foldT = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Text pro LLM: bez metadat PDF, právních odstavců a patiček (úspora tokenů), nejvýš 3 500 znaků. */
+export function noticeInput(title, text) {
+  const drop = /^(#|- [A-Za-z:]+=)|zákon|Sb\.|považovat|bezpečnost|Registrujte|www\.|Linka|Sídlo|IČ:|DIČ|zapsán|rejstřík|S přátelským|Děkujeme|Strana \d|Naše značka|info@|Provozovatelé výroben|NEJDE VÁM|TIP:|pochopení|součinnost|úřední desku|nejméně 15|Dovolujeme/i;
+  const lines = String(text || "")
+    .split("\n")
+    .map((l) => l.replace(/[ \t |*_]+/g, " ").trim())
+    .filter((l) => l && l.length > 1 && !drop.test(l));
+  return `Titulek: ${title}\n${lines.join("\n")}`.slice(0, 3500);
+}
+
+/** Ověří výstup LLM proti textu a převede ho na tvar parserů {distributor, id, start, end, towns, addresses}. */
+export function validateNotice(x, text) {
+  if (!x || typeof x !== "object") return null;
+  const t = foldT(text);
+  const has = (s) => {
+    const f = foldT(s);
+    if (f.length < 2) return false;
+    const stem = f.length > 5 ? f.slice(0, -2) : f; // „Třeboni“ ~ „Třeboň“
+    return t.includes(f) || t.includes(stem);
+  };
+  const iso = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
+  const start = iso(x.od);
+  const end = iso(x.do) || (start ? `${start.slice(0, 10)}T23:59` : null);
+  if (!start || end < start) return null;
+  // den začátku musí být v textu („11.12.2026“, „11. 12. 2026“)
+  const [y, m, d] = start.slice(0, 10).split("-").map(Number);
+  if (!new RegExp(`(^|\\D)0?${d}\\.\\s*0?${m}\\.`).test(text)) return null;
+  const idRaw = typeof x.cislo === "string" ? x.cislo.replace(/\s/g, "") : "";
+  const id = /^\d{6,}$/.test(idRaw) && String(text).replace(/\s/g, "").includes(idRaw) ? idRaw : null;
+  if (!id) return null; // bez čísla nejde párovat zrušení ani duplicity
+  const numsIn = new Set((String(text).match(/\d+[a-z]?/gi) || []).map((n) => n.toLowerCase()));
+  // čísla z textu; rozsah „4-17“ rozvinout (krajní čísla musí v textu být)
+  const okNums = (arr) => (Array.isArray(arr) ? arr : []).filter((n) => String(n).split(/\s*[-–]\s*/).every((p) => numsIn.has(p.toLowerCase()))).flatMap((n) => nums(String(n)));
+  const addresses = [];
+  const towns = new Set();
+  for (const p of Array.isArray(x.mista) ? x.mista : []) {
+    const obec = String(p?.obec || "").trim();
+    if (!obec || !has(obec)) continue;
+    towns.add(obec);
+    const c = p.cast_obce && has(p.cast_obce) && foldT(p.cast_obce) !== foldT(obec) ? String(p.cast_obce).trim() : null;
+    const su = p.ulice ? String(p.ulice).replace(/^ul\.\s*/i, "").trim() : "";
+    const s = su && has(su) ? su : null;
+    const base = { obec, s, ...(c ? { c } : {}) };
+    const cps = okNums(p.cisla_popisna);
+    const cos = okNums(p.cisla_orientacni);
+    for (const cp of cps) addresses.push({ ...base, cp });
+    for (const co of cos) addresses.push({ ...base, co });
+    if (!cps.length && !cos.length && s) addresses.push({ ...base, cp: null }); // celá ulice
+  }
+  const dist = { cez: "cezd", egd: "egd", pre: "pre" }[x.distributor] || (/EG\.D/.test(text) ? "egd" : "cezd");
+  return { distributor: dist, id, start, end, towns: [...towns], addresses, ...(x.zruseno === true ? { zruseno: true } : {}) };
+}
+
+/**
+ * Model: Mistral Small 3.1 ve Workers AI (zdarma). S klíčem OPENROUTER_API_KEY a proměnnou NOTICE_MODEL
+ * (např. levný GPT-5.6 Luna nebo Gemini Flash Lite) jde přes OpenRouter; při chybě zpět na Mistral.
+ */
+async function noticeLlmRaw(env, messages) {
+  if (env.OPENROUTER_API_KEY && env.NOTICE_MODEL) {
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "HTTP-Referer": "https://vypadlo.cz", "X-Title": "vypadlo.cz" },
+        body: JSON.stringify({ model: env.NOTICE_MODEL, messages, max_tokens: 1500, temperature: 0, response_format: { type: "json_object" } }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok && j.choices?.[0]?.message?.content) return j.choices[0].message.content;
+      console.log(JSON.stringify({ deskyLlm: `OpenRouter ${res.status}` }));
+    } catch (err) {
+      console.log(JSON.stringify({ deskyLlm: String(err.message || err).slice(0, 80) }));
+    }
+  }
+  const r = await env.AI.run(EXTRACT_MODEL, { messages, max_tokens: 1500, temperature: 0, response_format: { type: "json_object" } });
+  return typeof r === "string" ? r : r?.response || r?.choices?.[0]?.message?.content || "";
+}
+
+export async function noticeViaLlm(env, title, text) {
+  const raw = await noticeLlmRaw(env, [
+    { role: "system", content: NOTICE_SYSTEM },
+    { role: "user", content: noticeInput(title, text) },
+  ]);
+  const obj = typeof raw === "object" ? raw : JSON.parse(String(raw).slice(String(raw).indexOf("{"), String(raw).lastIndexOf("}") + 1));
+  return validateNotice(obj, text);
+}
+
 /** Desky na řadě v tomto běhu AI cronu (dokola). */
 export function deskyDue(now = new Date(), list = DESKY, per = DESKY_PER_RUN) {
   const rounds = Math.ceil(list.length / per);
@@ -162,12 +265,21 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
   }
   let parsed = 0;
   let failed = 0;
+  let llm = 0;
   for (const n of fresh.slice(0, PDF_PER_RUN)) {
     let data = null;
     let note = null;
     try {
       const t = await text(env, n.url);
-      const list = parseNotice(t);
+      let list = parseNotice(t);
+      const complete = list.length && (n.kind === "zruseni" || list.some((x) => (x.addresses || []).length));
+      // stejné oznámení vyvěšené na jiné desce už máme celé (podle čísla) – LLM netřeba
+      const sameId = list[0]?.id ? await env.DB.prepare(`SELECT 1 FROM desky WHERE data LIKE ? AND data LIKE '%"addresses":[{%'`).bind(`%"id":"${list[0].id}"%`).first() : null;
+      if (!complete && !sameId && t.trim().length > 80 && llm < LLM_PER_RUN) {
+        llm++;
+        const v = await noticeViaLlm(env, n.title, t).catch((err) => (console.log(JSON.stringify({ deskyLlm: String(err.message || err).slice(0, 120) })), null));
+        if (v && (v.addresses.length || n.kind === "zruseni")) list = [{ ...v, via: "llm" }];
+      }
       if (list.length) {
         data = JSON.stringify(list);
         parsed++;
@@ -182,7 +294,7 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
       .bind(n.hash, n.board, n.url, n.title, n.vyveseno, n.kind, data, note, now.toISOString())
       .run();
   }
-  return { boards: boards.length, boardErrors, errors: errors.slice(0, 3), notices: found.length, new: fresh.length, parsed, failed };
+  return { boards: boards.length, boardErrors, errors: errors.slice(0, 3), notices: found.length, new: fresh.length, parsed, llm, failed };
 }
 
 const slug = (s) =>

@@ -22,7 +22,12 @@ adresy: Obec, Část, Ulice, Čp. N“; ČEZ: „UPOZORNĚNÍ na odstávku elekt
 - Hlavní cron: oznámení -> výpadky po obcích (`src = desky`, provider `egd` / `cezd`), adresy s č. p./č. o. →
   upozornění na dům. Zrušení (titulek „zrušení“ se stejným číslem) oznámení vyřadí. ČEZ, které už máme
   z bezstavy.cz (stejné číslo vypnutí), se nezdvojí.
-- Naskenovaná PDF zatím vynecháváme (OCR později); LLM jen jako případná záloha pro jiné šablony.
+- **Doplněno 2. 12. po prvních bězích:** text z `toMarkdown` má jiný tvar než `pdftotext` (číslo a termín parser
+  najde, lokality ne) a šablony se můžou měnit. Když šablona nedá adresy, údaje vytáhne **LLM** (Mistral Small 3.1
+  ve Workers AI, zdarma; volitelně levný model přes OpenRouter – `OPENROUTER_API_KEY` + `NOTICE_MODEL`). Výstup se
+  ověřuje proti textu (obec, ulice, čísla domů, číslo oznámení a den začátku musí v textu být). Nejvýš 2 texty
+  přes LLM na běh; stejné oznámení z jiné desky (stejné číslo, už s adresami) se znovu nezpracovává.
+- Naskenovaná PDF zatím vynecháváme (OCR později).
 
 ## Důsledky
 
