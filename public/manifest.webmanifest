@@ -1,7 +1,7 @@
 {
-  "name": "vypadlo.cz – výpadky vody",
+  "name": "vypadlo.cz – výpadky vody, elektřiny a tepla",
   "short_name": "vypadlo.cz",
-  "description": "Havárie, plánované odstávky a cisterny. Upozornění na výpadek na vaší adrese.",
+  "description": "Výpadky a plánované odstávky vody, elektřiny a tepla v Česku. Upozornění na výpadek na vaší adrese.",
   "lang": "cs",
   "start_url": "/?zdroj=aplikace",
   "scope": "/",

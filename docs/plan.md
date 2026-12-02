@@ -57,6 +57,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 2. 12. Nová značka (varianta A): špendlík = adresa, přerušená linka = výpadek čehokoli; favicon, ikony aplikace (192/512, maskable, apple-touch), odznak notifikace, logo v hlavičce, manifest „výpadky vody, elektřiny a tepla“
 - [x] 2. 12. Karta adresy: pokrytí po službách („Na této adrese hlídáme: voda (BVK) · elektřina – EG.D jen částečně · teplo – v okolí nehlídáme“), `/api/address` vrací `sluzby`; odstup filtru služeb od přepínače Teď/Plánované
 - [x] 2. 12. Úvodní stránka méně pražská: pryč „Havárie v Praze (PVK)“ a „Praha podle městských částí“ (stránky /praha zůstávají, odkaz z obce Praha), FAQ o statistikách obecně; patička bez odkazu na Prahu, „Pro AI agenty“ místo „Pro vývojáře a AI“
 - [x] 2. 12. Úřední desky obcí (ADR 0026): 289 desek, PDF oznámení EG.D a ČEZ → výpadky s adresami (EG.D poprvé), zrušení, bez zdvojení ČEZ

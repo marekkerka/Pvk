@@ -23,7 +23,8 @@ const PATHS = {
   flame: '<path d="M12 21.5a6.5 6.5 0 0 0 6.5-6.5c0-4.6-4-6.7-4.6-11.5-2.6 1.6-4.4 4.4-4.4 7.2-1-.6-1.7-1.8-1.8-3.2C6.3 9.2 5.5 11.4 5.5 15a6.5 6.5 0 0 0 6.5 6.5z"/><path d="M12 21.5a2.7 2.7 0 0 1-2.7-2.7c0-1.9 1.6-2.9 2.7-4.8 1.1 1.9 2.7 2.9 2.7 4.8a2.7 2.7 0 0 1-2.7 2.7z"/>',
   bolt: '<path d="M13.5 2.5 4.5 13.5h7l-1 8 9-11h-7z"/>',
   map: '<path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/>',
-  logo: '<path d="M12 1.5S4.2 9.9 4.2 15.3a7.8 7.8 0 0 0 15.6 0C19.8 9.9 12 1.5 12 1.5zm-3.4 13.2a.9.9 0 0 1 1.8 0 2.1 2.1 0 0 0 2.1 2.1.9.9 0 0 1 0 1.8 3.9 3.9 0 0 1-3.9-3.9z" fill="currentColor" stroke="none"/>',
+  // značka (2. 12.): špendlík = vaše adresa, přerušená linka = výpadek čehokoli (voda, elektřina, teplo)
+  logo: '<g transform="scale(.046875)"><rect width="512" height="512" rx="104" fill="#0b5cab"/><path d="M256 56c-95 0-168 72-168 164 0 118 168 236 168 236s168-118 168-236c0-92-73-164-168-164z" fill="#fff"/><path d="M150 222h52l26-52 34 112 26-60h24" fill="none" stroke="#0b5cab" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="M346 222h16" fill="none" stroke="#ff7a1a" stroke-width="30" stroke-linecap="round"/></g>',
 };
 
 export const SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">${Object.entries(PATHS)

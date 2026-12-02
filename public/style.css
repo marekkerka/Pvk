@@ -92,7 +92,7 @@ button, input { font: inherit; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--brand); z-index: 1600; }
 .site-header .wrap { display: flex; align-items: center; gap: 16px; min-height: 56px; }
 .logo { display: inline-flex; align-items: center; gap: 8px; color: var(--on-brand); text-decoration: none; font-weight: 800; font-size: 1.2rem; letter-spacing: -.02em; }
-.logo .ic { width: 26px; height: 26px; color: #6cc4ff; fill: #6cc4ff; stroke: none; }
+.logo .ic { width: 28px; height: 28px; stroke: none; }
 .logo b { font-weight: 800; }
 .logo b span { color: var(--on-brand-muted); font-weight: 600; }
 .site-nav { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
