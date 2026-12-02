@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseVecr, parseHouse, isDue, loadSources, SOURCES, locateAddresses, locateByQuery, fixPartsAsTowns } from "../src/sources.js";
+import { parseVecr, parseHouse, isDue, loadSources, SOURCES, locateAddresses, locateByQuery, fixPartsAsTowns, dedupeByUid } from "../src/sources.js";
 import { collectOutages } from "../src/outages.js";
 
 const VECR = {
@@ -653,4 +653,13 @@ test("VaK Bruntál: tabulka přehledu odstávek (obec tučně), proběhlé vynec
   assert.equal(parseBruntal(html, "2026-12-03T14:00").length, 0);
   const withStreet = html.replace("<strong>Rýmařov</strong>", "<strong>Krnov</strong> ul. Hlavní, Zámecké nám.");
   assert.deepEqual(parseBruntal(withStreet, "2026-12-02T10:00")[0].streets, ["Hlavní", "Zámecké nám."]);
+});
+
+test("dedupeByUid: odstávka ČEZ z úřední desky i z bezstavy.cz jen jednou, přednost má bezstavy", () => {
+  const desky = { uid: "cez:1:554804", src: "desky" };
+  const bez = { uid: "cez:1:554804", src: "cez" };
+  const jiny = { uid: "egd:2:trebon", src: "desky" };
+  assert.deepEqual(dedupeByUid([desky, jiny, bez]), [jiny, bez]);
+  assert.deepEqual(dedupeByUid([bez, desky]), [bez]);
+  assert.equal(dedupeByUid([{ src: "x" }, { src: "y" }]).length, 2); // bez uid se nic neslučuje
 });

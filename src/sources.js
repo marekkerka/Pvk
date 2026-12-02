@@ -2065,5 +2065,17 @@ export async function loadSources({ minute = new Date().getUTCMinutes(), prev = 
       }
     }),
   );
-  return { outages, tankers, meta };
+  return { outages: dedupeByUid(outages), tankers, meta };
+}
+
+/** Stejný výpadek ze dvou zdrojů (odstávka ČEZ z úřední desky i z bezstavy.cz má stejné uid) jen jednou –
+ *  přednost má zdroj s přesnými adresami, úřední deska je až poslední možnost. */
+export function dedupeByUid(list) {
+  const best = new Map();
+  for (const o of list) {
+    if (!o.uid) continue;
+    const had = best.get(o.uid);
+    if (!had || (had.src === "desky" && o.src !== "desky")) best.set(o.uid, o);
+  }
+  return list.filter((o) => !o.uid || best.get(o.uid) === o);
 }

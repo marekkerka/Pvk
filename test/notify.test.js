@@ -328,3 +328,24 @@ test("body bez textové adresy (mapa Veolie) se párují podle vzdálenosti", as
   assert.equal(st.running?.id, "h2600554");
   assert.equal(computeState({ ...s, lat: 49.62, lon: 17.33 }, { events: [ev], havarie: [] }).running, null);
 });
+
+test("odstávka ČEZ z úřední desky a pak z bezstavy.cz = jedno upozornění (i ze starého stavu)", async () => {
+  const { computeState, diffStates, utilKey } = await import("../src/notify.js");
+  assert.equal(utilKey("cezdesky:110061132665:hradec-kralove"), "cezd:110061132665");
+  assert.equal(utilKey("cez:110061132665:569810"), "cezd:110061132665");
+  assert.equal(utilKey("pre:1"), "pre:1");
+  const sub = { id: "x", nazev: "Riegrovo náměstí 3, Hradec Králové", plna: "Riegrovo náměstí 1494/3, Pražské Předměstí, 50002 Hradec Králové", lat: 50.2133, lon: 15.8146 };
+  const base = { provider: "cezd", utility: "elektrina", kind: "planovana", status: "planovana", obec: "Hradec Králové", lat: null, lon: null, start: "2026-12-11T04:30", endEst: "2026-12-11T06:30", addresses: [{ s: "Riegrovo náměstí", co: "3" }] };
+  const desky = { ...base, uid: "cezdesky:110061132665:hradec-kralove", src: "desky" };
+  const cez = { ...base, uid: "cez:110061132665:569810", src: "cez" };
+  const data = (outs) => ({ events: [], havarie: [], extra: { outages: outs } });
+  const now = Date.parse("2026-12-03T10:00:00Z");
+  const s0 = computeState(sub, data([]));
+  const s1 = computeState(sub, data([desky]));
+  assert.equal(diffStates(sub, s0, s1, now).length, 1);
+  const s2 = computeState(sub, data([cez]));
+  assert.deepEqual(diffStates(sub, s1, s2, now), [], "tatáž odstávka z jiného zdroje se znovu nehlásí");
+  // stav uložený před změnou (klíč = uid) -> po nasazení žádná nová zpráva
+  const legacy = { ...s1, util: { "cez:110061132665:569810": s1.util["cezd:110061132665"] } };
+  assert.deepEqual(diffStates(sub, legacy, s2, now), []);
+});

@@ -386,7 +386,7 @@ export function computeState(sub, data) {
       else if (!running) running = { id: o.uid, end: o.endEst, nzv: Boolean(o.relief?.nahradniZasobovani), kind: "probiha", zdroj: o.provider, approx };
       continue;
     }
-    util[o.uid] = { u: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, status: o.status, start: o.start, end: o.endEst, zdroj: o.provider };
+    util[utilKey(o.uid)] = { u: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, status: o.status, start: o.start, end: o.endEst, zdroj: o.provider };
   }
 
   return { v: STATE_V, running, planned, tankers, util };
@@ -408,6 +408,17 @@ export function carryOver(prev, cur, failed) {
 function tankerLine(t, lang = "cs") {
   return lang === "en" ? `${t.adresa} (${t.instalovano ? "on site" : "on the way"}, ${fmtDist(t.dist).replace(",", ".")})` : `${t.adresa} (${t.instalovano ? "na místě" : "na cestě"}, ${fmtDist(t.dist)})`;
 }
+
+/**
+ * Klíč výpadku v uloženém stavu odběru. Odstávka ČEZ může přijít nejdřív z úřední desky
+ * (`cezdesky:<číslo>:<obec>`) a později z bezstavy.cz (`cez:<číslo>:<kód obce>`) – je to tatáž
+ * odstávka, klíč podle čísla oznámení zabrání druhému upozornění.
+ */
+export function utilKey(uid) {
+  const m = /^(?:cez|cezdesky):(\d+):/.exec(String(uid || ""));
+  return m ? `cezd:${m[1]}` : uid;
+}
+const byUtilKey = (obj) => Object.fromEntries(Object.entries(obj || {}).map(([k, v]) => [utilKey(k), v]));
 
 /** Zprávy o teple, elektřině a plynu (podle uid výpadku). */
 function utilMessages(sub, prev, cur, name, en) {
@@ -604,8 +615,10 @@ export function diffStates(sub, prev, cur, now = Date.now()) {
     }
   }
 
-  msgs.push(...utilMessages(sub, prev, cur, name, en));
-  msgs.push(...reminders(sub, prev, cur, name, en, now));
+  // stav uložený před sjednocením klíčů ČEZ (uid) převést, ať nepřijde znovu zpráva o téže odstávce
+  const prevN = { ...prev, util: prev.util ? byUtilKey(prev.util) : prev.util, reminded: byUtilKey(prev.reminded) };
+  msgs.push(...utilMessages(sub, prevN, cur, name, en));
+  msgs.push(...reminders(sub, prevN, cur, name, en, now));
   return msgs;
 }
 

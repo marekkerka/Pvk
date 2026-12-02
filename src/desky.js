@@ -11,6 +11,8 @@ import { nums } from "./cez.js";
 import { DESKY } from "./desky-list.js";
 import { pragueNow } from "./wfs.js";
 import { scrubPii } from "./privacy.js";
+import { CEZ_TOWNS } from "./cez-towns.js";
+import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
 import { EXTRACT_MODEL } from "./ai-extract.js";
 
 export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 289 desek ≈ jednou za 10 h
@@ -32,6 +34,19 @@ export function noticeKind(title) {
 }
 
 /** EG.D: blok po bloku „Odstávka číslo: …“ -> {id, start, end, area, addresses[{obec, c, s, cp}]}. */
+let townCodes = null;
+/** Kód obce RÚIAN podle názvu v území ČEZ, jen když je název jednoznačný. */
+export function cezTownCode(name) {
+  if (!townCodes) {
+    townCodes = new Map();
+    for (const [code, n] of [...CEZ_TOWNS, ...CEZ_TOWNS_ALL]) townCodes.set(n, townCodes.has(n) && townCodes.get(n) !== code ? null : code);
+  }
+  return townCodes.get(name) || null;
+}
+
+/** Číslo stránky PDF slepené s textem: „3 / 6Pacov“ -> „Pacov“. */
+const noPageMark = (s) => String(s || "").replace(/^\s*\d{1,3}\s*\/\s*\d{1,3}\s*(?=\p{Lu})/u, "");
+
 export function parseEgdNotice(text) {
   const t = norm(text);
   const out = [];
@@ -48,7 +63,8 @@ export function parseEgdNotice(text) {
       const last = parts[parts.length - 1];
       const num = /^(?:Čp|Č\.p)\.?\s*(\d+)$/i.exec(last);
       if (!num) continue; // parcely, evidenční čísla bez adresy
-      const [obec, c, ...rest] = parts.slice(0, -1);
+      const [obec0, c, ...rest] = parts.slice(0, -1);
+      const obec = noPageMark(obec0);
       const s = rest.join(", ") || null;
       addresses.push({ obec, c: c && c !== obec ? c : null, s, cp: num[1] === "0" ? null : num[1] });
     }
@@ -259,7 +275,7 @@ export function boardNotices(board, now = new Date()) {
 }
 
 async function pdfText(env, url) {
-  const res = await fetch(url, { headers: { "User-Agent": "vypadlo.cz/1.0 (+https://vypadlo.cz; neoficialni prehled vypadku)" }, signal: AbortSignal.timeout(20000) });
+  const res = await fetch(url.replace(/&amp;/g, "&"), { headers: { "User-Agent": "vypadlo.cz/1.0 (+https://vypadlo.cz; neoficialni prehled vypadku)" }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const buf = await res.arrayBuffer();
   if (buf.byteLength > 5e6) throw new Error("PDF > 5 MB");
@@ -365,7 +381,8 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
     if (cancelled.has(n.id) || n.end <= nowLocal) continue;
     if (n.distributor === "cezd" && knownCezIds.has(n.id)) continue;
     const byTown = new Map();
-    for (const a of n.addresses) {
+    for (const a0 of n.addresses) {
+      const a = { ...a0, obec: noPageMark(a0.obec) }; // uložená data z doby před opravou parseru
       if (!byTown.has(a.obec)) byTown.set(a.obec, []);
       byTown.get(a.obec).push(a);
     }
@@ -375,7 +392,9 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
       const streets = [...new Set(list.map((a) => a.s).filter(Boolean))];
       const egd = n.distributor === "egd";
       out.push({
-        uid: `${egd ? "egd" : "cezdesky"}:${n.id}:${slug(obec)}`,
+        // ČEZ: stejné uid jako z bezstavy.cz (kód obce RÚIAN), ať tatáž odstávka nemá dva články;
+        // u nejednoznačného názvu obce (např. „Lhota“) zůstává vlastní uid
+        uid: egd ? `egd:${n.id}:${slug(obec)}` : cezTownCode(obec) ? `cez:${n.id}:${cezTownCode(obec)}` : `cezdesky:${n.id}:${slug(obec)}`,
         provider: egd ? "egd" : "cezd",
         src: "desky",
         utility: "elektrina",
@@ -395,7 +414,7 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
         relief: null,
         description: egd ? n.area || null : null,
         company: egd ? "EG.D" : "ČEZ Distribuce",
-        sourceUrl: n.url,
+        sourceUrl: n.url.replace(/&amp;/g, "&"), // některé desky mají v odkazu HTML entitu
       });
     }
   }

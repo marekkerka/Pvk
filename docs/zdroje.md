@@ -88,7 +88,7 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 | Teplárna České Budějovice | ČB | `teplarna-cb.cz/omezeni-dodavek/` | PDF vývěsky | ⚠️ | M |
 | PTAS aktuality | Praha | `ptas.cz/aktuality/` | články (kryje Veolia Energie) | ✅ | – |
 
-**Úřední desky obcí (2. 12., ADR 0026):** 289 desek v NKOD (OFN), oznámení EG.D a ČEZ z PDF (šablony), AI cron 5 desek/běh, `src/desky.js`. Jediný veřejný zdroj EG.D (jen města s deskou v otevřených datech).
+**Úřední desky obcí (2. 12., ADR 0026):** 289 desek v NKOD (OFN), oznámení EG.D a ČEZ z PDF (šablony), AI cron 5 desek/běh, `src/desky.js`. Jediný veřejný zdroj EG.D (jen města s deskou v otevřených datech). Odstávka ČEZ z desky má stejné uid jako z bezstavy.cz (`cez:<číslo>:<kód obce RÚIAN>`), takže se nesčítá dvakrát; když ji zná i bezstavy.cz, má přednost (přesné adresy).
 
 **ČEZ (1. 12.):** všechny obce území – 152 ORP po 3 na běh + 4 104 dalších po 8 na běh (ADR 0024). bezstavy.cz přesměrovává na `cezdistribuce.cz/nejde-mi-elektrina` s reCAPTCHA (nepoužíváme), rozhraní widgetu po obcích funguje dál. **Poruchy** ČEZ jsou jen za reCAPTCHA (`frontend/auth` → `X-Key`), po obcích chodí `outages` prázdné; `cezd/api/outages` hlídá sonda (ADR 0025).
 

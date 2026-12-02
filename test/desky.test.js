@@ -75,7 +75,7 @@ test("desky: AI cron uloží oznámení, hlavní cron z nich udělá výpadky (b
   const again = await refreshDesky(env, { now, boards: ["https://obec.cz/deska"], fetcher: async () => JSON.stringify(board), text: async () => assert.fail("už zpracováno") });
   assert.equal(again.new, 0);
   let out = await loadDeskyOutages(db, { now });
-  assert.deepEqual(out.map((o) => o.uid).sort(), ["cezdesky:110061131564:usti-nad-labem", "egd:260540364:trebon"]);
+  assert.deepEqual(out.map((o) => o.uid).sort(), ["cez:110061131564:554804", "egd:260540364:trebon"]); // ČEZ: uid jako z bezstavy.cz (kód obce RÚIAN)
   const egd = out.find((o) => o.provider === "egd");
   assert.deepEqual([egd.obec, egd.castObce, egd.start, egd.status], ["Třeboň", "Třeboň II", "2026-12-11T08:00", "planovana"]);
   // upozornění: dům Lesní 1122 v Třeboni ano, Lesní 1123 ne
@@ -185,4 +185,10 @@ test("desky LLM: dopis EG.D bez obce v textu – obec z titulku desky, č. o. u 
   const v = validateNotice(x, text, title);
   assert.deepEqual(v.addresses, ["29", "31", "33"].map((co) => ({ obec: "Třebíč", s: "Palackého", co })));
   assert.equal(validateNotice({ ...x, mista: [{ ...x.mista[0], obec: "Jihlava" }] }, text, title).addresses.length, 0);
+});
+
+test("desky: číslo stránky PDF slepené s obcí (EG.D, Pacov)", () => {
+  const text = "Odstávka číslo: 260537964\nDne\n09.12.2026 od 08:00 do 09.12.2026 16:00\nVypnutá oblast:\nPacov\nVypnuté adresy:\nPacov, Vejvarka, Čp. 1210\n3 / 6Pacov, Vejvarka, Čp. 356\nUpozornění:";
+  const [n] = parseEgdNotice(text);
+  assert.deepEqual(n.addresses.map((a) => [a.obec, a.c, a.cp]), [["Pacov", "Vejvarka", "1210"], ["Pacov", "Vejvarka", "356"]]);
 });
