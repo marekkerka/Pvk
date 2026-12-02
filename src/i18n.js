@@ -70,7 +70,7 @@ const DICT = {
     "foot.guide": "Neteče voda – co dělat",
     "foot.dev": "Pro AI agenty",
     "foot.disclaimer":
-      'Neoficiální služba. Nejde o službu žádné vodárny. Data průběžně přebíráme z <a href="https://www.pvk.cz/aktuality/havarie/" rel="noopener">přehledu havárií</a> a <a href="https://www.pvk.cz/aktuality/planovane-vyluky/" rel="noopener">plánovaných výluk PVK</a> a z <a href="https://mapy.veoliavoda.cz/udalosti/" rel="noopener">mapy havárií a výluk Veolie</a>, adresy z RÚIAN (ČÚZK). Závazné jsou informace vaší vodárny (v Praze PVK, <a href="tel:840111112">840 111 112</a>).',
+      'Neoficiální služba – neprovozuje ji žádná vodárna, distributor ani teplárna. Data průběžně přebíráme z veřejných přehledů provozovatelů (<a href="/zdroje">přehled zdrojů</a>), adresy z RÚIAN (ČÚZK). Závazné jsou vždy informace vašeho provozovatele.',
     share: "Sdílet",
   },
   en: {
@@ -94,7 +94,7 @@ const DICT = {
     "foot.guide": "No water – what to do",
     "foot.dev": "For AI agents",
     "foot.disclaimer":
-      'Unofficial service, not run by any water company. Data comes from the <a href="https://www.pvk.cz/aktuality/havarie/" rel="noopener">PVK incident list</a>, <a href="https://www.pvk.cz/aktuality/planovane-vyluky/" rel="noopener">PVK planned shutdowns</a> and the <a href="https://mapy.veoliavoda.cz/udalosti/" rel="noopener">Veolia outage map</a>; addresses from RÚIAN (ČÚZK). Your water company\'s information is authoritative (in Prague PVK, <a href="tel:840111112">840 111 112</a>).',
+      'Unofficial service – not run by any water, power or heating company. Data comes from public lists of the operators (<a href="/en/sources">list of sources</a>); addresses from RÚIAN (ČÚZK). Your operator\'s information is always authoritative.',
     share: "Share",
   },
 };
