@@ -142,12 +142,16 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
   if (!env.DB || !env.AI) return { skipped: "bez DB nebo AI" };
   const found = [];
   let boardErrors = 0;
+  const errors = [];
   for (const b of boards) {
     try {
-      const j = JSON.parse(await fetcher(b, { timeoutMs: 20000, accept: "application/ld+json,application/json" }));
+      const raw = await fetcher(b, { timeoutMs: 20000, accept: "application/ld+json,application/json,*/*;q=0.5" });
+      if (raw.startsWith("PK")) throw new Error("ZIP"); // některé desky (Ivančice) dávají ZIP – zatím ne
+      const j = JSON.parse(raw);
       for (const n of boardNotices(j, now)) found.push({ ...n, board: b });
-    } catch {
+    } catch (err) {
       boardErrors++;
+      errors.push(`${new URL(b).hostname}: ${String(err.message || err).slice(0, 50)}`);
     }
   }
   const fresh = [];
@@ -176,7 +180,7 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
       .bind(n.hash, n.board, n.url, n.title, n.vyveseno, n.kind, data, note, now.toISOString())
       .run();
   }
-  return { boards: boards.length, boardErrors, notices: found.length, new: fresh.length, parsed, failed };
+  return { boards: boards.length, boardErrors, errors: errors.slice(0, 3), notices: found.length, new: fresh.length, parsed, failed };
 }
 
 const slug = (s) =>
