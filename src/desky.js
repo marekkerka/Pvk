@@ -171,6 +171,8 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
       if (list.length) {
         data = JSON.stringify(list);
         parsed++;
+        // rozpoznané číslo a termín, ale bez adres – uložit text, ať jde parser doladit
+        if (n.kind === "el" && list.every((x) => !(x.addresses || []).length)) note = `bez adres: ${t.slice(0, 2500)}`;
       } else note = t.replace(/\s+/g, " ").slice(0, 600) || "prázdný text (sken?)";
     } catch (err) {
       note = `chyba: ${String(err.message || err).slice(0, 120)}`;
