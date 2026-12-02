@@ -16,6 +16,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
+- [~] Úřední desky obcí (OFN, NKOD): oznámení EG.D a ČEZ z PDF – parser šablon, AI cron, tabulka `desky` (Claude Code, 2. 12.)
 
 ## Na řadě (priorita shora)
 
