@@ -324,3 +324,7 @@ footer nav a { display: inline-block; padding-block: 4px; min-height: 24px; }
 /* plánované odstávky po dnech na stránkách služeb, krajů a obcí */
 h3.dayhead { font-size: var(--fs-s); font-weight: 700; color: var(--muted); margin: 14px 0 2px; }
 h3.dayhead::first-letter { text-transform: uppercase; }
+/* pokrytí adresy po službách */
+.coverage-line .cov-yes { color: var(--ink); font-weight: 600; }
+.coverage-line .cov-part { color: var(--plan); }
+.coverage-line .cov-no { color: var(--muted); }

@@ -580,6 +580,17 @@ function renderTankers() {
     .join("")}</ul>`;
 }
 
+/** Řádek „Hlídáme tu: voda (BVK) · elektřina (ČEZ Distribuce) · teplo – v okolí nehlídáme“. */
+function coverageHtml(c) {
+  const item = (u, x) => {
+    const name = T(UTIL[u].cs, UTIL[u].en);
+    if (!x) return `<span class="cov-no">${name} – ${T("v okolí nehlídáme", "not tracked here")}</span>`;
+    if (x.castecne) return `<span class="cov-part">${name} – ${esc(x.kdo || "")} ${T("jen částečně (oznámení na úředních deskách některých obcí)", "partly only (notices on some municipal boards)")}</span>`;
+    return `<span class="cov-yes">${name}${x.kdo ? ` (${esc(x.kdo)})` : ""}</span>`;
+  };
+  return `<p class="meta coverage-line">${ic("info")} ${T("Na této adrese hlídáme:", "At this address we track:")} ${["voda", "elektrina", "teplo"].map((u) => item(u, c[u])).join(" · ")}</p>`;
+}
+
 function renderHavarie() {
   const el = $("#havarie");
   if (!el || !state.data) return; // sekce „Havárie v Praze“ z úvodní stránky odebrána (2. 12.)
@@ -692,8 +703,10 @@ function renderMine() {
     cls = "s-unknown";
     iconName = "info";
     verdict = T("Pro tuto adresu zatím data nemáme", "We have no data for this address yet");
-    parts.push(`<p class="meta">${T("Vodu hlídáme v Praze, Brně, Ostravě a v oblastech vodáren skupiny Veolia, SčVK, SmVaK, VAS, KHP a Vodárny Plzeň; teplo u Veolia Energie, Pražské teplárenské, Plzeňské teplárenské, Tepláren Brno a EOP, elektřinu u PREdistribuce a ČEZ Distribuce. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We cover water in Prague, Brno, Ostrava and the areas of Veolia group, SčVK, SmVaK, VAS, KHP and Vodárna Plzeň; heating from Veolia Energie, Pražská teplárenská, Plzeňská teplárenská, Teplárny Brno and EOP; power from PREdistribuce and ČEZ Distribuce. More sources are coming – you can turn on alerts already.")}</p>`);
+    if (!h.sluzby) parts.push(`<p class="meta">${T("V okolí této adresy zatím žádný zdroj nehlídáme. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We do not track any source around this address yet. More sources are coming – you can turn on alerts already.")}</p>`);
   }
+  // co na adrese hlídáme a co ne (po službách) – ať „nic nehlášeno“ neznamená „nehlídáme“
+  if (h.sluzby) parts.push(coverageHtml(h.sluzby));
 
   const approxAll = [...running, ...planned, ...otherHits].filter((e) => approxHits.has(e));
   if (approxAll.length && approxAll.every((e) => !(e.streets || []).length)) {
@@ -852,7 +865,7 @@ function fitHomeAndTanker() {
 // ---------- upozornění ----------
 const SUBS_KEY = "pvk-alert:odbery";
 /** Adresa k uložení u odběru (pro přepínání mezi hlídanými adresami). */
-const homeSnap = (h = state.home) => (h ? { nazev: h.nazev, label: h.label, plna: h.plna, lat: h.lat, lon: h.lon, pokryti: h.pokryti } : null);
+const homeSnap = (h = state.home) => (h ? { nazev: h.nazev, label: h.label, plna: h.plna, lat: h.lat, lon: h.lon, pokryti: h.pokryti, sluzby: h.sluzby } : null);
 /** Další hlídané adresy (s uloženou polohou) jako rychlé přepínače. */
 function watchedHtml() {
   const others = Object.entries(loadSubs()).filter(([n, v]) => v?.home && typeof v.home.lat === "number" && n !== state.home?.nazev);
@@ -1169,7 +1182,7 @@ async function choose(a) {
     }
   }
   $("#mine").innerHTML = "";
-  state.home = { nazev: a.nazev, label: a.label || a.nazev, plna: a.plna, lat: a.lat, lon: a.lon, pokryti: a.pokryti !== false };
+  state.home = { nazev: a.nazev, label: a.label || a.nazev, plna: a.plna, lat: a.lat, lon: a.lon, pokryti: a.pokryti !== false, sluzby: a.sluzby || null };
   saveHome(state.home);
   input.value = homeLabel(state.home);
   renderAll();

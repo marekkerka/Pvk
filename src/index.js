@@ -10,7 +10,7 @@ import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
 import { suggestAddresses, resolveSuggestion } from "./ruian.js";
-import { runNotifications } from "./notify.js";
+import { runNotifications, who } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe, handleTestPush, pushEnabled } from "./subscribe.js";
 import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
@@ -139,6 +139,52 @@ export async function coverage(env, a) {
 
 setCoverage(coverage);
 
+/**
+ * Pokrytí adresy po službách – co tu hlídáme a odkud: {voda, elektrina, teplo} = {kdo, castecne?} | null.
+ * Voda a teplo podle výpadků v okolí (teď i v historii), elektřina podle distributora (PRE v Praze,
+ * ČEZ podle okresu z RÚIAN, jinde EG.D – jen oznámení z úředních desek některých obcí, ADR 0026).
+ */
+export async function coverageBy(env, a) {
+  const prague = a.lat > 49.94 && a.lat < 50.18 && a.lon > 14.22 && a.lon < 14.71;
+  const label = (p) => {
+    const w = p ? who(p) : null;
+    return w && w !== "Vodárna" ? w : null;
+  };
+  const nearOf = (dLat, dLon) => (lat, lon) => typeof lat === "number" && Math.abs(lat - a.lat) < dLat && Math.abs(lon - a.lon) < dLon;
+  const nearW = nearOf(0.09, 0.14); // ~10 km – vodárna pokrývá okolí
+  const nearT = nearOf(0.05, 0.075); // ~5 km – teplárna jen ve městě
+  const out = { voda: prague ? { kdo: "PVK" } : null, elektrina: prague ? { kdo: "PREdistribuce" } : null, teplo: null };
+  try {
+    const data = await getData();
+    if (!out.voda) {
+      const e = data.events.find((x) => x.centroid && nearW(x.centroid[0], x.centroid[1]));
+      const o = (data.extra?.outages || []).find((x) => x.utility === "voda" && nearW(x.lat, x.lon));
+      if (e || o) out.voda = { kdo: label(e?.zdroj || o?.provider) };
+    }
+    const t = (data.extra?.outages || []).find((x) => x.utility === "teplo" && nearT(x.lat, x.lon));
+    if (t) out.teplo = { kdo: label(t.provider) };
+  } catch {
+    /* jen historie */
+  }
+  if (env.DB && (!out.voda || !out.teplo)) {
+    const q = (util, d1, d2) =>
+      env.DB.prepare("SELECT provider FROM vypadky WHERE utility = ? AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1").bind(util, a.lat - d1, a.lat + d1, a.lon - d2, a.lon + d2).first().catch(() => null);
+    if (!out.voda) {
+      const r = (await q("voda", 0.09, 0.14)) || (await env.DB.prepare("SELECT 1 AS x FROM vyluky WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1").bind(a.lat - 0.09, a.lat + 0.09, a.lon - 0.14, a.lon + 0.14).first().catch(() => null));
+      if (r) out.voda = { kdo: label(r.provider) };
+    }
+    if (!out.teplo) {
+      const r = await q("teplo", 0.05, 0.075);
+      if (r) out.teplo = { kdo: label(r.provider) };
+    }
+  }
+  if (!out.elektrina) {
+    const obec = await cached(`obec:${a.lat.toFixed(3)},${a.lon.toFixed(3)}`, 7 * 864e5, 7 * 864e5, async () => (await obecForPoint(a.lat, a.lon)) || false).catch(() => null);
+    if (obec?.value) out.elektrina = obec.value.cez ? { kdo: "ČEZ Distribuce" } : { kdo: "EG.D", castecne: true };
+  }
+  return out;
+}
+
 const HAV_COLS = "id, hkey, adresa, ulice, cast_obce, mestska_cast, upresneni, omezeni, nzv, max_cisteren, lat, lon, first_seen, last_seen";
 
 // style.css vložený přímo do HTML úvodní stránky (o jeden blokující požadavek méně – PageSpeed)
@@ -236,7 +282,8 @@ async function route(request, env, ctx) {
     const text = (url.searchParams.get("text") || "").slice(0, 200);
     const r = await cached(`addr:${key}`, SEARCH_TTL, SEARCH_TTL, async () => (await resolveSuggestion(key, text)) || false);
     if (!r.value) return json({ error: "Adresa nenalezena" }, { status: 404, maxAge: 0 });
-    return json({ ...r.value, pokryti: await coverage(env, r.value) }, { maxAge: 3600 });
+    const [pokryti, sluzby] = await Promise.all([coverage(env, r.value), coverageBy(env, r.value).catch(() => null)]);
+    return json({ ...r.value, pokryti, sluzby }, { maxAge: 3600 });
   }
 
   if (path === "/api/reverse") {
