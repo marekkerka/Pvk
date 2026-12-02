@@ -1,5 +1,6 @@
 import { refreshDesky, loadDeskyOutages } from "./desky.js";
 import { probeDue, runProbe } from "./probes.js";
+import { pruneDebugData } from "./privacy.js";
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
 import { slimStringify, compactForClient, fetchJson, subrequests, resetSubrequests } from "./http.js";
@@ -745,6 +746,8 @@ export default {
       // slibné, zatím prázdné zdroje: vzorek stránky, až se na ní něco objeví (src/probes.js)
       const probe = probeDue(when);
       if (probe) r.probe = await runProbe(env, probe, { now: when }).catch((err) => ({ key: probe.key, error: String(err.message || err).slice(0, 120) }));
+      // ladicí data (poznámky z desek, vzorky zdrojů) po 14 dnech pryč – jednou denně
+      if (when.getUTCHours() === 3 && when.getUTCMinutes() < 10) r.prune = await pruneDebugData(env.DB, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       console.log("ai-cron", JSON.stringify(r));
       return;
     }

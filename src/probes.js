@@ -5,6 +5,7 @@
 
 import { fetchText } from "./http.js";
 import { hashKey } from "./sources.js";
+import { scrubPii } from "./privacy.js";
 
 /**
  * empty = text „nic tu není“; když chybí, je na stránce asi první položka. TEPO Kladno tu není: data mapy
@@ -53,6 +54,9 @@ export function cleanSample(html, max = 60000) {
     .slice(0, max);
 }
 
+/** Vzorek k uložení: navíc bez e-mailů, telefonů a kontaktních osob (src/privacy.js). */
+export const storedSample = (html) => scrubPii(cleanSample(html));
+
 /** Text stránky pro porovnání změn (bez značek a čísel, která se mění s každým načtením). */
 const pageText = (html) =>
   cleanSample(html, 200000)
@@ -72,11 +76,11 @@ export async function runProbe(env, probe, { now = new Date(), fetcher = fetchTe
   const old = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(key).first().catch(() => null);
   const prev = old ? JSON.parse(old.v) : null;
   const res = { key: probe.key, empty, changed: prev?.hash !== hash };
-  const row = { url: probe.url, at: now.toISOString(), hash, empty, sample: res.changed ? cleanSample(html) : prev?.sample, since: res.changed ? now.toISOString() : prev?.since };
+  const row = { url: probe.url, at: now.toISOString(), hash, empty, sample: res.changed ? storedSample(html) : prev?.sample, since: res.changed ? now.toISOString() : prev?.since };
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(key, JSON.stringify(row)).run();
   if (!empty) {
     // první neprázdný vzorek se nepřepisuje – zůstane, i když položka ze stránky zmizí
-    await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING").bind(`${key}:prvni`, JSON.stringify({ url: probe.url, at: now.toISOString(), sample: cleanSample(html) })).run();
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING").bind(`${key}:prvni`, JSON.stringify({ url: probe.url, at: now.toISOString(), sample: storedSample(html) })).run();
     console.log(JSON.stringify({ probe: probe.key, empty: false, note: "zdroj má položku – napsat parser podle vzorku v meta" }));
   }
   return res;

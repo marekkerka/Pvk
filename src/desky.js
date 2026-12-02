@@ -10,6 +10,7 @@ import { hashKey } from "./sources.js";
 import { nums } from "./cez.js";
 import { DESKY } from "./desky-list.js";
 import { pragueNow } from "./wfs.js";
+import { scrubPii } from "./privacy.js";
 import { EXTRACT_MODEL } from "./ai-extract.js";
 
 export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 289 desek ≈ jednou za 10 h
@@ -307,6 +308,7 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
       note = `chyba: ${String(err.message || err).slice(0, 120)}`;
       failed++;
     }
+    note = scrubPii(note); // ladicí text bez e-mailů, telefonů a kontaktních osob
     await env.DB.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (hash) DO NOTHING")
       .bind(n.hash, n.board, n.url, n.title, n.vyveseno, n.kind, data, note, now.toISOString())
       .run();

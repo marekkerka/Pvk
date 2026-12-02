@@ -19,3 +19,13 @@ upozornění neposíláme třetím stranám a nezobrazujeme.
 
 Nový parser musí mít test, že jména/telefony z ukázkových dat ve výstupu nejsou. Při auditu
 zobrazení dat se kontroluje i únik osobních údajů.
+
+## Doplněk 2. 12. 2026: ladicí data
+
+Ladicí data (vzorky HTML hlídaných zdrojů v `meta probe:*`, text oznámení z úředních desek
+v `desky.note`, když parser nenašel adresy) se před uložením čistí funkcí `scrubPii`
+(`src/privacy.js`): e-maily, telefonní čísla, odkazy `tel:`/`mailto:` a řádky typu „Vyřizuje:“,
+„Zpracoval:“, „Kontaktní osoba:“. Metadata PDF (autor) se zahazují už v `pdfText`. Po 14 dnech
+ladicí text mažeme (`pruneDebugData`, AI cron jednou denně ve 3:00 UTC); rozpoznaná data
+oznámení a otisky zůstávají, aby se PDF nestahovala znovu. Logy Workers Observability drží
+Cloudflare 3 dny.
