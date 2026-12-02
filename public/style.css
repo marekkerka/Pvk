@@ -293,7 +293,7 @@ footer nav a { font-weight: 650; }
 :root[data-theme="dark"] .leaflet-tile-pane { filter: brightness(.78) contrast(1.08) saturate(.75); }
 
 /* filtr služeb nad seznamem výpadků */
-.chips.util { margin: 0 0 10px; }
+.chips.util { margin: 14px 0 12px; } /* odstup od přepínače Teď/Plánované – dřív na sebe nalepené */
 .chips .chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-s); font-weight: 600; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); padding: 5px 12px; border-radius: 999px; cursor: pointer; }
 .chips .chip .ic { width: 15px; height: 15px; }
 .chips .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
