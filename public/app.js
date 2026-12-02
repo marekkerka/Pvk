@@ -278,6 +278,7 @@ SRC_LABEL.cezd = "ČEZ Distribuce";
 SRC_LABEL.egd = "EG.D (úřední deska obce)";
 SRC_LABEL.distep = "DISTEP";
 SRC_LABEL.vakhod = "VaK Hodonín";
+SRC_LABEL.vakbr = "VaK Bruntál";
 SRC_WEB.bvk = "https://mapy.bvk.cz/havarie-odstavky/";
 SRC_WEB.pre = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
 SRC_LABEL.ptas = "Pražská teplárenská";

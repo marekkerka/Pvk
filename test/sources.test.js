@@ -644,3 +644,13 @@ test("VaK Hodonín: porucha s ulicí, rozsah dní „1.-2.12.2026“, náhradní
   assert.match(o.sourceUrl, /^https:\/\/www\.vak-hod\.cz\/pro-spotrebitele\//);
   assert.equal(parseHodonin(html, "2026-12-03T00:00").length, 0);
 });
+
+test("VaK Bruntál: tabulka přehledu odstávek (obec tučně), proběhlé vynechá", async () => {
+  const { parseBruntal } = await import("../src/sources.js");
+  const html = `<div class="vak-table"><table><thead><tr><th>Akce</th></tr></thead><tbody><tr><td data-label="Akce">Přerušení dodávky pitné vody</td><td data-label="Stav"><span class="vak-state vak-planned">Plánovaná</span></td><td data-label="Začátek">03.12.2026 08:00</td><td data-label="Konec">03.12.2026 13:00</td><td data-label="Dotčené lokality"><strong>Rýmařov</strong></td><td data-label="Detail"><a class="vak-detail-link" href="https://vakbruntal.cz/detailni-informace/?vak_detail=268">DETAIL</a></td></tr></tbody></table></div>`;
+  const [o] = parseBruntal(html, "2026-12-02T10:00");
+  assert.deepEqual([o.uid.split(":")[1], o.obec, o.kind, o.start, o.endEst, o.streets], ["268", "Rýmařov", "planovana", "2026-12-03T08:00", "2026-12-03T13:00", []]);
+  assert.equal(parseBruntal(html, "2026-12-03T14:00").length, 0);
+  const withStreet = html.replace("<strong>Rýmařov</strong>", "<strong>Krnov</strong> ul. Hlavní, Zámecké nám.");
+  assert.deepEqual(parseBruntal(withStreet, "2026-12-02T10:00")[0].streets, ["Hlavní", "Zámecké nám."]);
+});

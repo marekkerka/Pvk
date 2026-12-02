@@ -148,6 +148,7 @@ distributory.
 | Plzeňská teplárenská | `pltep` | teplo | 30 min | každá adresa z RÚIAN |
 | EOP (Pardubice, HK) | `eop` | teplo | 30 min | každá adresa z RÚIAN |
 | Teplárny Brno | `tb` | teplo | 30 min | adresa z titulku (RÚIAN) |
+| VaK Bruntál | `vakbr` | voda | 20 min | obec (tučně) + ulice z tabulky |
 | VaK Hodonín | `hod` | voda | 20 min | ulice z textu (RÚIAN), AI čtení popisu |
 | DISTEP (Frýdek-Místek) | `distep` | teplo + voda | 30 min | každá adresa z RÚIAN (č. p. z oznámení) |
 | ČEZ Teplárenská | `cezt` | teplo | 30 min | obec + číslo popisné |

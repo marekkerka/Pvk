@@ -1394,6 +1394,51 @@ export async function loadHodonin(ctx = {}) {
   return locateByQuery(parseHodonin(await fetchText(HOD_URL, { timeoutMs: 15000, accept: "text/html" }), pragueLocalNow()), ctx.prev?.hod, 3, ctx.geo);
 }
 
+// VaK Bruntál: tabulka div.vak-table (Akce | Stav | Začátek | Konec | Dotčené lokality | Detail); obec tučně,
+// za ní případně ulice. Detail neotevíráme (je v něm kontaktní osoba – ADR 0003).
+export const VAKBR_URL = "https://vakbruntal.cz/prehled-odstavek-a-poruch/";
+export function parseBruntal(html, nowLocal) {
+  const out = [];
+  const tbody = (/<div class="vak-table">[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/.exec(html) || [])[1] || "";
+  for (const row of tbody.match(/<tr>[\s\S]*?<\/tr>/g) || []) {
+    const cell = (label) => (new RegExp(`<td data-label="${label}">([\\s\\S]*?)</td>`).exec(row) || [])[1] || "";
+    const akce = cellText(cell("Akce"));
+    const stav = cellText(cell("Stav"));
+    const start = czDateTime(cellText(cell("Začátek")));
+    const end = czDateTime(cellText(cell("Konec")));
+    const lok = cell("Dotčené lokality");
+    if (!start || (end && end <= nowLocal) || !/přeruš|odstáv|porucha|havári/i.test(`${akce} ${stav}`)) continue;
+    const towns = [...lok.matchAll(/<strong>([\s\S]*?)<\/strong>/g)].map((m) => cellText(m[1])).filter(Boolean);
+    const rest = cellText(lok.replace(/<strong>[\s\S]*?<\/strong>/g, " ")).replace(/^[\s,:–-]+/, "");
+    const streets = splitStreets(rest.replace(/\b(ulice|ul\.)\s*/gi, ""));
+    const id = (/vak_detail=(\d+)/.exec(row) || [])[1] || hashKey(row);
+    for (const obec of towns.length ? towns : []) {
+      out.push(
+        smallWater({
+          uid: `vakbr:${id}:${hashKey(obec)}`,
+          provider: "vakbr",
+          src: "vakbr",
+          kind: /porucha|havári/i.test(`${akce} ${stav}`) ? "porucha" : "planovana",
+          place: [streets.slice(0, 3).join(", "), obec].filter(Boolean).join(" · "),
+          obec,
+          streets: towns.length === 1 ? streets : [],
+          start,
+          endEst: end,
+          description: [akce, rest].filter(Boolean).join(" – ").slice(0, 300) || null,
+          company: "Vodovody a kanalizace Bruntál",
+          sourceUrl: VAKBR_URL,
+          geoQuery: towns.length === 1 && streets[0] ? `${streets[0]}, ${obec}` : obec,
+          geoNear: [50.0, 17.4],
+        }),
+      );
+    }
+  }
+  return out;
+}
+export async function loadBruntal(ctx = {}) {
+  return locateByQuery(parseBruntal(await fetchText(VAKBR_URL, { timeoutMs: 15000, accept: "text/html" }), pragueLocalNow()), ctx.prev?.vakbr, 3, ctx.geo);
+}
+
 export async function loadVyskov(ctx = {}) {
   return locateByQuery(parseVyskov(await fetchText(VYSKOV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.vyskov, 4, ctx.geo);
 }
@@ -1948,6 +1993,7 @@ export const SOURCES = [
   { key: "kv", name: "Vodárny a kanalizace Karlovy Vary (VODAKVA)", nameEn: "Karlovy Vary water company (VODAKVA)", utility: "voda", providers: ["vodakva"], every: 10, offset: 6, load: loadKv, url: KV_WEB },
   { key: "hb", name: "Vodovody a kanalizace Havlíčkův Brod", nameEn: "Havlíčkův Brod water company", utility: "voda", providers: ["vakhb"], every: 20, offset: 16, load: loadHb, url: HB_URL },
   { key: "hod", name: "Vodovody a kanalizace Hodonín", nameEn: "Hodonín water company", utility: "voda", providers: ["vakhod"], every: 20, offset: 4, load: loadHodonin, url: HOD_URL },
+  { key: "vakbr", name: "Vodovody a kanalizace Bruntál", nameEn: "Bruntál water company", utility: "voda", providers: ["vakbr"], every: 20, offset: 12, load: loadBruntal, url: VAKBR_URL },
   { key: "desky", name: "Úřední desky obcí (oznámení EG.D a ČEZ)", nameEn: "Municipal notice boards (EG.D and ČEZ notices)", utility: "elektrina", providers: ["egd"], every: 10, offset: 0, load: (ctx) => (ctx.desky ? locateAddresses(ctx.desky, ctx.prev?.desky, 10, ctx.geo) : ctx.prev?.desky || []), url: "https://data.gov.cz/datové-sady?typ=úřední-deska" },
   { key: "bv", name: "Vodovody a kanalizace Břeclav", nameEn: "Břeclav water company", utility: "voda", providers: ["vakbv"], every: 20, offset: 6, load: loadBv, url: "https://www.vak-bv.cz/" },
   { key: "pce", name: "Vodovody a kanalizace Pardubice", nameEn: "Pardubice water company", utility: "voda", providers: ["vakpce"], every: 10, offset: 2, load: loadPce, url: PCE_URL },
