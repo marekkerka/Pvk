@@ -1,0 +1,252 @@
+// Úřední desky obcí (otevřená data OFN „úřední desky“, katalog NKOD) jako zdroj oznámení distributorů
+// elektřiny – ADR 0026. Distributor obci posílá oznámení o plánovaném přerušení ≥ 15 dní předem a obec ho
+// vyvěsí; v PDF je pevná šablona (EG.D: „Odstávka číslo“, „Vypnuté adresy“; ČEZ: „UPOZORNĚNÍ na odstávku
+// elektřiny č. …“, lokality s ulicemi a čísly). U EG.D jde o jediný veřejný strojově čitelný zdroj
+// (egd.cz je pro automatické dotazy zavřený), u ČEZ dostaneme vypnutí 15 dní předem místo 72 h.
+// Text z PDF převádí Workers AI (`env.AI.toMarkdown`), parsery jsou obyčejné regulární výrazy.
+
+import { fetchText } from "./http.js";
+import { hashKey } from "./sources.js";
+import { nums } from "./cez.js";
+import { DESKY } from "./desky-list.js";
+import { pragueNow } from "./wfs.js";
+
+export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 289 desek ≈ jednou za 10 h
+export const PDF_PER_RUN = 3; // nových PDF na běh
+const MAX_AGE_DAYS = 30; // starší vyvěšení neprocházíme
+
+const norm = (t) => String(t || "").replace(/\r/g, "").replace(/[ \t ]+/g, " ");
+const pad = (n) => String(n).padStart(2, "0");
+const iso = (d, m, y, hm) => `${y}-${pad(m)}-${pad(d)}T${hm.length === 4 ? "0" + hm : hm}`;
+
+/** Druh oznámení podle titulku: elektřina, zrušení, nebo nic (ořezy dřevin, stavby, věcná břemena…). */
+export function noticeKind(title) {
+  const t = String(title || "");
+  if (/ořez|dřevin|kácen|břemen|stavb|územní|kolaud|výběrové|dražb/i.test(t)) return null;
+  if (!/elektř|el\.\s*energ|elektrick|EG\.?D|proud/i.test(t)) return null;
+  if (!/přeruš|odstáv|vypnut|EG\.?D/i.test(t)) return null;
+  return /zrušen/i.test(t) ? "zruseni" : "el";
+}
+
+/** EG.D: blok po bloku „Odstávka číslo: …“ -> {id, start, end, area, addresses[{obec, c, s, cp}]}. */
+export function parseEgdNotice(text) {
+  const t = norm(text);
+  const out = [];
+  for (const block of t.split(/Odstávka číslo:/).slice(1)) {
+    const id = (/^\s*(\d{6,})/.exec(block) || [])[1];
+    const tm = /Dne\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\s+od\s+(\d{1,2}:\d{2})\s+do\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}:\d{2})/.exec(block);
+    if (!id || !tm) continue;
+    const area = ((/Vypnutá oblast:\s*([\s\S]*?)\s*Vypnuté adresy:/.exec(block) || [])[1] || "").replace(/\s+/g, " ").trim();
+    const list = ((/Vypnuté adresy:\s*([\s\S]*?)(?:EG\.D, s\.r\.o\., jako|Upozornění:|$)/.exec(block) || [])[1] || "").split("\n");
+    const addresses = [];
+    for (const raw of list) {
+      const parts = raw.trim().split(/\s*,\s*/).filter(Boolean);
+      if (parts.length < 3) continue;
+      const last = parts[parts.length - 1];
+      const num = /^(?:Čp|Č\.p)\.?\s*(\d+)$/i.exec(last);
+      if (!num) continue; // parcely, evidenční čísla bez adresy
+      const [obec, c, ...rest] = parts.slice(0, -1);
+      const s = rest.join(", ") || null;
+      addresses.push({ obec, c: c && c !== obec ? c : null, s, cp: num[1] === "0" ? null : num[1] });
+    }
+    out.push({ id, start: iso(tm[1], tm[2], tm[3], tm[4]), end: iso(tm[5], tm[6], tm[7], tm[8]), area, addresses });
+  }
+  return out;
+}
+
+/** ČEZ: „UPOZORNĚNÍ na odstávku elektřiny č. …“ -> {id, start, end, obec, c, addresses[{s, cp|co, c}]}. */
+export function parseCezNotice(text) {
+  const t = norm(text);
+  const id = (/na odstávku elektřiny\s+č\.\s*(\d{9,})/.exec(t) || [])[1];
+  const tm = /dne\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+od\s+(\d{1,2}:\d{2})\s+do\s+(?:(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+)?(\d{1,2}:\d{2})/.exec(t);
+  if (!id || !tm) return null;
+  const body = (/zahrnuje tyto lokality:\s*([\s\S]*?)\n\s*UPOZORNĚNÍ/.exec(t) || [])[1] || "";
+  let obec = null;
+  let c = null;
+  const addresses = [];
+  const towns = new Set();
+  for (const raw of body.split("\n")) {
+    const l = raw.trim();
+    if (!l || /^\p{Lu}$/u.test(l)) continue; // svislý nápis „ZRUŠENO“ po písmenech
+    let m;
+    if ((m = /^(.+?)\s+\(okres [^)]+\)$/.exec(l))) {
+      obec = m[1];
+      c = null;
+      towns.add(obec);
+    } else if ((m = /^část obce\s+(.+)$/.exec(l))) c = m[1] !== obec ? m[1] : null;
+    else if (/^(městská část|kat\. území|katastrální)/.test(l)) continue;
+    else if ((m = /^(.+?):\s*č\.\s*([op])\.\s*(.+)$/.exec(l)) && obec) {
+      for (const n of nums(m[3])) addresses.push({ obec, s: m[1], [m[2] === "p" ? "cp" : "co"]: n, ...(c ? { c } : {}) });
+    } else if ((m = /^č\.\s*([pe])\.\s*(.+)$/.exec(l)) && obec) {
+      // obec bez ulic: „č. p. 12, 14“ (č. e. = evidenční)
+      for (const n of nums(m[2])) addresses.push({ obec, s: null, [m[1] === "p" ? "cp" : "ce"]: n, ...(c ? { c } : {}) });
+    }
+  }
+  const day = (d, mo, y) => `${y}-${pad(mo)}-${pad(d)}`;
+  const startDay = day(tm[1], tm[2], tm[3]);
+  return {
+    id,
+    start: `${startDay}T${tm[4].length === 4 ? "0" + tm[4] : tm[4]}`,
+    end: `${tm[5] ? day(tm[5], tm[6], tm[7]) : startDay}T${tm[8].length === 4 ? "0" + tm[8] : tm[8]}`,
+    towns: [...towns],
+    addresses: [...new Map(addresses.map((a) => [JSON.stringify(a), a])).values()],
+  };
+}
+
+/** Text PDF (Workers AI toMarkdown) -> rozpoznaná oznámení [{distributor, …}] nebo []. */
+export function parseNotice(text) {
+  if (/Odstávka číslo:/.test(text)) return parseEgdNotice(text).map((n) => ({ distributor: "egd", ...n }));
+  const c = parseCezNotice(text);
+  return c ? [{ distributor: "cezd", ...c }] : [];
+}
+
+/** Desky na řadě v tomto běhu AI cronu (dokola). */
+export function deskyDue(now = new Date(), list = DESKY, per = DESKY_PER_RUN) {
+  const rounds = Math.ceil(list.length / per);
+  const r = Math.floor(now.getTime() / 600000) % rounds;
+  return list.slice(r * per, r * per + per);
+}
+
+/** Oznámení o elektřině z JSON desky (OFN): [{url, title, vyveseno, kind}]. */
+export function boardNotices(board, now = new Date()) {
+  const since = new Date(now.getTime() - MAX_AGE_DAYS * 864e5).toISOString().slice(0, 10);
+  const out = [];
+  for (const i of board?.informace || []) {
+    const title = i?.název?.cs || "";
+    const kind = noticeKind(title);
+    const vyveseno = String(i?.vyvěšení?.datum || "").slice(0, 10);
+    if (!kind || !vyveseno || vyveseno < since) continue;
+    const docs = (i.dokument || []).map((d) => d?.url).filter((u) => typeof u === "string" && /^https?:/.test(u));
+    const url = docs.find((u) => /\.pdf(\?|$)/i.test(u)) || docs[0] || (typeof i.url === "string" && /\.pdf(\?|$)/i.test(i.url) ? i.url : null);
+    if (url) out.push({ url, title: title.slice(0, 300), vyveseno, kind });
+  }
+  return out;
+}
+
+async function pdfText(env, url) {
+  const res = await fetch(url, { headers: { "User-Agent": "vypadlo.cz/1.0 (+https://vypadlo.cz; neoficialni prehled vypadku)" }, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength > 5e6) throw new Error("PDF > 5 MB");
+  if (new TextDecoder().decode(buf.slice(0, 5)) !== "%PDF-") throw new Error("není PDF");
+  const [r] = await env.AI.toMarkdown([{ name: "oznameni.pdf", blob: new Blob([buf], { type: "application/pdf" }) }]);
+  if (r?.format === "error") throw new Error(String(r.error || "toMarkdown").slice(0, 80));
+  return String(r?.data || "");
+}
+
+/**
+ * AI cron: projde desky na řadě, nová oznámení o elektřině uloží do D1 `desky`, u nejvýš PDF_PER_RUN
+ * stáhne PDF a rozpozná šablonu. Nerozpoznané PDF uloží s `data = NULL` a začátkem textu (ladění).
+ */
+export async function refreshDesky(env, { now = new Date(), boards = deskyDue(now), fetcher = fetchText, text = pdfText } = {}) {
+  if (!env.DB || !env.AI) return { skipped: "bez DB nebo AI" };
+  const found = [];
+  let boardErrors = 0;
+  for (const b of boards) {
+    try {
+      const j = JSON.parse(await fetcher(b, { timeoutMs: 20000, accept: "application/ld+json,application/json" }));
+      for (const n of boardNotices(j, now)) found.push({ ...n, board: b });
+    } catch {
+      boardErrors++;
+    }
+  }
+  const fresh = [];
+  for (const n of found) {
+    const hash = hashKey(n.url);
+    const known = await env.DB.prepare("SELECT 1 FROM desky WHERE hash = ?").bind(hash).first();
+    if (!known) fresh.push({ ...n, hash });
+  }
+  let parsed = 0;
+  let failed = 0;
+  for (const n of fresh.slice(0, PDF_PER_RUN)) {
+    let data = null;
+    let note = null;
+    try {
+      const t = await text(env, n.url);
+      const list = parseNotice(t);
+      if (list.length) {
+        data = JSON.stringify(list);
+        parsed++;
+      } else note = t.replace(/\s+/g, " ").slice(0, 600) || "prázdný text (sken?)";
+    } catch (err) {
+      note = `chyba: ${String(err.message || err).slice(0, 120)}`;
+      failed++;
+    }
+    await env.DB.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (hash) DO NOTHING")
+      .bind(n.hash, n.board, n.url, n.title, n.vyveseno, n.kind, data, note, now.toISOString())
+      .run();
+  }
+  return { boards: boards.length, boardErrors, notices: found.length, new: fresh.length, parsed, failed };
+}
+
+const slug = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-");
+
+/**
+ * Hlavní cron: rozpoznaná oznámení z D1 -> Outage[] (po obcích). Vynechá skončená, zrušená (titulek
+ * „zrušení“ se stejným číslem) a vypnutí ČEZ, která už máme z bezstavy.cz (`knownCezIds`).
+ */
+export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new Set() } = {}) {
+  if (!db) return [];
+  const since = new Date(now.getTime() - 45 * 864e5).toISOString();
+  const { results } = await db.prepare("SELECT url, kind, data FROM desky WHERE data IS NOT NULL AND at >= ?").bind(since).all();
+  const nowLocal = pragueNow(now);
+  const cancelled = new Set();
+  const notices = new Map();
+  for (const r of results) {
+    let list;
+    try {
+      list = JSON.parse(r.data);
+    } catch {
+      continue;
+    }
+    for (const n of list) {
+      if (r.kind === "zruseni") cancelled.add(n.id);
+      else if (!notices.has(n.id)) notices.set(n.id, { ...n, url: r.url });
+    }
+  }
+  const out = [];
+  for (const n of notices.values()) {
+    if (cancelled.has(n.id) || n.end <= nowLocal) continue;
+    if (n.distributor === "cezd" && knownCezIds.has(n.id)) continue;
+    const byTown = new Map();
+    for (const a of n.addresses) {
+      if (!byTown.has(a.obec)) byTown.set(a.obec, []);
+      byTown.get(a.obec).push(a);
+    }
+    if (!byTown.size && n.towns?.length) for (const t of n.towns) byTown.set(t, []);
+    for (const [obec, list] of byTown) {
+      const parts = [...new Set(list.map((a) => a.c).filter(Boolean))];
+      const streets = [...new Set(list.map((a) => a.s).filter(Boolean))];
+      const egd = n.distributor === "egd";
+      out.push({
+        uid: `${egd ? "egd" : "cezdesky"}:${n.id}:${slug(obec)}`,
+        provider: egd ? "egd" : "cezd",
+        src: "desky",
+        utility: "elektrina",
+        kind: "planovana",
+        status: n.start <= nowLocal ? "probiha" : "planovana",
+        place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), [obec, parts.length === 1 ? parts[0] : null].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+        obec,
+        castObce: parts.length === 1 ? parts[0] : null,
+        mestskaCast: null,
+        streets,
+        addressesCount: list.length,
+        addresses: list.map(({ obec: _o, c, ...a }) => ({ ...a, t: [a.s || c || obec, a.cp || a.co || a.ce].filter(Boolean).join(" "), ...(c && parts.length > 1 ? { c } : {}) })),
+        lat: null,
+        lon: null,
+        start: n.start,
+        endEst: n.end,
+        relief: null,
+        description: egd ? n.area || null : null,
+        company: egd ? "EG.D" : "ČEZ Distribuce",
+        sourceUrl: n.url,
+      });
+    }
+  }
+  return out;
+}

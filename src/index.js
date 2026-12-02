@@ -1,3 +1,4 @@
+import { refreshDesky, loadDeskyOutages } from "./desky.js";
 import { probeDue, runProbe } from "./probes.js";
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
@@ -692,6 +693,8 @@ export default {
       if (snap?.data?.extra?.outages) r.extract = await refreshAiExtract(env, snap.data.extra.outages).catch((err) => ({ error: String(err.message || err) }));
       // úvody týdenních přehledů (Gemma 4, ADR 0018) – jednou za 6 hodin
       if (when.getUTCHours() % 6 === 0 && when.getUTCMinutes() < 10) r.digest = await refreshDigestAi(env).catch((err) => ({ error: String(err.message || err) }));
+      // úřední desky obcí: nová oznámení distributorů z PDF (ADR 0026)
+      r.desky = await refreshDesky(env, { now: when }).catch((err) => ({ error: String(err.message || err).slice(0, 160) }));
       // slibné, zatím prázdné zdroje: vzorek stránky, až se na ní něco objeví (src/probes.js)
       const probe = probeDue(when);
       if (probe) r.probe = await runProbe(env, probe, { now: when }).catch((err) => ({ key: probe.key, error: String(err.message || err).slice(0, 120) }));
@@ -740,7 +743,10 @@ export default {
         /* nic */
       }
     }
-    const data = await buildData({ fresh: true, reuseOther, extraPrev, minute, cezExtra }); // notifikace vždy z čerstvých dat
+    // úřední desky (ADR 0026): rozpoznaná oznámení z D1; vypnutí ČEZ, která už máme z bezstavy.cz, vynechat
+    const knownCezIds = new Set((extraPrev?.outages || []).filter((o) => o.src === "cez").map((o) => String(o.uid).split(":")[1]));
+    const desky = env.DB ? await loadDeskyOutages(env.DB, { knownCezIds }).catch((err) => (console.log(JSON.stringify({ desky: String(err.message || err) })), null)) : null;
+    const data = await buildData({ fresh: true, reuseOther, extraPrev, minute, cezExtra, desky }); // notifikace vždy z čerstvých dat
     // ulice z popisů přečtené AI cronem (jedno čtení D1; ADR 0019)
     if (env.DB) await applyAiExtract(env.DB, data.extra?.outages).catch(() => 0);
     // upozornění přepočítáme jen při změně dat (otisk v D1) nebo každých 10 minut (připomínky podle času)

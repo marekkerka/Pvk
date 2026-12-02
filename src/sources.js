@@ -1948,6 +1948,7 @@ export const SOURCES = [
   { key: "kv", name: "Vodárny a kanalizace Karlovy Vary (VODAKVA)", nameEn: "Karlovy Vary water company (VODAKVA)", utility: "voda", providers: ["vodakva"], every: 10, offset: 6, load: loadKv, url: KV_WEB },
   { key: "hb", name: "Vodovody a kanalizace Havlíčkův Brod", nameEn: "Havlíčkův Brod water company", utility: "voda", providers: ["vakhb"], every: 20, offset: 16, load: loadHb, url: HB_URL },
   { key: "hod", name: "Vodovody a kanalizace Hodonín", nameEn: "Hodonín water company", utility: "voda", providers: ["vakhod"], every: 20, offset: 4, load: loadHodonin, url: HOD_URL },
+  { key: "desky", name: "Úřední desky obcí (oznámení EG.D a ČEZ)", nameEn: "Municipal notice boards (EG.D and ČEZ notices)", utility: "elektrina", providers: ["egd"], every: 10, offset: 0, load: (ctx) => (ctx.desky ? locateAddresses(ctx.desky, ctx.prev?.desky, 10, ctx.geo) : ctx.prev?.desky || []), url: "https://data.gov.cz/datové-sady?typ=úřední-deska" },
   { key: "bv", name: "Vodovody a kanalizace Břeclav", nameEn: "Břeclav water company", utility: "voda", providers: ["vakbv"], every: 20, offset: 6, load: loadBv, url: "https://www.vak-bv.cz/" },
   { key: "pce", name: "Vodovody a kanalizace Pardubice", nameEn: "Pardubice water company", utility: "voda", providers: ["vakpce"], every: 10, offset: 2, load: loadPce, url: PCE_URL },
   { key: "spvs", name: "Šumperská provozní vodohospodářská", nameEn: "Šumperk water company (ŠPVS)", utility: "voda", providers: ["spvs"], every: 10, offset: 4, load: loadSpvs, url: SPVS_WEB },

@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parseEgdNotice, parseCezNotice, parseNotice, noticeKind, boardNotices, deskyDue, refreshDesky, loadDeskyOutages } from "../src/desky.js";
+import { DESKY } from "../src/desky-list.js";
+import { hitsOutage } from "../src/notify.js";
+
+const fx = (f) => readFileSync(new URL(`./fixtures/desky/${f}`, import.meta.url), "utf8");
+
+test("desky: druh oznámení podle titulku", () => {
+  assert.equal(noticeKind("EG.D - přerušení elektřiny - 11.12.2026 - část ul. Lesní"), "el");
+  assert.equal(noticeKind("Oznámení o plánovaném přerušení dodávky elektrické energie č. 110061130874 dne 9.12.2026"), "el");
+  assert.equal(noticeKind("Oznámení o zrušení plánovaného přerušení dodávky elektrické energie č. 110061117365"), "zruseni");
+  assert.equal(noticeKind("EG.D Upozornění vlastníkům na potřebu ořezu, příp. odstranění dřevin"), null);
+  assert.equal(noticeKind("Rozhodnutí povolení stavby - zrychlené řízení ČEZ"), null);
+  assert.equal(noticeKind("Veřejná vyhláška – územní plán"), null);
+});
+
+test("desky: EG.D – číslo, termín, oblast a adresy s č. p.", () => {
+  const [n] = parseEgdNotice(fx("egd-trebon.txt"));
+  assert.deepEqual([n.id, n.start, n.end], ["260540364", "2026-12-11T08:00", "2026-12-11T11:00"]);
+  assert.match(n.area, /Lesní a U sv\. Petra a Pavla/);
+  assert.deepEqual(n.addresses[0], { obec: "Třeboň", c: "Třeboň II", s: "Lesní", cp: "1122" });
+  assert.ok(n.addresses.some((a) => a.s === "U sv. Petra a Pavla" && a.cp === null)); // „Čp. 0“
+  const [v] = parseEgdNotice(fx("egd-vimperk.txt"));
+  assert.deepEqual([v.id, v.start, v.end], ["260545314", "2027-01-07T08:00", "2027-01-07T16:00"]);
+  assert.ok(v.addresses.every((a) => a.obec === "Vimperk" && a.c === "Bořanovice" && a.s === null)); // bez ulic, parcely vynechány
+  assert.ok(v.addresses.some((a) => a.cp === "33"));
+});
+
+test("desky: ČEZ – číslo, termín, obec, část obce a č. o. s rozsahy", () => {
+  const n = parseCezNotice(fx("cez-usti.txt"));
+  assert.deepEqual([n.id, n.start, n.end, n.towns], ["110061131564", "2026-12-09T07:30", "2026-12-09T14:30", ["Ústí nad Labem"]]);
+  assert.ok(n.addresses.some((a) => a.s === "Českých bratří" && a.co === "17a" && a.c === "Střekov"));
+  assert.ok(n.addresses.some((a) => a.s === "Českých bratří" && a.co === "10")); // rozsah 4-17
+  assert.ok(n.addresses.some((a) => a.s === "Kojetická" && a.co === "25"));
+  const z = parseCezNotice(fx("cez-olomouc-zrusene.txt"));
+  assert.equal(z.id, "110061117365");
+  assert.deepEqual(z.addresses.map((a) => [a.s, a.co, a.c]), [["Na Bystřičce", "26", "Hodolany"], ["Na Bystřičce", "28", "Hodolany"]]); // svislé „ZRUŠENO“ ignorováno
+  assert.equal(parseNotice(fx("egd-trebon.txt"))[0].distributor, "egd");
+  assert.equal(parseNotice(fx("cez-usti.txt"))[0].distributor, "cezd");
+  assert.deepEqual(parseNotice("nějaký jiný text"), []);
+});
+
+test("desky: oznámení z JSON desky a obměna desek", () => {
+  const board = {
+    informace: [
+      { název: { cs: "EG.D - přerušení elektřiny - 11.12.2026 - část ul. Lesní" }, vyvěšení: { datum: "2026-11-26" }, dokument: [{ url: "https://obec.cz/a.pdf" }] },
+      { název: { cs: "Oznámení o přerušení dodávky elektrické energie" }, vyvěšení: { datum: "2026-09-01" }, dokument: [{ url: "https://obec.cz/stare.pdf" }] },
+      { název: { cs: "Záměr pronájmu" }, vyvěšení: { datum: "2026-11-26" }, dokument: [{ url: "https://obec.cz/b.pdf" }] },
+    ],
+  };
+  assert.deepEqual(boardNotices(board, new Date("2026-12-02T10:00:00Z")).map((n) => n.url), ["https://obec.cz/a.pdf"]);
+  const seen = new Set();
+  for (let i = 0; i < Math.ceil(DESKY.length / 5); i++) for (const b of deskyDue(new Date(i * 600000))) seen.add(b);
+  assert.equal(seen.size, DESKY.length);
+});
+
+test("desky: AI cron uloží oznámení, hlavní cron z nich udělá výpadky (bez zrušených a známých ČEZ)", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const now = new Date("2026-12-02T10:00:00Z");
+  const board = {
+    informace: [
+      { název: { cs: "EG.D - přerušení elektřiny - 11.12.2026 - část ul. Lesní" }, vyvěšení: { datum: "2026-11-26" }, dokument: [{ url: "https://obec.cz/egd.pdf" }] },
+      { název: { cs: "Oznámení o přerušení dodávky elektrické energie č. 110061131564" }, vyvěšení: { datum: "2026-11-18" }, dokument: [{ url: "https://obec.cz/cez.pdf" }] },
+      { název: { cs: "Oznámení o přerušení dodávky elektřiny" }, vyvěšení: { datum: "2026-11-20" }, dokument: [{ url: "https://obec.cz/sken.pdf" }] },
+    ],
+  };
+  const texts = { "https://obec.cz/egd.pdf": fx("egd-trebon.txt"), "https://obec.cz/cez.pdf": fx("cez-usti.txt"), "https://obec.cz/sken.pdf": "" };
+  const env = { DB: db, AI: {} };
+  const r = await refreshDesky(env, { now, boards: ["https://obec.cz/deska"], fetcher: async () => JSON.stringify(board), text: async (_e, u) => texts[u] });
+  assert.deepEqual([r.notices, r.new, r.parsed], [3, 3, 2]);
+  const again = await refreshDesky(env, { now, boards: ["https://obec.cz/deska"], fetcher: async () => JSON.stringify(board), text: async () => assert.fail("už zpracováno") });
+  assert.equal(again.new, 0);
+  let out = await loadDeskyOutages(db, { now });
+  assert.deepEqual(out.map((o) => o.uid).sort(), ["cezdesky:110061131564:usti-nad-labem", "egd:260540364:trebon"]);
+  const egd = out.find((o) => o.provider === "egd");
+  assert.deepEqual([egd.obec, egd.castObce, egd.start, egd.status], ["Třeboň", "Třeboň II", "2026-12-11T08:00", "planovana"]);
+  // upozornění: dům Lesní 1122 v Třeboni ano, Lesní 1123 ne
+  const sub = (plna) => ({ nazev: plna.split(",")[0], plna, lat: 49.0, lon: 14.77 });
+  assert.equal(hitsOutage(egd, sub("Lesní 1122, Třeboň II, 37901 Třeboň")), true);
+  assert.equal(hitsOutage(egd, sub("Lesní 1123, Třeboň II, 37901 Třeboň")), false);
+  // ČEZ, které už máme z bezstavy.cz, se nezdvojí
+  out = await loadDeskyOutages(db, { now, knownCezIds: new Set(["110061131564"]) });
+  assert.deepEqual(out.map((o) => o.provider), ["egd"]);
+  // zrušení se stejným číslem vyřadí oznámení
+  await db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES ('z', 'b', 'u', 't', '2026-11-30', 'zruseni', ?, NULL, ?)").bind(JSON.stringify([{ distributor: "egd", id: "260540364" }]), now.toISOString()).run();
+  out = await loadDeskyOutages(db, { now });
+  assert.deepEqual(out.map((o) => o.provider), ["cezd"]);
+});

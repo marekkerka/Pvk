@@ -16,7 +16,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
-- [~] Úřední desky obcí (OFN, NKOD): oznámení EG.D a ČEZ z PDF – parser šablon, AI cron, tabulka `desky` (Claude Code, 2. 12.)
+- [~] Úřední desky: ověřit první běhy v produkci (toMarkdown, rozpoznaná oznámení, výpadky EG.D na mapě) (Claude Code, 2. 12.)
 
 ## Na řadě (priorita shora)
 
@@ -57,6 +57,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 2. 12. Úřední desky obcí (ADR 0026): 289 desek, PDF oznámení EG.D a ČEZ → výpadky s adresami (EG.D poprvé), zrušení, bez zdvojení ČEZ
 - [x] 2. 12. VaK Hodonín zapojen podle první položky z hlídání (rozsah dní „1.-2.12.2026“ v `timesFromText`); Teplárna Liberec za Anubis a EG.D (403 i z Cloudflare) vyřazeny z hlídání
 - [x] 1. 12. Průzkum větších zdrojů: ČEVAK má mapu celého území v každé stránce obce (sonda), EG.D má jedno rozhraní pro celé území, ale robots ho zakazuje
 - [x] 1. 12. ČEZ: průzkum API bezstavy.cz (vlastník povolil celé API, ADR 0025) – plánovaná vypnutí jen po obcích (máme), poruchy jen za reCAPTCHA (neobcházíme), PROUD za přihlášením; sonda na `cezd/api/outages`
