@@ -173,7 +173,7 @@ const foldT = (s) =>
 
 /** Text pro LLM: bez metadat PDF, právních odstavců a patiček (úspora tokenů), nejvýš 3 500 znaků. */
 export function noticeInput(title, text) {
-  const drop = /^(#|- [A-Za-z:]+=)|zákon|Sb\.|považovat|bezpečnost|Registrujte|www\.|Linka|Sídlo|IČ:|DIČ|zapsán|rejstřík|S přátelským|Děkujeme|Strana \d|Naše značka|info@|Provozovatelé výroben|NEJDE VÁM|TIP:|pochopení|součinnost|úřední desku|nejméně 15|Dovolujeme/i;
+  const drop = /^(#|- [A-Za-z:]+=)|zákon|Sb\.|považovat|bezpečnost|Registrujte|www\.|Linka|Sídlo|IČ:|DIČ|zapsán|rejstřík|S přátelským|Děkujeme|Strana \d|Naše značka|info@|Stallerova|^\d{3} \d{2} Brno$|^Brno, \d|Provozovatelé výroben|NEJDE VÁM|TIP:|pochopení|součinnost|úřední desku|nejméně 15|Dovolujeme/i;
   const lines = String(text || "")
     .split("\n")
     .map((l) => l.replace(/[ \t |*_]+/g, " ").trim())
@@ -184,7 +184,10 @@ export function noticeInput(title, text) {
 /** Ověří výstup LLM proti textu a převede ho na tvar parserů {distributor, id, start, end, towns, addresses}. */
 export function validateNotice(x, text, title = "") {
   if (!x || typeof x !== "object") return null;
-  const t = foldT(text);
+  // místa jen z těla oznámení: průvodní dopis EG.D má v hlavičce sídlo „Stallerova 951/8, Zábrdovice, 615 00 Brno“
+  // a model ho bral jako místo odstávky (Třebíč, ul. 9. května -> „Brno – Zábrdovice“, kontrola 3. 12.)
+  const at = String(text).indexOf("Odstávka číslo:");
+  const t = foldT(at > 0 ? String(text).slice(at) : text);
   const has = (s) => {
     const f = foldT(s);
     if (f.length < 2) return false;

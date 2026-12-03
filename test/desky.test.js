@@ -187,6 +187,19 @@ test("desky LLM: dopis EG.D bez obce v textu – obec z titulku desky, č. o. u 
   assert.equal(validateNotice({ ...x, mista: [{ ...x.mista[0], obec: "Jihlava" }] }, text, title).addresses.length, 0);
 });
 
+test("desky LLM: sídlo EG.D z hlavičky dopisu není místo odstávky (Třebíč, ul. 9. května)", async () => {
+  const { validateNotice, noticeInput, cleanPdfText } = await import("../src/desky.js");
+  const text = cleanPdfText("EG.D, s.r.o., Stallerova 951/8, Zábrdovice, 615 00 Brno\nStallerova 951/8\nZábrdovice\n615 00 Brno\nBrno, 01.12.2026\nVěc: Oznámení o přerušení dodávky elektrické energie\nSídlo společnosti:\nBrno\nOdstávka číslo: 260546982\nDne\n12.01.2027 od 08:00 do 12.01.2027 13:00\nVypnutá oblast:\nul. 9. května č.p. 348/7\nEG.D, s.r.o., jako provozovatel distribuční soustavy");
+  const x = { distributor: "egd", cislo: "260546982", od: "2027-01-12T08:00", do: "2027-01-12T13:00", mista: [{ obec: "Brno", cast_obce: "Zábrdovice", ulice: "9. května", cisla_popisna: ["348"], cisla_orientacni: ["7"] }] };
+  const v = validateNotice(x, text, "Oznámení o přerušení dodávky elektrické energie");
+  assert.equal(v.addresses.length, 0);
+  assert.equal(v.towns.length, 0);
+  assert.doesNotMatch(noticeInput("Oznámení", text), /Stallerova|615 00 Brno|Brno, 01/);
+  // obec v těle oznámení dál projde
+  const brno = text.replace("ul. 9. května", "Brno, Zábrdovice, 9. května");
+  assert.deepEqual(validateNotice(x, brno).addresses.map((a) => [a.obec, a.c, a.s, a.cp || a.co]), [["Brno", "Zábrdovice", "9. května", "348"], ["Brno", "Zábrdovice", "9. května", "7"]]);
+});
+
 test("desky: číslo stránky PDF slepené s obcí (EG.D, Pacov)", () => {
   const text = "Odstávka číslo: 260537964\nDne\n09.12.2026 od 08:00 do 09.12.2026 16:00\nVypnutá oblast:\nPacov\nVypnuté adresy:\nPacov, Vejvarka, Čp. 1210\n3 / 6Pacov, Vejvarka, Čp. 356\nUpozornění:";
   const [n] = parseEgdNotice(text);
