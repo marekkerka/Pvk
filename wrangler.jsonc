@@ -27,7 +27,9 @@
     // Ověření webu v Seznam Webmasteru (veřejný kód, je v HTML úvodní stránky)
     "SEZNAM_WMT": "nLIYCTTclWgoypabxGJ51uO9eTTKDnB8",
     // Upozornění e-mailem (ADR 0027): odesílatel a adresa pro odpovědi (Email Routing). Beta = secret EMAIL_ALLOW.
-    "MAIL_FROM": "vypadlo.cz <upozorneni@vypadlo.cz>", "MAIL_REPLY_TO": "soukromi@vypadlo.cz" },
+    "MAIL_FROM": "vypadlo.cz <upozorneni@vypadlo.cz>", "MAIL_REPLY_TO": "soukromi@vypadlo.cz",
+    // Turnstile u e-mailového formuláře (veřejný klíč widgetu; tajný je secret TURNSTILE_SECRET)
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGeBsFlQgraAUc27" },
   // Cloudflare Email Service (Workers Paid): posíláme jen z upozorneni@vypadlo.cz
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["upozorneni@vypadlo.cz"] }],
   // Limit přihlášení k odběru (každé zapisuje do KV, free plán má 1000 zápisů denně).

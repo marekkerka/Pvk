@@ -165,8 +165,18 @@ hlášení v DMARC Management.
 - **Beta:** secret `EMAIL_ALLOW` (adresy vlastníka) – web e-mail nenabízí (`/api/config` `email: false`),
   API posílá potvrzení jen povoleným adresám. Pro všechny = smazat secret `EMAIL_ALLOW`.
 
-Zbývá z backendu: šifrování e-mailu + slepý index, tokeny jako hash, HMAC odkazy, Turnstile, kontrola MX,
-fronta `odchozi`, sloučení zpráv a denní strop – a volba poskytovatele.
+- **Zabezpečení (3. 12.):** e-mail v D1 jen jako AES-GCM (`emailEnc`, secret `EMAIL_ENC_KEY`) + slepý index
+  `emailHash` (HMAC, `EMAIL_HASH_KEY`); tokeny v D1 jen jako `h:<sha256>` (starší čitelné dál platí,
+  `tokenMatches`), potvrzovací token jen jako `confirmHash`; odkaz na odhlášení podepsaný `UNSUB_KEY`
+  (`?id&sig`); kontrola MX přes DNS over HTTPS; Turnstile u e-mailového formuláře (`TURNSTILE_SITE_KEY`
+  ve vars, `TURNSTILE_SECRET`). Kód `src/crypto.js`, testy `test/subscribe.test.js`. Záloha klíčů je
+  u vlastníka (ztráta `EMAIL_ENC_KEY` = e-maily odběratelů nepůjdou přečíst; `UNSUB_KEY` = staré odkazy
+  na odhlášení přestanou platit).
+- **Šablona e-mailu:** tabulkové rozložení (Gmail/Outlook necentrují `margin: auto`), nadpis bez emoji
+  a bez „vypadlo.cz – “, „vypadlo.cz“ v textu s neviditelným znakem (Gmail z něj nedělá odkaz).
+
+Zbývá: fronta `odchozi` a sloučení zpráv / denní strop na odběr, roční ověření zájmu; pak smazat
+`EMAIL_ALLOW` (spuštění pro všechny) a upravit ADR 0015.
 
 ## Plán zavedení
 

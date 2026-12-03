@@ -21,8 +21,11 @@ export function d1Store(db) {
       const { results } = await db.prepare("SELECT * FROM odbery WHERE endpoint = ?").bind(endpoint).all();
       return results.map(rowToSub);
     },
-    async findByEmail(email) {
-      const { results } = await db.prepare("SELECT * FROM odbery WHERE channel = 'email' AND json_extract(data, '$.email') = ?").bind(email).all();
+    async findByEmail(email, hash = null) {
+      const { results } = await db
+        .prepare("SELECT * FROM odbery WHERE channel = 'email' AND (json_extract(data, '$.email') = ? OR json_extract(data, '$.emailHash') = ?)")
+        .bind(email, hash || "")
+        .all();
       return results.map(rowToSub);
     },
     async count() {
@@ -81,8 +84,8 @@ export function memoryStore(subs = [], states = {}) {
     async findByEndpoint(endpoint) {
       return [...S.values()].filter((s) => s.subscription?.endpoint === endpoint);
     },
-    async findByEmail(email) {
-      return [...S.values()].filter((s) => s.channel === "email" && s.email === email);
+    async findByEmail(email, hash = null) {
+      return [...S.values()].filter((s) => s.channel === "email" && (s.email === email || (hash && s.emailHash === hash)));
     },
     async count() {
       return { total: S.size, confirmed: [...S.values()].filter((s) => s.confirmed).length };

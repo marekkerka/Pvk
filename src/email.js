@@ -4,6 +4,8 @@
 //   MAIL_REPLY_TO  – kam jdou odpovědi (Email Routing → schránka provozovatele)
 //   EMAIL_ALLOW    – secret: beta – čárkami oddělené adresy, kterým smíme posílat; web pak e-mail nenabízí
 
+import { encryptText, decryptText, hmac } from "./crypto.js";
+
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -25,6 +27,41 @@ export function emailAllowed(env, email) {
     .includes(String(email || "").toLowerCase());
 }
 
+/** Pole odběru s e-mailem: se secrety jen šifrovaný text + slepý index (HMAC), jinak čitelně (vývoj, testy). */
+export async function emailFields(env, email) {
+  if (!env.EMAIL_ENC_KEY || !env.EMAIL_HASH_KEY) return { email };
+  return { email: null, emailEnc: await encryptText(env.EMAIL_ENC_KEY, email), emailHash: await emailHash(env, email) };
+}
+export const emailHash = async (env, email) => (env.EMAIL_HASH_KEY ? hmac(env.EMAIL_HASH_KEY, `email:${String(email).toLowerCase()}`) : null);
+
+/** E-mail odběru (dešifruje jen tam, kde je potřeba – odeslání, stránka potvrzení). */
+export async function subEmail(env, sub) {
+  if (sub?.email) return sub.email;
+  if (sub?.emailEnc && env.EMAIL_ENC_KEY) return decryptText(env.EMAIL_ENC_KEY, sub.emailEnc);
+  return null;
+}
+
+/**
+ * Přijímá doména e-mailu poštu (MX, záložně A/AAAA)? DNS přes HTTPS (1 požadavek); při chybě DNS ano –
+ * kontrola má jen zachytit překlepy („gmial.com“) dřív, než se z nich stanou odrazy.
+ */
+export async function domainAcceptsMail(email) {
+  const domain = String(email).split("@")[1];
+  const q = async (type) => {
+    const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`, { headers: { accept: "application/dns-json" } });
+    return r.json();
+  };
+  try {
+    const mx = await q("MX");
+    if (mx.Status === 3) return false; // NXDOMAIN
+    if ((mx.Answer || []).some((a) => a.type === 15)) return !(mx.Answer || []).every((a) => a.type !== 15 || /^0 \.?$/.test(a.data)); // „0 .“ = null MX
+    const a = await q("A");
+    return (a.Answer || []).some((x) => x.type === 1);
+  } catch {
+    return true;
+  }
+}
+
 /** „vypadlo.cz <upozorneni@vypadlo.cz>“ -> {name, email} */
 export function parseAddress(s) {
   const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(String(s || ""));
@@ -35,18 +72,34 @@ export function isValidEmail(s) {
   return typeof s === "string" && s.length <= 254 && /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/i.test(s);
 }
 
+/** Text do HTML e-mailu: escapovat a „vypadlo.cz“ rozdělit neviditelným znakem, ať z něj Gmail nedělá odkaz. */
+const mailText = (s) => esc(s).replace(/vypadlo\.cz/g, "vypadlo&#8203;.cz");
+
+/** Nadpis v e-mailu: bez emoji na začátku a bez „vypadlo.cz – “ (značka je v hlavičce). */
+export const mailHeading = (title) =>
+  String(title || "")
+    .replace(/^[^\p{L}\d]+/u, "")
+    .replace(/^vypadlo\.cz\s*[–-]\s*/i, "")
+    .replace(/^\p{Ll}/u, (c) => c.toUpperCase())
+    .trim();
+
+// Tabulkové rozložení – e-mailové klienty (Gmail, Outlook) spolehlivě vycentrují jen tabulky, ne margin: auto.
 function layout({ heading, paragraphs, button, footer }) {
-  const html = `<!doctype html><html lang="cs"><body style="margin:0;background:#f4f6f9;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1c2430">
-  <div style="max-width:560px;margin:0 auto;padding:24px 16px">
-    <div style="background:#0b5cab;color:#fff;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:700;font-size:18px"><a href="https://vypadlo.cz" style="color:#ffffff;text-decoration:none">vypadlo.cz</a></div>
-    <div style="background:#fff;padding:18px;border-radius:0 0 12px 12px;border:1px solid #e3e7ee;border-top:0">
-      <h1 style="font-size:19px;margin:0 0 12px">${esc(heading)}</h1>
-      ${paragraphs.map((p) => `<p style="margin:0 0 12px;line-height:1.5">${esc(p)}</p>`).join("")}
-      ${button ? `<p style="margin:18px 0"><a href="${esc(button.url)}" style="background:#0b5cab;color:#fff;text-decoration:none;padding:11px 18px;border-radius:8px;display:inline-block;font-weight:600">${esc(button.label)}</a></p>` : ""}
-    </div>
-    <p style="font-size:12px;color:#667085;line-height:1.5;margin:14px 4px">${footer}</p>
-  </div></body></html>`;
-  const text = [heading, "", ...paragraphs, button ? `\n${button.label}: ${button.url}` : ""].join("\n");
+  const font = "font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif";
+  const html = `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+<body style="margin:0;padding:0;background:#f4f6f9">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f6f9"><tr><td align="center" style="padding:24px 12px">
+  <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;${font};color:#1c2430">
+    <tr><td style="background:#0b5cab;padding:14px 20px;border-radius:12px 12px 0 0;font-weight:700;font-size:18px"><a href="https://vypadlo.cz" style="color:#ffffff;text-decoration:none">vypadlo<span style="color:#ffffff">.cz</span></a></td></tr>
+    <tr><td style="background:#ffffff;padding:22px 20px 8px;border:1px solid #e3e7ee;border-top:0;border-radius:0 0 12px 12px">
+      <h1 style="font-size:20px;line-height:1.3;margin:0 0 14px;font-weight:700">${mailText(heading)}</h1>
+      ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.55">${mailText(p)}</p>`).join("")}
+      ${button ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 18px"><tr><td style="background:#0b5cab;border-radius:8px"><a href="${esc(button.url)}" style="display:inline-block;padding:12px 20px;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px">${esc(button.label)}</a></td></tr></table>` : ""}
+    </td></tr>
+    <tr><td style="padding:14px 6px 0;font-size:12px;line-height:1.5;color:#667085">${footer}</td></tr>
+  </table>
+</td></tr></table></body></html>`;
+  const text = [heading, ...paragraphs, button ? `${button.label}: ${button.url}` : ""].filter(Boolean).join("\n\n");
   return { html, text };
 }
 
@@ -64,7 +117,7 @@ export function confirmEmail({ nazev, confirmUrl }) {
         "Upozornění začnou chodit až po potvrzení. Pokud jste o nic nežádali, e-mail ignorujte – nic dalšího nepřijde.",
       ],
       button: { label: "Potvrdit odběr", url: confirmUrl },
-      footer: `${esc(FOOT_BASE)}<br>Jak zacházíme s e-mailem a adresou: <a href="https://vypadlo.cz/soukromi" style="color:#667085">vypadlo.cz/soukromi</a>`,
+      footer: `${esc(FOOT_BASE)}<br>Jak zacházíme s e-mailem a adresou: <a href="https://vypadlo.cz/soukromi" style="color:#667085">ochrana údajů</a>`,
     }),
   };
 }
@@ -78,7 +131,7 @@ export function alertEmail({ msg, unsubscribeUrl, siteUrl }) {
   return {
     subject,
     ...layout({
-      heading: msg.title,
+      heading: mailHeading(msg.title),
       paragraphs,
       button,
       footer: `${esc(FOOT_BASE)}<br><a href="${esc(unsubscribeUrl)}" style="color:#667085">Odhlásit upozornění</a>`,

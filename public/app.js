@@ -992,9 +992,31 @@ async function subscribePush() {
   return T("Upozornění jsou zapnutá. Teď se neozveme – první zpráva přijde, až se na adrese něco stane.", "Alerts are on. We won't message you now – the first alert comes when something happens at the address.");
 }
 
-async function subscribe(channel, email) {
+/** Turnstile u e-mailového formuláře (skript se načte, až když formulář otevřete). */
+let turnstileReady = null;
+function loadTurnstile() {
+  if (!config.turnstileSiteKey) return Promise.resolve(null);
+  turnstileReady ||= new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    s.async = true;
+    s.onload = () => resolve(window.turnstile || null);
+    s.onerror = () => resolve(null);
+    document.head.appendChild(s);
+  });
+  return turnstileReady;
+}
+async function renderTurnstile(form) {
+  const ts = await loadTurnstile();
+  const box = form.querySelector(".ts-box");
+  if (!ts || !box || box.dataset.rendered) return;
+  box.dataset.rendered = "1";
+  ts.render(box, { sitekey: config.turnstileSiteKey, language: LANG, size: "flexible" });
+}
+
+async function subscribe(channel, email, turnstile) {
   const h = state.home;
-  const data = await postSubscribe({ channel, email }, h);
+  const data = await postSubscribe({ channel, email, turnstile }, h);
   if (data.alreadyActive) {
     const subs = loadSubs();
     subs[h.nazev] = { id: data.id, token: data.token, channel, email, pending: false, home: homeSnap(h) };
@@ -1014,9 +1036,11 @@ document.addEventListener("submit", async (e) => {
   const btn = form.querySelector("button");
   btn.disabled = true;
   try {
-    renderSubscribe(await subscribe("email", form.querySelector("input").value.trim()));
+    const ts = form.querySelector('[name="cf-turnstile-response"]')?.value;
+    renderSubscribe(await subscribe("email", form.querySelector("input").value.trim(), ts));
   } catch (err) {
     btn.disabled = false;
+    if (window.turnstile) window.turnstile.reset(form.querySelector(".ts-box"));
     renderSubscribe(`${ic("alert")} ${esc(err.message)}`);
   }
 });
@@ -1053,9 +1077,11 @@ document.addEventListener("click", async (e) => {
     f.hidden = false;
     f.innerHTML = `<form data-sub-email><label for="subEmail" class="visually-hidden">E-mail</label>
       <input id="subEmail" type="email" required placeholder="${T("váš@email.cz", "you@example.com")}" autocomplete="email" />
+      <div class="ts-box"></div>
       <button class="btn secondary" type="submit">${T("Upozorňovat e-mailem", "Alert me by e-mail")}</button>
       <p class="note">${T('Odesláním souhlasíte se zpracováním e-mailu a adresy pro zasílání upozornění – <a href="/soukromi">podrobnosti</a>.', 'By sending you agree to processing of your e-mail and address for alerts – <a href="/en/privacy">details</a>.')}</p></form>`;
     f.querySelector("input").focus();
+    renderTurnstile(f.querySelector("form"));
   }
   if (e.target.closest("[data-sub-ntfy]")) {
     e.target.disabled = true;

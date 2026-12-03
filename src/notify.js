@@ -3,7 +3,8 @@
 //   odbery – {id, token, channel, confirmed, nazev, lat, lon, origin, subscription?, email?, topic?}  (mění API)
 //   stavy  – {[id]: stav z computeState()}                                                       (mění cron)
 
-import { alertEmail, sendEmail } from "./email.js";
+import { alertEmail, sendEmail, subEmail } from "./email.js";
+import { hmac } from "./crypto.js";
 import { sendPush } from "./webpush.js";
 import { storeFor } from "./store.js";
 import { veoliaKey, pragueNow } from "./wfs.js";
@@ -113,8 +114,15 @@ export function newSubscription({ nazev, plna = null, lat, lon, origin, channel 
   };
 }
 
+/** Starší odkaz s tokenem (jen odběry s čitelně uloženým tokenem). */
 export function unsubscribeUrl(sub) {
   return `${sub.origin}/api/unsubscribe?id=${sub.id}&token=${sub.token}`;
+}
+
+/** Odkaz na odhlášení podepsaný UNSUB_KEY – v D1 není nic, z čeho by šel sestavit (ADR 0027). */
+export async function unsubscribeLink(env, sub) {
+  if (env.UNSUB_KEY) return `${sub.origin}/api/unsubscribe?id=${sub.id}&sig=${await hmac(env.UNSUB_KEY, `unsub:${sub.id}`)}`;
+  return String(sub.token || "").startsWith("h:") ? `${sub.origin}/` : unsubscribeUrl(sub);
 }
 
 /** Pošle zprávu odběrateli. Vrací {gone: true}, když odběr u push služby zanikl. */
@@ -128,9 +136,10 @@ export async function sendNotification(env, sub, msg) {
     return sendPush(env, sub.subscription, { title: msg.title, body: msg.message, url, tag, lang: sub.lang === "en" ? "en" : "cs" }, { urgency: msg.priority >= 4 ? "high" : "normal" });
   }
   if (sub.channel === "email") {
-    const mail = alertEmail({ msg, unsubscribeUrl: unsubscribeUrl(sub), siteUrl: sub.origin });
+    const link = await unsubscribeLink(env, sub);
+    const mail = alertEmail({ msg, unsubscribeUrl: link, siteUrl: sub.origin });
     try {
-      await sendEmail(env, { to: sub.email, ...mail, unsubscribeUrl: unsubscribeUrl(sub) });
+      await sendEmail(env, { to: await subEmail(env, sub), ...mail, unsubscribeUrl: link });
     } catch (err) {
       if (err.gone) return { gone: true }; // adresa potlačená (odraz, stížnost) – odběr smazat (ADR 0027)
       throw err;

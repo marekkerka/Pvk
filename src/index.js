@@ -344,7 +344,7 @@ async function route(request, env, ctx) {
   }
 
   if (path === "/api/config") {
-    return json({ push: pushEnabled(env), vapidPublicKey: env.VAPID_PUBLIC_KEY || null, email: emailPublic(env), ntfy: Boolean(env.DB) }, { maxAge: 300 });
+    return json({ push: pushEnabled(env), vapidPublicKey: env.VAPID_PUBLIC_KEY || null, email: emailPublic(env), turnstileSiteKey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITE_KEY || null : null, ntfy: Boolean(env.DB) }, { maxAge: 300 });
   }
 
   if (path.startsWith("/api/")) return json({ error: "Nenalezeno" }, { status: 404, maxAge: 0 });
