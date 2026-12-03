@@ -82,9 +82,9 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 | Jihlavské kotelny | Jihlava | `jihlavskekotelny.cz/odstavky?action=atom` (RSS, `dueDate`/`endDate`) | titulek = lokalita/ulice, adresy jen v PDF | ✅ | S (úroveň ulice) |
 | Teplárna Otrokovice (TOT) | Otrokovice, Zlín-Malenovice, Napajedla | `tot.cz/wp-json/wp/v2/posts` | termín v textu, oblast v titulku; **text obsahuje kontakty zaměstnanců – neukládat** | ✅ | M |
 | Teplárna Liberec (ENETIQA) | Liberec | `teplarnaliberec.cz/aktuality-a-odstavky?tag=odstavky` | od 2. 12. za ochranou proti botům Anubis (proof-of-work) – **neobcházíme**, vyřazeno z hlídání | ❌ | – |
-| Energetika Třinec | Třinec | `etas.trz.cz/odstavky` | HTML; 1. 12. prázdné | ⏳ | S? |
-| TEPO Kladno | Kladno | `tepo.cz/odstavky-sluzeb/` (plugin mapy přes admin-ajax – nepoužívat; v HTML nic) | nevhodné bez souhlasu | ❌ | M |
-| SETEP (United Energy) | Most, Litvínov | `setep.cz/odstavky-a-poruchy` | HTML seznam + mapa | ✅ (dnes prázdné) | S–M |
+| Energetika Třinec | Třinec | `etas.trz.cz/odstavky` | HTML; prázdné 1. 12. a 3. 12. („Aktuálně bez odstávek“) | ⏳ | S? |
+| TEPO Kladno | Kladno | `tepo.cz/odstavky-sluzeb/` (plugin mapy přes admin-ajax – nepoužívat; v HTML nic, ověřeno znovu 3. 12.) | nevhodné bez souhlasu | ❌ | M |
+| SETEP (United Energy) | Most, Litvínov | `setep.cz/odstavky-a-poruchy` | HTML seznam + mapa | ✅ (prázdné 1. 12. a 3. 12.) | S–M |
 | Teplárna České Budějovice | ČB | `teplarna-cb.cz/omezeni-dodavek/` | PDF vývěsky | ⚠️ | M |
 | PTAS aktuality | Praha | `ptas.cz/aktuality/` | články (kryje Veolia Energie) | ✅ | – |
 
@@ -95,7 +95,7 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 **Hlídání prázdných zdrojů** (`src/probes.js`, od 1. 12.): Teplárna Liberec, SETEP, Energetika Třinec, Teplárna
 Strakonice, VaK Bruntál, VAK Jablonné, VaK Vsetín, VaK Hodonín a EG.D (dostupnost ze sítě Cloudflare) – AI cron stáhne každý jednou za 6 h a změněnou
 stránku uloží do D1 `meta` (`probe:<key>`, první neprázdná `probe:<key>:prvni`, v logu `probe … empty:false`).
-Podle vzorku pak napsat parser.
+Podle vzorku pak napsat parser. Ruční kontrola 3. 12.: SETEP, Energetika Třinec, Teplárna Strakonice, VAK Jablonné a VaK Vsetín stále prázdné; VaK Bruntál a Hodonín už zapojené; TEPO jen přes admin-ajax (nepoužíváme); Liberec za Anubis.
 
 ### Plyn
 
