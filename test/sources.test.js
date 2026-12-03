@@ -801,6 +801,8 @@ test("THHK Hradec Králové: karty odstávek -> ulice nebo adresy, čas od–do,
   assert.equal(a.obec, "Hradec Králové");
   assert.match(a.sourceUrl, /^https:\/\/www\.thhk\.cz\/id-2036\//);
   assert.deepEqual(b.streets, ["Truhlářská", "K Zastávce", "K Sokolovně"]);
+  assert.equal(a.addressesCount, 2);
+  assert.equal(b.addressesCount, 0); // celé ulice, ne adresy
   assert.equal(b.subUtility, "teplo");
   assert.equal(b.kind, "planovana"); // výpadek elektřiny u dodavatele není porucha teplárny
   // označení předávací stanice ani datum nejsou adresa

@@ -949,6 +949,8 @@ export function parseThhk(html) {
       o.subUtility = /dodávk\S*\s+tepla\b/i.test(text) ? "teplo" : "tepla-voda";
       // „přerušení dodávky elektrické energie dodavatelem“ není porucha teplárny
       o.kind = /havári|poruch/i.test(text) ? "porucha" : "planovana";
+      // „v ulicích A, B a C“ = celé ulice, ne 3 adresy (článek by psal „Týká se 3 adres“); polohu dál hledá podle ulic
+      if (!o.addresses.some((a) => a.cp || a.co)) o.addressesCount = 0;
       out.push(o);
     }
   }
