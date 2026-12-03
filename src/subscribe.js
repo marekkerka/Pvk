@@ -236,6 +236,8 @@ const testHits = new Map();
 
 /** POST /api/test-push?id&token – zkušební upozornění, jen když o něj uživatel klepne (max. 1× za minutu). */
 export async function handleTestPush(request, env, url) {
+  // upozornění v prohlížeči jsou vypnutá (ADR 0028)
+  if (request) return json({ error: "Upozornění v prohlížeči už neposíláme – přihlaste se prosím e-mailem." }, 410);
   if (request.method !== "POST") return json({ error: "Metoda není povolena" }, 405);
   const store = storeFor(env);
   const id = url.searchParams.get("id") || "";

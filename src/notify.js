@@ -724,6 +724,8 @@ export async function runNotifications(env, data, log = console.log, store = sto
   const active = new Set();
   for (const sub of subs) {
     if (!sub.confirmed) continue;
+    // jediný kanál je e-mail (ADR 0028) – push a ntfy se od 3. 12. nedoručují (odběry smazány)
+    if (sub.channel !== "email") continue;
     active.add(sub.id);
     const cur = computeState(sub, data);
     const prev = states[sub.id];

@@ -19,7 +19,7 @@ const TEXT = {
 <li><strong>Vaše adresa zůstává ve vašem zařízení.</strong> Zvolenou adresu a seznam hlídaných míst si web pamatuje v úložišti prohlížeče (localStorage), na server ji neposíláme kvůli ukládání.</li>
 <li><strong>Hledání adresy</strong> se posílá na náš server jen kvůli našeptávači (adresní registr RÚIAN) a neukládáme ho. Technické záznamy o požadavcích (např. IP adresa) vede kvůli provozu a bezpečnosti náš poskytovatel hostingu Cloudflare a maže je automaticky během několika dnů.</li>
 </ul>`],
-      ["Upozornění v prohlížeči (Web Push)", `<p>Když zapnete upozornění, uložíme <strong>adresu push služby vašeho prohlížeče</strong> (bez jména či e-mailu) a <strong>hlídané místo</strong> (adresa a souřadnice), abychom vám mohli poslat zprávu o výpadku. Právní základ: váš souhlas (čl. 6 odst. 1 písm. a GDPR), který udělíte povolením upozornění. Údaje mažeme, když upozornění zrušíte, nebo když push služba oznámí, že odběr zanikl.</p>`],
+      ["Upozornění v prohlížeči", `<p>Upozornění přes prohlížeč (Web Push) a aplikaci ntfy jsme 3. 12. 2026 ukončili a všechny jejich údaje (adresy push služeb a hlídaná místa) smazali. Upozornění posíláme jen e-mailem.</p>`],
       ["Upozornění e-mailem", `<p>Pokud se přihlásíte k upozorněním e-mailem, uložíme <strong>e-mail</strong>, <strong>hlídané místo</strong> a <strong>čas potvrzení</strong>. Odběr začne platit, až kliknete na odkaz v potvrzovacím e-mailu – tím ověříme, že schránka patří vám. Právní základ: souhlas (čl. 6 odst. 1 písm. a GDPR).</p>
 <ul>
 <li>Neověřené přihlášení mažeme do 48 hodin.</li>
@@ -47,7 +47,7 @@ const TEXT = {
 <li><strong>Your address stays on your device.</strong> The chosen address and your watched places are kept in browser storage (localStorage); we do not send them to the server for storage.</li>
 <li><strong>Address search</strong> goes to our server only to power the suggestions (RÚIAN address register) and is not stored. Technical request logs (e.g. IP address) are kept by our hosting provider Cloudflare for operation and security and are deleted automatically within days.</li>
 </ul>`],
-      ["Browser alerts (Web Push)", `<p>When you turn on alerts we store your browser's <strong>push service address</strong> (no name or e-mail) and the <strong>watched place</strong> (address and coordinates) so we can send you an outage alert. Legal basis: your consent (Art. 6(1)(a) GDPR), given by allowing notifications. We delete the data when you turn alerts off or when the push service reports the subscription is gone.</p>`],
+      ["Browser alerts", `<p>Browser (Web Push) and ntfy alerts were discontinued on 3 December 2026 and all their data (push service addresses and watched places) was deleted. Alerts are sent by e-mail only.</p>`],
       ["E-mail alerts", `<p>If you sign up for e-mail alerts we store your <strong>e-mail</strong>, the <strong>watched place</strong> and the <strong>time of confirmation</strong>. The subscription starts only after you click the link in the confirmation e-mail – this verifies the mailbox is yours. Legal basis: consent (Art. 6(1)(a) GDPR).</p>
 <ul>
 <li>Unconfirmed sign-ups are deleted within 48 hours.</li>

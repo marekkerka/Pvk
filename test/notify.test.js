@@ -64,15 +64,13 @@ test("plánovaná výluka se hlásí jednou", () => {
 test("neúplný seznam cisteren neposílá falešné „cisterna odjela“", async () => {
   const { runNotifications } = await import("../src/notify.js");
   const { memoryStore } = await import("../src/store.js");
-  const store = memoryStore([{ ...sub, confirmed: true }]);
+  const store = memoryStore([{ ...sub, channel: "email", email: "t@example.cz", origin: "https://vypadlo.cz", confirmed: true }]);
   const sent = [];
-  const env = {};
+  const env = { MAIL_FROM: "vypadlo.cz <upozorneni@vypadlo.cz>", EMAIL: { send: async (m) => (sent.push(m.subject), { messageId: "x" }) } };
   const mk = (cisterny, tankersComplete = true) => ({
     ...data([ev()], cisterny),
     sources: { events: { ok: true }, havarie: { ok: true, tankersComplete } },
   });
-  const origFetch = globalThis.fetch;
-  globalThis.fetch = async (_u, init) => (sent.push(JSON.parse(init.body).title), { ok: true });
   try {
     await runNotifications(env, mk([tanker()]), console.log, store); // první běh jen uloží stav
     await runNotifications(env, mk([], false), console.log, store); // detail cisteren se nenačetl
@@ -80,7 +78,7 @@ test("neúplný seznam cisteren neposílá falešné „cisterna odjela“", asy
     await runNotifications(env, mk([]), console.log, store); // cisterna opravdu odjela
     assert.deepEqual(sent, ["Cisterna odjela: Hábova 1518/26"]);
   } finally {
-    globalThis.fetch = origFetch;
+    /* nic */
   }
 });
 
@@ -163,26 +161,25 @@ test("výluka z mapy Veolie: nové ID téže hlášenky není nová výluka", ()
   assert.equal(b.planned[0].id, "h4711");
 });
 
-// běh cronu nad pamětí: odchycené zprávy (titulky) a volitelně chyba push služby
+// běh cronu nad pamětí: odběry jako e-mail (jediný kanál, ADR 0028), odchycené předměty a volitelně chyba odeslání
+const asEmail = (s) => ({ ...s, channel: "email", email: "t@example.cz", origin: "https://vypadlo.cz", confirmed: true });
 async function harness(subs, states = {}) {
   const { runNotifications } = await import("../src/notify.js");
   const { memoryStore } = await import("../src/store.js");
-  const store = memoryStore(subs.map((s) => ({ ...s, confirmed: true })), states);
+  const store = memoryStore(subs.map(asEmail), states);
   const sent = [];
   let fail = null;
-  const run = async (d, opts) => {
-    const orig = globalThis.fetch;
-    globalThis.fetch = async (_u, init) => {
-      if (fail) throw new Error(fail);
-      sent.push(JSON.parse(init.body).title);
-      return { ok: true };
-    };
-    try {
-      return await runNotifications({}, d, () => {}, store, opts);
-    } finally {
-      globalThis.fetch = orig;
-    }
+  const env = {
+    MAIL_FROM: "vypadlo.cz <upozorneni@vypadlo.cz>",
+    EMAIL: {
+      send: async (m) => {
+        if (fail) throw new Error(fail);
+        sent.push(m.subject);
+        return { messageId: "x" };
+      },
+    },
   };
+  const run = (d, opts) => runNotifications(env, d, () => {}, store, opts);
   return { store, sent, run, setFail: (f) => (fail = f) };
 }
 const live = (events, extra = {}) => ({ ...data(events), sources: { events: { ok: true, ...extra }, havarie: { ok: true } } });
@@ -207,7 +204,7 @@ test("rozpočet požadavků: co se nevejde, odejde v dalším běhu", async () =
   const r2 = await h.run(d, { budget: 10 });
   assert.equal(r2.sent, 1, "druhý odběr dostane zprávu teď");
   assert.equal(r2.deferred, undefined);
-  assert.deepEqual(h.sent, ["🚱 Bez vody: Bellušova 50", "🚱 Bez vody: Bellušova 50"]);
+  assert.deepEqual(h.sent, ["Bez vody: Bellušova 50", "Bez vody: Bellušova 50"]);
   const r3 = await h.run(d, { budget: 10 });
   assert.equal(r3.sent, 0, "nic dvakrát");
 });
@@ -216,16 +213,16 @@ test("výpadek push služby: zpráva se zkusí znovu (nejvýš MAX_RETRY×)", as
   const { MAX_RETRY } = await import("../src/notify.js");
   const h = await harness([sub]);
   await h.run(live([]));
-  h.setFail("push 503: unavailable");
+  h.setFail("Email Service E_INTERNAL_SERVER_ERROR");
   const r = await h.run(live([ev()]));
   assert.equal(r.deferred, 1);
   assert.equal(h.store._states.s1.retry, 1);
   h.setFail(null);
   await h.run(live([ev()]));
-  assert.deepEqual(h.sent, ["🚱 Bez vody: Bellušova 50"]);
+  assert.deepEqual(h.sent, ["Bez vody: Bellušova 50"]);
   assert.equal(h.store._states.s1.retry, undefined);
   // trvalá chyba: po MAX_RETRY pokusech zprávu zahodíme a uložíme nový stav
-  h.setFail("push 400: bad");
+  h.setFail("Email Service E_VALIDATION_ERROR");
   for (let i = 0; i <= MAX_RETRY; i++) await h.run(live([]));
   assert.equal(h.store._states.s1.running, null);
 });
@@ -236,12 +233,12 @@ test("nenačtený dílčí zdroj (SčVK) neukončí výpadek ani neohlásí znov
   const plan = ev({ id: "p", zdroj: "SCVK", hlasenka: 78, kind: "planovana", start: "2099-12-02T08:00", end: "2099-12-02T15:00" });
   await h.run(live([]));
   await h.run(live([scvk, plan]));
-  assert.equal(h.sent.length, 2);
+  assert.equal(h.sent.length, 1, "výpadek i výluka v jednom e-mailu");
   await h.run(live([], { failed: ["SCVK"] })); // server SčVK neodpověděl
   await h.run(live([scvk, plan])); // je zpět
-  assert.equal(h.sent.length, 2, "žádné „voda teče“ ani nová výluka");
+  assert.equal(h.sent.length, 1, "žádné „voda teče“ ani nová výluka");
   await h.run(live([]));
-  assert.deepEqual(h.sent.slice(2), ["💧 Voda by měla téct: Bellušova 50"]);
+  assert.deepEqual(h.sent.slice(1), ["Voda by měla téct: Bellušova 50"]);
 });
 
 test("výpadek hlášený jen pro obec / část obce: možný výpadek", async () => {
@@ -372,4 +369,22 @@ test("e-mail: víc změn v jednom běhu = jeden e-mail, denní strop e-mailů na
   assert.equal(store._states.m1.events?.length || 0, 0);
   // jedna zpráva zůstane beze změny
   assert.equal(mergeForEmail([{ title: "A", message: "x" }]).length, 1);
+});
+
+test("push a ntfy odběry cron nedoručuje (jen e-mail, ADR 0028)", async () => {
+  const { runNotifications } = await import("../src/notify.js");
+  const { memoryStore } = await import("../src/store.js");
+  const store = memoryStore([{ ...sub, channel: "push", confirmed: true }, { ...sub, id: "s2", channel: "ntfy", confirmed: true }]);
+  const orig = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => (calls++, { ok: true });
+  try {
+    const mk = (evs) => ({ ...data(evs), sources: { events: { ok: true }, havarie: { ok: true } } });
+    await runNotifications({}, mk([]), () => {}, store);
+    const r = await runNotifications({}, mk([ev()]), () => {}, store);
+    assert.equal(r.sent, 0);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = orig;
+  }
 });
