@@ -305,3 +305,30 @@ test("událost Veolie bez adres: obec podle polohy místo „Místo neuvedeno“
   const [o] = fromVeoliaEvents([evs[0]]);
   assert.deepEqual([o.place, o.obec], ["Slavičín", "Slavičín"]);
 });
+
+test("KHP i na mapě Veolie: na webu jednou, stávající záznam se neoznačí jako zrušený (kontrola 1. 12.)", async (t) => {
+  const { mergeDuplicates } = await import("../src/data.js");
+  const khp = { uid: "khp:brnenska", src: "khp", provider: "khp", utility: "voda", kind: "planovana", status: "planovana", place: "Brněnská · Hradec Králové", obec: "Hradec Králové", streets: ["Brněnská"], addressesCount: 0, lat: 50.20945, lon: 15.8325, start: "2099-12-04T08:00", endEst: "2099-12-04T13:00" };
+  const other = { ...khp, uid: "khp:jinde", lat: 50.4, lon: 16.1 };
+  const ev = { zdroj: "KHP", start: "2099-12-04T08:00", end: "2099-12-04T13:00", centroid: [50.20263, 15.84057] };
+  const extra = mergeDuplicates({ outages: [khp, other], meta: {} }, [ev]);
+  assert.deepEqual(extra.outages.map((o) => o.uid), ["khp:jinde"]);
+  assert.deepEqual(extra.merged.map((o) => o.uid), ["khp:brnenska"]);
+  // jiný čas = jiná odstávka; událost jiné vodárny se nepočítá
+  assert.equal(mergeDuplicates({ outages: [khp] }, [{ ...ev, end: "2099-12-04T12:00" }]).outages.length, 1);
+  assert.equal(mergeDuplicates({ outages: [khp] }, [{ ...ev, zdroj: "SCV" }]).outages.length, 1);
+  // khp.cz jen s dnem (start 00:00), mapa Veolie s časem – stejný den a konec = kopie (kontrola 3. 12.)
+  const den = { ...khp, uid: "khp:den", start: "2099-12-04T00:00" };
+  assert.equal(mergeDuplicates({ outages: [den] }, [ev]).outages.length, 0);
+  assert.equal(mergeDuplicates({ outages: [den] }, [{ ...ev, start: "2099-12-05T08:00", end: "2099-12-05T13:00" }]).outages.length, 1);
+  // událost z mapy zmizí -> kopie se vrátí na web
+  assert.deepEqual(mergeDuplicates(extra, []).outages.map((o) => o.uid).sort(), ["khp:brnenska", "khp:jinde"]);
+
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  await recordOutages(db, [khp, other], { providers: ["khp"], now: new Date("2026-12-01T10:00:00Z") });
+  const r = await recordOutages(db, extra.outages, { providers: ["khp"], keepUids: extra.merged.map((o) => o.uid), now: new Date("2026-12-02T10:00:00Z") });
+  assert.equal(r.ukoncene.length, 0);
+  const rows = (await db.prepare("SELECT uid, status FROM vypadky ORDER BY uid").all()).results;
+  assert.deepEqual(rows.map((x) => x.status), ["planovana", "planovana"]);
+});

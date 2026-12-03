@@ -830,8 +830,8 @@ export default {
     let outages = { skipped: "beze změny" };
     if (!unchanged) {
       try {
-        const { outages: list, providers, keepStreets } = collectOutages(data);
-        outages = await recordOutages(env.DB, list, { providers, keepStreets });
+        const { outages: list, providers, keepStreets, keepUids } = collectOutages(data);
+        outages = await recordOutages(env.DB, list, { providers, keepStreets, keepUids });
       } catch (err) {
         outages = { error: String(err.message || err) };
       }

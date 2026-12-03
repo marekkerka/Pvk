@@ -1070,7 +1070,8 @@ export function parseKhp(html, nowLocal, { planned = false } = {}) {
       .replace(/\bn\.\s*(?=\p{Lu})/u, "nad ")
       .replace(/^(?:HK|H\.\s*Králové)$/, "Hradec Králové") // „3.12.2026 HK, ul. Vachkova…“
       .trim();
-    const streets = ulAt >= 0 ? splitStreets(dm[4].slice(ulAt).replace(/^,?\s*(?:[-–]\s*)?ul\.\s*/, "")) : [];
+    // „ul. Brněnská pro čp. 1228 a 1264“ -> ulice Brněnská (čísla popisná nejsou součást názvu ulice)
+    const streets = ulAt >= 0 ? splitStreets(dm[4].slice(ulAt).replace(/^,?\s*(?:[-–]\s*)?ul\.\s*/, "").replace(/\s+(?:pro\s+)?č\.\s*p\.[^,]*/gi, "").replace(/\s+(?:pro\s+)?čp\.[^,]*/gi, "")) : [];
     const hm = (h, mi) => `${String(h).padStart(2, "0")}:${mi || "00"}`;
     // „od 8,00 do 15,00“, „od 8 - 12 hod.“, „od 8 do 15h“, „do 15:00“, „Odstávka 8,00 - 14,00 hod.“
     const range = /od\s*(\d{1,2})(?:[:,.](\d{2}))?\s*(?:-|do)\s*(\d{1,2})(?:[:,.](\d{2}))?/.exec(text) || /(?:Odstávka|Oprava)\s+(\d{1,2})[:,.](\d{2})\s*[-–]\s*(\d{1,2})[:,.](\d{2})/.exec(text);
@@ -2052,7 +2053,8 @@ export async function loadSources({ minute = new Date().getUTCMinutes(), prev = 
   await Promise.all(
     SOURCES.map(async (src) => {
       const prevMeta = prev?.meta?.[src.key];
-      const prevList = ((src.tankers ? prev?.tankers : prev?.outages) || []).filter((o) => o.src === src.key);
+      // merged = položky skryté jako kopie mapy Veolie (mergeDuplicates v data.js) – pořád patří ke zdroji
+      const prevList = ((src.tankers ? prev?.tankers : [...(prev?.outages || []), ...(prev?.merged || [])]) || []).filter((o) => o.src === src.key);
       const target = src.tankers ? tankers : outages;
       const fix = (list) => (src.tankers ? list : refreshStatus(list, nowLocal));
       if (!force && prevMeta?.ok && !isDue(src, minute, prevMeta)) {

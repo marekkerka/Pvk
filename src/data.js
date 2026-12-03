@@ -222,10 +222,34 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
   }
 
   if (fresh) await nameUnaddressedEvents(out.events);
-  out.extra = extraRes.status === "fulfilled" ? extraRes.value : extraPrev || { outages: [], meta: {} };
+  out.extra = mergeDuplicates(extraRes.status === "fulfilled" ? extraRes.value : extraPrev || { outages: [], meta: {} }, out.events);
 
   timing.totalMs = Date.now() - t0;
   return out;
+}
+
+/** Zdroje, které vodárna zveřejňuje i na mapě Veolie (zdroj WFS) – tam jsou přesné adresy, kopie se skryje. */
+const DUP_OF_WFS = { khp: "KHP" };
+const near = (a, b, km) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 71) <= km;
+
+/**
+ * Odstávka ze stránek vodárny, která je i na mapě Veolie (stejný začátek a konec, do 3 km): na webu jen
+ * jednou. Kopie se přesune do `extra.merged` – další běh ji tak má jako předchozí stav zdroje a zápis
+ * do D1 ji neoznačí jako zrušenou (sloučení není zrušení). Kontrola dat 1. 12.: KHP dvakrát. Začátek 00:00 = zdroj
+ * uvádí jen den – pak stačí stejný den.
+ */
+export function mergeDuplicates(extra, events = []) {
+  const all = [...(extra.outages || []), ...(extra.merged || [])];
+  const isDup = (o) => {
+    const zdroj = DUP_OF_WFS[o.src];
+    if (!zdroj || typeof o.lat !== "number" || !o.start) return false;
+    // khp.cz u poruchy často uvádí jen den („3.12.2026 … do 17,00“ -> start 00:00), mapa Veolie přesný čas
+    const sameStart = (e) => e.start === o.start || (o.start.endsWith("T00:00") && e.start?.slice(0, 10) === o.start.slice(0, 10));
+    return events.some((e) => e.zdroj === zdroj && sameStart(e) && (e.end || null) === (o.endEst || null) && e.centroid && near(e.centroid, [o.lat, o.lon], 3));
+  };
+  const merged = all.filter(isDup);
+  if (!merged.length && !extra.merged?.length) return extra;
+  return { ...extra, outages: all.filter((o) => !merged.includes(o)), merged };
 }
 
 const SNAPSHOT_TTL = 30 * 1000; // jak dlouho držet načtený stav z D1 v paměti

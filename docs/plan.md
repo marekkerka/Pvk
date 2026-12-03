@@ -21,9 +21,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ## Na řadě (priorita shora)
 
 ### Data
-- [~] (Claude Code, 2. 12.) Z kontroly proti zdrojům 1. 12. (počty všech 16 zdrojů sedí, nic nechybí ani nepřebývá):
-  **KHP dvakrát** – odstávky z khp.cz jsou i na mapě Veolie (zdroj KHP); prosté vyřazení by stávající záznamy v D1 označilo
-  „zrušena“ (článek + upozornění) – potřeba sloučit tak, aby se starý záznam neukončil jako zrušený;
+- [ ] Z kontroly proti zdrojům 1. 12. (zbytek; KHP dvakrát hotovo 3. 12.):
   SmVaK „Mírová parcela 1531/1“ → ulice „Mírová“; Vyškov `Lhota` geokódovaná 42 km od Vyškova; Přerov bez obce (VDJ Polkovice) a jen první obec
   („Staměřice“ bez Skoky), popis může u krátkých zpráv obsahovat podpis pracovníka (ADR 0003); `/zdroje` hlásí PVK plánované
   „nedostupný“, i když health `ok` (různé isolaty / swr 12 h); `lastCron` v health hodinu starý; OVAK „Ostrava – Ostrava - Jih“;
@@ -57,6 +55,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 3. 12. KHP dvakrát (khp.cz i mapa Veolie): `mergeDuplicates` skryje kopii z khp.cz (stejný konec, stejný začátek nebo jen den, do 3 km), stávající záznam v D1 se neoznačí jako zrušený (`keepUids`); KHP ulice bez „pro čp. …“
 - [x] 3. 12. Kontrola produkce: Vyškov – výměna vodoměrů se ukazovala jako odstávka vody na celý prosinec a popis měl telefon a e-mail pracovnice (ADR 0003) → parser ji vynechá, `noContacts` čistí popis, záznam z D1 smazán; úřední desky ČEZ – slepený řádek katastru jako obec („kat. území Růžďka … 5545Vsetín“) → `townName` i pro už uložená oznámení, chybný záznam smazán
 - [x] 2. 12. VaK Bruntál zapojen podle první položky z hlídání (tabulka přehledu odstávek)
 - [x] 2. 12. Nová značka (varianta A): špendlík = adresa, přerušená linka = výpadek čehokoli; favicon, ikony aplikace (192/512, maskable, apple-touch), odznak notifikace, logo v hlavičce, manifest „výpadky vody, elektřiny a tepla“

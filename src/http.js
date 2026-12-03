@@ -87,7 +87,7 @@ export function compactForClient(data) {
     ...data,
     events: (data.events || []).map(({ addresses, ...ev }) => ({ ...ev, a: (addresses || []).map((x) => [x.adresa, x.lat, x.lon]) })),
     // ulice potřebuje web jen u výpadků bez seznamu adres (párování podle ulice)
-    extra: data.extra && { ...data.extra, outages: (data.extra.outages || []).map(compactOutage) },
+    extra: data.extra && { ...data.extra, merged: undefined, outages: (data.extra.outages || []).map(compactOutage) },
   };
 }
 

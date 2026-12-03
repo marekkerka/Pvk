@@ -226,6 +226,8 @@ test("voda: KHP krátké zprávy – jen dnešní a neskončené", async () => {
   assert.equal(o.kind, "planovana");
   assert.deepEqual(o.relief, { nahradniZasobovani: true });
   assert.equal(parseKhp(html, "2026-11-25T16:00").length, 0, "po konci zmizí");
+  const one = (t) => `<a href="/aktuality/x/" class="item"><h2>${t}</h2><p>Dne 4.12. dojde od 8,00 do 13,00 hod. k přerušení dodávky vody.</p></a>`;
+  assert.deepEqual(parseKhp(one("4.12.2026 HK, ul. Brněnská pro čp. 1228 a 1264"), "2026-12-02T10:00")[0].streets, ["Brněnská"], "č. p. nejsou součást ulice (kontrola 2. 12.)");
   // zkratka „HK“ v titulku (kontrola 1. 12.: vznikla stránka /obec/hk bez polohy)
   const hk = `<a href="/aktuality/planovane-vyluky/3-12-2026-hk-ul-vachkova/" class="item"><h2>3.12.2026 HK, ul. Vachkova, Fučíkova</h2><p>Odstávka 8,00 - 10,00 hod.</p></a>`;
   const [h] = parseKhp(hk, "2026-12-01T11:00", { planned: true });
