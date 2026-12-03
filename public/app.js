@@ -1004,7 +1004,7 @@ async function subscribe(channel, email) {
   const subs = loadSubs();
   subs[h.nazev] = { id: data.id, token: data.token, channel, email, topic: data.topic, pending: Boolean(data.pending), home: homeSnap(h) };
   saveSubs(subs);
-  return channel === "email" ? T("Poslali jsme potvrzovací e-mail.", "We sent a confirmation e-mail.") : T("Hotovo – do ntfy jsme poslali první zprávu se stavem.", "Done – we sent the first status message to ntfy.");
+  return channel === "email" ? T("Pokud je adresa v pořádku, poslali jsme na ni potvrzovací e-mail. Odběr začne platit po kliknutí na odkaz.", "If the address is valid, we sent a confirmation e-mail to it. Alerts start after you click the link.") : T("Hotovo – do ntfy jsme poslali první zprávu se stavem.", "Done – we sent the first status message to ntfy.");
 }
 
 document.addEventListener("submit", async (e) => {
@@ -1053,7 +1053,8 @@ document.addEventListener("click", async (e) => {
     f.hidden = false;
     f.innerHTML = `<form data-sub-email><label for="subEmail" class="visually-hidden">E-mail</label>
       <input id="subEmail" type="email" required placeholder="${T("váš@email.cz", "you@example.com")}" autocomplete="email" />
-      <button class="btn secondary" type="submit">${T("Upozorňovat e-mailem", "Alert me by e-mail")}</button></form>`;
+      <button class="btn secondary" type="submit">${T("Upozorňovat e-mailem", "Alert me by e-mail")}</button>
+      <p class="note">${T('Odesláním souhlasíte se zpracováním e-mailu a adresy pro zasílání upozornění – <a href="/soukromi">podrobnosti</a>.', 'By sending you agree to processing of your e-mail and address for alerts – <a href="/en/privacy">details</a>.')}</p></form>`;
     f.querySelector("input").focus();
   }
   if (e.target.closest("[data-sub-ntfy]")) {

@@ -1,6 +1,6 @@
 # 0027. Upozornění e-mailem: bezpečné uložení, ověření adresy, doručitelnost, odhlášení
 
-- Stav: Navrženo (čeká na rozhodnutí vlastníka – poskytovatel a správce údajů, viz ke-schvaleni #2)
+- Stav: Navrženo, částečně zavedeno 3. 12. (DNS, Email Routing, oprava double opt-in, /soukromi); čeká na volbu poskytovatele (ke-schvaleni #2a)
 - Datum: 2026-12-03
 - Autor: Claude Code (průzkum a plán na žádost vlastníka)
 
@@ -130,7 +130,8 @@ neověřené odběry se mažou po 48 h a k tomu limit 5 pokusů/min/IP (`SUBSCRI
 
 | Záznam | Hodnota | Účel |
 |---|---|---|
-| `vypadlo.cz` TXT | `v=spf1 -all` | kořen domény sám nic neposílá – podvrhy s obálkou @vypadlo.cz neprojdou SPF |
+| `vypadlo.cz` TXT | `v=spf1 include:_spf.mx.cloudflare.net ~all` | (od zapnutí Email Routing; původně `-all`) – Email Routing |
+| `vypadlo.cz` MX ×3 | `route1–3.mx.cloudflare.net` | příjem pošty na `postmaster@`, `abuse@`, `soukromi@` |
 | `cf-bounce.vypadlo.cz` MX ×3 + TXT | `route1–3.mx.cloudflare.net`, `v=spf1 include:_spf.mx.cloudflare.net ~all` | obálka (Return-Path) a odrazy Email Sending – SPF zarovnané s `vypadlo.cz` (relaxed) |
 | `cf-bounce._domainkey.vypadlo.cz` TXT | DKIM klíč RSA 2048 | podpis `d=vypadlo.cz` (zarovnaný) |
 | `_dmarc.vypadlo.cz` TXT | `v=DMARC1; p=none; rua=mailto:…@dmarc-reports.cloudflare.net; fo=1` | **fáze 1: jen sledování**, hlášení v Cloudflare (Email → DMARC Management) |
@@ -141,6 +142,24 @@ Email Routing (`postmaster@`, `abuse@`, Reply-To) zatím ne – čeká na volbu 
 **Postup DMARC:** `p=none` od 3. 12. → po 2 týdnech čistých hlášení (žádný neznámý odesílatel, naše pošta
 `pass`) `p=quarantine; pct=100` (~17. 12.) → po dalších 2–4 týdnech `p=reject`. Před zpřísněním zkontrolovat
 hlášení v DMARC Management.
+
+## Zavedeno 3. 12. 2026
+
+- **Kritická oprava double opt-in:** `POST /api/subscribe` vracel u e-mailu `id` a `token` a stejný token byl
+  v potvrzovacím odkazu – kdokoli mohl přihlásit cizí e-mail a sám ho potvrdit. Nově potvrzuje jen
+  jednorázový `confirmToken` poslaný e-mailem; odpověď je vždy `{ok, pending, channel, nazev}` (neprozradí
+  existující odběr ani limit 5 adres). Potvrzovací e-maily: nejvýš 1 za 10 min pro stejné místo, 3 za
+  24 h na adresu. Tokeny se porovnávají v konstantním čase (`sameToken`), předmět e-mailu bez CR/LF.
+  Testy `test/subscribe.test.js`.
+- **Správce údajů** (rozhodnutí vlastníka): na webu bez jména a adresy – „soukromá osoba, držitel domény
+  vypadlo.cz“, kontakt `soukromi@vypadlo.cz`. Stránka `/soukromi` (`/en/privacy`), odkaz v patičce,
+  u formuláře a v potvrzovacím e-mailu. Záznam souhlasu: `confirmedAt` + `consentV`.
+- **Email Routing:** `postmaster@`, `abuse@`, `soukromi@` → schránka vlastníka (cílovou adresu musí
+  vlastník jednou potvrdit odkazem od Cloudflare). Kořen domény má proto MX Cloudflare a jediný SPF
+  `v=spf1 include:_spf.mx.cloudflare.net ~all` (místo `-all` – dva SPF záznamy by byly chyba).
+
+Zbývá z backendu: šifrování e-mailu + slepý index, tokeny jako hash, HMAC odkazy, Turnstile, kontrola MX,
+fronta `odchozi`, sloučení zpráv a denní strop – a volba poskytovatele.
 
 ## Plán zavedení
 

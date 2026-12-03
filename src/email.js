@@ -43,7 +43,7 @@ export function confirmEmail({ nazev, confirmUrl }) {
         "Upozornění začnou chodit až po potvrzení. Pokud jste o nic nežádali, e-mail ignorujte – nic dalšího nepřijde.",
       ],
       button: { label: "Potvrdit odběr", url: confirmUrl },
-      footer: esc(FOOT_BASE),
+      footer: `${esc(FOOT_BASE)}<br>Jak zacházíme s e-mailem a adresou: <a href="https://vypadlo.cz/soukromi" style="color:#667085">vypadlo.cz/soukromi</a>`,
     }),
   };
 }
@@ -75,7 +75,8 @@ export async function sendEmail(env, { to, subject, html, text, unsubscribeUrl }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, html, text, headers }),
+    // předmět bez konců řádků (název adresy pochází od uživatele – žádné vkládání hlaviček)
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject: String(subject).replace(/[\r\n]+/g, " ").slice(0, 200), html, text, headers }),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }

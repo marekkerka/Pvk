@@ -21,6 +21,7 @@ import { collectOutages, recordOutages, pragueLocal } from "./outages.js";
 import { articleUrl, articlePage } from "./articles.js";
 import { GUIDES, utilityGuidePage } from "./guides.js";
 import { sourcesPage } from "./sources-page.js";
+import { privacyPage } from "./privacy-page.js";
 import { feedRows, atomFeed } from "./feed.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES, regionRows, regionPage, regionsPage } from "./towns.js";
 import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
@@ -614,6 +615,8 @@ async function route(request, env, ctx) {
     const { data, links } = await dataWithLinks(env, await getData(), lang);
     return guidePage({ origin, data, links, lang });
   }
+
+  if (path === "/soukromi" || path === "/en/privacy") return privacyPage({ origin, lang: path === "/soukromi" ? "cs" : "en" });
 
   if (path === "/en") return Response.redirect(origin + "/en/", 301);
   if (path === "/" || path === "/en/") {

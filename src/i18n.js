@@ -69,6 +69,7 @@ const DICT = {
     "foot.sources": "Zdroje dat",
     "foot.guide": "Neteče voda – co dělat",
     "foot.dev": "Pro AI agenty",
+    "foot.privacy": "Soukromí",
     "foot.disclaimer":
       'Neoficiální služba – neprovozuje ji žádná vodárna, distributor ani teplárna. Data průběžně přebíráme z veřejných přehledů provozovatelů (<a href="/zdroje">přehled zdrojů</a>), adresy z RÚIAN (ČÚZK). Závazné jsou vždy informace vašeho provozovatele.',
     share: "Sdílet",
@@ -93,6 +94,7 @@ const DICT = {
     "foot.sources": "Data sources",
     "foot.guide": "No water – what to do",
     "foot.dev": "For AI agents",
+    "foot.privacy": "Privacy",
     "foot.disclaimer":
       'Unofficial service – not run by any water, power or heating company. Data comes from public lists of the operators (<a href="/en/sources">list of sources</a>); addresses from RÚIAN (ČÚZK). Your operator\'s information is always authoritative.',
     share: "Share",
@@ -116,5 +118,6 @@ export const PATHS = {
   digests: { cs: "/prehledy", en: "/en/summaries" },
   articles: { cs: "/clanky", en: "/clanky" },
   sources: { cs: "/zdroje", en: "/en/sources" },
+  privacy: { cs: "/soukromi", en: "/en/privacy" },
 };
 export const path = (key, lang) => PATHS[key][lang] || PATHS[key].cs;

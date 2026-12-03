@@ -16,6 +16,26 @@ import { SPRITE, siteHeader, siteFooter } from "./icons.js";
 export const pushEnabled = (env) => Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_JWK);
 
 const MAX_PER_EMAIL = 5;
+// potvrzovací e-maily na jednu adresu: nejvýš 1 za 10 min pro stejné místo a 3 za 24 h celkem (proti zahlcení cizí schránky, ADR 0027)
+const CONFIRM_COOLDOWN_MS = 10 * 60 * 1000;
+const CONFIRM_PER_DAY = 3;
+const DAY_MS = 24 * 3600 * 1000;
+
+/** Porovnání tokenů v konstantním čase. */
+export function sameToken(a, b) {
+  a = String(a || "");
+  b = String(b || "");
+  if (!a || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+/** Náhodný token (base64url, 32 bajtů) – potvrzovací odkaz zná jen majitel schránky. */
+function confirmToken() {
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 const MAX_PER_DEVICE = 10;
 const IP_LIMIT = 10; // pokusů o přihlášení za hodinu z jedné IP (v rámci isolate)
 const ipHits = new Map();
@@ -88,7 +108,7 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
     const id = url.searchParams.get("id") || "";
     const token = url.searchParams.get("token") || "";
     const sub = await store.getSub(id);
-    if (!sub || sub.token !== token) return json({ active: false }, request.method === "GET" ? 200 : 404);
+    if (!sub || !sameToken(sub.token, token)) return json({ active: false }, request.method === "GET" ? 200 : 404);
     if (request.method === "GET") {
       return json({ active: true, confirmed: sub.confirmed, channel: sub.channel, topic: sub.topic, email: sub.email, nazev: sub.nazev });
     }
@@ -142,33 +162,48 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
     }
     if (mine.length >= MAX_PER_DEVICE) return json({ error: `Na jednom zařízení lze hlídat nejvýš ${MAX_PER_DEVICE} adres.` }, 400);
   }
-  if (channel === "email") {
-    const mine = await store.findByEmail(email);
-    const dup = mine.find((s) => s.nazev === nazev);
-    if (dup && dup.confirmed) return json({ ok: true, alreadyActive: true, channel, nazev });
-    if (!dup && mine.length >= MAX_PER_EMAIL) return json({ error: `Na jeden e-mail lze hlídat nejvýš ${MAX_PER_EMAIL} adres.` }, 400);
-    if (dup) await store.deleteSub(dup.id); // znovu poslat potvrzení
-  }
+  if (channel === "email") return subscribeEmail(env, store, { nazev, plna, lat, lon, origin, email, lang: body.lang });
 
   const sub = newSubscription({ nazev, plna, lat, lon, origin, channel, email, subscription, lang: body.lang });
   await store.saveSub(sub);
-
-  if (channel === "email") {
-    try {
-      const confirmUrl = `${origin}/api/confirm?id=${sub.id}&token=${sub.token}`;
-      await sendEmail(env, { to: email, ...confirmEmail({ nazev, confirmUrl }) });
-    } catch {
-      await store.deleteSub(sub.id);
-      return json({ error: "Potvrzovací e-mail se nepodařilo odeslat, zkuste to později." }, 502);
-    }
-    return json({ ok: true, pending: true, channel, id: sub.id, token: sub.token, nazev });
-  }
 
   // Push: žádné upozornění hned po povolení (Android takové hlásí jako možný spam).
   // Potvrzení ukáže stránka; zkušební zprávu pošleme jen na výslovnou žádost (/api/test-push).
   if (channel === "ntfy") await sendWelcome(env, sub);
   await saveBaseline(store, sub);
   return json({ ok: true, channel, id: sub.id, token: sub.token, topic: sub.topic, nazev });
+}
+
+/**
+ * E-mailový odběr (double opt-in, ADR 0027). Odpověď je vždy stejná a bez id a tokenu – nesmí prozradit,
+ * jestli e-mail už něco hlídá, a potvrdit odběr smí jen ten, kdo má přístup ke schránce (odkaz s
+ * `confirmToken`, který jde jen e-mailem). Potvrzovacích e-mailů na jednu adresu je omezený počet.
+ */
+async function subscribeEmail(env, store, { nazev, plna, lat, lon, origin, email, lang }) {
+  const reply = json({ ok: true, pending: true, channel: "email", nazev });
+  const now = Date.now();
+  const recent = (list) => (list || []).filter((t) => now - Date.parse(t) < DAY_MS);
+  const mine = await store.findByEmail(email);
+  const dup = mine.find((s) => s.nazev === nazev);
+  if (dup?.confirmed) return reply;
+  if (!dup && mine.length >= MAX_PER_EMAIL) return reply;
+  if (mine.flatMap((s) => recent(s.confirmSends)).length >= CONFIRM_PER_DAY) return reply;
+  if (dup && recent(dup.confirmSends).some((t) => now - Date.parse(t) < CONFIRM_COOLDOWN_MS)) return reply;
+
+  // znovu poslat potvrzení = nový čekající odběr (nové datum pro mazání neověřených), historie odeslání zůstává
+  if (dup) await store.deleteSub(dup.id);
+  const sub = newSubscription({ nazev, plna, lat, lon, origin, channel: "email", email, lang });
+  sub.confirmToken = confirmToken();
+  sub.confirmSends = [...recent(dup?.confirmSends), new Date(now).toISOString()];
+  await store.saveSub(sub);
+  try {
+    const confirmUrl = `${origin}/api/confirm?id=${sub.id}&token=${sub.confirmToken}`;
+    await sendEmail(env, { to: email, ...confirmEmail({ nazev, confirmUrl }) });
+  } catch {
+    await store.deleteSub(sub.id);
+    return json({ error: "Potvrzovací e-mail se nepodařilo odeslat, zkuste to později." }, 502);
+  }
+  return reply;
 }
 
 const testHits = new Map();
@@ -179,7 +214,7 @@ export async function handleTestPush(request, env, url) {
   const store = storeFor(env);
   const id = url.searchParams.get("id") || "";
   const sub = store ? await store.getSub(id) : null;
-  if (!sub || sub.token !== (url.searchParams.get("token") || "") || sub.channel !== "push") return json({ error: "Odběr nenalezen" }, 404);
+  if (!sub || !sameToken(sub.token, url.searchParams.get("token")) || sub.channel !== "push") return json({ error: "Odběr nenalezen" }, 404);
   const last = testHits.get(id) || 0;
   if (Date.now() - last < 60 * 1000) return json({ error: "Zkušební upozornění jde poslat jednou za minutu." }, 429);
   testHits.set(id, Date.now());
@@ -207,7 +242,8 @@ export async function handleConfirm(request, env, url) {
   const token = url.searchParams.get("token") || "";
   const store = storeFor(env);
   const sub = store ? await store.getSub(id) : null;
-  if (!sub || sub.token !== token) {
+  // potvrzuje jen jednorázový token z e-mailu (ne token, který zná prohlížeč)
+  if (!sub || !sameToken(sub.confirmToken, token)) {
     return page("Odkaz neplatí", "<p>Odkaz vypršel nebo byl odběr zrušen. Přihlaste se prosím znovu.</p>", 404);
   }
   if (sub.confirmed) return page("Odběr je aktivní", `<p>Upozornění pro <strong>${esc(sub.nazev)}</strong> už chodí.</p>`);
@@ -220,6 +256,7 @@ export async function handleConfirm(request, env, url) {
   }
   sub.confirmed = true;
   sub.confirmedAt = new Date().toISOString();
+  sub.consentV = 1; // verze textu souhlasu (/soukromi)
   await store.saveSub(sub);
   await sendWelcome(env, sub);
   await saveBaseline(store, sub);
@@ -236,7 +273,7 @@ export async function handleUnsubscribe(request, env, url) {
   const token = url.searchParams.get("token") || "";
   const store = storeFor(env);
   const sub = store ? await store.getSub(id) : null;
-  if (!sub || sub.token !== token) return page("Odhlášeno", "<p>Tento odběr už neexistuje.</p>");
+  if (!sub || !sameToken(sub.token, token)) return page("Odhlášeno", "<p>Tento odběr už neexistuje.</p>");
   if (request.method !== "POST") {
     return page(
       "Odhlásit upozornění",
