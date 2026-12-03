@@ -46,6 +46,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 
 ### Provoz
+- [ ] Z kontroly 3. 12.: ČEZ `api.bezstavy.cz` občas vrací 429 (2 z 13 dotazů v jednom běhu) – zvážit řidší dotazy na obce; při změně PVK se přepíše `last_seen` všech ~40 otevřených havárií (`history.js`, ~42 řádků na změnu – v limitu, ale zbytečné); úvod týdenního přehledu z AI „byly evidovány 236 výpadků“ (má být „bylo evidováno“) – kontrola gramatiky čísel
 - [ ] Hlídání zdrojů: `lastNonEmpty` hotovo (/zdroje, /api/health); případně upozornění vlastníkovi
 - [ ] Měsíční kontrola limitů D1/KV/CPU (GraphQL analytics)
 
@@ -56,6 +57,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 3. 12. Kontrola produkce: Vyškov – výměna vodoměrů se ukazovala jako odstávka vody na celý prosinec a popis měl telefon a e-mail pracovnice (ADR 0003) → parser ji vynechá, `noContacts` čistí popis, záznam z D1 smazán; úřední desky ČEZ – slepený řádek katastru jako obec („kat. území Růžďka … 5545Vsetín“) → `townName` i pro už uložená oznámení, chybný záznam smazán
 - [x] 2. 12. VaK Bruntál zapojen podle první položky z hlídání (tabulka přehledu odstávek)
 - [x] 2. 12. Nová značka (varianta A): špendlík = adresa, přerušená linka = výpadek čehokoli; favicon, ikony aplikace (192/512, maskable, apple-touch), odznak notifikace, logo v hlavičce, manifest „výpadky vody, elektřiny a tepla“
 - [x] 2. 12. Karta adresy: pokrytí po službách („Na této adrese hlídáme: voda (BVK) · elektřina – EG.D jen částečně · teplo – v okolí nehlídáme“), `/api/address` vrací `sluzby`; odstup filtru služeb od přepínače Teď/Plánované
