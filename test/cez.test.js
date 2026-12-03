@@ -214,3 +214,16 @@ test("ČEZ: všechny obce území (ADR 0024) se vystřídají, na běh 3 ORP + 8
   assert.deepEqual(cezHotDue(prev, 120000), [[333]]);
   assert.deepEqual(cezHotDue([], 0), []);
 });
+
+test("ČEZ: po druhém 429 v běhu zbytek obcí až příště (omezení rychlosti, kontrola 3. 12.)", async () => {
+  const { loadCezTowns } = await import("../src/cez.js");
+  const calls = [];
+  const fetcher = async (url) => {
+    calls.push(url);
+    if (calls.length === 2 || calls.length === 3) throw new Error(`HTTP 429 pro ${url}`);
+    return { outages: [], outages_in_town: [] };
+  };
+  const towns = [[1], [2], [3], [4], [5], [6]].map((t) => [t[0], `obec ${t[0]}`, 50, 15]);
+  await loadCezTowns({ prev: [], towns, fetcher, gapMs: 0 });
+  assert.equal(calls.length, 3, "po dvou 429 se dál nedotazuje");
+});

@@ -147,8 +147,17 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
   let errors = 0;
   const errMsgs = [];
   // postupně: api.bezstavy.cz má omezení rychlosti (nginx 429 při dávce souběžných dotazů, ověřeno 1. 12.)
+  // 429 (omezení rychlosti): první = zdvojnásobit rozestup a chvíli počkat, druhé = zbytek obcí až v dalším běhu
+  // (pořadí začíná hlídanými obcemi, ty se tak neodkládají; kontrola 3. 12.: 2 ze 13 dotazů 429)
+  let gap = gapMs;
+  let limited = 0;
+  let skipped = 0;
   for (const [i, [code]] of towns.entries()) {
-    if (i && gapMs) await new Promise((r) => setTimeout(r, gapMs)); // rozestup kvůli omezení rychlosti API
+    if (limited >= 2) {
+      skipped++;
+      continue;
+    }
+    if (i && gap) await new Promise((r) => setTimeout(r, gap)); // rozestup kvůli omezení rychlosti API
     try {
       const json = await fetcher(CEZ_API + code, { timeoutMs: 10000 });
       const list = parseCez(json, code, nowLocal);
@@ -159,9 +168,14 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
     } catch (err) {
       errors++; // obec zkusíme v dalším kole
       errMsgs.push(String(err.message || err).slice(0, 40));
+      if (/HTTP 429/.test(String(err.message || err))) {
+        limited++;
+        gap = Math.max(gap * 2, 600);
+        if (limited < 2 && gapMs) await new Promise((r) => setTimeout(r, 1500));
+      }
     }
   }
-  if (errors) console.log(JSON.stringify({ cez: "chyby", errors, ok: refreshed.size, statuses: [...new Set(errMsgs)].slice(0, 3) })); // např. 429 z omezení rychlosti
+  if (errors) console.log(JSON.stringify({ cez: "chyby", errors, ok: refreshed.size, skipped: skipped || undefined, statuses: [...new Set(errMsgs)].slice(0, 3) })); // např. 429 z omezení rychlosti
   if (errors && !refreshed.size) throw new Error(`ČEZ: nepodařilo se načíst ${errors} obce`);
   const byUid = new Map();
   const known = new Set([...TOWN_BY_CODE.keys(), ...extra.map((t) => t[0])]);
