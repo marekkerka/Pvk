@@ -200,6 +200,15 @@ test("desky LLM: sídlo EG.D z hlavičky dopisu není místo odstávky (Třebí�
   assert.deepEqual(validateNotice(x, brno).addresses.map((a) => [a.obec, a.c, a.s, a.cp || a.co]), [["Brno", "Zábrdovice", "9. května", "348"], ["Brno", "Zábrdovice", "9. května", "7"]]);
 });
 
+test("desky LLM: dopis EG.D jednomu odběrateli – patička „vedeném u Městského soudu“ není ulice (Vimperk)", async () => {
+  const { validateNotice, noticeInput, stripSenderInfo } = await import("../src/desky.js");
+  const text = "EG.D, s.r.o., Stallerova 951/8, Zábrdovice, 615 00 Brno EG.D, s.r.o.\nStallerova 951/8\nZábrdovice\n615 00 Brno\nNaše značka\nBrno, 30.11.2026 260545314\nVěc: Oznámení o přerušení dodávky elektrické energie\nbude přerušena dodávka elektřiny dne 07.01.2027 od 08:00 do 16:00\n859182400100580506 Bořanovice 0, 385 01 Vimperk\nSídlo společnosti:\nEG.D, s.r.o. Brno\nSpolečnost je zapsána\nv Obchodním rejstříku\nvedeném u Městského soudu\nv Brně, v oddílu C, vložce 142374";
+  const x = { distributor: "egd", cislo: "260545314", od: "2027-01-07T08:00", do: "2027-01-07T16:00", mista: [{ obec: "Bořanovice", cast_obce: "Zábrdovice", ulice: "vedeném u Městského soudu", cisla_popisna: [], cisla_orientacni: [] }] };
+  assert.equal(validateNotice(x, text, "Přerušení dodávky el. energie - Bořanovice 0").addresses.length, 0);
+  assert.doesNotMatch(stripSenderInfo(text), /Zábrdovice|soudu|615 00/);
+  assert.match(noticeInput("t", text), /Bořanovice 0, 385 01 Vimperk/);
+});
+
 test("desky: číslo stránky PDF slepené s obcí (EG.D, Pacov)", () => {
   const text = "Odstávka číslo: 260537964\nDne\n09.12.2026 od 08:00 do 09.12.2026 16:00\nVypnutá oblast:\nPacov\nVypnuté adresy:\nPacov, Vejvarka, Čp. 1210\n3 / 6Pacov, Vejvarka, Čp. 356\nUpozornění:";
   const [n] = parseEgdNotice(text);

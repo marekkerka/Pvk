@@ -171,10 +171,25 @@ const foldT = (s) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * Text bez sídla a zápisu v rejstříku z hlavičky a patičky dopisů EG.D („Stallerova 951/8, Zábrdovice, 615 00 Brno“,
+ * „vedeném u Městského soudu v Brně“). Model je bral jako místo odstávky (kontrola 3. 12.: Třebíč -> „Brno – Zábrdovice“,
+ * Vimperk -> ulice „vedeném u Městského soudu“, část „Zábrdovice“).
+ */
+export function stripSenderInfo(text) {
+  return String(text || "")
+    .replace(/Stallerova\s+951\/8,?(\s*Zábrdovice,?)?(\s*615\s*00\s*Brno)?/g, " ")
+    .replace(/^[ \t]*Zábrdovice[ \t]*$/gm, "")
+    .replace(/\b615\s*00\s*Brno\b/g, " ")
+    .replace(/Sídlo společnosti:\s*Brno/g, " ")
+    .replace(/Společnost je zapsána\s*v\s*Obchodním rejstříku/g, " ")
+    .replace(/vedeném u (?:Městského|Krajského) soudu\s*v Brně[^\n]*/g, " ");
+}
+
 /** Text pro LLM: bez metadat PDF, právních odstavců a patiček (úspora tokenů), nejvýš 3 500 znaků. */
 export function noticeInput(title, text) {
   const drop = /^(#|- [A-Za-z:]+=)|zákon|Sb\.|považovat|bezpečnost|Registrujte|www\.|Linka|Sídlo|IČ:|DIČ|zapsán|rejstřík|S přátelským|Děkujeme|Strana \d|Naše značka|info@|Stallerova|^\d{3} \d{2} Brno$|^Brno, \d|Provozovatelé výroben|NEJDE VÁM|TIP:|pochopení|součinnost|úřední desku|nejméně 15|Dovolujeme/i;
-  const lines = String(text || "")
+  const lines = stripSenderInfo(text)
     .split("\n")
     .map((l) => l.replace(/[ \t |*_]+/g, " ").trim())
     .filter((l) => l && l.length > 1 && !drop.test(l));
@@ -187,7 +202,7 @@ export function validateNotice(x, text, title = "") {
   // místa jen z těla oznámení: průvodní dopis EG.D má v hlavičce sídlo „Stallerova 951/8, Zábrdovice, 615 00 Brno“
   // a model ho bral jako místo odstávky (Třebíč, ul. 9. května -> „Brno – Zábrdovice“, kontrola 3. 12.)
   const at = String(text).indexOf("Odstávka číslo:");
-  const t = foldT(at > 0 ? String(text).slice(at) : text);
+  const t = foldT(stripSenderInfo(at > 0 ? String(text).slice(at) : text));
   const has = (s) => {
     const f = foldT(s);
     if (f.length < 2) return false;
