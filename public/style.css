@@ -137,6 +137,19 @@ main { padding-block: 20px 40px; }
 .stack { display: grid; gap: 16px; min-width: 0; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); padding: 18px; min-width: 0; }
 .card > h2 + *, .card > h3 + * { margin-top: 10px; }
+/* stránky potvrzení a odhlášení upozornění (src/subscribe.js) */
+.msg-page { max-width: 600px; width: 100%; margin: 12px auto 0; padding: 24px; gap: 18px; }
+.msg-page h1 { font-size: var(--fs-xl); }
+.msg-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; padding: 14px 16px; background: var(--bg); border-radius: var(--r-m, 10px); }
+.msg-facts dt { color: var(--muted); }
+.msg-facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.msg-actions { margin: 0; }
+.msg-page .note { color: var(--muted); font-size: var(--fs-s); }
+.msg-back { padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--fs-s); }
+/* textové stránky (např. /soukromi) */
+.prose { max-width: 820px; width: 100%; margin-inline: auto; }
+.prose h2 { font-size: var(--fs-l, 1.2rem); margin-top: 8px; }
+.prose ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 
 /* ---------- tlačítka ---------- */

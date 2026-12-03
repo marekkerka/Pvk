@@ -62,7 +62,7 @@ const TEXT = {
 
 export function privacyPage({ origin, lang = "cs" }) {
   const t = TEXT[lang] || TEXT.cs;
-  const body = `<section class="card"><h1>${t.h1}</h1>
+  const body = `<section class="card stack prose"><h1>${t.h1}</h1>
 ${t.sections.map(([h, html]) => `<h2>${h}</h2>${html}`).join("\n")}
 <p class="note">${t.updated}</p></section>`;
   return pageShell({ lang, origin, path: t.path, altPath: t.alt, title: t.title, desc: t.desc, body });

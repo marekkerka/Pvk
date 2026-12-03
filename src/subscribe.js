@@ -54,8 +54,8 @@ function page(title, bodyHtml, status = 200) {
   return new Response(
     `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${esc(title)} – vypadlo.cz</title><link rel="stylesheet" href="/style.css"></head>
-<body>${SPRITE}${siteHeader()}<main><div class="wrap stack"><section class="card"><h1 style="font-size:var(--fs-xl)">${esc(title)}</h1>${bodyHtml}
-<p><a href="/">Zpět na mapu</a></p></section></div></main>${siteFooter()}</body></html>`,
+<body>${SPRITE}${siteHeader()}<main><div class="wrap stack"><section class="card stack msg-page"><h1>${esc(title)}</h1>${bodyHtml}
+<p class="msg-back"><a href="/">← Zpět na mapu</a></p></section></div></main>${siteFooter()}</body></html>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
   );
 }
@@ -237,7 +237,10 @@ export async function handleTestPush(request, env, url) {
   return json({ ok: true });
 }
 
-/** GET zobrazí tlačítko, POST potvrdí (odkazy v e-mailech otevírají i antispamové skenery). */
+/**
+ * GET zobrazí stránku, která potvrzení hned odešle JavaScriptem (POST) – pro člověka jeden klik z e-mailu.
+ * Samotný GET nepotvrzuje: odkazy v e-mailech otevírají i antispamové skenery (bez JS); bez JS zůstává tlačítko.
+ */
 export async function handleConfirm(request, env, url) {
   const id = url.searchParams.get("id") || "";
   const token = url.searchParams.get("token") || "";
@@ -251,8 +254,11 @@ export async function handleConfirm(request, env, url) {
   if (request.method !== "POST") {
     return page(
       "Potvrdit odběr",
-      `<p>Posílat upozornění na výpadky vody a cisterny pro <strong>${esc(sub.nazev)}</strong> na <strong>${esc(sub.email)}</strong>?</p>
-       <form method="post"><button type="submit" class="btn">Ano, potvrdit</button></form>`,
+      `<dl class="msg-facts"><dt>Adresa</dt><dd>${esc(sub.nazev)}</dd><dt>E-mail</dt><dd>${esc(sub.email)}</dd></dl>
+       <p>Pošleme vám zprávu, jen když se na adrese něco stane: začne výpadek vody, elektřiny nebo tepla, změní se odhad konce, přijede cisterna, nebo je ohlášená odstávka.</p>
+       <form method="post" class="msg-actions" id="confirm-form"><button type="submit" class="btn">Ano, posílat upozornění</button></form>
+       <p class="note">Odhlásit se můžete odkazem v každém e-mailu. <a href="/soukromi">Jak zacházíme s údaji</a></p>
+       <script>document.getElementById("confirm-form").querySelector("button").textContent = "Potvrzuji…";document.getElementById("confirm-form").submit();</script>`,
     );
   }
   sub.confirmed = true;
@@ -263,8 +269,8 @@ export async function handleConfirm(request, env, url) {
   await saveBaseline(store, sub);
   return page(
     "Hotovo, odběr je aktivní",
-    `<p>Upozornění pro <strong>${esc(sub.nazev)}</strong> budou chodit na ${esc(sub.email)}.
-     Každý e-mail obsahuje odkaz na odhlášení.</p>`,
+    `<p>Upozornění pro <strong>${esc(sub.nazev)}</strong> budou chodit na <strong>${esc(sub.email)}</strong>.</p>
+     <p class="note">Každý e-mail obsahuje odkaz na odhlášení.</p>`,
   );
 }
 
@@ -279,7 +285,7 @@ export async function handleUnsubscribe(request, env, url) {
     return page(
       "Odhlásit upozornění",
       `<p>Zrušit upozornění pro <strong>${esc(sub.nazev)}</strong>?</p>
-       <form method="post" action="${esc(unsubscribeUrl(sub).replace(sub.origin, ""))}"><button type="submit" class="btn">Odhlásit</button></form>`,
+       <form method="post" class="msg-actions" action="${esc(unsubscribeUrl(sub).replace(sub.origin, ""))}"><button type="submit" class="btn">Odhlásit</button></form>`,
     );
   }
   await store.deleteSub(id);

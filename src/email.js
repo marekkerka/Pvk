@@ -38,7 +38,7 @@ export function isValidEmail(s) {
 function layout({ heading, paragraphs, button, footer }) {
   const html = `<!doctype html><html lang="cs"><body style="margin:0;background:#f4f6f9;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1c2430">
   <div style="max-width:560px;margin:0 auto;padding:24px 16px">
-    <div style="background:#0b5cab;color:#fff;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:700;font-size:18px">vypadlo.cz</div>
+    <div style="background:#0b5cab;color:#fff;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:700;font-size:18px"><a href="https://vypadlo.cz" style="color:#ffffff;text-decoration:none">vypadlo.cz</a></div>
     <div style="background:#fff;padding:18px;border-radius:0 0 12px 12px;border:1px solid #e3e7ee;border-top:0">
       <h1 style="font-size:19px;margin:0 0 12px">${esc(heading)}</h1>
       ${paragraphs.map((p) => `<p style="margin:0 0 12px;line-height:1.5">${esc(p)}</p>`).join("")}
