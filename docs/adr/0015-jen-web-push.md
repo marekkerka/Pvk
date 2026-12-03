@@ -1,6 +1,6 @@
 # 0015. Web nabízí jen Web Push
 
-- Stav: Přijato (upravuje kanály z ADR 0007)
+- Stav: **Nahrazeno [ADR 0028](0028-email-misto-web-push.md)** (3. 12.: web nabízí jen e-mail)
 - Datum: 2026-11-30
 - Autor: vlastník projektu + Claude (data)
 

@@ -146,9 +146,9 @@ export function utilityGuidePage({ origin, utility, lang = "cs", rows = [] }) {
 <p>${now} <a href="${listUrl}">${L("Přehled", "Overview")} →</a></p>
 ${searchForm(lang)}</section>
 ${c.sections.map(([h, html]) => `<section class="card"><h2>${esc(h)}</h2>${html}</section>`).join("\n")}
-<section class="card"><h2>${L("Upozornění do telefonu", "Alerts on your phone")}</h2><p>${L(
-    `Zadejte adresu na <a href="/">úvodní stránce</a> a klepněte na „Upozornit mě“ – dáme vědět, když na adrese začne výpadek, a večer předem připomeneme ohlášenou odstávku. Bez registrace.`,
-    `Enter your address on the <a href="/en/">home page</a> and tap “Alert me” – we tell you when an outage starts at your address and remind you of announced shutdowns the evening before. No sign-up.`,
+<section class="card"><h2>${L("Upozornění e-mailem", "Alerts by e-mail")}</h2><p>${L(
+    `Zadejte adresu na <a href="/">úvodní stránce</a> a k ní svůj e-mail – napíšeme, když na adrese začne výpadek, a večer předem připomeneme ohlášenou odstávku. Bez registrace, odhlásíte se odkazem v každé zprávě.`,
+    `Enter your address on the <a href="/en/">home page</a> and your e-mail – we write when an outage starts at your address and remind you of announced shutdowns the evening before. No account; unsubscribe with the link in any message.`,
   )}</p></section>`;
   return pageShell({
     lang,

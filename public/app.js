@@ -929,26 +929,21 @@ function renderSubscribe(message = "") {
     return;
   }
 
-  const what = `<p class="note">${T("Přijde upozornění, když tu začne výpadek vody, proudu nebo tepla, změní se odhad konce, poblíž přijede cisterna nebo je ohlášená odstávka – a večer předem vám ji připomeneme. Bez registrace, zrušíte jedním klepnutím.", "You get an alert when a water, power or heating outage starts here, the estimated end changes, a tanker arrives nearby or a shutdown is announced – with a reminder the evening before. No sign-up; turn it off with one tap.")}</p>`;
-  const cta = `${ic("bell")}${state.homeRunning ? T("Dát vědět, až to zase půjde", "Tell me when it's back") : T("Upozornit mě na výpadky tady", "Alert me about outages here")}`;
-  const alt = [];
-  // ntfy web nenabízí (vyžaduje instalaci aplikace, ADR 0015); stávající odběry ntfy dál fungují
-  if (config.email) alt.push(`<button class="linkish" data-show-email>e-mail</button>`);
-  const altHtml = alt.length ? `<p class="note">${T("Jiná možnost", "Other option")}: ${alt.join(T(" nebo ", " or "))}.</p><div class="email-form" hidden></div>` : "";
+  // Nové odběry jen e-mailem (ADR 0028): push z webu nenabízíme; stávající push a ntfy odběry výše jdou dál zrušit
+  const what = `<p class="note">${T("Pošleme e-mail, když tu začne výpadek vody, proudu nebo tepla, změní se odhad konce, poblíž přijede cisterna nebo je ohlášená odstávka – a večer předem vám ji připomeneme. Odhlásíte se odkazem v každé zprávě.", "We e-mail you when a water, power or heating outage starts here, the estimated end changes, a tanker arrives nearby or a shutdown is announced – with a reminder the evening before. Unsubscribe with the link in any message.")}</p>`;
+  const title = state.homeRunning ? T("Dát vědět e-mailem, až to zase půjde", "E-mail me when it's back") : T("Upozornění na výpadky e-mailem", "Outage alerts by e-mail");
+  const main = config.email ? `${what}<div class="email-form">${emailFormHtml()}</div>` : `<p class="note">${T("Upozornění teď nejsou dostupná.", "Alerts are not available right now.")}</p>`;
+  box.innerHTML = `<strong>${title}</strong>${main}${msg}`;
+  const form = box.querySelector("form[data-sub-email]");
+  if (form) renderTurnstile(form);
+}
 
-  let main;
-  if (config.push && pushSupported()) {
-    if (Notification.permission === "denied") {
-      main = `<p class="note">${T("Upozornění máte pro tento web v prohlížeči zakázaná. Povolíte je v nastavení webu (ikona zámku nebo „i“ vedle adresy), pak stránku obnovte.", "Notifications are blocked for this site in your browser. Allow them in the site settings (lock or “i” icon next to the address), then reload the page.")}</p>`;
-    } else {
-      main = `<p><button class="btn" data-sub-push>${cta}</button></p>${what}`;
-    }
-  } else if (config.push && isIos() && !isStandalone()) {
-    main = `<p class="note">${T("Na iPhonu a iPadu fungují upozornění, když si web přidáte na plochu: klepněte na <strong>Sdílet</strong> → <strong>Přidat na plochu</strong>, otevřete vypadlo.cz z plochy a zapněte upozornění tam.", "On iPhone and iPad, alerts work once you add the site to your Home Screen: tap <strong>Share</strong> → <strong>Add to Home Screen</strong>, open vypadlo.cz from there and turn on alerts.")}</p>`;
-  } else {
-    main = `<p class="note">${T("Tento prohlížeč upozornění z webu nepodporuje. Otevřete vypadlo.cz v Chrome, Firefoxu, Edge nebo Safari.", "This browser does not support web notifications. Open vypadlo.cz in Chrome, Firefox, Edge or Safari.")}</p>`;
-  }
-  box.innerHTML = `<strong>${T("Upozornění na výpadky na této adrese", "Outage alerts for this address")}</strong>${main}${altHtml}${msg}`;
+function emailFormHtml() {
+  return `<form data-sub-email><label for="subEmail" class="visually-hidden">E-mail</label>
+      <input id="subEmail" type="email" required placeholder="${T("váš@email.cz", "you@example.com")}" autocomplete="email" />
+      <div class="ts-box"></div>
+      <button class="btn" type="submit">${ic("bell")}${T("Upozorňovat e-mailem", "Alert me by e-mail")}</button>
+      <p class="note">${T('Odesláním souhlasíte se zpracováním e-mailu a adresy pro zasílání upozornění – <a href="/soukromi">podrobnosti</a>.', 'By sending you agree to processing of your e-mail and address for alerts – <a href="/en/privacy">details</a>.')}</p></form>`;
 }
 
 async function postSubscribe(payload, h = state.home) {
@@ -1074,14 +1069,12 @@ document.addEventListener("click", async (e) => {
   }
   if (e.target.closest("[data-show-email]")) {
     const f = $("#mine .email-form");
-    f.hidden = false;
-    f.innerHTML = `<form data-sub-email><label for="subEmail" class="visually-hidden">E-mail</label>
-      <input id="subEmail" type="email" required placeholder="${T("váš@email.cz", "you@example.com")}" autocomplete="email" />
-      <div class="ts-box"></div>
-      <button class="btn secondary" type="submit">${T("Upozorňovat e-mailem", "Alert me by e-mail")}</button>
-      <p class="note">${T('Odesláním souhlasíte se zpracováním e-mailu a adresy pro zasílání upozornění – <a href="/soukromi">podrobnosti</a>.', 'By sending you agree to processing of your e-mail and address for alerts – <a href="/en/privacy">details</a>.')}</p></form>`;
-    f.querySelector("input").focus();
-    renderTurnstile(f.querySelector("form"));
+    if (f) {
+      f.hidden = false;
+      f.innerHTML = emailFormHtml();
+      f.querySelector("input").focus();
+      renderTurnstile(f.querySelector("form"));
+    }
   }
   if (e.target.closest("[data-sub-ntfy]")) {
     e.target.disabled = true;

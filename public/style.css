@@ -192,6 +192,9 @@ a.btn.secondary { color: var(--accent); }
 .subscribe .msg { font-weight: 600; }
 .subscribe form { display: flex; flex-wrap: wrap; gap: 8px; }
 .subscribe input[type="email"] { flex: 1 1 200px; min-width: 0; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--ink); }
+.subscribe form .ts-box { flex: 1 1 100%; }
+.subscribe form .ts-box:empty { display: none; }
+.subscribe form .note { flex: 1 1 100%; margin: 0; }
 .fresh { font-size: var(--fs-xs); }
 
 /* ---------- mapa ---------- */

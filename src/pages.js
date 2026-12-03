@@ -440,8 +440,8 @@ ${L(
   )}</ul></section>
 <section class="card"><h2>${L("Upozornění, až to příště vypadne", "Get alerted next time")}</h2>
 <p>${L(
-    `Na <a href="/">mapě</a> zadejte svou adresu a klepněte na „Upozornit mě“ – upozornění přijde přímo do telefonu, bez registrace. Přijde zpráva, když na adrese začne výpadek, změní se odhad konce, přijede cisterna nebo voda znovu poteče. Pražské výpadky podle městských částí najdete v <a href="/praha/">přehledu Prahy</a>.`,
-    `Enter your address on the <a href="/en/">map</a> and tap “Alert me” – alerts go straight to your phone, no sign-up. You get a message when an outage starts at your address, the estimated end changes, a tanker arrives or the water is back. Prague outages by district are in the <a href="/en/prague/">Prague overview</a>.`,
+    `Na <a href="/">mapě</a> zadejte svou adresu a e-mail – upozornění přijde e-mailem, bez registrace. Napíšeme, když na adrese začne výpadek, změní se odhad konce, přijede cisterna nebo voda znovu poteče. Pražské výpadky podle městských částí najdete v <a href="/praha/">přehledu Prahy</a>.`,
+    `Enter your address and e-mail on the <a href="/en/">map</a> – alerts come by e-mail, no account needed. You get a message when an outage starts at your address, the estimated end changes, a tanker arrives or the water is back. Prague outages by district are in the <a href="/en/prague/">Prague overview</a>.`,
   )}</p></section>`;
   return pageShell({
     lang,

@@ -30,12 +30,15 @@ adresy, stránky obcí, články), posílá upozornění (Web Push, ntfy) a nab�
   User-Agent `vypadlo.cz/1.0 (+https://vypadlo.cz; neoficialni prehled vypadku)`, dotazovat se střídmě.
 - **Žádné osobní údaje ze zdrojů** – jména a telefony zhotovitelů, podpisy pracovníků, jména v
   poznámkách se neukládají ani nezobrazují ([ADR 0003](docs/adr/0003-zadne-osobni-udaje.md)).
-- Tajné klíče (`VAPID_PRIVATE_JWK`, `RESEND_API_KEY`…) jsou jen v secretech Workeru, nikdy je nevypisuj
-  ani necommituj. `.dev.vars` je v `.gitignore`.
+- Tajné klíče (`VAPID_PRIVATE_JWK`, `EMAIL_ENC_KEY`, `TURNSTILE_SECRET`…) jsou jen v secretech Workeru, nikdy je nevypisuj
+  ani necommituj. `.dev.vars` je v `.gitignore`. Záloha klíčů e-mailových odběrů (`EMAIL_ENC_KEY`, `EMAIL_HASH_KEY`,
+  `UNSUB_KEY`) je v 1Passwordu vlastníka: **osobní účet (my.1password.eu), trezor `Private`, položka
+  „vypadlo.cz – klíče e-mailových odběrů (Cloudflare Worker pvk)“** – viz [ADR 0027](docs/adr/0027-email-upozorneni.md).
 - Nová D1 migrace → `migrations/NNNN_nazev.sql` a **aplikovat na produkci před pushem kódu**, který ji
   potřebuje (`npx wrangler d1 migrations apply vypadlo --remote` nebo přes Cloudflare API).
-- Limity free plánu: KV 1000 zápisů/den, D1 100 000 zapsaných řádků/den, 50 požadavků ven na jeden
-  běh Workeru, CPU cronu (Cloudflare ukončuje běhy jako `exceededCpu`) – viz [ADR 0001](docs/adr/0001-cloudflare-free-plan.md).
+- Od 3. 12. **Workers Paid** (5 USD/měs., vlastník nastavil strop doplatku 1 USD): kód dál drží úsporné limity
+  free plánu (D1 zápisy, požadavky ven, CPU cronu – [ADR 0001](docs/adr/0001-cloudflare-free-plan.md)), aby se
+  nedoplácelo; e-maily: 3 000/měsíc v ceně (ADR 0027).
 - Texty webu česky (anglická verze pod `/en/`), SEO je priorita ([ADR 0010](docs/adr/0010-seo-server-render.md)).
 - Co potřebuje souhlas vlastníka (peníze, nové účty, neveřejná data, právní riziko), nedělej –
   zapiš do [docs/ke-schvaleni.md](docs/ke-schvaleni.md) a pokračuj jinde.

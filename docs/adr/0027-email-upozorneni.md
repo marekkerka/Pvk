@@ -1,6 +1,6 @@
 # 0027. Upozornění e-mailem: bezpečné uložení, ověření adresy, doručitelnost, odhlášení
 
-- Stav: Navrženo, částečně zavedeno 3. 12. (DNS, Email Routing, oprava double opt-in, /soukromi); čeká na volbu poskytovatele (ke-schvaleni #2a)
+- Stav: Přijato a zavedeno 3. 12. 2026 (spuštěno pro všechny, ADR 0028)
 - Datum: 2026-12-03
 - Autor: Claude Code (průzkum a plán na žádost vlastníka)
 
@@ -170,6 +170,8 @@ hlášení v DMARC Management.
   `tokenMatches`), potvrzovací token jen jako `confirmHash`; odkaz na odhlášení podepsaný `UNSUB_KEY`
   (`?id&sig`); kontrola MX přes DNS over HTTPS; Turnstile u e-mailového formuláře (`TURNSTILE_SITE_KEY`
   ve vars, `TURNSTILE_SECRET`). Kód `src/crypto.js`, testy `test/subscribe.test.js`. Záloha klíčů je
+  v 1Passwordu vlastníka – osobní účet (my.1password.eu), trezor `Private`, položka „vypadlo.cz – klíče
+  e-mailových odběrů (Cloudflare Worker pvk)“; obnova `npx wrangler secret put <NÁZEV>`. Klíče jsou
   u vlastníka (ztráta `EMAIL_ENC_KEY` = e-maily odběratelů nepůjdou přečíst; `UNSUB_KEY` = staré odkazy
   na odhlášení přestanou platit).
 - **Šablona e-mailu:** tabulkové rozložení (Gmail/Outlook necentrují `margin: auto`), nadpis bez emoji

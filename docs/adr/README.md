@@ -40,7 +40,7 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0012](0012-cez-bezstavy.md) | ČEZ Distribuce přes widget bezstavy.cz (střídmě) | Přijato |
 | [0013](0013-cez-okno-a-obmena.md) | ČEZ: obměna obcí, okno 72 h, úsporné adresy, dohledání po výběru adresy | Přijato |
 | [0014](0014-spolehlive-upozorneni.md) | Spolehlivé upozornění: stabilní klíče výluk, rozpočet požadavků a odklad, výpadek dílčího zdroje, ČEZ u hlídaných obcí, výpadky celé obce | Přijato |
-| [0015](0015-jen-web-push.md) | Web nabízí jen Web Push (ntfy ne – vyžaduje aplikaci) | Přijato |
+| [0015](0015-jen-web-push.md) | Web nabízí jen Web Push (ntfy ne – vyžaduje aplikaci) | Nahrazeno 0028 |
 | [0016](0016-havarie-pvk-bez-mapy.md) | Havárie PVK bez události na mapě Veolie: náhradní událost ze seznamu dotčených adres | Přijato |
 | [0017](0017-analytika-gtm-bez-cookies.md) | Analytika: GA4 bez cookies (`client_storage: none`), bez cookie lišty, události bez osobních údajů | Nahrazeno 0021 |
 | [0018](0018-workers-ai-texty.md) | Texty z Workers AI (Gemma 4, bezplatná kvóta) jen z podkladů, s kontrolou čísel, samostatný cron | Přijato |
@@ -52,4 +52,5 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0024](0024-cez-vsechny-obce.md) | ČEZ: všechny obce území (4 104 + 152 ORP), 8 obcí navíc na běh, kolo ~17 h | Přijato |
 | [0025](0025-bezstavy-api-povoleno.md) | API bezstavy.cz smíme číst celé (cesty bez captchy, přihlášení a klíče); poruchy ČEZ jsou za reCAPTCHA – neobcházíme, `cezd/api/outages` hlídá sonda | Přijato |
 | [0026](0026-uredni-desky.md) | Úřední desky obcí (OFN, NKOD) jako zdroj oznámení EG.D a ČEZ – PDF přes toMarkdown, parser šablon | Přijato |
-| [0027](0027-email-upozorneni.md) | Upozornění e-mailem: šifrovaný e-mail + slepý index, tokeny jako hash, double opt-in bez prozrazení odběru, Turnstile, SPF/DKIM/DMARC, odhlášení jedním klikem; doporučen Cloudflare Email Service (Workers Paid) | Navrženo |
+| [0027](0027-email-upozorneni.md) | Upozornění e-mailem: šifrovaný e-mail + slepý index, tokeny jako hash, double opt-in bez prozrazení odběru, Turnstile, SPF/DKIM/DMARC, odhlášení jedním klikem; doporučen Cloudflare Email Service (Workers Paid) | Přijato |
+| [0028](0028-email-misto-web-push.md) | Web nabízí jen upozornění e-mailem; Web Push skrytý (stávající odběry dál fungují) | Přijato |
