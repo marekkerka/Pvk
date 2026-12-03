@@ -43,7 +43,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ### SEO
 - [ ] Texty článků a přehledů z placeného modelu – kód hotov (ADR 0020, OpenRouter), čeká na trvalý klíč (ke-schvaleni #3); pak automatické články z dat
-- [ ] Seznam Webmaster a Bing (import z GSC) – čeká na vlastníka (ke-schvaleni #1); Google Search Console hotová (2. 12.), meta značka Seznamu na webu (3. 12.)
 
 
 ### Provoz
@@ -104,6 +103,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [x] 30. 11. Otisk dat bez ID událostí Veolie (SčVK mění ID každých 6 min)
 - [x] 30. 11. UX: anglické formáty, „Voda – …“ v seznamu, počty v obci jako na stránce obce, /zdroje jako karty na mobilu, patička 24 px
 - [x] 30. 11. ČEZ Distribuce (bezstavy.cz): 152 ORP obcí, 3 na běh, okno 72 h, párování č. o. a částí obce
+- [x] 3. 12. Vyhledávače: Google Search Console, Bing (import z GSC), Seznam Webmaster – ověřeno (vlastník)
 - [x] 30. 11. Google Search Console – doména ověřena (vlastník)
 - [x] 30. 11. AGENTS.md, ADR (0001–0012), tento plán
 - [x] 30. 11. Opravy z kontroly UX (cisterna do 5 km, /en/ HTML, záhlaví, sdílení, našeptávač č. o., přístupnost mapy)
