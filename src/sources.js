@@ -441,9 +441,10 @@ export function parseOvak(list) {
       utility: "voda",
       kind: accident ? "porucha" : "planovana",
       status: accident || x.currentDateIsBetweenFromAndTo ? "probiha" : "planovana",
-      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), x.title ? `Ostrava – ${x.title}` : "Ostrava"].filter(Boolean).join(" · "),
+      // titulek bývá městský obvod „Ostrava - Jih“ – bez zdvojeného „Ostrava – Ostrava - Jih“ (kontrola 1. 12.)
+      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), ovakPart(x.title) ? `Ostrava – ${ovakPart(x.title)}` : "Ostrava"].filter(Boolean).join(" · "),
       obec: "Ostrava",
-      castObce: x.title || null,
+      castObce: ovakPart(x.title),
       mestskaCast: null,
       streets,
       addressesCount: addresses.length,
@@ -603,12 +604,15 @@ export function streetFromLocation(text, names = []) {
   return null;
 }
 
-/** Seznam ulic ze zdroje: čárky, „a“ a pomlčky oddělují; „nám.“ = „náměstí“. */
+/** Část Ostravy z titulku OVAK: „Ostrava - Jih“ -> „Jih“, „Ostrava“ -> null. */
+export const ovakPart = (t) => String(t || "").replace(/^Ostrava\s*[-–]?\s*/i, "").trim() || null;
+
+/** Seznam ulic ze zdroje: čárky, „a“ a pomlčky oddělují; „nám.“ = „náměstí“; „Mírová parcela 1531/1“ -> „Mírová“. */
 export const splitStreets = (text) =>
   String(text || "")
     .split(/\s*,\s*|\s+a\s+|\s+[–-]\s+/)
-    .map((x) => x.replace(/^ul\.\s*/i, "").trim())
-    .filter((x) => x && !/^\d/.test(x));
+    .map((x) => x.replace(/^ul\.\s*/i, "").replace(/\s+(?:parcel[ay]?|parc\.(?:\s*č\.)?|p\.\s*č\.)\s*\d[\d/\s]*$/i, "").trim())
+    .filter((x) => x && !/^\d/.test(x) && !/^(parcel|parc\.|p\.\s*č\.)/i.test(x));
 
 /**
  * Ulice z „Dotčené oblasti“ SmVaK, když je zdroj výslovně jmenuje („ul. Rychvaldská, Hraniční…“,

@@ -745,3 +745,13 @@ test("Slovácké VaK: pojmenované dotazy GIS aplikace (havárie a plánované o
   ]);
   assert.equal(r[0].status, "probiha");
 });
+
+test("SmVaK „Mírová parcela 1531/1“ -> ulice Mírová; OVAK bez „Ostrava – Ostrava - Jih“ (kontrola 1. 12.)", async () => {
+  const { splitStreets, ovakPart } = await import("../src/sources.js");
+  assert.deepEqual(splitStreets("Mírová parcela 1531/1"), ["Mírová"]);
+  assert.deepEqual(splitStreets("Hlavní, Polní parc. č. 12/3"), ["Hlavní", "Polní"]);
+  assert.deepEqual(splitStreets("Nádražní"), ["Nádražní"]);
+  assert.equal(ovakPart("Ostrava - Jih"), "Jih");
+  assert.equal(ovakPart("Ostrava"), null);
+  assert.equal(ovakPart("Poruba"), "Poruba");
+});
