@@ -392,11 +392,11 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
     if (n.distributor === "cezd" && knownCezIds.has(n.id)) continue;
     const byTown = new Map();
     for (const a0 of n.addresses) {
-      const a = { ...a0, obec: noPageMark(a0.obec) }; // uložená data z doby před opravou parseru
+      const a = { ...a0, obec: townName(noPageMark(a0.obec)) || a0.obec }; // uložená data z doby před opravou parseru
       if (!byTown.has(a.obec)) byTown.set(a.obec, []);
       byTown.get(a.obec).push(a);
     }
-    if (!byTown.size && n.towns?.length) for (const t of n.towns) byTown.set(t, []);
+    if (!byTown.size && n.towns?.length) for (const t of n.towns) byTown.set(townName(t) || t, []);
     for (const [obec, list] of byTown) {
       const parts = [...new Set(list.map((a) => a.c).filter(Boolean))];
       const streets = [...new Set(list.map((a) => a.s).filter(Boolean))];

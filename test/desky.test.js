@@ -199,3 +199,15 @@ test("ČEZ: řádek katastru slepený s obcí – obec jen „Vsetín“ (kontro
   assert.equal(townName("Praha 4"), "Praha 4");
   assert.equal(townName("Ústí nad Labem"), "Ústí nad Labem");
 });
+
+test("úřední desky: uložené oznámení se slepenou obcí se při načtení opraví (kontrola dat 3. 12.)", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const now = new Date("2026-12-03T10:00:00Z");
+  const n = { distributor: "cezd", id: "110061129458", start: "2026-12-14T07:30", end: "2026-12-14T15:30", towns: [], addresses: [{ obec: "kat. území Růžďka (kód 743739): parcelní č. 1118/5, 5545Vsetín", c: "Horní Jasenka", s: "Pod Babykou", cp: "12" }] };
+  await db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES ('h', 'b', 'u', 't', '2026-12-01', 'odstavka', ?, NULL, ?)").bind(JSON.stringify([n]), now.toISOString()).run();
+  const [o] = await loadDeskyOutages(db, { now });
+  assert.equal(o.obec, "Vsetín");
+  assert.doesNotMatch(o.uid, /parcel|kat-uzemi/);
+});
