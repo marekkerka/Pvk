@@ -687,3 +687,11 @@ test("Vyškov: výměna vodoměrů není výpadek; popis bez telefonu a e-mailu 
   assert.doesNotMatch(r[0].description, /517|novak|\[at\]/);
   assert.equal(noContacts("tel. +420 517 324 951, mail a@b.cz."), "tel. , mail");
 });
+
+test("Vyškov: odkalování potrubí je problém s kvalitou, ne odstávka (kontrola 3. 12.)", async () => {
+  const { parseVyskov } = await import("../src/sources.js");
+  const html = `<article data-history-node-id="4320" class="event full"><h2><a href="/odkalovani-site/2026-12-03/vyskov-odkalovani-vodovodniho-potrubi">Vyškov: odkalování vodovodního potrubí</a></h2><time datetime="2026-12-03T10:30:00Z">x</time> - <time datetime="2026-12-03T13:00:00Z">y</time><div class="field field--name-body x"><p>Provádíme komplexní odkalování Sídliště Víta Nejedlého</p></div></article>`;
+  const [o] = parseVyskov(html, "2026-12-03T09:00");
+  assert.equal(o.kind, "kvalita");
+  assert.equal(o.obec, "Vyškov");
+});

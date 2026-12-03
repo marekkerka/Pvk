@@ -1258,7 +1258,8 @@ export function parseVyskov(html, nowLocal) {
         uid: `vyskov:${m[1]}`,
         provider: "vakvyskov",
         src: "vyskov",
-        kind: /havari|porucha/.test(cat) || /porucha|havári/i.test(title) ? "porucha" : "planovana",
+        // odkalování (/odkalovani-site/) = voda teče, jen může být kalná nebo slabší tlak – kvalita, ne odstávka (kontrola 3. 12.)
+        kind: /odkalov/.test(cat) || /odkalov/i.test(title) ? "kvalita" : /havari|porucha/.test(cat) || /porucha|havári/i.test(title) ? "porucha" : "planovana",
         place: [streets.join(", "), obec].filter(Boolean).join(" · "),
         obec: obec.trim(),
         streets,
