@@ -169,6 +169,20 @@ Další kandidáti z průzkumu 30. 11.: VaK Vsetín (JSON `?ajax=1`, ověřeno 3
 Všechny další zdroje jsou v `src/sources.js` (registr `SOURCES`); mezi staženími se berou z uloženého
 stavu, chyba zdroje nechá minulá data (výpadky „neskončí“). RÚIAN se v jednom běhu ptáme nejvýš 12×.
 
+### Průzkum 3. 12. 2026 (nové zdroje)
+
+| Kandidát | Území | Co je k dispozici | Hodnocení |
+|---|---|---|---|
+| **Platforma „ramjet“ (Energie AG): ČEVAK, VAK Beroun, Energie AG Kolín** | jižní Čechy ~600 tis., Berounsko a obce u Prahy, Kolínsko | Každá stránka obce `…/qf/cs/ramjet/moje-obec/detail?localPartId=<id>` nese `<script data-fragment="Map.data">` s daty **celého území** (ověřeno: Kolín – různé obce = stejných 5 položek). Havárie/uzavírky = `type: 6` (ČEVAK také 7, 8), `shortDescription`: „Adresa: Kolín, Hlavní U č.p.447 Od: … Předpokládaná uzavírka vody cca od:25.11.2026 09:00 do:25.11.2026 15:00 … Náhradní zásobování …“, `lat/lng`. Telefon ve výpisu je firemní linka. robots.txt povoluje. | **Nejvyšší priorita** – jeden parser, 3 provozovatelé, 1 požadavek/provozovatel. Kolín má teď data (listopad, už skončené), Beroun a ČEVAK prázdné. |
+| Slovácké VaK (Uherské Hradiště) | Uherskohradišťsko ~140 tis. | `svkuh.cz/havarie-a-odstavky.htm` – mapa Google, data se načítají skriptem (endpoint zatím nenalezen) | M – dohledat endpoint v JS |
+| Teplárna České Budějovice | České Budějovice ~95 tis. | `teplarna-cb.cz/omezeni-dodavek/` (položky `?fid=…`), dnes prázdné; WordPress REST odstávky nenese | do hlídání (`src/probes.js`), parser podle první položky |
+| Šumavské VaK (Klatovy) | Klatovsko | `svak.cz/planovane-odstavky/` – „Aktuálně není hlášena žádná odstávka“ | do hlídání |
+| ČEZ ESCO – lokální distribuční soustavy | průmyslové a obchodní areály, pár rezidencí | `cez.cz/cezes/cs/nase-sluzby/lokalni-distribucni-soustavy/odstavky-lds` – seznam „LDS_087 RP Kozomín – 03.09.2026 od 07:30 do 18:30“ | S, nízký užitek (lokalita jen názvem areálu) |
+| VaK Nymburk | Nymbursko | `vak-nymburk.cz/havarie-a-odstavky` – odkazy na ručně upravované stránky „HAVÁRIE/ODSTÁVKY“ (datum 2021) | nízký – ověřit, zda stránky aktualizují |
+| VHOS (Moravská Třebová), ChVaK (Domažlice), VaK Trutnov | – | jen kontakt na pohotovost / ruční texty | ❌ |
+| PREdistribuce poruchy | Praha | veřejný seznam poruch není (jen plánovaná vypnutí – zapojeno) | ❌ |
+| Plyn (GasNet), EG.D | – | beze změny (403 / robots `Disallow: /`) | ❌, jen úřední desky |
+
 ## 4. Pravidla
 
 - Jen veřejně dostupná data, žádné obcházení WAF ani captchy; identifikovat se User-Agentem
