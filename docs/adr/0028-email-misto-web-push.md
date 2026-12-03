@@ -14,9 +14,9 @@ e-mail, double opt-in, Turnstile, SPF/DKIM/DMARC prošly).
 ## Rozhodnutí
 
 - Karta adresy nabízí **jen e-mail** (formulář s Turnstile a souhlasem, odkaz na `/soukromi`).
-- Tlačítko „Upozornit mě“ (Web Push) z webu mizí. **Stávající push a ntfy odběry dál fungují** (server
-  je obsluhuje) a na kartě adresy je jde zrušit; nové se z webu nevytvoří. API `/api/subscribe` kanály
-  `push`/`ntfy` dál přijímá (integrace), web je nenabízí.
+- **E-mail je jediný kanál pro nové odběry** – web i API (`/api/subscribe` přijme jen `channel: "email"`).
+  Tlačítko „Upozornit mě“ (Web Push) z webu mizí, ntfy se nenabízí (lidé ho nepoužívají).
+- **Stávající push a ntfy odběry dál fungují** (server je obsluhuje) a jdou zrušit; nové nevznikají.
 - Beta skončila: secret `EMAIL_ALLOW` smazán, e-mail je dostupný všem.
 - Texty webu (FAQ, návody) mluví o e-mailu.
 

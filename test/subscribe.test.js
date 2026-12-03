@@ -178,20 +178,26 @@ test("e-mail na doménu, která nepřijímá poštu, se odmítne hned", async (t
   assert.equal(ctx.sent.length, 0);
 });
 
-test("push: v D1 jen hash tokenu, prohlížeč s tokenem z odpovědi odběr najde", async (t) => {
+test("jen e-mail: nový push/ntfy odběr se odmítne, stávající push odběr jde dál najít a zrušit", async (t) => {
   const ctx = await setup(t, { VAPID_PUBLIC_KEY: "x", VAPID_PRIVATE_JWK: "y" });
   if (!ctx) return;
   const subscription = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" } };
-  const r = await ctx.post({ channel: "push", subscription, nazev: "Dlouhá 1, Praha", lat: 50.08, lon: 14.42 });
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  const row = await ctx.db.prepare("SELECT token FROM odbery WHERE id = ?").bind(r.body.id).first();
-  assert.match(row.token, /^h:/);
-  assert.notEqual(row.token, r.body.token);
-  const u = new URL(`${ORIGIN}/api/subscribe?id=${r.body.id}&token=${r.body.token}`);
-  const st = await (await handleSubscribe(new Request(u), ctx.env, u, ORIGIN)).json();
-  assert.equal(st.active, true);
-  const wrong = new URL(`${ORIGIN}/api/subscribe?id=${r.body.id}&token=${row.token}`);
-  assert.equal((await (await handleSubscribe(new Request(wrong), ctx.env, wrong, ORIGIN)).json()).active, false);
+  for (const channel of ["push", "ntfy", undefined]) {
+    const r = await ctx.post({ channel, subscription, nazev: "Dlouhá 1, Praha", lat: 50.08, lon: 14.42 });
+    assert.equal(r.status, 400, String(channel));
+  }
+  // stávající odběry: starší s čitelným tokenem i nové s hashem
+  const { hashToken } = await import("../src/crypto.js");
+  const ins = (id, token) => ctx.db.prepare("INSERT INTO odbery (id, token, channel, endpoint, confirmed, created, data) VALUES (?, ?, 'push', 'e', 1, '2026-12-01T00:00:00Z', '{}')").bind(id, token).run();
+  await ins("old1", "plaintok");
+  await ins("new1", await hashToken("rawtok"));
+  const get = async (id, token) => (await (await handleSubscribe(new Request(`${ORIGIN}/api/subscribe?id=${id}&token=${token}`), ctx.env, new URL(`${ORIGIN}/api/subscribe?id=${id}&token=${token}`), ORIGIN)).json()).active;
+  assert.equal(await get("old1", "plaintok"), true);
+  assert.equal(await get("new1", "rawtok"), true);
+  assert.equal(await get("new1", await hashToken("rawtok")), false); // hash z D1 jako token neplatí
+  const del = new URL(`${ORIGIN}/api/subscribe?id=new1&token=rawtok`);
+  await handleSubscribe(new Request(del, { method: "DELETE" }), ctx.env, del, ORIGIN);
+  assert.equal(await get("new1", "rawtok"), false);
 });
 
 test("Turnstile: bez platného tokenu se potvrzovací e-mail nepošle", async (t) => {

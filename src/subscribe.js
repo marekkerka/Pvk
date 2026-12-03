@@ -136,7 +136,9 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
   } catch {
     return json({ error: "Neplatný požadavek" }, 400);
   }
-  const channel = ["push", "email", "ntfy"].includes(body.channel) ? body.channel : "push";
+  // Jediný kanál pro nové odběry je e-mail (ADR 0028); stávající push a ntfy odběry dál fungují a jdou zrušit
+  const channel = body.channel === "email" ? "email" : null;
+  if (!channel) return json({ error: "Upozornění zasíláme jen e-mailem (channel: \"email\")." }, 400);
   const email = channel === "email" ? String(body.email || "").trim().toLowerCase() : null;
   const lat = Number(body.lat);
   const lon = Number(body.lon);

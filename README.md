@@ -13,10 +13,10 @@ rozhodnutí majitele: [docs/ke-schvaleni.md](docs/ke-schvaleni.md).
 ## Funkce
 
 - **Mapa a hledání adresy** – probíhající a plánované výluky, cisterny, stav konkrétní adresy
-- **Upozornění do telefonu (web push)** – bez registrace; o povolení se web ptá až po klepnutí na
-  „Upozornit mě“, na iPhonu po přidání na plochu (manifest + service worker `public/sw.js`). Jediný kanál nabízený
-  na webu ([ADR 0015](docs/adr/0015-jen-web-push.md)); stávající odběry ntfy a připravený e-mail (Resend) server dál obsluhuje. Zprávy: začátek výpadku, posun konce, cisterna v okolí (do 1,5 km), plánovaná výluka,
-  obnovení dodávky. VAPID: veřejný klíč `VAPID_PUBLIC_KEY` ve `wrangler.jsonc`, soukromý secret `VAPID_PRIVATE_JWK`.
+- **Upozornění e-mailem** – jediný kanál pro nové odběry ([ADR 0028](docs/adr/0028-email-misto-web-push.md), zabezpečení
+  [ADR 0027](docs/adr/0027-email-upozorneni.md)): double opt-in, Turnstile, šifrovaný e-mail, odhlášení odkazem v každé zprávě.
+  Zprávy: začátek výpadku, posun konce, cisterna v okolí (do 1,5 km), plánovaná výluka, obnovení dodávky.
+  Stávající odběry Web Push a ntfy server dál obsluhuje (VAPID: `VAPID_PUBLIC_KEY` ve `wrangler.jsonc`, secret `VAPID_PRIVATE_JWK`), nové nevznikají.
 - **Celá ČR** – adresy z RÚIAN (vyhledávací služba ČÚZK), data PVK + všech vodáren na mapě Veolie;
   pro adresy bez dat web poctivě řekne, že je zatím nemáme. Poloha jen po klepnutí („Zjistit stav podle mé polohy“).
 - **SEO** – aktuální havárie vložené přímo do HTML; stránky městských částí `/praha/<mc>/` (všech 22 obvodů
@@ -120,12 +120,11 @@ Cron každé 2 minuty ukládá havárie z pvk.cz (jedna řádka = jedna epizoda;
 (free plán D1: 100 000 zapsaných řádků denně). `/statistiky` a `/api/stats?dni=7|30|90|365|3650`
 ukazují počty podle městských částí, částí obce a ulic, mapu, denní dobu a dny v týdnu.
 
-### E-mailová upozornění (volitelné)
+### E-mailová upozornění
 
-1. Účet na [resend.com](https://resend.com) (zdarma 3 000 e-mailů/měsíc, 100/den), ověřit odesílací doménu (DNS záznamy).
-2. Odesílá Cloudflare Email Service (binding `EMAIL`, Workers Paid; `MAIL_FROM` a `MAIL_REPLY_TO` ve `wrangler.jsonc`).
-   Beta: secret `EMAIL_ALLOW` (povolené adresy). Záložně Resend přes secret `RESEND_API_KEY`. Viz ADR 0027.
-3. Dokud nejsou nastavené, web nabízí jen Web Push.
+Odesílá Cloudflare Email Service (binding `EMAIL`, Workers Paid; `MAIL_FROM` a `MAIL_REPLY_TO` ve `wrangler.jsonc`).
+Secrety: `EMAIL_ENC_KEY`, `EMAIL_HASH_KEY`, `UNSUB_KEY` (záloha v 1Passwordu vlastníka, viz AGENTS.md), `TURNSTILE_SECRET`.
+Volitelně beta: secret `EMAIL_ALLOW` (povolené adresy, web pak e-mail nenabízí). Záložně Resend (`RESEND_API_KEY`). Viz ADR 0027.
 
 ### Měření návštěvnosti a rychlosti (volitelné)
 
