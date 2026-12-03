@@ -23,7 +23,9 @@
     // Měření (ADR 0021): Cloudflare Web Analytics, veřejný token webu (bez cookies).
     // GA_ID (G-486YDWRGQS) vypnuto – bez souhlasu GA4 data neukazuje (ADR 0017).
     // GTM_ID (např. GTM-P3JMFGR9) jen pro kontejner BEZ značky GA – jinak dvojí měření s cookies.
-    "CF_BEACON_TOKEN": "d0d324299e5f4eedbab24820656814ca", "GA_ID": "", "GTM_ID": "" },
+    "CF_BEACON_TOKEN": "d0d324299e5f4eedbab24820656814ca", "GA_ID": "", "GTM_ID": "",
+    // Ověření webu v Seznam Webmasteru (veřejný kód, je v HTML úvodní stránky)
+    "SEZNAM_WMT": "nLIYCTTclWgoypabxGJ51uO9eTTKDnB8" },
   // Limit přihlášení k odběru (každé zapisuje do KV, free plán má 1000 zápisů denně).
   "ratelimits": [{ "name": "SUBSCRIBE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   // Proměnné nastavené v dashboardu (MAIL_FROM) a secret RESEND_API_KEY
