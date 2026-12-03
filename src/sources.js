@@ -571,9 +571,12 @@ export function parseSmvakTable(html, firstHeader) {
     if (hi < 0) continue;
     const head = [...trs[hi].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((x) => cellText(x[1]));
     for (const tr of trs.slice(hi + 1)) {
-      const cells = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => cellText(x[1]).replace(/\s*⚠\s*/g, "").trim());
+      const raw = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => x[1]);
+      const cells = raw.map((c) => cellText(c).replace(/\s*⚠\s*/g, "").trim());
       if (cells.length !== head.length) continue;
-      rows.push(Object.fromEntries(head.map((h, i) => [h, cells[i]])));
+      // „Sloupec#lines“ = text po řádcích (decode jinak řádky slije) – seznamy ulic v „Dotčené oblasti“
+      const lines = raw.map((c) => c.replace(/<br\s*\/?>/gi, "\n").split(/\r?\n/).map((l) => decode(l)).filter(Boolean).join("\n"));
+      rows.push(Object.fromEntries([...head.map((h, i) => [h, cells[i]]), ...head.map((h, i) => [`${h}#lines`, lines[i]])]));
     }
   }
   return { rows, oblast };
@@ -623,10 +626,20 @@ export function smvakAreaStreets(area) {
     .filter((x) => x && x.length < 40 && /^(\d+\.\s+\p{L}|[A-ZĚŠČŘŽÝÁÍÉÚŮ]|náměstí\s|nám\.\s|třída\s)/u.test(x) && !/^\d+$/.test(x) && !/\b(TESCO|Lidl|Lídl|Albert|Nemocnice)\b/.test(x));
 }
 
+/**
+ * „Dotčená oblast“ jako seznam po řádcích („Ke Studánce⏎Rydultowská“), jehož první řádek je ulice ze sloupce
+ * „Ulice“ = výčet ulic (kontrola 3. 12.). Bez té shody nevíme, jestli jde o ulice, nebo místní části.
+ */
+export function smvakAreaLines(area, ulice) {
+  const lines = String(area || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  if (lines.length < 2 || !ulice || lines[0] !== String(ulice).trim()) return [];
+  return lines.filter((x) => x.length < 40 && /^\p{Lu}/u.test(x) && !/\d/.test(x));
+}
+
 function smvakOutage(r, { kind, oblast }) {
   const [obec, cast] = String(r["Obec"] || "").split(/,\s*/);
   const own = kind === "porucha" ? [streetFromLocation(r["Předběžná lokalizace poruchy"], [obec, cast])].filter(Boolean) : splitStreets(r["Ulice"]);
-  const streetList = [...new Set([...own, ...smvakAreaStreets(r["Dotčená oblast"])])];
+  const streetList = [...new Set([...own, ...smvakAreaStreets(r["Dotčená oblast"]), ...(kind === "porucha" ? [] : smvakAreaLines(r["Dotčená oblast#lines"], r["Ulice"]))])];
   const street = streetList[0] || null;
   // porucha na přípojce = jeden dům: párovat podle čísla domu, ne celé ulice („Palackého, čp. 127“, „Na Olšinách 365/4“)
   const loc = r["Předběžná lokalizace poruchy"] || "";

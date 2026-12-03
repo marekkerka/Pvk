@@ -715,3 +715,14 @@ test("platforma ramjet (Energie AG Kolín, ČEVAK, VAK Beroun): havárie z dat m
   assert.deepEqual([c.provider, c.kind, c.place, c.start, c.endEst], ["cevak", "planovana", "Husova · Tábor", "2026-12-10T08:00", "2026-12-10T14:00"]);
   assert.throws(() => parseRamjet("<html></html>", "2026-12-03T12:00", "vakberoun"), /nenalezena data mapy/);
 });
+
+test("SmVaK: „Dotčená oblast“ po řádcích s první ulicí ze sloupce Ulice = seznam ulic (kontrola 3. 12.)", async () => {
+  const { smvakAreaLines, parseSmvakTable } = await import("../src/sources.js");
+  assert.deepEqual(smvakAreaLines("Ke Studánce\nRydultowská", "Ke Studánce"), ["Ke Studánce", "Rydultowská"]);
+  assert.deepEqual(smvakAreaLines("Lutyně\nPoruba", "Ke Studánce"), [], "bez shody s ulicí nevíme, co to je");
+  assert.deepEqual(smvakAreaLines("Ke Studánce", "Ke Studánce"), []);
+  const html = `<table><tr><th>Číslo</th><th>Ulice</th><th>Dotčená oblast</th></tr><tr><td>12324</td><td><span>Ke Studánce</span></td><td><span>Ke Studánce\r\nRydultowská\r\n</span></td></tr></table>`;
+  const [row] = parseSmvakTable(html, "Číslo").rows;
+  assert.equal(row["Dotčená oblast"], "Ke Studánce Rydultowská");
+  assert.equal(row["Dotčená oblast#lines"], "Ke Studánce\nRydultowská");
+});
