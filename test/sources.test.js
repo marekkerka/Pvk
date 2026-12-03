@@ -564,13 +564,11 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.equal(seen.size, PROBES.length);
   assert.ok([...seen.values()].every((n) => n === 1));
   assert.equal(cleanSample("<p>a</p><script>x()</script><!-- c --><style>.a{}</style>"), "<p>a</p>");
-  const { cevakOutageMarkers } = await import("../src/probes.js");
-  const map = (pts) => `<div><script type="application/json" data-fragment="Map.data">\n{"data":[${pts.map((p) => JSON.stringify(p)).join(",")}]}\n</script></div>`;
-  const cevak = PROBES.find((p) => p.key === "cevak");
-  assert.ok(cevak.empty.test(cevakOutageMarkers(map([{ type: 3, id: 1 }, { type: 5, id: 2 }]))));
-  const hit = cevakOutageMarkers(map([{ type: 3, id: 1 }, { type: 6, id: 9, shortDescription: "Havárie vodovodu" }]));
-  assert.ok(!cevak.empty.test(hit) && /Havárie vodovodu/.test(hit));
-  assert.ok(!cevak.empty.test(cevakOutageMarkers("<p>jiná stránka</p>")), "změna stránky se uloží jako vzorek");
+  // Teplárna České Budějovice: položky jsou odkazy „?fid=…“ (průzkum 3. 12.)
+  const tcb = PROBES.find((p) => p.key === "tcb");
+  assert.ok(tcb.empty.test(tcb.pick("<h1>Omezení dodávek</h1><p>Důležité informace…</p>")));
+  assert.ok(!tcb.empty.test(tcb.pick('<a href="/omezeni-dodavek/?fid=144584513">Odstávka teplovodu</a>')));
+  assert.ok(PROBES.find((p) => p.key === "svak").empty.test("Aktuálně není hlášena žádná odstávka"));
 
   const { memoryD1 } = await import("./d1.js");
   const db = await memoryD1();
@@ -694,4 +692,26 @@ test("Vyškov: odkalování potrubí je problém s kvalitou, ne odstávka (kontr
   const [o] = parseVyskov(html, "2026-12-03T09:00");
   assert.equal(o.kind, "kvalita");
   assert.equal(o.obec, "Vyškov");
+});
+
+test("platforma ramjet (Energie AG Kolín, ČEVAK, VAK Beroun): havárie z dat mapy celého území", async () => {
+  const { parseRamjet } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("./fixtures/ramjet-kolin.html", import.meta.url), "utf8");
+  const r = parseRamjet(html, "2026-11-01T00:00", "energiekolin");
+  assert.deepEqual(r.map((o) => [o.place, o.start, o.endEst, o.kind]), [
+    ["Kolín", "2026-11-27T05:00", "2026-11-27T17:00", "porucha"], // „areál Prameniště“ není ulice
+    ["Hlavní · Kolín", "2026-11-25T09:00", "2026-11-25T15:00", "porucha"], // dvě stejné adresy v jednom bodu = jednou
+    ["Polepská · Kolín", "2026-11-10T12:00", "2026-11-10T20:00", "porucha"],
+    ["Antonína Dvořáka · Kolín", "2026-11-09T14:00", "2026-11-09T18:00", "porucha"],
+  ]);
+  const p = r.find((o) => o.streets[0] === "Polepská");
+  assert.deepEqual([p.provider, p.obec, p.lat, p.lon, p.relief], ["energiekolin", "Kolín", 50.0179901, 15.2071877, { nahradniZasobovani: true }]);
+  assert.doesNotMatch(JSON.stringify(r), /\+420|Vyřizuje|Telefon/, "bez kontaktů v popisu");
+  assert.equal(parseRamjet(html, "2026-12-03T12:00", "energiekolin").length, 0, "skončené se nezobrazí");
+  // ČEVAK: typ 7 = probíhající odstávka, 8 = plánovaná; objekty sítě (typ 3, 5…) ignorovat
+  const cevak = `<script data-fragment="Map.data">{"data":[{"type":3,"id":0,"lat":49,"lng":14.5,"shortDescription":"AKU ČSV"},{"type":8,"id":1,"lat":49.1,"lng":14.4,"shortDescription":"<p>Adresa: Tábor, Husova Od: 10. 12. 2026 8:00 Předpokládaná uzavírka vody cca od:10.12.2026 08:00 do:10.12.2026 14:00</p>"}]}</script>`;
+  const [c] = parseRamjet(cevak, "2026-12-03T12:00", "cevak");
+  assert.deepEqual([c.provider, c.kind, c.place, c.start, c.endEst], ["cevak", "planovana", "Husova · Tábor", "2026-12-10T08:00", "2026-12-10T14:00"]);
+  assert.throws(() => parseRamjet("<html></html>", "2026-12-03T12:00", "vakberoun"), /nenalezena data mapy/);
 });

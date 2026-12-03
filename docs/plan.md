@@ -32,9 +32,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
-- [ ] **Parser platformy „ramjet“ (ČEVAK + VAK Beroun + Energie AG Kolín)** – `Map.data` celého území na stránce obce, `type: 6` havárie (průzkum 3. 12. v zdroje.md); jeden zdroj na provozovatele
-- [ ] Do hlídání (`src/probes.js`): Teplárna České Budějovice, Šumavské VaK; dohledat endpoint mapy Slováckých VaK
-- [ ] ČEVAK – sonda `cevak` (data mapy celého území v každé stránce obce); až se objeví typ 6/7/8, napsat parser a přidat zdroj
+- [ ] Slovácké VaK – dohledat endpoint mapy havárií (`svkuh.cz/havarie-a-odstavky.htm`, data načítá skript); Teplárna ČB a Šumavské VaK v hlídání – parser podle první položky
 - [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) – prázdné (kontrola 3. 12.), hlídá `src/probes.js`, zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
 - [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.); zkusit úřední desky obcí (OFN open data) jako částečný zdroj
 - [ ] Teplo: Jihlavské kotelny (RSS, úroveň ulice) a Teplárna Otrokovice (jen termín a oblast – text má kontakty zaměstnanců); prázdné, ověřit později: Teplárna Liberec, SETEP, Energetika Třinec, TEPO Kladno; voda: VaK Bruntál, VAK Jablonné (průzkum 1. 12. v zdroje.md)
@@ -61,6 +59,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 3. 12. Zdroj: platforma „ramjet“ (Energie AG) – ČEVAK (jižní Čechy), VAK Beroun, Energie AG Kolín jedním parserem (`parseRamjet`); do hlídání Teplárna České Budějovice a Šumavské VaK, sonda ČEVAK zrušena
 - [x] 3. 12. Upozornění e-mailem spuštěna pro všechny (ADR 0027, 0028): Cloudflare Email Service, šifrovaný e-mail, tokeny jako hash, podepsané odkazy, kontrola MX, Turnstile, sloučení zpráv + strop 6/den, roční ověření zájmu; web i API nabízí jen e-mail (push a ntfy jen stávající odběry)
 - [x] 3. 12. E-mail: oprava double opt-in (potvrzení jen tokenem z e-mailu, odpověď bez id/tokenu a bez prozrazení odběru, limit potvrzovacích e-mailů), stránka `/soukromi`, Email Routing `postmaster@`/`abuse@`/`soukromi@` (ADR 0027)
 - [x] 3. 12. DNS pro e-mail: Email Sending zapnutý pro vypadlo.cz (DKIM + SPF na `cf-bounce`), kořen `v=spf1 -all`, DMARC `p=none` s hlášeními do Cloudflare DMARC Management

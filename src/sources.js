@@ -1980,6 +1980,68 @@ export async function loadMb(ctx = {}) {
   return locateByQuery(parseMb(await fetchText(MB_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.mb, 4, ctx.geo);
 }
 
+// ---------- voda: platforma „ramjet“ (Energie AG) – ČEVAK, VAK Beroun, Energie AG Kolín ----------
+// Každá stránka obce `…/qf/cs/ramjet/moje-obec/detail?localPartId=…` nese v <script data-fragment="Map.data">
+// body mapy CELÉHO území provozovatele (průzkum 3. 12.). Havárie/uzavírky = type 6, odstávky 7 (probíhající)
+// a 8 (plánované). Text: „Adresa: Kolín, Hlavní U č.p.447 Od: … Předpokládaná uzavírka vody cca
+// od:25.11.2026 09:00 do:25.11.2026 15:00 Náhradní zásobování …“. Jeden marker může nést víc adres.
+export const RAMJET = {
+  cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
+  vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
+  energiekolin: { provider: "energiekolin", company: "Energie AG Kolín", url: "https://www.energiekolin.cz/qf/cs/ramjet/moje-obec/detail?localPartId=402095" },
+};
+const RAMJET_KIND = { 6: "porucha", 7: "planovana", 8: "planovana" };
+
+export function parseRamjet(html, nowLocal, src) {
+  const cfg = RAMJET[src];
+  const m = String(html || "").match(/data-fragment="Map\.data">\s*(\{[\s\S]*?\})\s*<\/script>/);
+  if (!m) throw new Error(`${src}: nenalezena data mapy`);
+  const markers = (JSON.parse(m[1]).data || []).filter((x) => RAMJET_KIND[x.type]);
+  const d = (dd, mm, yyyy, hh = "00", mi = "00") => `${yyyy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}T${String(hh).padStart(2, "0")}:${mi}`;
+  const out = [];
+  const seen = new Set();
+  for (const mk of markers) {
+    const text = cellText(String(mk.shortDescription || "")).replace(/\s+/g, " ").trim();
+    for (const part of text.split(/(?=Adresa:)/).filter((x) => /^Adresa:/.test(x))) {
+      const adr = (/^Adresa:\s*(.*?)\s+(?:Od:|Vyřizuje:|Předpokládan)/.exec(part) || [])[1] || "";
+      const range = /od:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})\s*do:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})/i.exec(part);
+      const from = /Od:\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+(\d{1,2}):(\d{2})/.exec(part);
+      const start = range ? d(range[1], range[2], range[3], range[4], range[5]) : from ? d(from[1], from[2], from[3], from[4], from[5]) : null;
+      const end = range ? d(range[6], range[7], range[8], range[9], range[10]) : start ? `${start.slice(0, 10)}T23:59` : null;
+      if (!adr || !start || end <= nowLocal) continue;
+      // „Kolín, Hlavní U č.p.447“ -> obec Kolín, ulice Hlavní; „Kolín, areál Prameniště …“ -> jen obec
+      const [obec, ...rest] = adr.split(/\s*,\s*/);
+      const where = rest.join(", ").replace(/\s+(?:u|U)?\s*č\.\s*p\.?\s*\d+.*$/, "").trim();
+      const street = where && !/^(areál|lokalita|oblast|obec|část)\b/i.test(where) ? where : null;
+      const key = hashKey(`${src}|${adr}|${start}`);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const note = part.replace(/^Adresa:.*?(?=Předpokládan|Náhradní|$)/, "").replace(/Vyřizuje:.*?(?=Předpokládan|Náhradní|$)/, "");
+      out.push(
+        smallWater({
+          uid: `${src}:${key}`,
+          provider: cfg.provider,
+          src,
+          kind: RAMJET_KIND[mk.type],
+          place: [street, obec].filter(Boolean).join(" · "),
+          obec: obec.trim(),
+          streets: street ? [street] : [],
+          start,
+          endEst: end,
+          lat: typeof mk.lat === "number" ? mk.lat : null,
+          lon: typeof mk.lng === "number" ? mk.lng : null,
+          relief: /náhradní zásobování/i.test(part) && !/náhradní zásobování (?:nebude|není)/i.test(part) ? { nahradniZasobovani: true } : null,
+          description: noContacts(note).slice(0, 400) || null,
+          company: cfg.company,
+          sourceUrl: cfg.url,
+        }),
+      );
+    }
+  }
+  return out;
+}
+const ramjetLoader = (src) => async () => parseRamjet(await fetchText(RAMJET[src].url, { timeoutMs: 20000, accept: "text/html" }), pragueLocalNow(), src);
+
 // ---------- elektřina: ČEZ Distribuce (src/cez.js, ADR 0012) ----------
 
 export async function loadCez(ctx = {}) {
@@ -2020,6 +2082,10 @@ export const SOURCES = [
   { key: "spvs", name: "Šumperská provozní vodohospodářská", nameEn: "Šumperk water company (ŠPVS)", utility: "voda", providers: ["spvs"], every: 10, offset: 4, load: loadSpvs, url: SPVS_WEB },
   { key: "km", name: "Vodovody a kanalizace Kroměříž", nameEn: "Kroměříž water company", utility: "voda", providers: ["vakkm"], every: 10, offset: 8, load: loadKm, url: KM_URL },
   { key: "mb", name: "Vodovody a kanalizace Mladá Boleslav", nameEn: "Mladá Boleslav water company", utility: "voda", providers: ["vakmb"], every: 10, offset: 0, load: loadMb, url: MB_URL },
+  // platforma „ramjet“ (Energie AG): data celého území na jedné stránce (průzkum 3. 12.)
+  { key: "cevak", name: "ČEVAK (jižní Čechy)", nameEn: "ČEVAK (South Bohemia water)", utility: "voda", providers: ["cevak"], every: 20, offset: 10, load: ramjetLoader("cevak"), url: "https://www.cevak.cz/" },
+  { key: "vakberoun", name: "VAK Beroun", nameEn: "Beroun water company", utility: "voda", providers: ["vakberoun"], every: 20, offset: 18, load: ramjetLoader("vakberoun"), url: "https://www.vakberoun.cz/" },
+  { key: "energiekolin", name: "Energie AG Kolín (voda)", nameEn: "Energie AG Kolín (water)", utility: "voda", providers: ["energiekolin"], every: 30, offset: 8, load: ramjetLoader("energiekolin"), url: "https://www.energiekolin.cz/" },
   { key: "cez", name: "ČEZ Distribuce (elektřina)", nameEn: "ČEZ Distribuce (power)", utility: "elektrina", providers: ["cezd"], every: 2, offset: 0, load: loadCez, url: CEZ_PLANNED_WEB },
   { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
