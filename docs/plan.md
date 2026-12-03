@@ -44,6 +44,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 
 ### Upozornění e-mailem ([ADR 0027](adr/0027-email-upozorneni.md) – návrh, čeká na ke-schvaleni #2)
+- [ ] DMARC: ~17. 12. zkontrolovat hlášení (Email → DMARC Management) a přepnout `_dmarc` na `p=quarantine`, pak `p=reject` (ADR 0027 „Stav DNS“)
 - [ ] Hned (i pro dnešní kód): odpověď `/api/subscribe` neprozradí existující odběr (`alreadyActive`), limit potvrzovacích e-mailů na adresu (proti zahlcení schránky)
 - [ ] Po rozhodnutí: migrace (šifrovaný e-mail + slepý index, tokeny jako hash), HMAC odkazy, Turnstile, kontrola MX, fronta `odchozi`, sloučení zpráv a strop, `/soukromi`, formulář, DNS (SPF/DKIM/DMARC), test doručitelnosti, beta pro vlastníka
 
@@ -60,6 +61,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 3. 12. DNS pro e-mail: Email Sending zapnutý pro vypadlo.cz (DKIM + SPF na `cf-bounce`), kořen `v=spf1 -all`, DMARC `p=none` s hlášeními do Cloudflare DMARC Management
 - [x] 3. 12. KHP dvakrát (khp.cz i mapa Veolie): `mergeDuplicates` skryje kopii z khp.cz (stejný konec, stejný začátek nebo jen den, do 3 km), stávající záznam v D1 se neoznačí jako zrušený (`keepUids`); KHP ulice bez „pro čp. …“
 - [x] 3. 12. Kontrola produkce: Vyškov – výměna vodoměrů se ukazovala jako odstávka vody na celý prosinec a popis měl telefon a e-mail pracovnice (ADR 0003) → parser ji vynechá, `noContacts` čistí popis, záznam z D1 smazán; úřední desky ČEZ – slepený řádek katastru jako obec („kat. území Růžďka … 5545Vsetín“) → `townName` i pro už uložená oznámení, chybný záznam smazán
 - [x] 2. 12. VaK Bruntál zapojen podle první položky z hlídání (tabulka přehledu odstávek)

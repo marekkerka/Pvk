@@ -83,8 +83,7 @@ neověřené odběry se mažou po 48 h a k tomu limit 5 pokusů/min/IP (`SUBSCRI
 ### Doručitelnost (nepadat do spamu)
 - DNS: SPF a DKIM podle Email Service (`cf-bounce`, zarovnaná doména `vypadlo.cz`). DMARC nejdřív
   `p=none` s hlášeními `rua` (DMARC Management v Cloudflare je zdarma). Po 2–4 týdnech čistých hlášení
-  `p=quarantine` a pak `p=reject`. **Hned teď, ještě před odesíláním:** proti podvrhům doplnit
-  na kořen `v=spf1 -all` a DMARC `p=reject`, později upravit (doména dnes nic neposílá).
+  `p=quarantine` a pak `p=reject`. Stav viz „Stav DNS“ níže.
 - Odesílatel `upozorneni@vypadlo.cz`, `Reply-To` na skutečnou schránku přes Email Routing
   (přesměrování k vlastníkovi). Ne `no-reply`. Přijímat poštu na `postmaster@` a `abuse@`.
 - Každý e-mail má text i HTML, jasný předmět bez emoji a velkých písmen, adresu a důvod v prvním řádku,
@@ -127,9 +126,25 @@ neověřené odběry se mažou po 48 h a k tomu limit 5 pokusů/min/IP (`SUBSCRI
 - Zvýšená odpovědnost: e-mail + adresa bydliště jsou osobní údaje. Do ADR 0003 doplnit, že pravidla
   pro údaje odběratelů jsou v tomto ADR.
 
+## Stav DNS (nastaveno 3. 12. 2026 přes dashboard Cloudflare)
+
+| Záznam | Hodnota | Účel |
+|---|---|---|
+| `vypadlo.cz` TXT | `v=spf1 -all` | kořen domény sám nic neposílá – podvrhy s obálkou @vypadlo.cz neprojdou SPF |
+| `cf-bounce.vypadlo.cz` MX ×3 + TXT | `route1–3.mx.cloudflare.net`, `v=spf1 include:_spf.mx.cloudflare.net ~all` | obálka (Return-Path) a odrazy Email Sending – SPF zarovnané s `vypadlo.cz` (relaxed) |
+| `cf-bounce._domainkey.vypadlo.cz` TXT | DKIM klíč RSA 2048 | podpis `d=vypadlo.cz` (zarovnaný) |
+| `_dmarc.vypadlo.cz` TXT | `v=DMARC1; p=none; rua=mailto:…@dmarc-reports.cloudflare.net; fo=1` | **fáze 1: jen sledování**, hlášení v Cloudflare (Email → DMARC Management) |
+
+Email Sending je pro `vypadlo.cz` zapnutý (free plán – posílá jen na ověřené adresy účtu, k testování stačí).
+Email Routing (`postmaster@`, `abuse@`, Reply-To) zatím ne – čeká na volbu cílové schránky (ke-schvaleni #2c).
+
+**Postup DMARC:** `p=none` od 3. 12. → po 2 týdnech čistých hlášení (žádný neznámý odesílatel, naše pošta
+`pass`) `p=quarantine; pct=100` (~17. 12.) → po dalších 2–4 týdnech `p=reject`. Před zpřísněním zkontrolovat
+hlášení v DMARC Management.
+
 ## Plán zavedení
 
-1. **Hned, bez nákladů:** DNS proti podvrhům (`v=spf1 -all`, DMARC `p=reject`, `rua` do Cloudflare);
+1. **Hned, bez nákladů:** ~~DNS (SPF, DKIM, DMARC `p=none` + `rua`)~~ hotovo 3. 12.;
    oprava úniku `alreadyActive` a zahlcení schránky (týká se i dnešního kódu).
 2. **Rozhodnutí vlastníka** (ke-schvaleni #2): poskytovatel (doporučeno Workers Paid + Email Service),
    kdo je správce na `/soukromi` (jméno/kontakt), schránka pro `Reply-To`.
@@ -137,7 +152,7 @@ neověřené odběry se mažou po 48 h a k tomu limit 5 pokusů/min/IP (`SUBSCRI
    fronta `odchozi`, sloučení zpráv, denní strop, zpracování `E_RECIPIENT_SUPPRESSED`. Testy: šifrování
    tam a zpět, neprozrazení existence odběru, limity, odhlášení jedním klikem (POST bez souboru cookie),
    CR/LF, odpověď při vyčerpaném stropu.
-4. **DNS a poskytovatel:** onboarding domény v Email Service, SPF/DKIM, DMARC `p=none` + `rua`,
+4. **DNS a poskytovatel:** ~~onboarding domény v Email Service, SPF/DKIM, DMARC `p=none` + `rua`~~ (3. 12.),
    Email Routing pro `Reply-To`, `postmaster@`, `abuse@`.
 5. **Web:** `/soukromi`, formulář na kartě adresy (e-mail + Turnstile + souhlas), stránky potvrzení,
    odhlášení a správy, šablony e-mailů cs/en.
