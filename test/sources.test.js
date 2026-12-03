@@ -769,3 +769,11 @@ test("geokódování: stejnojmenná obec mimo oblast provozovatele se nevezme (L
   globalThis.fetch = async () => Response.json({ candidates: [cand("Lhota", 49.9, 16.2)] });
   assert.equal(await geocodeNear("Lhota", near, 40), null, "nic v okruhu = bez polohy, ne špatná poloha");
 });
+
+test("Přerov: krátká zpráva bez podpisu pracovníka (ADR 0003, kontrola 1. 12.)", async () => {
+  const { stripSignature } = await import("../src/sources.js");
+  assert.equal(stripSignature("Dne 4.12.2026 bude přerušena dodávka vody. Děkujeme za pochopení. Ing. Jan Novák, vedoucí provozu"), "Dne 4.12.2026 bude přerušena dodávka vody. Děkujeme za pochopení.");
+  assert.equal(stripSignature("Oprava potrubí. S pozdravem Petr Malý"), "Oprava potrubí.");
+  assert.equal(stripSignature("Výměna šoupěte. Karel Dvořák, vedoucí střediska"), "Výměna šoupěte.");
+  assert.equal(stripSignature("Přerušena dodávka v ulici Komenského a Palackého."), "Přerušena dodávka v ulici Komenského a Palackého.", "ulice nejsou podpis");
+});

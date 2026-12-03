@@ -1246,6 +1246,17 @@ export function timesFromText(text) {
   };
 }
 
+/**
+ * Text bez podpisu pracovníka na konci krátké zprávy („… Děkujeme. Ing. Jan Novák, vedoucí provozu“,
+ * „S pozdravem …“) – jména pracovníků neukládáme (ADR 0003, kontrola 1. 12.).
+ */
+export const stripSignature = (t) =>
+  String(t || "")
+    .replace(/\s*(?:S\s+pozdravem|S\s+úctou)\b.*$/is, "")
+    .replace(/\s*\b(?:Ing|Bc|Mgr|MUDr|JUDr|RNDr|PhDr)\.\s*(?:et\s+\p{L}+\.\s*)?\p{Lu}\p{Ll}+\s+\p{Lu}\p{Ll}+.*$/su, "")
+    .replace(/\s*\b\p{Lu}\p{Ll}+\s+\p{Lu}\p{Ll}+,?\s+(?:vedoucí|ředitel(?:ka)?|mistr|dispečer(?:ka)?)(?=[\s,.]|$).*$/su, "")
+    .trim();
+
 /** Text bez telefonů a e-mailů (i „jmeno [at] firma.cz“) – kontakty pracovníků neukládáme (ADR 0003). */
 export const noContacts = (t) =>
   String(t || "")
@@ -1511,7 +1522,7 @@ export function parsePrerov(html, nowLocal) {
     const textP = ps.find((p) => /oznamují|bude přerušena|přerušena dodávka|dojde/i.test(p));
     if (!titleP || !textP) continue;
     const title = cellText(titleP);
-    const text = cellText(textP).replace(/\s*Podrobnější informace[^.]*\.?/i, "").replace(/\d{3}\s?\d{3}\s?\d{3}/g, "").trim();
+    const text = stripSignature(cellText(textP).replace(/\s*Podrobnější informace[^.]*\.?/i, "").replace(/\d{3}\s?\d{3}\s?\d{3}/g, "")).trim();
     if (/nedojde\s+k\s+přerušení/i.test(text)) continue; // oprava bez omezení dodávky
     const tm = timesFromText(text.replace(/^.*?(?=dne\s+\d|\d{1,2}\.\s?\d{1,2}\.+\s?\d{4})/i, ""));
     if (!tm || tm.end <= nowLocal) continue;
