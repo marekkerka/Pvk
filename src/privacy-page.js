@@ -23,6 +23,8 @@ const TEXT = {
       ["Upozornění e-mailem", `<p>Pokud se přihlásíte k upozorněním e-mailem, uložíme <strong>e-mail</strong>, <strong>hlídané místo</strong> a <strong>čas potvrzení</strong>. Odběr začne platit, až kliknete na odkaz v potvrzovacím e-mailu – tím ověříme, že schránka patří vám. Právní základ: souhlas (čl. 6 odst. 1 písm. a GDPR).</p>
 <ul>
 <li>Neověřené přihlášení mažeme do 48 hodin.</li>
+<li>Jednou ročně se zeptáme, jestli upozornění dál chcete; bez odpovědi do 30 dnů odběr smažeme.</li>
+<li>Nejvýš 6 e-mailů denně na jednu adresu – víc změn najednou pošleme v jednom e-mailu.</li>
 <li>Každý e-mail obsahuje odkaz na odhlášení; po odhlášení údaje hned smažeme. Smažeme je i tehdy, když e-mail trvale nejde doručit nebo když zprávu označíte jako spam.</li>
 <li>E-mail používáme jen k upozorněním na výpadky na hlídaném místě – žádný marketing, nikomu ho nepředáváme.</li>
 </ul>`],
@@ -49,6 +51,8 @@ const TEXT = {
       ["E-mail alerts", `<p>If you sign up for e-mail alerts we store your <strong>e-mail</strong>, the <strong>watched place</strong> and the <strong>time of confirmation</strong>. The subscription starts only after you click the link in the confirmation e-mail – this verifies the mailbox is yours. Legal basis: consent (Art. 6(1)(a) GDPR).</p>
 <ul>
 <li>Unconfirmed sign-ups are deleted within 48 hours.</li>
+<li>Once a year we ask whether you still want the alerts; without a reply within 30 days we delete the subscription.</li>
+<li>At most 6 e-mails a day per address – several changes at once arrive in one e-mail.</li>
 <li>Every e-mail has an unsubscribe link; after unsubscribing we delete the data immediately. We also delete it when the address permanently bounces or you mark a message as spam.</li>
 <li>We use the e-mail only for outage alerts for the watched place – no marketing, never shared.</li>
 </ul>`],

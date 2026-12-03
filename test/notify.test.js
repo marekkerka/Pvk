@@ -349,3 +349,27 @@ test("odstávka ČEZ z úřední desky a pak z bezstavy.cz = jedno upozornění 
   const legacy = { ...s1, util: { "cez:110061132665:569810": s1.util["cezd:110061132665"] } };
   assert.deepEqual(diffStates(sub, legacy, s2, now), []);
 });
+
+test("e-mail: víc změn v jednom běhu = jeden e-mail, denní strop e-mailů na odběr", async () => {
+  const { runNotifications, MAIL_DAY_CAP, mergeForEmail } = await import("../src/notify.js");
+  const { memoryStore } = await import("../src/store.js");
+  const mailSub = { ...sub, id: "m1", channel: "email", email: "a@example.cz", origin: "https://vypadlo.cz", confirmed: true };
+  const store = memoryStore([mailSub]);
+  const sent = [];
+  const env = { MAIL_FROM: "vypadlo.cz <upozorneni@vypadlo.cz>", EMAIL: { send: async (m) => (sent.push(m), { messageId: "x" }) } };
+  const mk = (evs, cisterny = []) => ({ ...data(evs, cisterny), sources: { events: { ok: true }, havarie: { ok: true, tankersComplete: true } } });
+  await runNotifications(env, mk([]), console.log, store); // výchozí stav
+  // začne výpadek a zároveň přijede cisterna -> jedna zpráva
+  await runNotifications(env, mk([ev()], [tanker()]), console.log, store);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /Cisterna/);
+  assert.equal(store._states.m1.mail.n, 1);
+  // vyčerpaný strop: další změna se nepošle, stav se posune
+  store._states.m1.mail.n = MAIL_DAY_CAP;
+  const r = await runNotifications(env, mk([]), console.log, store);
+  assert.equal(sent.length, 1);
+  assert.equal(r.capped, 1);
+  assert.equal(store._states.m1.events?.length || 0, 0);
+  // jedna zpráva zůstane beze změny
+  assert.equal(mergeForEmail([{ title: "A", message: "x" }]).length, 1);
+});

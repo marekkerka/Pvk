@@ -300,6 +300,29 @@ export async function handleConfirm(request, env, url) {
   );
 }
 
+/** Roční ověření zájmu: GET stránka odešle POST sama (jako potvrzení), POST prodlouží odběr o rok. */
+export async function handleReconfirm(request, env, url) {
+  const { reconfirmSig } = await import("./reconfirm.js");
+  const id = url.searchParams.get("id") || "";
+  const sig = url.searchParams.get("sig") || "";
+  const store = storeFor(env);
+  const sub = store ? await store.getSub(id) : null;
+  const ok = sub && env.UNSUB_KEY && sameString(sig, await reconfirmSig(env, id));
+  if (!ok) return page("Odkaz neplatí", "<p>Odběr už neexistuje – přihlaste se prosím znovu na mapě.</p>", 404);
+  if (request.method !== "POST") {
+    return page(
+      "Posílat upozornění dál",
+      `<dl class="msg-facts"><dt>Adresa</dt><dd>${esc(sub.nazev)}</dd></dl>
+       <form method="post" class="msg-actions" id="confirm-form"><button type="submit" class="btn">Ano, posílejte dál</button></form>
+       <script>document.getElementById("confirm-form").querySelector("button").textContent = "Potvrzuji…";document.getElementById("confirm-form").submit();</script>`,
+    );
+  }
+  sub.reconfirmedAt = new Date().toISOString();
+  delete sub.reconfirmAskedAt;
+  await store.saveSub(sub);
+  return page("Díky, upozornění budou chodit dál", `<p>Pro <strong>${esc(sub.nazev)}</strong> vám dál budeme psát. Znovu se zeptáme za rok.</p>`);
+}
+
 /** GET zobrazí tlačítko, POST odhlásí (POST podporuje i one-click odhlášení v poštovních klientech). */
 export async function handleUnsubscribe(request, env, url) {
   const id = url.searchParams.get("id") || "";

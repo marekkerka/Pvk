@@ -122,9 +122,26 @@ export function confirmEmail({ nazev, confirmUrl }) {
   };
 }
 
+/** Roční ověření zájmu (src/reconfirm.js). */
+export function reconfirmEmail({ nazev, url, unsubscribeUrl }) {
+  const name = String(nazev || "").replace(/, Praha$/, "");
+  return {
+    subject: `Chcete dál dostávat upozornění pro ${name}?`,
+    ...layout({
+      heading: "Chcete dál dostávat upozornění?",
+      paragraphs: [
+        `Už rok vám posíláme upozornění na výpadky vody, elektřiny a tepla pro adresu ${name}. Jednou ročně se ptáme, jestli o ně pořád stojíte.`,
+        "Pokud ano, klikněte na tlačítko. Když do 30 dnů nekliknete, odběr i váš e-mail smažeme – nic dalšího už nepřijde.",
+      ],
+      button: { label: "Ano, posílejte dál", url },
+      footer: `${esc(FOOT_BASE)}<br><a href="${esc(unsubscribeUrl)}" style="color:#667085">Odhlásit hned</a> · <a href="https://vypadlo.cz/soukromi" style="color:#667085">ochrana údajů</a>`,
+    }),
+  };
+}
+
 export function alertEmail({ msg, unsubscribeUrl, siteUrl }) {
   const subject = msg.title.replace(/^[^\p{L}\d]+/u, "").trim();
-  const paragraphs = [msg.message];
+  const paragraphs = String(msg.message || "").split(/\n\n+/);
   const button = msg.lat
     ? { label: "Navigovat k cisterně", url: `https://www.google.com/maps/dir/?api=1&destination=${msg.lat},${msg.lon}&travelmode=walking` }
     : { label: "Otevřít mapu", url: siteUrl };

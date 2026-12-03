@@ -45,7 +45,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ### Upozornění e-mailem ([ADR 0027](adr/0027-email-upozorneni.md) – návrh, čeká na ke-schvaleni #2)
 - [ ] DMARC: ~17. 12. zkontrolovat hlášení (Email → DMARC Management) a přepnout `_dmarc` na `p=quarantine`, pak `p=reject` (ADR 0027 „Stav DNS“)
-- [ ] Po rozhodnutí: migrace (šifrovaný e-mail + slepý index, tokeny jako hash), HMAC odkazy, Turnstile, kontrola MX, fronta `odchozi`, sloučení zpráv a strop, `/soukromi`, formulář, DNS (SPF/DKIM/DMARC), test doručitelnosti, beta pro vlastníka
 
 ### Provoz
 - [ ] Z kontroly 3. 12.: ČEZ `api.bezstavy.cz` občas vrací 429 (2 z 13 dotazů v jednom běhu) – zvážit řidší dotazy na obce; při změně PVK se přepíše `last_seen` všech ~40 otevřených havárií (`history.js`, ~42 řádků na změnu – v limitu, ale zbytečné); úvod týdenního přehledu z AI „byly evidovány 236 výpadků“ (má být „bylo evidováno“) – kontrola gramatiky čísel
@@ -60,6 +59,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 3. 12. Upozornění e-mailem spuštěna pro všechny (ADR 0027, 0028): Cloudflare Email Service, šifrovaný e-mail, tokeny jako hash, podepsané odkazy, kontrola MX, Turnstile, sloučení zpráv + strop 6/den, roční ověření zájmu; web i API nabízí jen e-mail (push a ntfy jen stávající odběry)
 - [x] 3. 12. E-mail: oprava double opt-in (potvrzení jen tokenem z e-mailu, odpověď bez id/tokenu a bez prozrazení odběru, limit potvrzovacích e-mailů), stránka `/soukromi`, Email Routing `postmaster@`/`abuse@`/`soukromi@` (ADR 0027)
 - [x] 3. 12. DNS pro e-mail: Email Sending zapnutý pro vypadlo.cz (DKIM + SPF na `cf-bounce`), kořen `v=spf1 -all`, DMARC `p=none` s hlášeními do Cloudflare DMARC Management
 - [x] 3. 12. KHP dvakrát (khp.cz i mapa Veolie): `mergeDuplicates` skryje kopii z khp.cz (stejný konec, stejný začátek nebo jen den, do 3 km), stávající záznam v D1 se neoznačí jako zrušený (`keepUids`); KHP ulice bez „pro čp. …“

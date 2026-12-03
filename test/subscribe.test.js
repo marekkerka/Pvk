@@ -217,3 +217,43 @@ test("Turnstile: bez platného tokenu se potvrzovací e-mail nepošle", async (t
   assert.equal(r3.status, 200);
   assert.equal(ctx.sent.length, 1);
 });
+
+test("roční ověření zájmu: dotaz po roce, kliknutí prodlouží, bez odezvy do 30 dnů smazat", async (t) => {
+  const ctx = await setup(t, KEYS);
+  if (!ctx) return;
+  const { runReconfirm, reconfirmLink } = await import("../src/reconfirm.js");
+  const { handleReconfirm } = await import("../src/subscribe.js");
+  const { d1Store } = await import("../src/store.js");
+  const store = d1Store(ctx.db);
+  await ctx.post(place("Dlouhá 1, Praha"));
+  const link = ctx.confirmLink(ctx.sent[0]);
+  await handleConfirm(new Request(link, { method: "POST" }), ctx.env, link);
+  const id = link.searchParams.get("id");
+  const DAY = 864e5;
+  const t0 = Date.now();
+  // za půl roku nic
+  assert.deepEqual(await runReconfirm(ctx.env, store, t0 + 180 * DAY), { asked: 0, removed: 0 });
+  const before = ctx.sent.length;
+  // po roce dotaz
+  assert.deepEqual(await runReconfirm(ctx.env, store, t0 + 366 * DAY), { asked: 1, removed: 0 });
+  assert.equal(ctx.sent.length, before + 1);
+  assert.match(ctx.sent.at(-1).subject, /Chcete dál/);
+  assert.deepEqual(ctx.sent.at(-1).to, ["obet@example.cz"]);
+  // druhý běh se neptá znovu
+  assert.deepEqual(await runReconfirm(ctx.env, store, t0 + 367 * DAY), { asked: 0, removed: 0 });
+  // kliknutí (POST) prodlouží; padělaný podpis ne
+  const sub = await store.getSub(id);
+  const u = new URL(await reconfirmLink(ctx.env, sub));
+  const bad = new URL(u);
+  bad.searchParams.set("sig", "x");
+  assert.equal((await handleReconfirm(new Request(bad, { method: "POST" }), ctx.env, bad)).status, 404);
+  await handleReconfirm(new Request(u, { method: "POST" }), ctx.env, u);
+  const after = await store.getSub(id);
+  assert.ok(after.reconfirmedAt);
+  assert.equal(after.reconfirmAskedAt, undefined);
+  // bez odezvy: nový dotaz za další rok, po 30 dnech smazat
+  const t1 = Date.parse(after.reconfirmedAt);
+  await runReconfirm(ctx.env, store, t1 + 366 * DAY);
+  assert.deepEqual(await runReconfirm(ctx.env, store, t1 + 397 * DAY), { asked: 0, removed: 1 });
+  assert.equal(await store.getSub(id), null);
+});

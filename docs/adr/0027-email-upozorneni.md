@@ -177,8 +177,13 @@ hlášení v DMARC Management.
 - **Šablona e-mailu:** tabulkové rozložení (Gmail/Outlook necentrují `margin: auto`), nadpis bez emoji
   a bez „vypadlo.cz – “, „vypadlo.cz“ v textu s neviditelným znakem (Gmail z něj nedělá odkaz).
 
-Zbývá: fronta `odchozi` a sloučení zpráv / denní strop na odběr, roční ověření zájmu; pak smazat
-`EMAIL_ALLOW` (spuštění pro všechny) a upravit ADR 0015.
+- **Rozesílka (3. 12.):** samostatná fronta `odchozi` není potřeba – `runNotifications` už odkládá odběry,
+  na které nezbyde rozpočet, a opakuje chyby (`MAX_RETRY`). Doplněno: víc změn jednoho e-mailového odběru
+  v jednom běhu = jeden e-mail (`mergeForEmail`), strop `MAIL_DAY_CAP` = 6 e-mailů/odběr/den (nad strop
+  se zprávy zahodí a stav posune, `capped` v logu cronu).
+- **Roční ověření zájmu (3. 12.):** `src/reconfirm.js` v AI cronu jednou za hodinu: po 365 dnech od
+  potvrzení/posledního ověření e-mail „Chcete dál…?“ s podepsaným odkazem (`/api/reconfirm?id&sig`, jedno
+  kliknutí jako u potvrzení), bez odezvy do 30 dnů odběr smazat. Nejvýš 5 dotazů za běh.
 
 ## Plán zavedení
 

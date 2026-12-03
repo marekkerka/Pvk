@@ -678,6 +678,27 @@ export async function sendNtfy(sub, msg) {
 /** Kolik zpráv smí odběr čekat na další pokus, než je zahodíme (push služba trvale odmítá). */
 export const MAX_RETRY = 3;
 
+/** Nejvýš e-mailů na jeden odběr za den (Praha) – víc se zahodí, stav se posune (ADR 0027). */
+export const MAIL_DAY_CAP = 6;
+
+/** Víc změn jednoho odběru v jednom běhu = jeden e-mail (předmět podle první, v textu všechny). */
+export function mergeForEmail(msgs) {
+  if (msgs.length < 2) return msgs;
+  const clean = (t) => String(t || "").replace(/^[^\p{L}\d]+/u, "").trim();
+  const withPlace = msgs.find((m) => m.lat);
+  return [
+    {
+      title: msgs[0].title,
+      message: msgs.map((m) => `${clean(m.title)}: ${m.message}`).join("\n\n"),
+      tags: msgs[0].tags,
+      priority: Math.max(...msgs.map((m) => m.priority || 3)),
+      ...(withPlace ? { lat: withPlace.lat, lon: withPlace.lon } : {}),
+    },
+  ];
+}
+
+const pragueDay = (now = new Date()) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(now);
+
 /**
  * Jeden běh cronu: spočítá stavy všech odběrů a pošle změny.
  * budget = kolik požadavků ven smíme v tomto běhu na rozesílání použít (free plán: 50 na běh
@@ -698,6 +719,7 @@ export async function runNotifications(env, data, log = console.log, store = sto
   let gone = 0;
   let failedSends = 0;
   let deferred = 0;
+  let capped = 0;
   const changed = {};
   const active = new Set();
   for (const sub of subs) {
@@ -715,7 +737,19 @@ export async function runNotifications(env, data, log = console.log, store = sto
     // neúplný seznam cisteren (nenačtený detail nebo poloha) – cisterny necháme podle minula
     if (data.sources.havarie.tankersComplete === false) cur.tankers = prev.tankers || [];
     carryOver(prev, cur, failed);
-    const msgs = diffStates(sub, prev, cur);
+    let msgs = diffStates(sub, prev, cur);
+    if (sub.channel === "email" && msgs.length) {
+      msgs = mergeForEmail(msgs);
+      // denní strop e-mailů na odběr: nad strop zprávy zahodit (stav se posune), počítadlo ve stavu
+      const day = pragueDay();
+      const used = prev.mail?.d === day ? prev.mail.n : 0;
+      if (used >= MAIL_DAY_CAP) {
+        capped++;
+        changed[sub.id] = { ...cur, mail: prev.mail };
+        continue;
+      }
+      cur.mail = { d: day, n: used + 1 };
+    } else if (prev.mail) cur.mail = prev.mail;
     // na všechny zprávy odběru už nezbývá rozpočet -> příště (první odběr v běhu pošle aspoň část)
     if (msgs.length > budget && (sent || failedSends || budget <= 0)) {
       deferred++;
@@ -757,5 +791,5 @@ export async function runNotifications(env, data, log = console.log, store = sto
   // stavy smazaných a nepotvrzených odběrů
   const stale = Object.keys(states).filter((id) => !active.has(id));
   await store.saveStates(changed, stale);
-  return { subs: subs.length, sent, gone, failed: failedSends || undefined, deferred: deferred || undefined, wrote: Object.keys(changed).length + stale.length };
+  return { subs: subs.length, sent, gone, failed: failedSends || undefined, deferred: deferred || undefined, capped: capped || undefined, wrote: Object.keys(changed).length + stale.length };
 }

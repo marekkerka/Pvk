@@ -12,7 +12,8 @@ import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
 import { suggestAddresses, resolveSuggestion } from "./ruian.js";
 import { runNotifications, who } from "./notify.js";
-import { handleSubscribe, handleConfirm, handleUnsubscribe, handleTestPush, pushEnabled } from "./subscribe.js";
+import { handleSubscribe, handleConfirm, handleUnsubscribe, handleReconfirm, handleTestPush, pushEnabled } from "./subscribe.js";
+import { runReconfirm } from "./reconfirm.js";
 import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
@@ -302,6 +303,7 @@ async function route(request, env, ctx) {
   if (path === "/api/confirm") return handleConfirm(request, env, url);
   if (path === "/api/test-push") return handleTestPush(request, env, url);
   if (path === "/api/unsubscribe") return handleUnsubscribe(request, env, url);
+  if (path === "/api/reconfirm") return handleReconfirm(request, env, url);
 
   if (path === "/api/health") {
     const data = await getData();
@@ -751,6 +753,8 @@ export default {
       if (probe) r.probe = await runProbe(env, probe, { now: when }).catch((err) => ({ key: probe.key, error: String(err.message || err).slice(0, 120) }));
       // ladicí data (poznámky z desek, vzorky zdrojů) po 14 dnech pryč – jednou denně
       if (when.getUTCHours() === 3 && when.getUTCMinutes() < 10) r.prune = await pruneDebugData(env.DB, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
+      // roční ověření zájmu o e-mailová upozornění (ADR 0027) – jednou za hodinu
+      if (when.getUTCMinutes() < 10) r.reconfirm = await runReconfirm(env, storeFor(env), when.getTime()).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       console.log("ai-cron", JSON.stringify(r));
       return;
     }
