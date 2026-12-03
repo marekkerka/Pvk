@@ -25,7 +25,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] SmVaK „Šenov, Václavovice …“ → má být obec Šenov – Václavovice; uložit vzorek, až se objeví (kontrola 30. 11.); místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
-- [ ] Teplárna ČB a Šumavské VaK v hlídání – parser podle první položky
+- [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
 - [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) – prázdné (kontrola 3. 12.), hlídá `src/probes.js`, zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
 - [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.). Od 3. 12. úřední desky ukládají oznámení o plynu jen jako vzorek
   (`desky.kind = 'plyn'`, text v `note`, bez osobních údajů); až jich bude pár, napsat parser a pustit na web

@@ -25,6 +25,8 @@ export const PROBES = [
   // Šumavské VaK (Klatovsko): rámeček „Havárie a odstávky“ na úvodní stránce, dnes „Aktuálně není hlášena
   // žádná odstávka“ (stránka /planovane-odstavky/ tu větu nemá)
   { key: "svak", name: "Šumavské vodovody a kanalizace", url: "https://www.svak.cz/", empty: /není hlášena žádná odstávka/i },
+  // Teplárna Písek: ručně psaný text, 3. 12. „Aktuálně neprobíhá žádná odstávka.“ (starší položky jsou v HTML zakomentované)
+  { key: "tpi", name: "Teplárna Písek", url: "https://www.tpi.cz/odstavky.php", empty: /neprobíhá žádná odstávka/i },
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
 

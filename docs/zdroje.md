@@ -179,6 +179,7 @@ stavu, chyba zdroje nechá minulá data (výpadky „neskončí“). RÚIAN se v
 | Teplárna České Budějovice | České Budějovice ~95 tis. | `teplarna-cb.cz/omezeni-dodavek/` (položky `?fid=…`), dnes prázdné; WordPress REST odstávky nenese | ⏳ v hlídání (`tcb`), parser podle první položky |
 | Šumavské VaK (Klatovy) | Klatovsko | rámeček na `svak.cz/` – „Aktuálně není hlášena žádná odstávka“ | ⏳ v hlídání (`svak`) |
 | **THHK – Tepelné hospodářství Hradec Králové** – ✅ zapojeno 3. 12. | Hradec Králové (rozvody tepla) | `thhk.cz/Odstavky.html` – karty s datem a větou o přerušení (ulice nebo č. p., „tepla i teplé vody“ / „teplé vody“); robots nic nezakazuje; EOP v HK nic nehlásí, nepřekrývá se | S |
+| Teplárna Písek | Písek | `tpi.cz/odstavky.php` – ručně psaný text (č. p. po ulicích), 3. 12. „Aktuálně neprobíhá žádná odstávka“ | ⏳ v hlídání (`tpi`), parser podle první položky |
 | Jihlavské kotelny | Jihlava | RSS `odstavky?action=atom` funguje, ale odstávky jen pár za rok (poslední 6. 8. 2026), adresy v PDF | nízký užitek – odloženo |
 | Teplárna Otrokovice | Otrokovice | WP REST – většinou novinky, odstávky ~2× ročně, text s kontakty | nízký užitek – odloženo |
 | ČEZ ESCO – lokální distribuční soustavy | průmyslové a obchodní areály, pár rezidencí | `cez.cz/cezes/cs/nase-sluzby/lokalni-distribucni-soustavy/odstavky-lds` – seznam „LDS_087 RP Kozomín – 03.09.2026 od 07:30 do 18:30“ | S, nízký užitek (lokalita jen názvem areálu) |
