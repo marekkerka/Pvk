@@ -122,6 +122,23 @@ export function confirmEmail({ nazev, confirmUrl }) {
   };
 }
 
+/** Pro provozovatele: zdroje, které nejdou (src/watchdog.js). */
+export function ownerEmail({ problems }) {
+  const fmt = (iso) => new Intl.DateTimeFormat("cs-CZ", { timeZone: "Europe/Prague", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  return {
+    subject: `vypadlo.cz: ${problems.length === 1 ? `zdroj ${problems[0].name} nejde` : `${problems.length} zdroje nejdou`}`,
+    ...layout({
+      heading: "Zdroje, které nejdou déle než 2 hodiny",
+      paragraphs: [
+        ...problems.map((p) => `${p.name} (${p.key}) – od ${fmt(p.since)}: ${p.why}`),
+        "Web ukazuje poslední stav těchto zdrojů. Přehled je na stránce Zdroje dat. Stejný problém připomeneme nejdřív za 24 hodin.",
+      ],
+      button: { label: "Otevřít přehled zdrojů", url: "https://vypadlo.cz/zdroje" },
+      footer: "Automatická zpráva pro provozovatele vypadlo.cz.",
+    }),
+  };
+}
+
 /** Roční ověření zájmu (src/reconfirm.js). */
 export function reconfirmEmail({ nazev, url, unsubscribeUrl }) {
   const name = String(nazev || "").replace(/, Praha$/, "");

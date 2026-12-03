@@ -395,3 +395,33 @@ test("týdenní přehled: pojistka na shodu číslovky v textu z AI", async () =
   assert.equal(czechCountsOk("Zaznamenali jsme 7 výpadky vody."), false);
   assert.equal(czechCountsOk("V týdnu jsme evidovali 18 výpadků, z toho 17 výpadků vody a 1 výpadek tepla. Byly evidovány 3 výpadky tepla."), true);
 });
+
+test("hlídání zdrojů: e-mail provozovateli po 2 h výpadku zdroje, znovu nejdřív za 24 h", async (t) => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const { runWatchdog, sourceProblems } = await import("../src/watchdog.js");
+  const sent = [];
+  const env = { DB: db, MAIL_FROM: "vypadlo.cz <upozorneni@vypadlo.cz>", MAIL_REPLY_TO: "soukromi@vypadlo.cz", EMAIL: { send: async (m) => (sent.push(m), { messageId: "x" }) } };
+  const t0 = Date.parse("2026-12-03T10:00:00Z");
+  const iso = (ms) => new Date(ms).toISOString();
+  const snap = (now, smvakOk) => ({
+    data: {
+      sources: { events: { ok: true, fetchedAt: iso(now) }, havarie: { ok: true, fetchedAt: iso(now) }, planovane: { ok: true, fetchedAt: iso(now) } },
+      extra: { meta: { smvak: smvakOk ? { ok: true, fetchedAt: iso(now) } : { ok: false, error: "HTTP 503 pro https://ps.smvak.cz/" }, bvk: { ok: true, fetchedAt: iso(now) } } },
+    },
+  });
+  assert.deepEqual(sourceProblems(snap(t0, true).data, t0), []);
+  assert.equal(sourceProblems(snap(t0, false).data, t0)[0].key, "smvak");
+  await runWatchdog(env, t0, { snapshot: snap(t0, false) }); // problém začal
+  await runWatchdog(env, t0 + 3600e3, { snapshot: snap(t0 + 3600e3, false) }); // 1 h – ještě nic
+  assert.equal(sent.length, 0);
+  const r = await runWatchdog(env, t0 + 2 * 3600e3, { snapshot: snap(t0 + 2 * 3600e3, false) }); // 2 h – e-mail
+  assert.deepEqual(r.alerted, ["smvak"]);
+  assert.deepEqual(sent[0].to, "soukromi@vypadlo.cz");
+  assert.match(sent[0].subject, /Severomoravské|smvak|nejde/);
+  await runWatchdog(env, t0 + 5 * 3600e3, { snapshot: snap(t0 + 5 * 3600e3, false) }); // za 24 h ne znovu
+  assert.equal(sent.length, 1);
+  await runWatchdog(env, t0 + 6 * 3600e3, { snapshot: snap(t0 + 6 * 3600e3, true) }); // zdroj zase jde – stav se smaže
+  assert.equal(JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'watchdog'").first()).v).smvak, undefined);
+});
