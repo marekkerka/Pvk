@@ -90,8 +90,8 @@ function content(utility, lang) {
       [
         L("1. Je hlášená odstávka nebo porucha teplárny?", "1. Is a heating plant shutdown or fault reported?"),
         L(
-          `<p>Zadejte adresu výše – sledujeme Pražskou teplárenskou, Veolia Energie, Plzeňskou teplárenskou, Teplárny Brno, EOP a ČEZ Teplárenskou. Uvidíte, do kdy má odstávka trvat, a můžete si zapnout upozornění.</p>`,
-          `<p>Enter your address above – we follow Pražská teplárenská, Veolia Energie, Plzeňská teplárenská, Teplárny Brno, EOP and ČEZ Teplárenská. You will see how long the shutdown should last and can turn on alerts.</p>`,
+          `<p>Zadejte adresu výše – sledujeme Pražskou teplárenskou, Veolia Energie, Plzeňskou teplárenskou, Teplárny Brno, EOP, THHK (Hradec Králové) a ČEZ Teplárenskou. Uvidíte, do kdy má odstávka trvat, a můžete si zapnout upozornění.</p>`,
+          `<p>Enter your address above – we follow Pražská teplárenská, Veolia Energie, Plzeňská teplárenská, Teplárny Brno, EOP, THHK (Hradec Králové) and ČEZ Teplárenská. You will see how long the shutdown should last and can turn on alerts.</p>`,
         ),
       ],
       [

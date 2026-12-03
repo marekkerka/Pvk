@@ -918,6 +918,43 @@ export function parseEop(html) {
   return groupHeat(rows, { provider: "eop", company: "Elektrárny Opatovice (EOP)", sourceUrl: EOP_URL });
 }
 
+// Tepelné hospodářství Hradec Králové (průzkum 3. 12.): seznam karet „4. 12. 2026 8:00 - 15:00“ s větou „V době od … do …
+// bude přerušena dodávka (tepla i) teplé vody z předávací stanice B 01 v DPS Václavkova 1613-1614 / v ulicích Truhlářská,
+// k Zastávce a K Sokolovně z důvodu …“. Robots nic nezakazuje, jeden požadavek.
+export const THHK_URL = "https://www.thhk.cz/Odstavky.html";
+
+/** Ulice nebo adresy z věty THHK: „v ulicích A, b a C“ -> ulice, jinak „Václavkova 1613-1614“ -> adresy. */
+export function thhkPlaces(text) {
+  const t = String(text || "").replace(/\s+/g, " ");
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const streets = /\bv\s+ulic(?:i|ích)\s+(.+?)(?=\s+z\s+důvodu|[.;]|$)/i.exec(t);
+  if (streets) return splitStreets(streets[1]).map(cap);
+  // jen slova s malými písmeny („DPS“ a „B 01“ / „D 36“ = označení stanice nejsou ulice)
+  return [...t.matchAll(/(\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?)\s+(\d{1,4}(?:\s*[-–,]\s*\d{1,4})*)(?![\d.:])/gu)].map((x) => `${x[1]} ${x[2].replace(/\s+/g, "")}`);
+}
+
+export function parseThhk(html) {
+  const out = [];
+  for (const card of String(html || "").split(/<div class="odstavka-cont">/).slice(1)) {
+    const link = (/href="(\/id-\d+\/[^"]+)"/.exec(card) || [])[1];
+    const text = cellText((/<div class="odstavka-text">([\s\S]*?)<\/div>/.exec(card) || [])[1] || "");
+    const dt = "(\\d{1,2}\\.\\s*\\d{1,2}\\.\\s*\\d{4}\\s+\\d{1,2}:\\d{2})";
+    const m = new RegExp(`od\\s+${dt}\\s+do\\s+${dt}`).exec(text);
+    const start = m && czLooseDateTime(m[1]);
+    const where = thhkPlaces(text);
+    if (!start || !where.length) continue;
+    const rows = where.map((addr) => ({ addr, obec: "Hradec Králové", start, end: czLooseDateTime(m[2]), info: text }));
+    for (const o of groupHeat(rows, { provider: "thhk", company: "Tepelné hospodářství Hradec Králové", sourceUrl: link ? `https://www.thhk.cz${link}` : THHK_URL })) {
+      // „dodávka tepla i teplé vody“ = teplo; jen „dodávka teplé vody“ = teplá voda
+      o.subUtility = /dodávk\S*\s+tepla\b/i.test(text) ? "teplo" : "tepla-voda";
+      // „přerušení dodávky elektrické energie dodavatelem“ není porucha teplárny
+      o.kind = /havári|poruch/i.test(text) ? "porucha" : "planovana";
+      out.push(o);
+    }
+  }
+  return out;
+}
+
 /** Poloha každé adresy z RÚIAN (paměť podle textu adresy z minulého stavu). */
 export async function locateAddresses(outages, prevList, budget = 15, geo = null) {
   const known = new Map();
@@ -970,6 +1007,10 @@ export async function locateAddresses(outages, prevList, budget = 15, geo = null
 export async function loadPltep(ctx = {}) {
   return locateAddresses(parsePltep(await fetchText(PLTEP_URL, { timeoutMs: 15000 })), ctx.prev?.pltep, 15, ctx.geo);
 }
+export async function loadThhk(ctx = {}) {
+  return locateAddresses(parseThhk(await fetchText(THHK_URL, { timeoutMs: 15000 })), ctx.prev?.thhk, 10, ctx.geo);
+}
+
 export async function loadEop(ctx = {}) {
   return locateAddresses(parseEop(await fetchText(EOP_URL, { timeoutMs: 15000 })), ctx.prev?.eop, 15, ctx.geo);
 }
@@ -2195,6 +2236,7 @@ export const SOURCES = [
   { key: "pltep", name: "Plzeňská teplárenská", nameEn: "Plzeňská teplárenská (Pilsen heating)", utility: "teplo", providers: ["pltep"], every: 30, offset: 12, load: loadPltep, url: PLTEP_URL },
   { key: "distep", name: "DISTEP Frýdek-Místek (teplo a voda)", nameEn: "DISTEP Frýdek-Místek (heating and water)", utility: "teplo", providers: ["distep"], every: 30, offset: 0, load: loadDistep, url: "https://www.distep.cz/aktuality" },
   { key: "eop", name: "Elektrárny Opatovice (teplo)", nameEn: "EOP (Pardubice and Hradec Králové heating)", utility: "teplo", providers: ["eop"], every: 30, offset: 16, load: loadEop, url: EOP_URL },
+  { key: "thhk", name: "Tepelné hospodářství Hradec Králové", nameEn: "THHK (Hradec Králové district heating)", utility: "teplo", providers: ["thhk"], every: 30, offset: 26, load: loadThhk, url: THHK_URL },
   { key: "tb", name: "Teplárny Brno", nameEn: "Teplárny Brno (Brno heating)", utility: "teplo", providers: ["tb"], every: 30, offset: 20, load: loadTb, url: TB_URL },
   { key: "nzv", name: "Cisterny vodáren Veolie mimo Prahu", nameEn: "Veolia water tankers outside Prague", utility: "voda", providers: [], tankers: true, every: 6, offset: 2, load: loadNzv, url: "https://mapy.veoliavoda.cz/udalosti/" },
   { key: "khp", name: "Královéhradecká provozní", nameEn: "Hradec Králové water company (KHP)", utility: "voda", providers: ["khp"], every: 10, offset: 4, load: loadKhp, url: KHP_URL },

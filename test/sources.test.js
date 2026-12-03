@@ -787,3 +787,23 @@ test("ulice z textu oznámení (Rychnov, kontrola 30. 11.)", async () => {
   const [o] = parseRychnov('<item><title>Odstávka vody Kostelec</title><link>https://vakrk.cz/b</link><guid>g2</guid><category><![CDATA[Kostelec nad Orlicí]]></category><description><![CDATA[Dne 10.12.2026 od 8:00 do 12:00 bude přerušena dodávka vody v ulicích Palackého a Komenského.]]></description></item>', "2026-12-01T00:00");
   assert.deepEqual(o.streets, ["Palackého", "Komenského"]);
 });
+
+test("THHK Hradec Králové: karty odstávek -> ulice nebo adresy, čas od–do, teplo / teplá voda", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { parseThhk, thhkPlaces } = await import("../src/sources.js");
+  const list = parseThhk(readFileSync(new URL("./fixtures/thhk.html", import.meta.url), "utf8"));
+  assert.equal(list.length, 2);
+  const [a, b] = list;
+  assert.deepEqual(a.addresses.map((x) => x.t), ["Václavkova 1613", "Václavkova 1614"]);
+  assert.equal(a.subUtility, "tepla-voda");
+  assert.equal(a.start, "2026-12-04T08:00");
+  assert.equal(a.endEst, "2026-12-04T15:00");
+  assert.equal(a.obec, "Hradec Králové");
+  assert.match(a.sourceUrl, /^https:\/\/www\.thhk\.cz\/id-2036\//);
+  assert.deepEqual(b.streets, ["Truhlářská", "K Zastávce", "K Sokolovně"]);
+  assert.equal(b.subUtility, "teplo");
+  assert.equal(b.kind, "planovana"); // výpadek elektřiny u dodavatele není porucha teplárny
+  // označení předávací stanice ani datum nejsou adresa
+  assert.deepEqual(thhkPlaces("V době od 4. 12. 2026 8:00 do 4. 12. 2026 15:00 bude přerušena dodávka z předávací stanice B 01 v DPS Václavkova 1613-1614"), ["Václavkova 1613-1614"]);
+  assert.ok(SOURCES.some((s) => s.key === "thhk"));
+});

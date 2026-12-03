@@ -28,6 +28,7 @@ const PROVIDER = {
   smvak: { cs: "Severomoravské vodovody a kanalizace (SmVaK)", en: "SmVaK (Moravian-Silesian water company)", short: "SmVaK" },
   vas: { cs: "Vodárenská akciová společnost (VAS)", en: "VAS (water company)", short: "VAS" },
   pltep: { cs: "Plzeňská teplárenská", en: "Plzeňská teplárenská (Pilsen district heating)", short: "Plzeňská teplárenská" },
+  thhk: { cs: "Tepelné hospodářství Hradec Králové", en: "THHK (Hradec Králové district heating)", short: "THHK" },
   eop: { cs: "Elektrárny Opatovice (EOP)", en: "EOP (Pardubice and Hradec Králové district heating)", short: "EOP" },
   vakvyskov: { cs: "Vodovody a kanalizace Vyškov", en: "Vyškov water company", short: "VaK Vyškov" },
   vakrk: { cs: "Vodovody a kanalizace Rychnov nad Kněžnou", en: "Rychnov nad Kněžnou water company", short: "VaK Rychnov" },

@@ -50,6 +50,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 3. 12. Zdroj: THHK – Tepelné hospodářství Hradec Králové (teplo, ulice / č. p. z věty na kartě, `src/sources.js` `parseThhk`)
+
 - [x] 3. 12. Kontrola proti zdrojům (zbytek z 30. 11. a 1. 12.): SmVaK bez „parcela …“ v ulici; OVAK bez zdvojené „Ostrava – Ostrava“;
   geokódování textu s limitem vzdálenosti od obce zdroje (VAS 90 km, ostatní 40 km, `GEO_V` 4 přepočítá i `geoCoarse`); Přerov a další bez
   podpisů pracovníků; `/zdroje` stav podle zastaralosti cache jako `/api/health`; článek „první výpadek tepla/vody“ v rámci služby;

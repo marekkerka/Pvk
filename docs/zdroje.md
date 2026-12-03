@@ -147,6 +147,7 @@ distributory.
 | SmVaK | `smvak` | voda | 10 min | poloha obce/ulice z RÚIAN (v okolí) |
 | Plzeňská teplárenská | `pltep` | teplo | 30 min | každá adresa z RÚIAN |
 | EOP (Pardubice, HK) | `eop` | teplo | 30 min | každá adresa z RÚIAN |
+| THHK – Tepelné hospodářství Hradec Králové (`thhk.cz/Odstavky.html`, karty s větou „V době od … do … bude přerušena dodávka … v ulicích … / v DPS Václavkova 1613-1614“) | `thhk` | teplo | 30 min | ulice nebo č. p. z RÚIAN |
 | Teplárny Brno | `tb` | teplo | 30 min | adresa z titulku (RÚIAN) |
 | VaK Bruntál | `vakbr` | voda | 20 min | obec (tučně) + ulice z tabulky |
 | VaK Hodonín | `hod` | voda | 20 min | ulice z textu (RÚIAN), AI čtení popisu; titulek je buď popis, nebo jen místo („Obec, lokalita“) |
@@ -177,6 +178,9 @@ stavu, chyba zdroje nechá minulá data (výpadky „neskončí“). RÚIAN se v
 | **Slovácké VaK** (`svkuh`) – ✅ zapojeno 3. 12. | Uherskohradišťsko ~140 tis. | stránka vkládá GIS aplikaci `gis.svkuh.cz:8444/psx/app/publication.html`; data POST `framework/AsyncJSON.ashx` `{action:"getSqlRows", parameters:[rows, sql:"rsPublicationActual"/"rsPublicationPlan"]}` – pojmenované dotazy (ne volné SQL), stejně jako je volá veřejná stránka; robots.txt není | obec + lokalita, poloha geokódováním |
 | Teplárna České Budějovice | České Budějovice ~95 tis. | `teplarna-cb.cz/omezeni-dodavek/` (položky `?fid=…`), dnes prázdné; WordPress REST odstávky nenese | ⏳ v hlídání (`tcb`), parser podle první položky |
 | Šumavské VaK (Klatovy) | Klatovsko | rámeček na `svak.cz/` – „Aktuálně není hlášena žádná odstávka“ | ⏳ v hlídání (`svak`) |
+| **THHK – Tepelné hospodářství Hradec Králové** – ✅ zapojeno 3. 12. | Hradec Králové (rozvody tepla) | `thhk.cz/Odstavky.html` – karty s datem a větou o přerušení (ulice nebo č. p., „tepla i teplé vody“ / „teplé vody“); robots nic nezakazuje; EOP v HK nic nehlásí, nepřekrývá se | S |
+| Jihlavské kotelny | Jihlava | RSS `odstavky?action=atom` funguje, ale odstávky jen pár za rok (poslední 6. 8. 2026), adresy v PDF | nízký užitek – odloženo |
+| Teplárna Otrokovice | Otrokovice | WP REST – většinou novinky, odstávky ~2× ročně, text s kontakty | nízký užitek – odloženo |
 | ČEZ ESCO – lokální distribuční soustavy | průmyslové a obchodní areály, pár rezidencí | `cez.cz/cezes/cs/nase-sluzby/lokalni-distribucni-soustavy/odstavky-lds` – seznam „LDS_087 RP Kozomín – 03.09.2026 od 07:30 do 18:30“ | S, nízký užitek (lokalita jen názvem areálu) |
 | VaK Nymburk | Nymbursko | `vak-nymburk.cz/havarie-a-odstavky` – odkazy na ručně upravované stránky „HAVÁRIE/ODSTÁVKY“ (datum 2021) | nízký – ověřit, zda stránky aktualizují |
 | VHOS (Moravská Třebová), ChVaK (Domažlice), VaK Trutnov | – | jen kontakt na pohotovost / ruční texty | ❌ |
