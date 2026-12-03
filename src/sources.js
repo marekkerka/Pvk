@@ -605,6 +605,24 @@ export function streetFromLocation(text, names = []) {
   return null;
 }
 
+/**
+ * Ulice jmenované v textu oznámení: „ul. 9. května“, „v ulici Na Horecku“, „Sladovní ulice“, „v ulicích Polní,
+ * Krátká a Na Výsluní“. Bez výslovného „ulice/ul.“ nic (nevíme, co je ulice). Rychnov (kontrola 30. 11.).
+ */
+export function streetsInText(text, skip = []) {
+  const t = String(text || "");
+  // „9. května“, „28. října“ (za číslem malé písmeno), jinak název s velkým písmenem
+  const NAME = "(?:\\d+\\.\\s+\\p{L}+|\\p{Lu}[\\p{L}]*)(?:\\s+(?:\\p{Lu}[\\p{L}]*|nad|pod|na|u|v)){0,3}";
+  const found = [
+    ...[...t.matchAll(new RegExp(`\\bul\\.\\s*(${NAME})`, "gu"))].map((x) => x[1]),
+    ...[...t.matchAll(new RegExp(`\\b(?:v\\s+ulici|ulice)\\s+(${NAME})`, "gu"))].map((x) => x[1]),
+    ...[...t.matchAll(/(\p{Lu}[\p{L}]+)\s+ulic[ie]\b/gu)].map((x) => x[1]),
+    ...[...t.matchAll(new RegExp(`\\bv\\s+ulicích\\s+((?:${NAME})(?:\\s*,\\s*(?:${NAME}))*(?:\\s+a\\s+(?:${NAME}))?)`, "gu"))].flatMap((x) => x[1].split(/\s*,\s*|\s+a\s+/)),
+  ].map((x) => x.replace(/\s+(?:na|nad|pod|u|v)$/, "").trim());
+  const no = new Set(skip.filter(Boolean).map((x) => x.toLowerCase()));
+  return [...new Set(found)].filter((x) => x && !no.has(x.toLowerCase()) && !/^(V|Ve|Na|Z|Ze|Dne|Od|Do)$/.test(x));
+}
+
 /** Část Ostravy z titulku OVAK: „Ostrava - Jih“ -> „Jih“, „Ostrava“ -> null. */
 export const ovakPart = (t) => String(t || "").replace(/^Ostrava\s*[-–]?\s*/i, "").trim() || null;
 
@@ -1345,7 +1363,7 @@ export function parseRychnov(xml, nowLocal) {
         kind: /havári/i.test(title + " " + cats.join(" ")) ? "porucha" : "planovana",
         place: [place, obec].filter(Boolean).join(" · "),
         obec,
-        streets: [],
+        streets: streetsInText(`${title}. ${text}`, [obec]),
         start: tm.start,
         endEst: tm.end,
         relief: /cistern\S* s pitnou vodou (bude )?přistaven(?!a nebude)/i.test(text) && !/nebude/i.test(text) ? { nahradniZasobovani: true } : null,

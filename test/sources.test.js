@@ -777,3 +777,13 @@ test("Přerov: krátká zpráva bez podpisu pracovníka (ADR 0003, kontrola 1. 1
   assert.equal(stripSignature("Výměna šoupěte. Karel Dvořák, vedoucí střediska"), "Výměna šoupěte.");
   assert.equal(stripSignature("Přerušena dodávka v ulici Komenského a Palackého."), "Přerušena dodávka v ulici Komenského a Palackého.", "ulice nejsou podpis");
 });
+
+test("ulice z textu oznámení (Rychnov, kontrola 30. 11.)", async () => {
+  const { streetsInText, parseRychnov } = await import("../src/sources.js");
+  assert.deepEqual(streetsInText("přerušena dodávka v ulici Na Horecku a v okolí"), ["Na Horecku"]);
+  assert.deepEqual(streetsInText("Oprava – ul. 9. května, Sladovní ulice"), ["9. května", "Sladovní"]);
+  assert.deepEqual(streetsInText("v ulicích Polní, Krátká a Na Výsluní bude"), ["Polní", "Krátká", "Na Výsluní"]);
+  assert.deepEqual(streetsInText("Dne 25.11. bude přerušena dodávka v Prorubkách."), [], "bez „ulice“ nic");
+  const [o] = parseRychnov('<item><title>Odstávka vody Kostelec</title><link>https://vakrk.cz/b</link><guid>g2</guid><category><![CDATA[Kostelec nad Orlicí]]></category><description><![CDATA[Dne 10.12.2026 od 8:00 do 12:00 bude přerušena dodávka vody v ulicích Palackého a Komenského.]]></description></item>', "2026-12-01T00:00");
+  assert.deepEqual(o.streets, ["Palackého", "Komenského"]);
+});
