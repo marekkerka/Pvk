@@ -911,10 +911,12 @@ function renderSubscribe(message = "") {
   const unsub = `<p><button class="btn secondary" data-unsub>${T("Zrušit upozornění", "Turn off alerts")}</button></p>`;
 
   if (sub && sub.channel === "push") {
-    box.innerHTML = `<strong>${T("Upozornění zapnutá na tomto zařízení", "Alerts are on for this device")}</strong>
-      <p class="note">${T("Ozveme se, jen když se tu něco stane: začne výpadek vody, proudu nebo tepla, změní se jeho konec, přijede cisterna, je ohlášená odstávka (a večer předem připomeneme) nebo je služba zpět.", "We only notify you when something happens here: a water, power or heating outage starts, its end changes, a tanker arrives, a shutdown is announced (with a reminder the evening before) or the service is back.")}</p>
-      <p class="actions-row"><button class="btn secondary" data-test-push>${T("Poslat zkušební upozornění", "Send a test alert")}</button>
-      <button class="btn secondary" data-unsub>${T("Zrušit upozornění", "Turn off alerts")}</button></p>${msg}`;
+    // starší odběr přes prohlížeč – dál funguje, ale nové odběry jsou jen e-mailem (ADR 0028)
+    const mail = config.email ? `<p class="note">${T("Upozornění teď posíláme e-mailem – spolehlivě i když web dlouho neotevřete:", "Alerts now go by e-mail – reliably even if you don't open the site for a long time:")}</p><div class="email-form">${emailFormHtml()}</div>` : "";
+    box.innerHTML = `<strong>${T("Upozornění v prohlížeči jsou zapnutá", "Browser alerts are on")}</strong>
+      <p class="actions-row"><button class="btn secondary" data-unsub>${T("Zrušit upozornění v prohlížeči", "Turn off browser alerts")}</button></p>${mail}${msg}`;
+    const form = box.querySelector("form[data-sub-email]");
+    if (form) renderTurnstile(form);
     return;
   }
   if (sub && sub.channel === "email") {
