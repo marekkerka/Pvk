@@ -645,6 +645,16 @@ test("VaK Hodonín: porucha s ulicí, rozsah dní „1.-2.12.2026“, náhradní
   assert.equal(o.relief?.nahradniZasobovani, true);
   assert.match(o.sourceUrl, /^https:\/\/www\.vak-hod\.cz\/pro-spotrebitele\//);
   assert.equal(parseHodonin(html, "2026-12-03T00:00").length, 0);
+  // 3. 12.: titulek je jen místo, datum jen v přehledu, „v části obce Koryčany - vše od…“
+  const novy = `<article data-history-node-id="368" class="node-breakdown_downtime node-368 node"><div class="node-content"><div class="breakdown-teaser-info"><div class="top-info"><h3><span>Koryčany, Lískovec</span>
+</h3>
+        3. 12. 2026
+      </div><div>  Z důvodu noční poruchy na vodovodním potrubí je přerušena dodávka pitné vody v části obce Koryčany - vše od Koryny směr Lískovec. Oprava poruchy dnes dopoledne. Děkujeme za pochopení.
+</div></div><a href="/pro-spotrebitele/poruchy-odstavky/korycany-liskovec" class="link">Více informací</a></div></article>`;
+  const [k] = parseHodonin(novy, "2026-12-03T10:00");
+  assert.deepEqual([k.uid, k.kind, k.obec, k.place, k.streets, k.start, k.endEst], ["hod:368", "porucha", "Koryčany", "Lískovec · Koryčany", [], "2026-12-03T00:00", "2026-12-03T23:59"]);
+  assert.equal(k.geoQuery, "Koryčany");
+  assert.equal(parseHodonin(novy, "2026-12-04T00:00").length, 0);
 });
 
 test("VaK Bruntál: tabulka přehledu odstávek (obec tučně), proběhlé vynechá", async () => {

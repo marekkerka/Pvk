@@ -1370,14 +1370,22 @@ export function parseHodonin(html, nowLocal) {
   for (const m of html.matchAll(/<article data-history-node-id="(\d+)" class="node-breakdown_downtime[^"]*"[^>]*>([\s\S]*?)<\/article>/g)) {
     const body = m[2];
     const title = cellText((/<h3>([\s\S]*?)<\/h3>/.exec(body) || [])[1] || "");
-    const text = cellText(body.replace(/<h3>[\s\S]*?<\/h3>/, "").replace(/<a [^>]*class="link"[\s\S]*?<\/a>/, "")).replace(/^\d{1,2}\.\s?\d{1,2}\.\s?\d{4}\s*/, "").replace(/\.{3}$/, "…");
-    if (!title || !/přeruš|odstávk|porucha|havári|výpadek/i.test(title)) continue;
-    const tm = timesFromText(`${title} ${text}`);
+    const raw = cellText(body.replace(/<h3>[\s\S]*?<\/h3>/, "").replace(/<a [^>]*class="link"[\s\S]*?<\/a>/, ""));
+    const pub = (/^\d{1,2}\.\s?\d{1,2}\.\s?\d{4}/.exec(raw) || [])[0] || ""; // datum položky v přehledu
+    const text = raw.slice(pub.length).trim().replace(/\.{3}$/, "…");
+    if (!title || !/přeruš|odstávk|poruch|havári|výpadek/i.test(`${title} ${text}`)) continue;
+    // od 3. 12. bývá titulek jen místo („Koryčany, Lískovec“) a datum je jen v přehledu
+    const tm = timesFromText(`${title} ${text}`) || timesFromText(`${pub} ${text}`);
     if (!tm || tm.end <= nowLocal) continue;
     const href = (/<a href="([^"]+)" class="link"/.exec(body) || [])[1];
-    // „v obci Rohatec“ / „v Hodoníně“; ulice „na ulici Brandlova“, „v ulici …“
-    const obec = (/\bv obci\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} -]+?)(?=[,.]|\s+(?:na|v|ve|od|dne)\b|$)/u.exec(`${title} ${text}`) || [])[1] || (/Hodonín/i.test(`${title} ${text}`) ? "Hodonín" : null);
+    const titlePlace = /přeruš|odstávk|poruch|havári|výpadek|dodávk/i.test(title) ? null : title.split(/\s*,\s*/);
+    // „v obci Rohatec“, „v části obce Koryčany - vše od…“ / „v Hodoníně“; ulice „na ulici Brandlova“, „v ulici …“
+    const obec =
+      (/\bv (?:části )?obc[ie]\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} -]+?)(?=[,.]|\s+[-–]|\s+(?:na|v|ve|od|dne)\b|$)/u.exec(`${title} ${text}`) || [])[1] ||
+      titlePlace?.[0] ||
+      (/Hodonín/i.test(`${title} ${text}`) ? "Hodonín" : null);
     if (!obec) continue;
+    const area = titlePlace && titlePlace[0] === obec ? titlePlace.slice(1).join(", ") : ""; // „Lískovec“ – lokalita, ne nutně ulice
     const street = (/\b(?:na|v)\s+ulic[iíe]\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} .]+?)(?=[,.;]|\s+(?:a|od|dne|č\.)\b|$)/u.exec(text) || [])[1];
     out.push(
       smallWater({
@@ -1385,7 +1393,7 @@ export function parseHodonin(html, nowLocal) {
         provider: "vakhod",
         src: "hod",
         kind: /poruch|havári/i.test(`${title} ${text}`) ? "porucha" : "planovana",
-        place: [street, obec].filter(Boolean).join(" · "),
+        place: [street, area, obec].filter(Boolean).join(" · "),
         obec,
         streets: street ? [street] : [],
         start: tm.start,
