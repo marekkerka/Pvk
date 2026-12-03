@@ -587,7 +587,10 @@ export function parseSmvakTable(html, firstHeader) {
 /** Ulice z „Předběžné lokalizace poruchy“: „Místek, Palackého, čp. 127 - porucha…“ -> „Palackého“. */
 export function streetFromLocation(text, names = []) {
   // popis poruchy za pomlčkou nebo dvojtečkou („Berounská 353: neteče voda*“)
-  const head = String(text || "").split(/\s*-\s+|\s*:\s*/)[0];
+  // „Frýdek- Místek, 28. října 939 - vývěr vody“: pomlčka přilepená k jednomu slovu je spojovník v názvu obce, ne oddělovač popisu
+  const head = String(text || "")
+    .replace(/(\p{L})-\s+(?=\p{Lu})|(\p{L})\s+-(?=\p{Lu})/gu, "$1$2-")
+    .split(/\s*-\s+|\s*:\s*/)[0];
   const skip = new Set(names.filter(Boolean).map((x) => x.toLowerCase()));
   const parts = head.split(/\s*,\s*/);
   // část s „ul.“ má přednost („Budišov, ul. Berounská 353“)
@@ -770,6 +773,9 @@ const GEO_WIDE = new Set(["cezt", "desky", "cez", "egd"]);
 export async function locateByQuery(outages, prevList, budget = 12, geo = null) {
   await fixPartsAsTowns(outages, prevList, geo);
   const known = new Map((prevList || []).filter((o) => (typeof o.lat === "number" || o.geoMiss) && o.geoV === GEO_V).map((o) => [o.uid, o]));
+  // poloha ze starší verze geokódování: drží se, dokud na přepočet nezbude rozpočet (jinak výpadek po zvýšení
+  // GEO_V na hodiny zmizí z mapy – 3. 12. 34 odstávek ČEZ); geoV zůstává starý, takže se později přepočítá
+  const older = new Map((prevList || []).filter((o) => typeof o.lat === "number" && o.geoV !== GEO_V).map((o) => [o.uid, o]));
   for (const o of outages) {
     const k = known.get(o.uid);
     if (k && k.geoQuery === o.geoQuery) {
@@ -778,7 +784,12 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
       o.geoV = GEO_V;
       continue;
     }
-    if (!o.geoQuery || budget-- <= 0 || !takeGeo(geo)) continue;
+    if (!o.geoQuery) continue;
+    if (budget-- <= 0 || !takeGeo(geo)) {
+      const old = older.get(o.uid);
+      if (old && old.geoQuery === o.geoQuery && typeof o.lat !== "number") [o.lat, o.lon, o.geoCoarse, o.geoV] = [old.lat, old.lon, old.geoCoarse, old.geoV];
+      continue;
+    }
     try {
       // zdroje s územím po celé ČR (ČEZ, desky, ČEZ Teplárenská) bez omezení, VAS má velké území, ostatní do 40 km
       const maxKm = o.geoMaxKm ?? (!o.geoNear || GEO_WIDE.has(o.src) ? null : 40);

@@ -22,6 +22,8 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ### Data
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
+- [ ] KHP: uid je slug odkazu a KHP ho mění s titulkem (3. 12. „…-ul-staromestske-namesti“ → „…-staromestske-namesti“) –
+  stará položka skončí jako „ukončená“, i když výpadek trvá. Zvážit uid z data + obce + první ulice (změna uid = jednorázový přechod)
 - [ ] SmVaK „Šenov, Václavovice …“ → má být obec Šenov – Václavovice; uložit vzorek, až se objeví (kontrola 30. 11.); místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)

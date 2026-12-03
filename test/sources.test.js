@@ -500,6 +500,11 @@ test("geokódování: těžiště okresu/ORP se nebere, staré polohy se spočí
     assert.deepEqual([o.lat, o.lon, asked], [50.149, 14.111, 1]);
     const [o2] = await locateByQuery(mk(), [o], 5);
     assert.deepEqual([o2.lat, asked], [50.149, 1]); // nová verze se už nepočítá znovu
+    // bez rozpočtu: stará poloha zůstane (výpadek nezmizí z mapy) a přepočítá se, až rozpočet bude
+    const [o3] = await locateByQuery(mk(), old, 0);
+    assert.deepEqual([o3.lat, o3.lon, o3.geoV, asked], [50.2, 14.082, undefined, 1]);
+    const [o4] = await locateByQuery(mk(), [o3], 5);
+    assert.deepEqual([o4.lat, asked], [50.149, 2]);
   } finally {
     globalThis.fetch = orig;
   }
@@ -808,4 +813,10 @@ test("THHK Hradec Králové: karty odstávek -> ulice nebo adresy, čas od–do,
   // označení předávací stanice ani datum nejsou adresa
   assert.deepEqual(thhkPlaces("V době od 4. 12. 2026 8:00 do 4. 12. 2026 15:00 bude přerušena dodávka z předávací stanice B 01 v DPS Václavkova 1613-1614"), ["Václavkova 1613-1614"]);
   assert.ok(SOURCES.some((s) => s.key === "thhk"));
+});
+
+test("SmVaK: „Frýdek- Místek, 28. října 939“ – spojovník v názvu obce není oddělovač popisu", async () => {
+  const { streetFromLocation } = await import("../src/sources.js");
+  assert.equal(streetFromLocation("Frýdek- Místek, 28. října 939 - vývěr vody", ["Frýdek-Místek", "Místek"]), "28. října");
+  assert.equal(streetFromLocation("Berounská 353 - neteče voda", ["Budišov"]), "Berounská");
 });
