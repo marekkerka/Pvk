@@ -129,7 +129,13 @@ export async function sendNotification(env, sub, msg) {
   }
   if (sub.channel === "email") {
     const mail = alertEmail({ msg, unsubscribeUrl: unsubscribeUrl(sub), siteUrl: sub.origin });
-    return sendEmail(env, { to: sub.email, ...mail, unsubscribeUrl: unsubscribeUrl(sub) });
+    try {
+      await sendEmail(env, { to: sub.email, ...mail, unsubscribeUrl: unsubscribeUrl(sub) });
+    } catch (err) {
+      if (err.gone) return { gone: true }; // adresa potlačená (odraz, stížnost) – odběr smazat (ADR 0027)
+      throw err;
+    }
+    return;
   }
   return sendNtfy(sub, msg);
 }

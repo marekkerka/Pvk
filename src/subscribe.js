@@ -8,7 +8,7 @@ import {
   unsubscribeUrl,
   MAX_SUBS,
 } from "./notify.js";
-import { emailEnabled, isValidEmail, confirmEmail, sendEmail } from "./email.js";
+import { emailEnabled, emailAllowed, isValidEmail, confirmEmail, sendEmail } from "./email.js";
 import { isValidSubscription } from "./webpush.js";
 import { storeFor } from "./store.js";
 import { SPRITE, siteHeader, siteFooter } from "./icons.js";
@@ -181,6 +181,7 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
  */
 async function subscribeEmail(env, store, { nazev, plna, lat, lon, origin, email, lang }) {
   const reply = json({ ok: true, pending: true, channel: "email", nazev });
+  if (!emailAllowed(env, email)) return reply; // beta: mimo povolené adresy nic neposíláme
   const now = Date.now();
   const recent = (list) => (list || []).filter((t) => now - Date.parse(t) < DAY_MS);
   const mine = await store.findByEmail(email);

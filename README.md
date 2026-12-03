@@ -123,8 +123,8 @@ ukazují počty podle městských částí, částí obce a ulic, mapu, denní d
 ### E-mailová upozornění (volitelné)
 
 1. Účet na [resend.com](https://resend.com) (zdarma 3 000 e-mailů/měsíc, 100/den), ověřit odesílací doménu (DNS záznamy).
-2. V nastavení Workeru: proměnná `MAIL_FROM` = `Vypadlo.cz <upozorneni@vypadlo.cz>`,
-   secret `RESEND_API_KEY`.
+2. Odesílá Cloudflare Email Service (binding `EMAIL`, Workers Paid; `MAIL_FROM` a `MAIL_REPLY_TO` ve `wrangler.jsonc`).
+   Beta: secret `EMAIL_ALLOW` (povolené adresy). Záložně Resend přes secret `RESEND_API_KEY`. Viz ADR 0027.
 3. Dokud nejsou nastavené, web nabízí jen Web Push.
 
 ### Měření návštěvnosti a rychlosti (volitelné)

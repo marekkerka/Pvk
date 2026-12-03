@@ -28,7 +28,7 @@ import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
 import { EDITORIAL, editorialPage, editorialsPage, editorialUrl, findEditorial } from "./editorial.js";
 import { digestPage, digestsPage, digestWeeks, weekRows, weekRange, parseDigestSlug, digestSlug, digestUrl, digestsUrl, digestFacts, loadDigestAi, refreshDigestAi, comparableWeek } from "./digest.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
-import { emailEnabled } from "./email.js";
+import { emailEnabled, emailPublic } from "./email.js";
 
 const SEARCH_TTL = 60 * 60 * 1000;
 /** Cron pro texty z Workers AI (wrangler.jsonc triggers). */
@@ -344,7 +344,7 @@ async function route(request, env, ctx) {
   }
 
   if (path === "/api/config") {
-    return json({ push: pushEnabled(env), vapidPublicKey: env.VAPID_PUBLIC_KEY || null, email: emailEnabled(env), ntfy: Boolean(env.DB) }, { maxAge: 300 });
+    return json({ push: pushEnabled(env), vapidPublicKey: env.VAPID_PUBLIC_KEY || null, email: emailPublic(env), ntfy: Boolean(env.DB) }, { maxAge: 300 });
   }
 
   if (path.startsWith("/api/")) return json({ error: "Nenalezeno" }, { status: 404, maxAge: 0 });

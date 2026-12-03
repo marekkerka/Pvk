@@ -158,6 +158,13 @@ hlášení v DMARC Management.
   vlastník jednou potvrdit odkazem od Cloudflare). Kořen domény má proto MX Cloudflare a jediný SPF
   `v=spf1 include:_spf.mx.cloudflare.net ~all` (místo `-all` – dva SPF záznamy by byly chyba).
 
+- **Poskytovatel (rozhodnuto 3. 12.):** Workers Paid (vlastník nastavil strop doplatku 1 USD/měs.) +
+  Cloudflare Email Service – binding `EMAIL` (`send_email`, smí jen `upozorneni@vypadlo.cz`), `MAIL_FROM`,
+  `MAIL_REPLY_TO` = `soukromi@vypadlo.cz`, hlavička `Auto-Submitted: auto-generated`. `E_RECIPIENT_SUPPRESSED`
+  → odběr se smaže jako zaniklý. Resend zůstává jen jako záloha v kódu.
+- **Beta:** secret `EMAIL_ALLOW` (adresy vlastníka) – web e-mail nenabízí (`/api/config` `email: false`),
+  API posílá potvrzení jen povoleným adresám. Pro všechny = smazat secret `EMAIL_ALLOW`.
+
 Zbývá z backendu: šifrování e-mailu + slepý index, tokeny jako hash, HMAC odkazy, Turnstile, kontrola MX,
 fronta `odchozi`, sloučení zpráv a denní strop – a volba poskytovatele.
 

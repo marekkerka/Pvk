@@ -96,3 +96,30 @@ test("sameToken", () => {
   assert.equal(sameToken("", ""), false);
   assert.equal(sameToken(undefined, "x"), false);
 });
+
+test("Email Service: binding EMAIL, odesílatel, Reply-To, hlavičky; potlačená adresa = zaniklý odběr", async () => {
+  const { sendEmail, emailAllowed, emailPublic, parseAddress } = await import("../src/email.js");
+  const { sendNotification } = await import("../src/notify.js");
+  const calls = [];
+  const env = { MAIL_FROM: "vypadlo.cz <upozorneni@vypadlo.cz>", MAIL_REPLY_TO: "soukromi@vypadlo.cz", EMAIL: { send: async (m) => (calls.push(m), { messageId: "x" }) } };
+  await sendEmail(env, { to: "a@b.cz", subject: "Ahoj\nBcc: x", html: "<p>x</p>", text: "x", unsubscribeUrl: "https://vypadlo.cz/api/unsubscribe?id=1&token=2" });
+  assert.deepEqual(calls[0].from, { name: "vypadlo.cz", email: "upozorneni@vypadlo.cz" });
+  assert.equal(calls[0].replyTo, "soukromi@vypadlo.cz");
+  assert.equal(calls[0].subject, "Ahoj Bcc: x");
+  assert.equal(calls[0].headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
+  assert.equal(calls[0].headers["Auto-Submitted"], "auto-generated");
+  assert.deepEqual(parseAddress("x@y.cz"), "x@y.cz");
+
+  const suppressed = { ...env, EMAIL: { send: async () => Promise.reject(Object.assign(new Error("suppressed"), { code: "E_RECIPIENT_SUPPRESSED" })) } };
+  const sub = { id: "s1", token: "t", channel: "email", email: "a@b.cz", origin: "https://vypadlo.cz", lang: "cs" };
+  assert.deepEqual(await sendNotification(suppressed, sub, { title: "Bez vody", message: "…" }), { gone: true });
+  const limit = { ...env, EMAIL: { send: async () => Promise.reject(Object.assign(new Error("limit"), { code: "E_DAILY_LIMIT_EXCEEDED" })) } };
+  await assert.rejects(sendNotification(limit, sub, { title: "Bez vody", message: "…" }), /E_DAILY_LIMIT_EXCEEDED/);
+
+  // beta: web e-mail nenabízí, posílat jen povoleným
+  const beta = { ...env, EMAIL_ALLOW: "ja@example.cz, druhy@example.cz" };
+  assert.equal(emailPublic(beta), false);
+  assert.equal(emailPublic(env), true);
+  assert.equal(emailAllowed(beta, "Druhy@example.cz"), true);
+  assert.equal(emailAllowed(beta, "cizi@example.cz"), false);
+});
