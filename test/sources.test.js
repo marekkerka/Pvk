@@ -320,9 +320,14 @@ test("Přerov: titulek v <h3>, překlep v datu, obec z textu, „nedojde k přer
     ["Kojetín", ["Sladovní"], "2026-12-03T08:00"],
     ["Hranice", ["Pod Bílým Kamenem"], "2026-12-17T08:00"],
     ["Staměřice", [], "2026-12-10T08:00"],
+    ["Skoky", [], "2026-12-10T08:00"], // druhá obec jako samostatný výpadek (kontrola 3. 12.)
   ]);
-  assert.ok(r[2].relief?.nahradniZasobovani);
-  assert.equal(prerovTown("výtlak na vodojem Polkovice", "bude přerušena dodávka pro odběratele na výtlačném řadu"), null, "neznámá obec není Přerov");
+  assert.ok(r[2].relief?.nahradniZasobovani && r[3].relief?.nahradniZasobovani);
+  assert.notEqual(r[2].uid, r[3].uid);
+  assert.deepEqual([r[2].place, r[3].place], ["Staměřice", "Skoky"]);
+  assert.ok(!r[2].uid.includes(":", "prerov:".length), "první obec má dosavadní uid");
+  assert.equal(prerovTown("výtlak na vodojem Polkovice", "bude přerušena dodávka pro odběratele na výtlačném řadu"), "Polkovice", "vodojem = obec");
+  assert.equal(prerovTown("výtlak", "na VDJ Přerov-Předmostí"), null);
 });
 
 test("Vyškov: článek bez titulku – místo z názvu přílohy", async () => {
