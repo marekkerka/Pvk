@@ -272,11 +272,14 @@ export function articlePage({ origin, row, logs, ctx, lang }) {
   const timeline = [...logs].sort((a, b) => b.at.localeCompare(a.at));
   const s = ctx.stats || {};
   const context = [];
+  // pořadí se počítá v rámci služby (voda / elektřina / teplo) – věta to musí říct (kontrola 1. 12.)
+  const SVC = { voda: ["vody", "water"], elektrina: ["elektřiny", "power"], teplo: ["tepla", "heating"], plyn: ["plynu", "gas"] };
+  const svc = SVC[row.utility] || ["", ""];
   if (s.inObec > 1 && row.obec)
     context.push(
       L(
-        `Je to ${s.inObec}. výpadek v obci ${row.obec}, který evidujeme od ${fmtIso(lang, ctx.sbiraniOd, { time: false })}.`,
-        `This is outage no. ${s.inObec} in ${row.obec} that we have recorded since ${fmtIso(lang, ctx.sbiraniOd, { time: false })}.`,
+        `Je to ${s.inObec}. výpadek ${svc[0]} v obci ${row.obec}, který evidujeme od ${fmtIso(lang, ctx.sbiraniOd, { time: false })}.`.replace("  ", " "),
+        `This is ${svc[1] ? `${svc[1]} ` : ""}outage no. ${s.inObec} in ${row.obec} that we have recorded since ${fmtIso(lang, ctx.sbiraniOd, { time: false })}.`,
       ),
     );
   if (s.inStreet > 1 && s.street) context.push(L(`V ulici ${s.street} jde o ${s.inStreet}. výpadek.`, `It is outage no. ${s.inStreet} in ${s.street}.`));
@@ -284,7 +287,7 @@ export function articlePage({ origin, row, logs, ctx, lang }) {
   if (!context.length)
     context.push(
       ctx.related?.length
-        ? L("Je to první výpadek, který v této obci evidujeme; další jsou níže.", "This is the first outage we recorded in this municipality; others are listed below.")
+        ? L(`Je to první výpadek ${svc[0]}, který v této obci evidujeme; další výpadky v obci jsou níže.`.replace("  ", " "), `This is the first ${svc[1] ? `${svc[1]} ` : ""}outage we recorded in this municipality; other outages are listed below.`)
         : L("V této lokalitě zatím jiný výpadek neevidujeme.", "We have not recorded any other outage in this area yet."),
     );
 
