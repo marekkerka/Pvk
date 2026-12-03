@@ -23,8 +23,10 @@ export function sourcesPage({ origin, data, lang = "cs" }) {
     ...BASE.map((b) => {
       const s = data.sources?.[b.key] || {};
       const count = b.key === "events" ? (data.events || []).length : b.key === "havarie" ? (data.havarie || []).length : (data.planovane || []).length;
+      // jako /api/health: zdroj je v pořádku, dokud ho cache nevede jako zastaralý (plánované výluky PVK se
+      // obnovují na pozadí, v málo vytíženém isolate může být čas načtení starší – kontrola 1. 12.)
       const fresh = s.fetchedAt && Date.now() - Date.parse(s.fetchedAt) < 20 * 60 * 1000;
-      return { ...b, ok: s.ok && !s.archived && fresh, at: s.fetchedAt, count };
+      return { ...b, ok: Boolean(s.ok && !s.archived && (fresh || !s.stale)), at: s.fetchedAt, count };
     }),
     ...SOURCES.map((src) => {
       const m = data.extra?.meta?.[src.key] || {};
