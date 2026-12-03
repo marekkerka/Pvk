@@ -663,3 +663,15 @@ test("dedupeByUid: odstávka ČEZ z úřední desky i z bezstavy.cz jen jednou, 
   assert.deepEqual(dedupeByUid([bez, desky]), [bez]);
   assert.equal(dedupeByUid([{ src: "x" }, { src: "y" }]).length, 2); // bez uid se nic neslučuje
 });
+
+test("Vyškov: výměna vodoměrů není výpadek; popis bez telefonu a e-mailu (kontrola dat 3. 12.)", async () => {
+  const { parseVyskov, noContacts } = await import("../src/sources.js");
+  const art = (id, href, title, body) => `<article data-history-node-id="${id}" class="event full"><h2><a href="${href}">${title}</a></h2><time datetime="2026-12-01T06:30:00Z">x</time> - <time datetime="2026-12-31T13:00:00Z">y</time><div class="field field--name-body x"><p>${body}</p></div></article>`;
+  const html =
+    art(4319, "/vymeny-vodomeru/2026-12-01/periodicka", "Periodická výměna vodoměrů (konec platnosti úředního ověření - cejchovní lhůty)", "Výměna vodoměrů") +
+    art(4320, "/havarie-poruchy/x", "Rousínov, V Sídlišti - porucha", "volejte 517 324 951 nebo jan.novak [at] vakvyskov.cz (jan.novak[at]vakvyskov[dot]cz)");
+  const r = parseVyskov(html, "2026-12-02T10:00");
+  assert.deepEqual(r.map((o) => o.uid), ["vyskov:4320"]);
+  assert.doesNotMatch(r[0].description, /517|novak|\[at\]/);
+  assert.equal(noContacts("tel. +420 517 324 951, mail a@b.cz."), "tel. , mail");
+});

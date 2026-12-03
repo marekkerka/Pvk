@@ -192,3 +192,10 @@ test("desky: číslo stránky PDF slepené s obcí (EG.D, Pacov)", () => {
   const [n] = parseEgdNotice(text);
   assert.deepEqual(n.addresses.map((a) => [a.obec, a.c, a.cp]), [["Pacov", "Vejvarka", "1210"], ["Pacov", "Vejvarka", "356"]]);
 });
+
+test("ČEZ: řádek katastru slepený s obcí – obec jen „Vsetín“ (kontrola dat 3. 12.)", async () => {
+  const { townName } = await import("../src/desky.js");
+  assert.equal(townName("kat. území Růžďka (kód 743739): parcelní č. 1118/5, 1327, 5288, 5474/1, 5474/3, 5545Vsetín"), "Vsetín");
+  assert.equal(townName("Praha 4"), "Praha 4");
+  assert.equal(townName("Ústí nad Labem"), "Ústí nad Labem");
+});

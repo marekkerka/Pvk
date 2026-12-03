@@ -1218,6 +1218,14 @@ export function timesFromText(text) {
   };
 }
 
+/** Text bez telefonů a e-mailů (i „jmeno [at] firma.cz“) – kontakty pracovníků neukládáme (ADR 0003). */
+export const noContacts = (t) =>
+  String(t || "")
+    .replace(/\S+\s*(?:@|\[at\])\s*\S+(?:\s*\([^)]*\[at\][^)]*\))?/gi, "")
+    .replace(/(?:\+420\s?)?\d{3}\s?\d{3}\s?\d{3}/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
 const smallWater = (o) => ({ utility: "voda", status: "probiha", castObce: null, mestskaCast: null, addressesCount: 0, addresses: [], lat: null, lon: null, relief: null, ...o });
 
 // VAK Vyškov: Drupal, <article class="event"> s titulkem „Obec, ulice - co“ a časy v <time datetime> (UTC)
@@ -1242,6 +1250,8 @@ export function parseVyskov(html, nowLocal) {
     const streets = /odkalov/i.test(title) ? [] : rest;
     const text = cellText((/field--name-body[^>]*>([\s\S]*?)<\/div>/.exec(body) || [])[1] || "");
     const cat = (/^\/([^/]+)\//.exec(href) || [])[1] || "";
+    // výměna vodoměrů (/vymeny-vodomeru/) není výpadek – a text má telefon a e-mail pracovnice (kontrola 3. 12.)
+    if (/vodomer/.test(cat) || /vodoměr/i.test(title)) continue;
     out.push(
       smallWater({
         uid: `vyskov:${m[1]}`,
@@ -1253,7 +1263,7 @@ export function parseVyskov(html, nowLocal) {
         streets,
         start,
         endEst: end,
-        description: [what, text.replace(/^[-–]\s*/, "").replace(/\s+-\s+/g, "; ")].filter(Boolean).join(" – ").slice(0, 400) || null,
+        description: noContacts([what, text.replace(/^[-–]\s*/, "").replace(/\s+-\s+/g, "; ")].filter(Boolean).join(" – ")).slice(0, 400) || null,
         company: "Vodovody a kanalizace Vyškov",
         sourceUrl: href ? `https://vakvyskov.cz${href}` : VYSKOV_URL,
         geoQuery: streets[0] ? `${streets[0]}, ${obec.trim()}` : obec.trim(),

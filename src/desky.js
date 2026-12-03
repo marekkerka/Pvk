@@ -73,6 +73,16 @@ export function parseEgdNotice(text) {
   return out;
 }
 
+/**
+ * Název obce bez slepeného předchozího řádku: toMarkdown spojí „kat. území Růžďka (kód 743739): parcelní č. …, 5545“
+ * s „Vsetín (okres Vsetín)“ – obec je až za posledním číslem nebo dvojtečkou (kontrola dat 3. 12.).
+ */
+export const townName = (s) => {
+  const t = String(s || "").trim();
+  // jen slepený řádek (číslo hned před velkým písmenem, dvojtečka, katastr) – „Praha 4“ zůstane
+  return (/\d\p{Lu}|:|kat\.\s*území|parcel/u.test(t) ? t.replace(/^.*[\d:]\s*/u, "").trim() : t) || null;
+};
+
 /** ČEZ: „UPOZORNĚNÍ na odstávku elektřiny č. …“ -> {id, start, end, obec, c, addresses[{s, cp|co, c}]}. */
 export function parseCezNotice(text) {
   const t = norm(text);
@@ -89,7 +99,7 @@ export function parseCezNotice(text) {
     if (!l || /^\p{Lu}$/u.test(l)) continue; // svislý nápis „ZRUŠENO“ po písmenech
     let m;
     if ((m = /^(.+?)\s+\(okres [^)]+\)$/.exec(l))) {
-      obec = m[1];
+      obec = townName(m[1]);
       c = null;
       towns.add(obec);
     } else if ((m = /^část obce\s+(.+)$/.exec(l))) c = m[1] !== obec ? m[1] : null;
@@ -198,7 +208,7 @@ export function validateNotice(x, text, title = "") {
   const addresses = [];
   const towns = new Set();
   for (const p of Array.isArray(x.mista) ? x.mista : []) {
-    const obec = String(p?.obec || "").trim();
+    const obec = townName(p?.obec);
     if (!obec || !hasPlace(obec)) continue;
     towns.add(obec);
     const c = p.cast_obce && has(p.cast_obce) && foldT(p.cast_obce) !== foldT(obec) ? String(p.cast_obce).trim() : null;
