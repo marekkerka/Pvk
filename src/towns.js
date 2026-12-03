@@ -26,7 +26,7 @@ const ACTIVE = "status IN ('probiha', 'planovana')";
 /** Seznam obcí s počty výpadků: [{obec, slug, n, active, util: {voda: n…}}] */
 export async function loadTowns(db) {
   const { results } = await db
-    .prepare(`SELECT obec, utility, count(*) AS n, sum(CASE WHEN ${ACTIVE} THEN 1 ELSE 0 END) AS active FROM vypadky WHERE obec IS NOT NULL AND status != 'zrusena' GROUP BY obec, utility`)
+    .prepare(`SELECT obec, utility, count(*) AS n, sum(CASE WHEN ${ACTIVE} THEN 1 ELSE 0 END) AS active FROM vypadky WHERE obec IS NOT NULL AND status NOT IN ('zrusena', 'sloucena') GROUP BY obec, utility`)
     .all();
   const map = new Map();
   for (const r of results) {
@@ -43,7 +43,7 @@ export async function loadTowns(db) {
 
 export async function townRows(db, obec) {
   const { results } = await db
-    .prepare(`SELECT ${COLS} FROM vypadky WHERE obec = ? AND status != 'zrusena' ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 300`)
+    .prepare(`SELECT ${COLS} FROM vypadky WHERE obec = ? AND status NOT IN ('zrusena', 'sloucena') ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 300`)
     .bind(obec)
     .all();
   return results;

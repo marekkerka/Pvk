@@ -6,8 +6,8 @@ const x = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<"
 
 export async function feedRows(db, { obec = null, limit = 50 } = {}) {
   const q = obec
-    ? db.prepare("SELECT * FROM vypadky WHERE obec = ? AND status != 'zrusena' ORDER BY id DESC LIMIT ?").bind(obec, limit)
-    : db.prepare("SELECT * FROM vypadky WHERE status != 'zrusena' ORDER BY id DESC LIMIT ?").bind(limit);
+    ? db.prepare("SELECT * FROM vypadky WHERE obec = ? AND status NOT IN ('zrusena', 'sloucena') ORDER BY id DESC LIMIT ?").bind(obec, limit)
+    : db.prepare("SELECT * FROM vypadky WHERE status NOT IN ('zrusena', 'sloucena') ORDER BY id DESC LIMIT ?").bind(limit);
   return (await q.all()).results;
 }
 

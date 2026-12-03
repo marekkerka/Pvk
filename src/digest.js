@@ -62,7 +62,7 @@ export function parseDigestSlug(s) {
 export async function weekRows(db, year, week) {
   const { from, to } = weekRange(year, week);
   const { results } = await db
-    .prepare(`SELECT ${COLS} FROM vypadky WHERE status != 'zrusena' AND coalesce(start, substr(first_seen, 1, 16)) BETWEEN ? AND ? ORDER BY coalesce(start, substr(first_seen, 1, 16)) LIMIT 5000`)
+    .prepare(`SELECT ${COLS} FROM vypadky WHERE status NOT IN ('zrusena', 'sloucena') AND coalesce(start, substr(first_seen, 1, 16)) BETWEEN ? AND ? ORDER BY coalesce(start, substr(first_seen, 1, 16)) LIMIT 5000`)
     .bind(`${from}T00:00`, `${to}T23:59`)
     .all();
   return results;
@@ -198,7 +198,7 @@ ${s.longest.length ? `<section class="card"><h2>${L("Nejdelší neplánované v�
 
 /** Týdny od prvního záznamu do teď (nejnovější první). */
 export async function digestWeeks(db, now = new Date()) {
-  const row = await db.prepare("SELECT min(coalesce(start, substr(first_seen, 1, 16))) AS m, min(first_seen) AS tracked FROM vypadky WHERE status != 'zrusena'").first();
+  const row = await db.prepare("SELECT min(coalesce(start, substr(first_seen, 1, 16))) AS m, min(first_seen) AS tracked FROM vypadky WHERE status NOT IN ('zrusena', 'sloucena')").first();
   const cur = isoWeek(pragueLocal(now).slice(0, 10));
   // celý týden sledovaný = začal v den začátku sběru nebo později (starší týdny mají jen to, co zdroje
   // ještě ukazovaly – srovnání s nimi by bylo zavádějící, např. „+1500 %“)

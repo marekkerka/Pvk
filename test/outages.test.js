@@ -332,3 +332,24 @@ test("KHP i na mapě Veolie: na webu jednou, stávající záznam se neoznačí 
   const rows = (await db.prepare("SELECT uid, status FROM vypadky ORDER BY uid").all()).results;
   assert.deepEqual(rows.map((x) => x.status), ["planovana", "planovana"]);
 });
+
+test("sloučená kopie KHP: stav „sloucena“ s odkazem na hlavní záznam, při rozdělení se znovu otevře", async (t) => {
+  const { mergeDuplicates } = await import("../src/data.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const khp = { uid: "khp:x", src: "khp", provider: "khp", utility: "voda", kind: "planovana", status: "planovana", place: "Nezvalova · Hradec Králové", obec: "Hradec Králové", streets: ["Nezvalova"], addressesCount: 0, lat: 50.2, lon: 15.83, start: "2099-12-04T08:00", endEst: "2099-12-04T15:00" };
+  const ev = { zdroj: "KHP", hlasenka: "226001491", id: "e1", start: "2099-12-04T08:00", end: "2099-12-04T15:00", centroid: [50.201, 15.831] };
+  await recordOutages(db, [khp], { providers: ["khp"], now: new Date("2026-12-01T10:00:00Z") });
+  const extra = mergeDuplicates({ outages: [khp] }, [ev]);
+  assert.equal(extra.merged[0].mergedInto, "veolia:h226001491");
+  const into = Object.fromEntries(extra.merged.map((o) => [o.uid, o.mergedInto]));
+  const r = await recordOutages(db, extra.outages, { providers: ["khp"], keepUids: ["khp:x"], mergedInto: into, now: new Date("2026-12-02T10:00:00Z") });
+  assert.equal(r.ukoncene.length, 0);
+  const row = await db.prepare("SELECT id, status FROM vypadky WHERE uid = 'khp:x'").first();
+  assert.equal(row.status, "sloucena");
+  const lg = await db.prepare("SELECT data FROM vypadky_log WHERE vypadek_id = ? AND typ = 'sloucena'").bind(row.id).first();
+  assert.equal(JSON.parse(lg.data).into, "veolia:h226001491");
+  // událost z mapy zmizela -> kopie se vrátí a zase platí
+  await recordOutages(db, mergeDuplicates(extra, []).outages, { providers: ["khp"], now: new Date("2026-12-03T10:00:00Z") });
+  assert.equal((await db.prepare("SELECT status FROM vypadky WHERE uid = 'khp:x'").first()).status, "planovana");
+});

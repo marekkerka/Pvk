@@ -392,7 +392,7 @@ async function route(request, env, ctx) {
       for (const r of results) urls.push({ loc: origin + eventUrl(r), lastmod: r.last_seen.slice(0, 10), priority: "0.5" });
     }
     if (env.DB) {
-      const { results } = await env.DB.prepare("SELECT id, place, obec, updated_at FROM vypadky WHERE (addresses_count > 0 OR (obec IS NOT NULL AND (streets != '[]' OR description IS NOT NULL))) AND status != 'zrusena' ORDER BY id DESC LIMIT 20000").all();
+      const { results } = await env.DB.prepare("SELECT id, place, obec, updated_at FROM vypadky WHERE (addresses_count > 0 OR (obec IS NOT NULL AND (streets != '[]' OR description IS NOT NULL))) AND status NOT IN ('zrusena', 'sloucena') ORDER BY id DESC LIMIT 20000").all();
       for (const r of results) {
         urls.push({ loc: origin + articleUrl(r, "cs"), lastmod: r.updated_at.slice(0, 10), priority: "0.6" });
         urls.push({ loc: origin + articleUrl(r, "en"), lastmod: r.updated_at.slice(0, 10), priority: "0.4" });
@@ -486,6 +486,13 @@ async function route(request, env, ctx) {
     const lang = path.startsWith("/en/") ? "en" : "cs";
     const row = await env.DB.prepare("SELECT * FROM vypadky WHERE id = ?").bind(Number(art[1])).first();
     if (!row) return notFound(env, url);
+    // sloučená kopie (KHP z khp.cz i z mapy Veolie) -> článek hlavního záznamu
+    if (row.status === "sloucena") {
+      const lg = await env.DB.prepare("SELECT data FROM vypadky_log WHERE vypadek_id = ? AND typ = 'sloucena' ORDER BY id DESC LIMIT 1").bind(row.id).first();
+      const into = lg ? JSON.parse(lg.data || "{}").into : null;
+      const main = into ? await env.DB.prepare("SELECT * FROM vypadky WHERE uid = ?").bind(into).first() : null;
+      if (main) return Response.redirect(origin + articleUrl(main, lang), 301);
+    }
     if (path !== articleUrl(row, lang)) return Response.redirect(origin + articleUrl(row, lang), 301);
     const street = (() => {
       try {
@@ -496,10 +503,10 @@ async function route(request, env, ctx) {
     })();
     const [logs, obecCount, streetCount, avg, related] = await env.DB.batch([
       env.DB.prepare("SELECT at, typ, data FROM vypadky_log WHERE vypadek_id = ? ORDER BY at, id").bind(row.id),
-      env.DB.prepare("SELECT count(*) + 1 AS n FROM vypadky WHERE obec = ? AND utility = ? AND first_seen < ?").bind(row.obec, row.utility, row.first_seen),
-      env.DB.prepare("SELECT count(*) + 1 AS n FROM vypadky WHERE obec = ? AND utility = ? AND first_seen < ? AND EXISTS (SELECT 1 FROM json_each(vypadky.streets) WHERE json_each.value = ?)").bind(row.obec, row.utility, row.first_seen, street),
+      env.DB.prepare("SELECT count(*) + 1 AS n FROM vypadky WHERE obec = ? AND utility = ? AND first_seen < ? AND status != 'sloucena'").bind(row.obec, row.utility, row.first_seen),
+      env.DB.prepare("SELECT count(*) + 1 AS n FROM vypadky WHERE obec = ? AND utility = ? AND first_seen < ? AND status != 'sloucena' AND EXISTS (SELECT 1 FROM json_each(vypadky.streets) WHERE json_each.value = ?)").bind(row.obec, row.utility, row.first_seen, street),
       env.DB.prepare("SELECT avg((julianday(ended_at) - julianday(first_seen)) * 24) AS h FROM vypadky WHERE obec = ? AND utility = ? AND status = 'ukoncena' AND kind != 'planovana'").bind(row.obec, row.utility),
-      env.DB.prepare("SELECT id, place, obec, utility, kind, status, start, first_seen FROM vypadky WHERE id != ? AND obec = ? ORDER BY first_seen DESC LIMIT 6").bind(row.id, row.obec),
+      env.DB.prepare("SELECT id, place, obec, utility, kind, status, start, first_seen FROM vypadky WHERE id != ? AND obec = ? AND status != 'sloucena' ORDER BY first_seen DESC LIMIT 6").bind(row.id, row.obec),
     ]);
     const ctx = {
       sbiraniOd: await sbiraniOd(env.DB),
@@ -837,8 +844,8 @@ export default {
     let outages = { skipped: "beze změny" };
     if (!unchanged) {
       try {
-        const { outages: list, providers, keepStreets, keepUids } = collectOutages(data);
-        outages = await recordOutages(env.DB, list, { providers, keepStreets, keepUids });
+        const { outages: list, providers, keepStreets, keepUids, mergedInto } = collectOutages(data);
+        outages = await recordOutages(env.DB, list, { providers, keepStreets, keepUids, mergedInto });
       } catch (err) {
         outages = { error: String(err.message || err) };
       }

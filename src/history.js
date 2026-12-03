@@ -457,7 +457,7 @@ export async function loadStats(db, days, now = new Date()) {
     db.prepare("SELECT hkey, adresa, ulice, cast_obce, mestska_cast, omezeni, nzv, max_cisteren, lat, lon, first_seen, last_seen FROM havarie WHERE last_seen >= ?").bind(sinceIso),
     db.prepare("SELECT event_id, kind, planovana, start, end, adres, ulice, first_seen FROM vyluky WHERE start >= ? OR first_seen >= ?").bind(sinceIso.slice(0, 16), sinceIso),
     db.prepare("SELECT v FROM meta WHERE k = 'sbirani_od'"),
-    db.prepare("SELECT provider, utility, kind, status, obec, start, first_seen, ended_at FROM vypadky WHERE first_seen >= ? OR start >= ?").bind(sinceIso, sinceIso.slice(0, 16)),
+    db.prepare("SELECT provider, utility, kind, status, obec, start, first_seen, ended_at FROM vypadky WHERE (first_seen >= ? OR start >= ?) AND status != 'sloucena'").bind(sinceIso, sinceIso.slice(0, 16)),
   ]);
   return {
     dni: days,
