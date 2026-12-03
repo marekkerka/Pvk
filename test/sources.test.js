@@ -755,3 +755,17 @@ test("SmVaK „Mírová parcela 1531/1“ -> ulice Mírová; OVAK bez „Ostrava
   assert.equal(ovakPart("Ostrava"), null);
   assert.equal(ovakPart("Poruba"), "Poruba");
 });
+
+test("geokódování: stejnojmenná obec mimo oblast provozovatele se nevezme (Lhota u Vyškova, kontrola 1. 12.)", async (t) => {
+  const { geocodeNear } = await import("../src/sources.js");
+  const real = globalThis.fetch;
+  t.after(() => (globalThis.fetch = real));
+  const cand = (address, y, x) => ({ address, score: 100, location: { x, y }, attributes: { Type: "Obec" === "x" ? "" : "Část obce" } });
+  globalThis.fetch = async () => Response.json({ candidates: [cand("Lhota", 49.6, 16.6), cand("Lhota u Vyškova", 49.27, 17.02)] });
+  const near = [49.28, 16.99];
+  // přesná shoda „Lhota“ leží ~37 km daleko – s omezením 40 km by prošla, s 20 km ne
+  assert.deepEqual(await geocodeNear("Lhota", near, 20), { lat: 49.27, lon: 17.02 });
+  assert.deepEqual(await geocodeNear("Lhota", near), { lat: 49.6, lon: 16.6 }, "bez omezení přesná shoda vyhrává");
+  globalThis.fetch = async () => Response.json({ candidates: [cand("Lhota", 49.9, 16.2)] });
+  assert.equal(await geocodeNear("Lhota", near, 40), null, "nic v okruhu = bez polohy, ne špatná poloha");
+});

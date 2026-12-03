@@ -536,6 +536,7 @@ export async function loadVas(ctx = {}) {
       o.lat = o.lon = null;
       o.geoQuery = o.castObce ? `${o.castObce}, ${o.obec}` : o.obec;
       o.geoNear = [49.0, 16.0];
+      o.geoMaxKm = 90; // území VAS: Brno-venkov, Znojemsko, Třebíčsko, Žďársko
     }
   }
   return locateByQuery(list, ctx.prev?.vas, 4, ctx.geo);
@@ -693,9 +694,12 @@ export function parseSmvak(troublesHtml, plannedHtml) {
 }
 
 /** Poloha z RÚIAN: kandidát nejblíž zadanému bodu (rozliší stejnojmenné obce). */
-export async function geocodeNear(text, near) {
+export async function geocodeNear(text, near, maxKm = null) {
   const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: "8" });
-  const c = placeCandidates(await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 }));
+  let c = placeCandidates(await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 }));
+  // jen kandidáti v oblasti provozovatele: „Lhota“ u Vyškova nesmí skončit 42 km daleko (kontrola 1. 12.)
+  const km = (x) => Math.hypot((x.location.y - near[0]) * 111, (x.location.x - near[1]) * 72);
+  if (maxKm) c = c.filter((x) => km(x) <= maxKm);
   if (!c.length) return null;
   const d = (x) => (x.location.y - near[0]) ** 2 + ((x.location.x - near[1]) * 0.65) ** 2;
   // přesná shoda názvu má přednost před blízkostí („Návsí“ = obec, ne ulice „K Návsi, Ostrava“ blíž ke středu oblasti)
@@ -742,8 +746,9 @@ export async function fixPartsAsTowns(outages, prevList, geo = null, budget = 3)
   return outages;
 }
 
-// verze geokódování: polohy z dřívější verze (těžiště okresu/ORP místo obce) se spočítají znovu
-const GEO_V = 3;
+// verze geokódování: polohy z dřívější verze se spočítají znovu (4 = jen kandidáti v okruhu oblasti, 3. 12.)
+const GEO_V = 4;
+const GEO_WIDE = new Set(["cezt", "desky", "cez", "egd"]);
 export async function locateByQuery(outages, prevList, budget = 12, geo = null) {
   await fixPartsAsTowns(outages, prevList, geo);
   const known = new Map((prevList || []).filter((o) => (typeof o.lat === "number" || o.geoMiss) && o.geoV === GEO_V).map((o) => [o.uid, o]));
@@ -757,13 +762,15 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
     }
     if (!o.geoQuery || budget-- <= 0 || !takeGeo(geo)) continue;
     try {
-      let g = await geocodeNear(o.geoQuery, o.geoNear || [49.8, 15.5]);
+      // zdroje s územím po celé ČR (ČEZ, desky, ČEZ Teplárenská) bez omezení, VAS má velké území, ostatní do 40 km
+      const maxKm = o.geoMaxKm ?? (!o.geoNear || GEO_WIDE.has(o.src) ? null : 40);
+      let g = await geocodeNear(o.geoQuery, o.geoNear || [49.8, 15.5], maxKm);
       // poloha jen obce / části obce (ne ulice) = hrubá – párování podle ulice pak počítá s větším okruhem
       let coarse = !(o.streets || []).length || !o.geoQuery.includes(o.streets[0]);
       // „Mošnov PZ 2“ (průmyslová zóna) apod. -> zkusit samotnou obec
       const simpler = String(o.obec || "").replace(/\s+[A-ZÚŽ]{1,3}\s*\d*$/, "");
       if (!g && simpler && simpler !== o.geoQuery && budget-- > 0 && takeGeo(geo)) {
-        g = await geocodeNear(simpler, o.geoNear || [49.8, 15.5]);
+        g = await geocodeNear(simpler, o.geoNear || [49.8, 15.5], maxKm);
         coarse = true;
       }
       if (g) [o.lat, o.lon, o.geoCoarse] = [g.lat, g.lon, coarse || undefined];
@@ -773,7 +780,10 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
       /* příště */
     }
   }
-  for (const o of outages) delete o.geoNear;
+  for (const o of outages) {
+    delete o.geoNear;
+    delete o.geoMaxKm;
+  }
   return outages;
 }
 
