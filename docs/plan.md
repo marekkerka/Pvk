@@ -16,24 +16,19 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
-- [~] Úřední desky: ověřit první běhy v produkci (toMarkdown, rozpoznaná oznámení, výpadky EG.D na mapě) (Claude Code, 2. 12.)
+(nic)
 
 ## Na řadě (priorita shora)
 
 ### Data
-- [ ] Z kontroly proti zdrojům 1. 12. (zbytek; KHP dvakrát hotovo 3. 12.):
-  SmVaK „Mírová parcela 1531/1“ → ulice „Mírová“; Vyškov `Lhota` geokódovaná 42 km od Vyškova; popis může u krátkých zpráv obsahovat podpis pracovníka (ADR 0003); `/zdroje` hlásí PVK plánované
-  „nedostupný“, i když health `ok` (různé isolaty / swr 12 h); `lastCron` v health hodinu starý; OVAK „Ostrava – Ostrava - Jih“;
-  článek Veolia Energie „první výpadek v obci“, i když jsou v Ostravě další
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
-- [ ] Z kontroly proti zdrojům 30. 11. (nízká závažnost): `geoCoarse` u převzaté polohy přepočítat (SmVaK); SmVaK „Šenov, Václavovice …“ → ulice „Šenov“, obec Václavovice (má být Šenov – Václavovice; uložit vzorek, až se objeví); Rychnov – ulice z textu; 
-  VAS bod 25 km od obce – po opravě geokódování (1. 12.) ověřit, zda ještě nastává;
-  místo/obec u událostí jen s body
+- [ ] SmVaK „Šenov, Václavovice …“ → má být obec Šenov – Václavovice; uložit vzorek, až se objeví (kontrola 30. 11.); místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] Teplárna ČB a Šumavské VaK v hlídání – parser podle první položky
 - [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) – prázdné (kontrola 3. 12.), hlídá `src/probes.js`, zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
-- [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.); zkusit úřední desky obcí (OFN open data) jako částečný zdroj
+- [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.). Od 3. 12. úřední desky ukládají oznámení o plynu jen jako vzorek
+  (`desky.kind = 'plyn'`, text v `note`, bez osobních údajů); až jich bude pár, napsat parser a pustit na web
 - [ ] Teplo: Jihlavské kotelny (RSS, úroveň ulice) a Teplárna Otrokovice (jen termín a oblast – text má kontakty zaměstnanců); prázdné, ověřit později: Teplárna Liberec, SETEP, Energetika Třinec, TEPO Kladno; voda: VaK Bruntál, VAK Jablonné (průzkum 1. 12. v zdroje.md)
 
 ### Web a UX (zbytek z kontroly 30. 11.)
@@ -42,12 +37,10 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Texty článků a přehledů z placeného modelu – kód hotov (ADR 0020, OpenRouter), čeká na trvalý klíč (ke-schvaleni #3); pak automatické články z dat
 
 
-### Upozornění e-mailem ([ADR 0027](adr/0027-email-upozorneni.md) – návrh, čeká na ke-schvaleni #2)
+### Upozornění e-mailem ([ADR 0027](adr/0027-email-upozorneni.md), spuštěno 3. 12.)
 - [ ] DMARC: ~17. 12. zkontrolovat hlášení (Email → DMARC Management) a přepnout `_dmarc` na `p=quarantine`, pak `p=reject` (ADR 0027 „Stav DNS“)
 
 ### Provoz
-- [ ] Z kontroly 3. 12.: ČEZ `api.bezstavy.cz` občas vrací 429 (2 z 13 dotazů v jednom běhu) – zvážit řidší dotazy na obce; při změně PVK se přepíše `last_seen` všech ~40 otevřených havárií (`history.js`, ~42 řádků na změnu – v limitu, ale zbytečné); ~~úvod týdenního přehledu – shoda číslovek~~ pojistka 3. 12.; úvod týdenního přehledu z AI „byly evidovány 236 výpadků“ (má být „bylo evidováno“) – kontrola gramatiky čísel
-- [ ] Hlídání zdrojů: `lastNonEmpty` hotovo (/zdroje, /api/health); případně upozornění vlastníkovi
 - [ ] Měsíční kontrola limitů D1/KV/CPU (GraphQL analytics)
 
 ## Čeká na rozhodnutí vlastníka
@@ -56,6 +49,13 @@ Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článk�
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
+
+- [x] 3. 12. Kontrola proti zdrojům (zbytek z 30. 11. a 1. 12.): SmVaK bez „parcela …“ v ulici; OVAK bez zdvojené „Ostrava – Ostrava“;
+  geokódování textu s limitem vzdálenosti od obce zdroje (VAS 90 km, ostatní 40 km, `GEO_V` 4 přepočítá i `geoCoarse`); Přerov a další bez
+  podpisů pracovníků; `/zdroje` stav podle zastaralosti cache jako `/api/health`; článek „první výpadek tepla/vody“ v rámci služby;
+  ČEZ 429 – delší rozestup, po druhém 429 zbytek obcí příště; Rychnov – ulice z textu oznámení; hlídání zdrojů e-mailem provozovateli
+  (`src/watchdog.js`, po 2 h, znovu za 24 h); úřední desky ověřené v produkci (134 oznámení z 62 desek, 101 rozpoznaných, 15 aktivních EG.D);
+  `last_seen` havárií se přepisuje jen po `REFRESH_MS`; `lastCron` v health je hodinový záměrně (AI cron)
 
 - [x] 3. 12. Zdroj: Slovácké VaK (Uherské Hradiště) přes pojmenované dotazy GIS aplikace; Přerov – víc obcí = víc výpadků, obec z názvu vodojemu; sloučené kopie KHP stav „sloucena“ (mimo statistiky, článek přesměruje); pojistka shody číslovek v AI úvodu přehledu
 - [x] 3. 12. Zdroj: platforma „ramjet“ (Energie AG) – ČEVAK (jižní Čechy), VAK Beroun, Energie AG Kolín jedním parserem (`parseRamjet`); do hlídání Teplárna České Budějovice a Šumavské VaK, sonda ČEVAK zrušena

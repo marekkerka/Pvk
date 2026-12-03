@@ -211,3 +211,11 @@ test("úřední desky: uložené oznámení se slepenou obcí se při načtení 
   assert.equal(o.obec, "Vsetín");
   assert.doesNotMatch(o.uid, /parcel|kat-uzemi/);
 });
+
+test("úřední desky: oznámení o přerušení dodávky plynu = druh „plyn“ (sběr vzorků)", async () => {
+  const { noticeKind } = await import("../src/desky.js");
+  assert.equal(noticeKind("GasNet Služby – oznámení o přerušení distribuce plynu – ul. Polní"), "plyn");
+  assert.equal(noticeKind("Plánované přerušení dodávky zemního plynu"), "plyn");
+  assert.equal(noticeKind("Územní rozhodnutí – plynovodní přípojka"), null);
+  assert.equal(noticeKind("ČEZ Distribuce – přerušení dodávky elektrické energie"), "el");
+});

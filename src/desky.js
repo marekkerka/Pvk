@@ -28,6 +28,8 @@ const iso = (d, m, y, hm) => `${y}-${pad(m)}-${pad(d)}T${hm.length === 4 ? "0" +
 export function noticeKind(title) {
   const t = String(title || "");
   if (/ořez|dřevin|kácen|břemen|stavb|územní|kolaud|výběrové|dražb/i.test(t)) return null;
+  // plyn: zatím jen sběr vzorků (formát oznámení GasNet a dalších neznáme) – plán „Plyn – úřední desky“
+  if (/plyn|GasNet|Gas Distribution/i.test(t) && /přeruš|odstáv|omezen/i.test(t)) return "plyn";
   if (!/elektř|el\.\s*energ|elektrick|EG\.?D|proud/i.test(t)) return null;
   if (!/přeruš|odstáv|vypnut|EG\.?D/i.test(t)) return null;
   return /zrušen/i.test(t) ? "zruseni" : "el";
@@ -329,6 +331,8 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
     let note = null;
     try {
       const t = await text(env, n.url);
+      // plyn: jen vzorek textu pro budoucí parser (data zůstanou NULL, na web nejde nic)
+      if (n.kind === "plyn") throw Object.assign(new Error("vzorek"), { sample: `plyn – vzorek: ${scrubPii(t.replace(/\s+/g, " ").trim()).slice(0, 2500)}` });
       let list = parseNotice(t);
       const complete = list.length && (n.kind === "zruseni" || list.some((x) => (x.addresses || []).length));
       // stejné oznámení vyvěšené na jiné desce už máme celé (podle čísla) – LLM netřeba
@@ -345,8 +349,11 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
         if (n.kind === "el" && list.every((x) => !(x.addresses || []).length)) note = `bez adres: ${t.slice(0, 2500)}`;
       } else note = t.replace(/\s+/g, " ").trim().slice(0, 600) || "prázdný text (sken?)";
     } catch (err) {
-      note = `chyba: ${String(err.message || err).slice(0, 120)}`;
-      failed++;
+      if (err.sample) note = err.sample;
+      else {
+        note = `chyba: ${String(err.message || err).slice(0, 120)}`;
+        failed++;
+      }
     }
     note = scrubPii(note); // ladicí text bez e-mailů, telefonů a kontaktních osob
     await env.DB.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (hash) DO NOTHING")
