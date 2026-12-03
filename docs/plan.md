@@ -45,6 +45,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ### Provoz
 - [ ] Z kontroly 3. 12.: ČEZ `api.bezstavy.cz` občas vrací 429 (2 z 13 dotazů v jednom běhu) – zvážit řidší dotazy na obce; při změně PVK se přepíše `last_seen` všech ~40 otevřených havárií (`history.js`, ~42 řádků na změnu – v limitu, ale zbytečné); úvod týdenního přehledu z AI „byly evidovány 236 výpadků“ (má být „bylo evidováno“) – kontrola gramatiky čísel
+- [ ] Z kontroly 3. 12. (11 h): sloučené kopie KHP (`extra.merged`) zůstávají v D1 `vypadky` aktivní – statistiky, týdenní přehled a `/vypadek/khp:…` je počítají/ukazují zvlášť vedle záznamu z mapy Veolie; zvážit příznak „sloučeno s …“ (odkaz na hlavní záznam, vyřadit ze součtů)
 - [ ] Hlídání zdrojů: `lastNonEmpty` hotovo (/zdroje, /api/health); případně upozornění vlastníkovi
 - [ ] Měsíční kontrola limitů D1/KV/CPU (GraphQL analytics)
 
