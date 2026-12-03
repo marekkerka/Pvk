@@ -794,8 +794,12 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
       if (g) [o.lat, o.lon, o.geoCoarse] = [g.lat, g.lon, coarse || undefined];
       else o.geoMiss = true;
       o.geoV = GEO_V;
-    } catch {
-      /* příště */
+    } catch (err) {
+      // příště; do logu cronu (SmVaK 3. 12. bez polohy u všech 29 výpadků, chyba se dřív ztrácela)
+      if (geo) {
+        geo.fail = (geo.fail || 0) + 1;
+        geo.err ||= `${o.src || ""} ${String(err.message || err).slice(0, 120)}`;
+      }
     }
   }
   for (const o of outages) {
@@ -2280,6 +2284,8 @@ export async function loadSources({ minute = new Date().getUTCMinutes(), prev = 
       }
     }),
   );
+  const g = ctx.geo;
+  if (g?.fail || g?.left < 0) console.log(JSON.stringify({ geo: { budget: geoBudget, left: Math.max(0, g.left), fail: g.fail || 0, err: g.err } }));
   return { outages: dedupeByUid(outages), tankers, meta };
 }
 
