@@ -43,6 +43,10 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Texty článků a přehledů z placeného modelu – kód hotov (ADR 0020, OpenRouter), čeká na trvalý klíč (ke-schvaleni #3); pak automatické články z dat
 
 
+### Upozornění e-mailem ([ADR 0027](adr/0027-email-upozorneni.md) – návrh, čeká na ke-schvaleni #2)
+- [ ] Hned (i pro dnešní kód): odpověď `/api/subscribe` neprozradí existující odběr (`alreadyActive`), limit potvrzovacích e-mailů na adresu (proti zahlcení schránky)
+- [ ] Po rozhodnutí: migrace (šifrovaný e-mail + slepý index, tokeny jako hash), HMAC odkazy, Turnstile, kontrola MX, fronta `odchozi`, sloučení zpráv a strop, `/soukromi`, formulář, DNS (SPF/DKIM/DMARC), test doručitelnosti, beta pro vlastníka
+
 ### Provoz
 - [ ] Z kontroly 3. 12.: ČEZ `api.bezstavy.cz` občas vrací 429 (2 z 13 dotazů v jednom běhu) – zvážit řidší dotazy na obce; při změně PVK se přepíše `last_seen` všech ~40 otevřených havárií (`history.js`, ~42 řádků na změnu – v limitu, ale zbytečné); úvod týdenního přehledu z AI „byly evidovány 236 výpadků“ (má být „bylo evidováno“) – kontrola gramatiky čísel
 - [ ] Z kontroly 3. 12. (11 h): sloučené kopie KHP (`extra.merged`) zůstávají v D1 `vypadky` aktivní – statistiky, týdenní přehled a `/vypadek/khp:…` je počítají/ukazují zvlášť vedle záznamu z mapy Veolie; zvážit příznak „sloučeno s …“ (odkaz na hlavní záznam, vyřadit ze součtů)

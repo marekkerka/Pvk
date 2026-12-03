@@ -52,3 +52,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0024](0024-cez-vsechny-obce.md) | ČEZ: všechny obce území (4 104 + 152 ORP), 8 obcí navíc na běh, kolo ~17 h | Přijato |
 | [0025](0025-bezstavy-api-povoleno.md) | API bezstavy.cz smíme číst celé (cesty bez captchy, přihlášení a klíče); poruchy ČEZ jsou za reCAPTCHA – neobcházíme, `cezd/api/outages` hlídá sonda | Přijato |
 | [0026](0026-uredni-desky.md) | Úřední desky obcí (OFN, NKOD) jako zdroj oznámení EG.D a ČEZ – PDF přes toMarkdown, parser šablon | Přijato |
+| [0027](0027-email-upozorneni.md) | Upozornění e-mailem: šifrovaný e-mail + slepý index, tokeny jako hash, double opt-in bez prozrazení odběru, Turnstile, SPF/DKIM/DMARC, odhlášení jedním klikem; doporučen Cloudflare Email Service (Workers Paid) | Navrženo |
