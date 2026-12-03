@@ -274,6 +274,17 @@ export const DIGEST_INSTRUCTION = `Napiš úvodní odstavec k týdennímu přehl
 „Nejvíce výpadků bylo v <kraji v 6. pádě> (<počet>) a v <dalším kraji nebo obci v 6. pádě> (<počet>).“ Každé místo jmenuj jen jednou (Praha je kraj i obec).
 „Nejdéle trval výpadek v obci <název> (<délka>).“ Místo s pomlčkou opiš beze změny.`;
 
+/**
+ * Pojistka na shodu číslovky (model občas píše „byly evidovány 236 výpadků“, „5 výpadky“): od 5 výše
+ * sloveso v jednotném čísle středního rodu a „výpadků“. Chybný text se zahodí (zůstane šablona).
+ */
+export function czechCountsOk(text) {
+  const t = String(text || "");
+  for (const m of t.matchAll(/\b(byly|jsou|byli)\s+\p{L}+\s+(\d+)\s+výpadk/gu)) if (+m[2] >= 5) return false;
+  for (const m of t.matchAll(/(?<![\d.,])(\d+)\s+výpadky\b/g)) if (+m[1] >= 5 || +m[1] === 0) return false;
+  return true;
+}
+
 /** Předchozí týden pro srovnání, jen když byl celý sledovaný (`full` z digestWeeks). */
 export const comparableWeek = (weeks, i) => (weeks[i + 1]?.full ? weeks[i + 1] : null);
 
@@ -301,7 +312,7 @@ export async function refreshDigestAi(env, now = new Date()) {
       continue;
     }
     const res = await aiRewriteWithModel(env, facts, DIGEST_INSTRUCTION, { maxChars: 700 });
-    const text = res?.text;
+    const text = res?.text && czechCountsOk(res.text) ? res.text : null;
     if (!text) {
       out.push({ week: w.week, rejected: true });
       continue;

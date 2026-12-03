@@ -388,3 +388,10 @@ test("push a ntfy odběry cron nedoručuje (jen e-mail, ADR 0028)", async () => 
     globalThis.fetch = orig;
   }
 });
+
+test("týdenní přehled: pojistka na shodu číslovky v textu z AI", async () => {
+  const { czechCountsOk } = await import("../src/digest.js");
+  assert.equal(czechCountsOk("V týdnu od 30. 11. do 6. 12. byly evidovány 236 výpadků, z nichž 139 elektřiny."), false);
+  assert.equal(czechCountsOk("Zaznamenali jsme 7 výpadky vody."), false);
+  assert.equal(czechCountsOk("V týdnu jsme evidovali 18 výpadků, z toho 17 výpadků vody a 1 výpadek tepla. Byly evidovány 3 výpadky tepla."), true);
+});
