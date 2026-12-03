@@ -2066,6 +2066,66 @@ export function parseRamjet(html, nowLocal, src) {
 }
 const ramjetLoader = (src) => async () => parseRamjet(await fetchText(RAMJET[src].url, { timeoutMs: 20000, accept: "text/html" }), pragueLocalNow(), src);
 
+// ---------- voda: Slovácké vodárny a kanalizace (Uherské Hradiště) ----------
+// Stránka svkuh.cz/havarie-a-odstavky.htm vkládá GIS aplikaci gis.svkuh.cz:8444/psx/app/publication.html, ta
+// si data bere POSTem na framework/AsyncJSON.ashx s pojmenovanými dotazy rsPublicationActual (havárie)
+// a rsPublicationPlan (plánované) – {columns:[zacatek,konec,lokalita,popis], rows:[…]} (průzkum 3. 12.).
+export const SVKUH_API = "https://gis.svkuh.cz:8444/psx/app/framework/AsyncJSON.ashx";
+export const SVKUH_WEB = "https://www.svkuh.cz/havarie-a-odstavky.htm";
+
+export function parseSvkuh(actual, planned, nowLocal) {
+  const out = [];
+  const t = (x) => {
+    const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(x || "").trim());
+    return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}T${(m[4] || "00").padStart(2, "0")}:${m[5] || "00"}` : null;
+  };
+  for (const [res, kind] of [[actual, "porucha"], [planned, "planovana"]]) {
+    const cols = res?.data?.columns || [];
+    const ix = (n) => cols.indexOf(n);
+    for (const r of res?.data?.rows || []) {
+      const lokalita = String(r[ix("lokalita")] || "").replace(/\s+/g, " ").trim();
+      const start = t(r[ix("zacatek")]);
+      const end = t(r[ix("konec")]) || (start ? `${start.slice(0, 10)}T23:59` : null);
+      if (!lokalita || !start || end <= nowLocal) continue;
+      // „Ostrožská Nová Ves, Chylice Chříb 226“: obec, za čárkou část obce / ulice s č. p. (nerozlišujeme)
+      const [obec, ...rest] = lokalita.split(/\s*,\s*/);
+      const detail = rest.join(", ").replace(/\s+\d+[\w/]*\s*$/, "").trim();
+      out.push(
+        smallWater({
+          uid: `svkuh:${hashKey(`${lokalita}|${start}`)}`,
+          provider: "svkuh",
+          src: "svkuh",
+          kind,
+          status: kind === "porucha" ? "probiha" : "planovana",
+          place: detail && detail !== obec ? `${detail} · ${obec}` : obec,
+          obec,
+          start,
+          endEst: end,
+          description: noContacts([lokalita, r[ix("popis")]].filter(Boolean).join(" – ")).slice(0, 400) || null,
+          company: "Slovácké vodárny a kanalizace",
+          sourceUrl: SVKUH_WEB,
+          geoQuery: detail && detail !== obec ? `${detail}, ${obec}` : obec,
+          geoNear: [49.07, 17.46],
+        }),
+      );
+    }
+  }
+  return out;
+}
+const svkuhQuery = (rs) =>
+  fetchJson(SVKUH_API, {
+    method: "POST",
+    timeoutMs: 15000,
+    accept: "application/json",
+    headers: { "Content-Type": "application/json; charset=utf-8", Referer: "https://gis.svkuh.cz:8444/psx/app/publication.html" },
+    body: JSON.stringify({ action: "getSqlRows", url: "framework/AsyncJSON.ashx", user_seat: null, user_role: null, folder_id: null, parameters: [{ name: "rows", value: 1000 }, { name: "sql", value: rs }] }),
+  });
+export async function loadSvkuh(ctx = {}) {
+  const [a, p] = await Promise.all([svkuhQuery("rsPublicationActual"), svkuhQuery("rsPublicationPlan")]);
+  if (a?.state !== 1 || p?.state !== 1) throw new Error(`svkuh: neočekávaná odpověď (${a?.state}/${p?.state})`);
+  return locateByQuery(parseSvkuh(a, p, pragueLocalNow()), ctx.prev?.svkuh, 4, ctx.geo);
+}
+
 // ---------- elektřina: ČEZ Distribuce (src/cez.js, ADR 0012) ----------
 
 export async function loadCez(ctx = {}) {
@@ -2109,6 +2169,7 @@ export const SOURCES = [
   // platforma „ramjet“ (Energie AG): data celého území na jedné stránce (průzkum 3. 12.)
   { key: "cevak", name: "ČEVAK (jižní Čechy)", nameEn: "ČEVAK (South Bohemia water)", utility: "voda", providers: ["cevak"], every: 20, offset: 10, load: ramjetLoader("cevak"), url: "https://www.cevak.cz/" },
   { key: "vakberoun", name: "VAK Beroun", nameEn: "Beroun water company", utility: "voda", providers: ["vakberoun"], every: 20, offset: 18, load: ramjetLoader("vakberoun"), url: "https://www.vakberoun.cz/" },
+  { key: "svkuh", name: "Slovácké vodárny a kanalizace", nameEn: "Slovácko water company (Uherské Hradiště)", utility: "voda", providers: ["svkuh"], every: 20, offset: 0, load: loadSvkuh, url: SVKUH_WEB },
   { key: "energiekolin", name: "Energie AG Kolín (voda)", nameEn: "Energie AG Kolín (water)", utility: "voda", providers: ["energiekolin"], every: 30, offset: 8, load: ramjetLoader("energiekolin"), url: "https://www.energiekolin.cz/" },
   { key: "cez", name: "ČEZ Distribuce (elektřina)", nameEn: "ČEZ Distribuce (power)", utility: "elektrina", providers: ["cezd"], every: 2, offset: 0, load: loadCez, url: CEZ_PLANNED_WEB },
   { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },

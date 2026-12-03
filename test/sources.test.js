@@ -731,3 +731,17 @@ test("SmVaK: „Dotčená oblast“ po řádcích s první ulicí ze sloupce Uli
   assert.equal(row["Dotčená oblast"], "Ke Studánce Rydultowská");
   assert.equal(row["Dotčená oblast#lines"], "Ke Studánce\nRydultowská");
 });
+
+test("Slovácké VaK: pojmenované dotazy GIS aplikace (havárie a plánované odstávky)", async () => {
+  const { parseSvkuh } = await import("../src/sources.js");
+  const cols = ["zacatek", "konec", "lokalita", "popis"];
+  const actual = { state: 1, data: { columns: cols, rows: [["03.12.2026 10:00", "03.12.2026 15:00", "Uherské Hradiště, Mařatice Za Olšávkou 12 ", "porucha vodovodu"]] } };
+  const planned = { state: 1, data: { columns: cols, rows: [["10.12.2026 09:00", "10.12.2026 12:00", "Ostrožská Nová Ves, Chylice Chříb 226 ", "Chřib od č.p. 109 po č.p.312"], ["09.12.2026 09:00", "09.12.2026 12:00", "Březolupy, Březolupy  327 ", "od č.p. 327 po č.p. 25"], ["01.12.2026 09:00", "01.12.2026 12:00", "Hluk, Hluk 1", "skončené"]] } };
+  const r = parseSvkuh(actual, planned, "2026-12-03T12:00");
+  assert.deepEqual(r.map((o) => [o.kind, o.obec, o.place, o.start, o.endEst]), [
+    ["porucha", "Uherské Hradiště", "Mařatice Za Olšávkou · Uherské Hradiště", "2026-12-03T10:00", "2026-12-03T15:00"],
+    ["planovana", "Ostrožská Nová Ves", "Chylice Chříb · Ostrožská Nová Ves", "2026-12-10T09:00", "2026-12-10T12:00"],
+    ["planovana", "Březolupy", "Březolupy", "2026-12-09T09:00", "2026-12-09T12:00"],
+  ]);
+  assert.equal(r[0].status, "probiha");
+});

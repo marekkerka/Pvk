@@ -46,6 +46,7 @@ const PROVIDER = {
   cevak: { cs: "ČEVAK", en: "ČEVAK (South Bohemia water company)", short: "ČEVAK" },
   vakberoun: { cs: "Vodovody a kanalizace Beroun", en: "Beroun water company", short: "VAK Beroun" },
   energiekolin: { cs: "Energie AG Kolín", en: "Energie AG Kolín (water)", short: "Energie AG Kolín" },
+  svkuh: { cs: "Slovácké vodárny a kanalizace", en: "Slovácko water company", short: "SVK Uherské Hradiště" },
   vakna: { cs: "Vodovody a kanalizace Náchod", en: "Náchod water company", short: "VaK Náchod" },
   cezt: { cs: "ČEZ Teplárenská", en: "ČEZ Teplárenská (district heating)", short: "ČEZ Teplárenská" },
   khp: { cs: "Královéhradecká provozní (KHP)", en: "KHP (Hradec Králové water)", short: "KHP" },
