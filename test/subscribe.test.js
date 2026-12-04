@@ -184,7 +184,8 @@ test("se secrety: e-mail ani tokeny nejsou v D1 čitelně, odhlášení podepsan
   assert.equal(mail.headers["List-Unsubscribe"], `<${unsub}>`);
   // padělaný podpis neodhlásí, správný ano (POST = i one-click z poštovního klienta)
   const bad = new URL(unsub);
-  bad.searchParams.set("sig", "x" + unsub.searchParams.get("sig").slice(1));
+  const sig = unsub.searchParams.get("sig");
+  bad.searchParams.set("sig", (sig[0] === "x" ? "y" : "x") + sig.slice(1)); // podpis začínající „x“ by jinak zůstal stejný
   await handleUnsubscribe(new Request(bad, { method: "POST" }), ctx.env, bad);
   assert.equal((await ctx.db.prepare("SELECT COUNT(*) n FROM odbery").first()).n, 1);
   await handleUnsubscribe(new Request(unsub, { method: "POST" }), ctx.env, unsub);
