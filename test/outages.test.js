@@ -249,11 +249,14 @@ test("AI texty: placený model přes OpenRouter má přednost, při chybě nebo 
 });
 
 test("AI čtení popisů: ověření proti textu, uložení výsledku a doplnění ulic (ADR 0019)", async () => {
-  const { validateExtraction, aiCandidates, refreshAiExtract, applyAiExtract, extractInput } = await import("../src/ai-extract.js");
+  const { validateExtraction, aiCandidates, refreshAiExtract, applyAiExtract, extractInput, inputHash } = await import("../src/ai-extract.js");
   const text = "Obec: Kojetín. Popis: dne 3.12..2026 bude přerušena dodávka vody ve Sladovní ulici v Kojetíně, č.p. 12 a 14.";
   const v = validateExtraction({ typ: "planovana", ulice: ["Sladovní", "Masarykova", "Kojetín"], cisla: ["12", "99"], nahradni: null }, text, "Kojetín");
   assert.deepEqual(v, { typ: "planovana", ulice: ["Sladovní"], cisla: ["12"], nahradni: null }); // vymyšlená ulice/číslo a název obce pryč
   assert.equal(validateExtraction("nesmysl", text), null);
+  // obchody, budovy a varianty jedné ulice pryč (kontrola 4. 12.)
+  const t2 = "Božkova, 17. listopadu, Za Splavem, Nemocnice, TESCO, Lídl, Albert, autoservis, myčka, Bartoníčkova, náměstí Míru";
+  assert.deepEqual(validateExtraction({ typ: "planovana", ulice: ["Božkova", "17. listopadu", "Za Splavem", "Nemocnice", "TESCO", "Lídl", "Albert", "autoservis", "myčka", "Bartoníčkova", "Bartoníčková", "náměstí Míru"] }, t2).ulice, ["Božkova", "17. listopadu", "Za Splavem", "Bartoníčkova", "náměstí Míru"]);
 
   const outages = [
     { uid: "vas:1", src: "vas", obec: "Znojmo", place: "Znojmo – město", description: "celá ul. Vinohrady, bytové domy na ul. Loucká", streets: [], addresses: [] },
@@ -290,6 +293,11 @@ test("AI čtení popisů: ověření proti textu, uložení výsledku a doplněn
   assert.equal(o2.maybe, undefined, "typ od modelu nepřebije výpadek, který poznala pravidla");
   await applyAiExtract(db, [o2]);
   assert.deepEqual(o2.streets, ["Tolstého", "Dostojevského"], "opakované použití (znovu použitá data) nic nezdvojí");
+  // výsledek uložený před zpřísněním kontroly: obchody se při použití zahodí
+  await db.prepare("INSERT INTO ai_extract (hash, src, data, model, at) VALUES (?, ?, ?, ?, ?)").bind(inputHash({ ...opava, uid: "smvak:x", description: opava.description + " TESCO" }), "smvak", JSON.stringify({ typ: "porucha", ulice: ["TESCO", "Lídl", "Dostojevského", "Kollárova"], cisla: [], nahradni: null }), "m", "2026-12-04").run();
+  const o3 = { ...opava, uid: "smvak:x", description: opava.description + " TESCO", streets: ["Tolstého"] };
+  await applyAiExtract(db, [o3]);
+  assert.deepEqual(o3.streets, ["Tolstého", "Dostojevského", "Kollárova"]);
   // ulice doplněná později změní otisk dat pro upozornění
   const { notifyFingerprint } = await import("../src/index.js");
   const fp = (st) => notifyFingerprint({ events: [], havarie: [], extra: { outages: [{ ...opava, streets: st }] } });

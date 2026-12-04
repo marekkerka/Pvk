@@ -63,17 +63,32 @@ export function validateExtraction(x, text, obec = "") {
   const t = fold(text);
   const obecF = fold(obec);
   const ulice = [];
+  const seen = new Set();
   for (const u of Array.isArray(x.ulice) ? x.ulice : []) {
     const s = String(u || "").replace(/^ul(ice|\.)\s*/i, "").trim();
     const f = fold(s);
     if (f.length < 3 || f.length > 40 || f === obecF || /^\d+$/.test(f)) continue;
+    // název ulice: velké písmeno, „17. listopadu“ nebo náměstí/třída; ne obchody, firmy a budovy
+    // („TESCO“, „Lídl“, „autoservis“, „myčka“, „Nemocnice“ – kontrola 4. 12.)
+    if (!looksLikeStreet(s)) continue;
+    const key = f.replace(/[^a-z0-9]/g, ""); // „Bartoníčkova“ = „Bartoníčková“
+    if (seen.has(key)) continue;
     const stem = f.length > 5 ? f.slice(0, -2) : f; // „Sladovní“ → „sladovn“ najde i „ve Sladovní ulici“
-    if (t.includes(f) || t.includes(stem)) ulice.push(s);
+    if (t.includes(f) || t.includes(stem)) {
+      seen.add(key);
+      ulice.push(s);
+    }
   }
   const nums = new Set((t.match(/\d+[a-z]?/g) || []).map((n) => n));
   const cisla = (Array.isArray(x.cisla) ? x.cisla : []).map((c) => fold(c)).filter((c) => /^\d+[a-z]?$/.test(c) && nums.has(c));
   return { typ, ulice: [...new Set(ulice)], cisla: [...new Set(cisla)], nahradni: typeof x.nahradni === "boolean" ? x.nahradni : null };
 }
+
+/** Slova, která model občas vrátí jako ulici, ale jde o budovy, obchody nebo firmy (porovnává se bez diakritiky). */
+const NOT_STREET = /^(nemocnice|poliklinika|skola|zakladni skola|materska skola|tesco|lidl|albert|kaufland|penny|billa|globus|norma|autoservis|mycka|cerpaci stanice|sidliste|zahradkarska kolonie|obec|mesto|cast obce)$/;
+
+/** Tvar názvu ulice (ne obchod, budova, firma) – ověřuje se při čtení i při použití uloženého výsledku. */
+export const looksLikeStreet = (s) => /^(\p{Lu}\p{Ll}|\d+\.\s*\p{L}|nám(ěstí|\.)\s|třída\s|tř\.\s|nábřeží\s)/u.test(String(s || "")) && !NOT_STREET.test(fold(s));
 
 /** Jeden dotaz na model; vrátí ověřený výsledek nebo null. */
 export async function extractOne(env, o) {
@@ -147,8 +162,14 @@ export async function applyAiExtract(db, outages) {
     // nebo „není výpadek“ umlčelo výpadek, který pravidla poznala správně
     if (!own.length && r?.typ === "mozne_omezeni") o.maybe = true; // jen „může dojít“ / nižší tlak – bez upozornění
     if (!r?.ulice?.length || (!own.length && r.typ === "neni_vypadek")) continue;
-    const known = new Set(own.map(fold));
-    const added = r.ulice.filter((u) => !known.has(fold(u)));
+    const key = (x) => fold(x).replace(/[^a-z0-9]/g, "");
+    const known = new Set(own.map(key));
+    const added = [];
+    for (const u of r.ulice) {
+      if (!looksLikeStreet(u) || known.has(key(u))) continue; // i výsledky uložené před zpřísněním kontroly
+      known.add(key(u));
+      added.push(u);
+    }
     if (!added.length) continue;
     o.streets = [...own, ...added];
     o.aiStreets = added;
