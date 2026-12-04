@@ -12,6 +12,9 @@ adresy, stránky obcí, články), posílá upozornění (Web Push, ntfy) a nab�
 ## Než začneš
 
 1. `git pull --rebase origin main` – na repu může pracovat víc agentů najednou.
+   **4. 12. 2026 byla přepsána historie** (autor starších commitů → osobní účet vlastníka, obsah beze změny).
+   Klon z doby před tím: ulož si rozdělanou práci a pak `git fetch origin && git reset --hard origin/main`
+   (ne `pull --rebase` – přehrál by staré commity znovu).
 2. Přečti [docs/plan.md](docs/plan.md) (co je rozpracované a co je na řadě) a
    [docs/adr/](docs/adr/README.md) (proč je to postavené takhle). Rozhodnutí v ADR neměň potichu –
    napiš nový ADR, který ho nahradí.
