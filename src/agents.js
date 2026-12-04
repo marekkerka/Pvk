@@ -3,6 +3,7 @@
 //   /openapi.json    – OpenAPI 3.1 popis REST API
 //   /api/status      – jeden dotaz: „teče voda na adrese X?“
 //   /mcp             – minimální MCP server (Streamable HTTP, bezstavový, JSON odpovědi)
+//   /.well-known/api-catalog, /.well-known/mcp/server-card.json, hlavička Link – objevení MCP agenty (ADR 0029)
 
 import { getData, allTankers } from "./data.js";
 import { searchAddresses, normalizeQuery } from "./wfs.js";
@@ -436,4 +437,50 @@ export async function handleMcp(request, env = {}) {
   if (!results.length) return new Response(null, { status: 202, headers: cors });
   if (batch) return jsonRes(results.map((r) => r.reply));
   return jsonRes(results[0].reply, results[0].http || 200);
+}
+
+// ---------- objevení pro agenty (ADR 0029) ----------
+// Katalog a hlavička Link nabízejí jen MCP a llms.txt – REST API se agentům záměrně neinzeruje (ADR 0023).
+const CARD_PATH = "/.well-known/mcp/server-card.json";
+
+/** Hlavička Link pro HTML stránky (RFC 8288, RFC 9727). */
+export const AGENT_LINK_HEADER = [
+  '</.well-known/api-catalog>; rel="api-catalog"',
+  `<${CARD_PATH}>; rel="mcp-server-card"; type="application/json"`,
+  '</llms.txt>; rel="describedby"; type="text/markdown"',
+].join(", ");
+
+/** RFC 9727: /.well-known/api-catalog jako linkset (RFC 9264). */
+export function apiCatalog(origin) {
+  const body = {
+    linkset: [
+      {
+        anchor: `${origin}/mcp`,
+        "service-desc": [{ href: `${origin}${CARD_PATH}`, type: "application/json" }],
+        "service-doc": [{ href: `${origin}/llms.txt`, type: "text/markdown" }],
+      },
+    ],
+  };
+  return new Response(JSON.stringify(body, null, 2), {
+    headers: { "Content-Type": 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"', "Cache-Control": "public, max-age=3600", "Access-Control-Allow-Origin": "*" },
+  });
+}
+
+/** MCP Server Card (návrh SEP-1649): popis serveru na /mcp bez nutnosti se připojit. */
+export function mcpServerCard(origin) {
+  const card = {
+    $schema: "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json",
+    version: "1.0",
+    protocolVersion: MODERN[0],
+    serverInfo: SERVER_INFO,
+    description: INSTRUCTIONS,
+    documentationUrl: `${origin}/llms.txt`,
+    transport: { type: "streamable-http", endpoint: `${origin}/mcp` },
+    capabilities: { tools: { listChanged: false } },
+    authentication: { required: false },
+    tools: MCP_TOOLS.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })),
+  };
+  return new Response(JSON.stringify(card, null, 2), {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=3600", "Access-Control-Allow-Origin": "*" },
+  });
 }

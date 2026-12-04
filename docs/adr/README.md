@@ -54,3 +54,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0026](0026-uredni-desky.md) | Úřední desky obcí (OFN, NKOD) jako zdroj oznámení EG.D a ČEZ – PDF přes toMarkdown, parser šablon | Přijato |
 | [0027](0027-email-upozorneni.md) | Upozornění e-mailem: šifrovaný e-mail + slepý index, tokeny jako hash, double opt-in bez prozrazení odběru, Turnstile, SPF/DKIM/DMARC, odhlášení jedním klikem; doporučen Cloudflare Email Service (Workers Paid) | Přijato |
 | [0028](0028-email-misto-web-push.md) | Web nabízí jen upozornění e-mailem; Web Push skrytý (stávající odběry dál fungují) | Přijato |
+| [0029](0029-ai-agenti-content-signals.md) | Content Signals `ai-train=no` (vyhledávání a odpovědi AI ano); API katalog, MCP Server Card a hlavička `Link` vedou agenty na MCP | Přijato |

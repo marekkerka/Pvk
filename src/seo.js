@@ -232,7 +232,7 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
 
 export function robotsTxt(origin) {
   return new Response(
-    `User-agent: *\nAllow: /\nDisallow: /api/confirm\nDisallow: /api/unsubscribe\nDisallow: /api/subscribe\nDisallow: /api/data\n\nSitemap: ${origin}/sitemap.xml\n`,
+    `# Content Signals (https://contentsignals.org, ADR 0029): vyhledávání a odpovědi AI s odkazem ano, trénování AI ne\nUser-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nAllow: /\nDisallow: /api/confirm\nDisallow: /api/unsubscribe\nDisallow: /api/subscribe\nDisallow: /api/data\n\nSitemap: ${origin}/sitemap.xml\n`,
     { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } },
   );
 }

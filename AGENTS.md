@@ -65,7 +65,7 @@ Logy: Workers Observability (telemetry query API), každý běh cronu loguje ř�
 | `src/articles.js` | datové články ke každému výpadku (`/vypadek/…`) |
 | `src/towns.js`, `src/pages.js`, `src/guides.js`, `src/sources-page.js`, `src/stats-page.js` | SEO stránky |
 | `src/seo.js`, `src/shell.js`, `src/icons.js`, `src/i18n.js` | HTML úvodní stránky, hlavička/patička, překlady |
-| `src/agents.js` | MCP server, `llms.txt` |
+| `src/agents.js` | MCP server, `llms.txt`, objevení pro agenty (`/.well-known/api-catalog`, MCP Server Card, hlavička `Link`) |
 | `public/app.js`, `public/index.html`, `public/style.css` | klient (mapa Leaflet, karta adresy, seznamy) |
 | `test/*.test.js` | `node:test`; `test/d1.js` = D1 v paměti nad `node:sqlite` |
 

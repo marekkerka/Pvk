@@ -19,6 +19,31 @@ test("obsluha webu: stránky a API odpoví bez chyby 500", async () => {
   }
 });
 
+test("objevení pro agenty: Content Signals, API katalog, MCP Server Card, hlavička Link (ADR 0029)", async () => {
+  globalThis.caches ||= { default: { match: async () => undefined, put: async () => {} } };
+  const worker = (await import("../src/index.js")).default;
+  const env = { ASSETS: { fetch: async () => new Response("<!doctype html><html><head></head><body></body></html>", { headers: { "content-type": "text/html" } }) } };
+  const ctx = { waitUntil() {}, passThroughOnException() {} };
+  const get = (p) => worker.fetch(new Request("https://vypadlo.cz" + p), env, ctx);
+  const robots = await (await get("/robots.txt")).text();
+  assert.match(robots, /^User-agent: \*\nContent-Signal: search=yes, ai-input=yes, ai-train=no$/m, "trénování AI zakázané");
+  const cat = await get("/.well-known/api-catalog");
+  assert.equal(cat.status, 200);
+  assert.match(cat.headers.get("Content-Type"), /application\/linkset\+json/);
+  const ls = (await cat.json()).linkset[0];
+  assert.equal(ls.anchor, "https://vypadlo.cz/mcp");
+  assert.doesNotMatch(JSON.stringify(ls), /openapi|api\/data/, "REST API se agentům neinzeruje (ADR 0023)");
+  for (const p of ["/.well-known/mcp/server-card.json", "/.well-known/mcp.json"]) {
+    const card = await (await get(p)).json();
+    assert.equal(card.transport.endpoint, "https://vypadlo.cz/mcp");
+    assert.deepEqual(card.tools.map((t) => t.name), ["check_address", "list_water_tankers", "list_outages"]);
+  }
+  const link = (await get("/zdroje")).headers.get("Link") || "";
+  assert.match(link, /<\/\.well-known\/api-catalog>; rel="api-catalog"/);
+  assert.match(link, /rel="mcp-server-card"/);
+  assert.equal((await get("/llms.txt")).headers.get("Link"), null, "jen HTML stránky");
+});
+
 test("/api/data: jen pro vlastní web (ADR 0023)", async () => {
   const { isOwnSiteRequest } = await import("../src/index.js");
   const r = (h) => new Request("https://vypadlo.cz/api/data?compact=1", { headers: h });

@@ -29,7 +29,7 @@ import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, tow
 import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
 import { EDITORIAL, editorialPage, editorialsPage, editorialUrl, findEditorial } from "./editorial.js";
 import { digestPage, digestsPage, digestWeeks, weekRows, weekRange, parseDigestSlug, digestSlug, digestUrl, digestsUrl, digestFacts, loadDigestAi, refreshDigestAi, comparableWeek } from "./digest.js";
-import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage } from "./agents.js";
+import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage, apiCatalog, mcpServerCard, AGENT_LINK_HEADER } from "./agents.js";
 import { emailEnabled, emailPublic } from "./email.js";
 
 const SEARCH_TTL = 60 * 60 * 1000;
@@ -354,6 +354,8 @@ async function route(request, env, ctx) {
 
   if (path === "/mcp") return handleMcp(request, env);
   if (path === "/llms.txt") return llmsTxt(origin);
+  if (path === "/.well-known/api-catalog") return apiCatalog(origin);
+  if (path === "/.well-known/mcp/server-card.json" || path === "/.well-known/mcp.json") return mcpServerCard(origin);
   if (path === "/openapi.json" || path === "/.well-known/openapi.json") return openApi(origin);
   if (path === "/robots.txt") return robotsTxt(origin);
   // ověřovací soubory vyhledávačů (kód v proměnné Workeru)
@@ -702,6 +704,7 @@ function withSecurityHeaders(res, env = {}) {
   const body = tag ? new HTMLRewriter().on("head", { element: (el) => el.prepend(tag, { html: true }) }).transform(res) : res;
   const out = new Response(body.body, body); // hlavičky z přepsané odpovědi (bez původní Content-Length)
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  out.headers.set("Link", AGENT_LINK_HEADER); // objevení MCP pro agenty (ADR 0029)
   // widget pro weby obcí se smí vložit do cizí stránky (iframe)
   if (res.headers.get("X-Embeddable") === "1") {
     out.headers.delete("X-Frame-Options");
