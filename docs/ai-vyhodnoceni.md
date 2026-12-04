@@ -107,3 +107,19 @@ Do provozu by bylo potřeba: ověření bez textu (`validateNotice` dnes kontrol
 = obec desky, číslo ve tvaru ČEZ/EG.D, datum v titulku, je-li tam, a ulice proti RÚIAN obce (opraví i diakritiku);
 oznámení PRE nemají číslo (PRE je zvlášť jako zdroj). Žatec má textovou vrstvu (pdftotext 3 000 znaků), kterou
 `toMarkdown` nevrátil – samostatná oprava.
+
+**Mistral a další modely Workers AI se stránkami jako obrázky** (dočasná routa `/api/_vision-test`, stránky JPEG 110 dpi,
+stejné zadání). Reference = ručně ověřený přepis všech 10 skenů (1. strany zkontrolovány proti obrázku). Adresy jako
+dvojice název + číslo (č. p. a č. o. dohromady, rozsahy rozvinuté):
+
+| Model | Číslo + termín | Adresy nalezené / správné | Ulice jako část obce | Čas |
+|---|---|---|---|---|
+| **SubQ Savant 1.4** (PDF) | 10/10 | 100 % / 100 % | 0 | 4–37 s |
+| Mistral Small 3.1 (obrázky) | 10/10 | 69 % / 68 % | 10× | 3–14 s |
+| Llama 4 Scout (obrázky) | 9/10 (Boskovice 12. 10. místo 10. 12.) | 65 % / 56 % | 2× | 4–30 s |
+| Gemma 3 12B | – (prázdná odpověď na obrázky) | – | – | – |
+
+Mistral krátká oznámení (Zlín, Přeštice, Mariánské Hory, Karlovy Vary, Praha 11) přečte bez chyby a s lepší
+diakritikou (Prštné), na dlouhých seznamech chybuje: „Podhradní“ místo Podhradí, evidenční čísla Žatce navíc
+(zadání je vylučuje), ulice v poli části obce, č. 590835 osvětlení přechodu jako číslo domu. Savant: 2× diakritika.
+Text z `toMarkdown` u Žatce (PDF s textovou vrstvou) = jen metadata (455 znaků).
