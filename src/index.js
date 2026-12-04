@@ -7,6 +7,7 @@ import { slimStringify, compactForClient, fetchJson, subrequests, resetSubreques
 import { hashKey } from "./sources.js";
 import { refreshCezExtra, obecForPoint, parseCez, CEZ_API } from "./cez.js";
 import { applyAiExtract, refreshAiExtract } from "./ai-extract.js";
+import { handleVisionTest } from "./vision-test.js"; // DOČASNÉ – test skenů, po vyhodnocení smazat
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
@@ -299,6 +300,7 @@ async function route(request, env, ctx) {
     return json({ adresa: r.value || null }, { maxAge: 3600 });
   }
 
+  if (path === "/api/_vision-test") return handleVisionTest(request, env); // DOČASNÉ
   if (path === "/api/status") return handleStatus(url, env);
   if (path === "/api/subscribe") return handleSubscribe(request, env, url, origin);
   if (path === "/api/confirm") return handleConfirm(request, env, url);

@@ -54,6 +54,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
+- [~] DOČASNÉ: `/api/_vision-test` (src/vision-test.js, token) – srovnání čtení naskenovaných oznámení z desek: Mistral/Llama/Gemma s obrázky vs. SubQ Savant s PDF; po vyhodnocení smazat (Claude Code, 4. 12.)
 
 ## Hotovo (nejnovější nahoře)
 
