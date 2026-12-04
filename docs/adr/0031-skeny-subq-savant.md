@@ -39,3 +39,15 @@ Gemma 3 obrázky nečte. Vlastník 4. 12.: Savant na PDF pustit, klíč uložit 
   bereme jen čísla, termíny a adresy, osobní údaje se neukládají (ADR 0003).
 - Textová oznámení dál čte parser šablon a Mistral ve Workers AI (ADR 0026); Savant jen tam, kde text chybí.
 - PDF s textovou vrstvou, ze které `toMarkdown` vrátí jen metadata (Žatec), teď také jdou přes Savant.
+
+## Doplněk 4. 12. 2026 – víc údajů z oznámení
+
+Zadání `NOTICE_SYSTEM` (text i sken) nově chce i **evidenční čísla** (chaty, zahrádky – dřív se vynechávala,
+párování upozornění je přitom umí), **okres**, **městskou část** a **popis vypnuté oblasti** (EG.D). Šablona ČEZ
+z textu bere okres a městskou část také. Použití: evidenční čísla jako adresy (`ce`), městská část do
+`mestskaCast` výpadku, popis oblasti do `description` (jen EG.D, ne „Viz seznam v příloze“), okres pro
+geokódování – `locateAddresses` hledá obec a adresy u středu okresu (RÚIAN typ „Okres“), takže „Lhota“
+v okrese Kladno neskončí u Zlína; paměť poloh rozlišuje obec + okres. Obec ze skenu se opraví podle seznamu
+obcí ČEZ („Přestice“ → Přeštice); prohozená obec a část obce z řádku EG.D („Vimperk, Bořanovice, Čp. 10“) se
+u textu opraví podle pořadí v textu. Ověření: textové vzorky 44/45 adres bez navíc (dřív 42/45), skeny 8/10
+(odmítnuty jen parcela bez adresy a PRE bez čísla), Žatec +42 evidenčních čísel, Boskovice 15/15 ev. čísel.

@@ -48,6 +48,23 @@ export function cezTownCode(name) {
   return townCodes.get(name) || null;
 }
 
+let townCanon = null;
+/** Správný zápis obce ze seznamu obcí ČEZ podle názvu bez diakritiky („Přestice“ -> „Přeštice“); jinak null. */
+export function canonTown(name) {
+  if (!townCanon) {
+    townCanon = new Map();
+    const f = (s) => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    for (const [, n] of [...CEZ_TOWNS, ...CEZ_TOWNS_ALL]) townCanon.set(f(n), townCanon.has(f(n)) && townCanon.get(f(n)) !== n ? null : n);
+  }
+  return townCanon.get(String(name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim()) || null;
+}
+
+/** Popis vypnuté oblasti (EG.D „Vypnutá oblast“) – ne „Viz seznam v příloze“. */
+const areaText = (x) =>
+  x?.distributor === "egd" && typeof x.popis_oblasti === "string" && x.popis_oblasti.trim().length > 5 && !/^\s*viz\b/i.test(x.popis_oblasti)
+    ? scrubPii(x.popis_oblasti.replace(/\s+/g, " ").trim()).slice(0, 300)
+    : null;
+
 /** Číslo stránky PDF slepené s textem: „3 / 6Pacov“ -> „Pacov“. */
 const noPageMark = (s) => String(s || "").replace(/^\s*\d{1,3}\s*\/\s*\d{1,3}\s*(?=\p{Lu})/u, "");
 
@@ -96,29 +113,34 @@ export function parseCezNotice(text) {
   const body = (/zahrnuje tyto lokality:\s*([\s\S]*?)\n\s*UPOZORNĚNÍ/.exec(t) || [])[1] || "";
   let obec = null;
   let c = null;
+  let mc = null;
   const addresses = [];
   const towns = new Set();
+  const okresy = {};
   for (const raw of body.split("\n")) {
     const l = raw.trim();
     if (!l || /^\p{Lu}$/u.test(l)) continue; // svislý nápis „ZRUŠENO“ po písmenech
     let m;
-    if ((m = /^(.+?)\s+\(okres [^)]+\)$/.exec(l))) {
+    if ((m = /^(.+?)\s+\(okres ([^)]+)\)$/.exec(l))) {
       obec = townName(m[1]);
       c = null;
+      mc = null;
       towns.add(obec);
+      okresy[obec] = m[2].trim(); // rozliší obce stejného jména (geokódování, ADR 0031)
     } else if ((m = /^část obce\s+(.+)$/.exec(l))) c = m[1] !== obec ? m[1] : null;
-    else if (/^(městská část|kat\. území|katastrální)/.test(l)) continue;
+    else if ((m = /^městská část\s+(.+)$/.exec(l))) mc = m[1].trim();
+    else if (/^(kat\. území|katastrální)/.test(l)) continue;
     else if ((m = /^(.+?):\s*(č\.\s*[ope]v?\.[\s\S]+)$/.exec(l)) && obec) {
       // „Slezská: č. o. 8, 10, 12; č. p. 1483“ – víc druhů čísel za jednou ulicí
       for (const seg of m[2].split(/;\s*/)) {
         const g = /^č\.\s*([ope])v?\.\s*(.+)$/.exec(seg.trim());
         if (!g) continue;
         const key = { p: "cp", o: "co", e: "ce" }[g[1]];
-        for (const n of nums(g[2])) addresses.push({ obec, s: m[1], [key]: n, ...(c ? { c } : {}) });
+        for (const n of nums(g[2])) addresses.push({ obec, s: m[1], [key]: n, ...(c ? { c } : {}), ...(mc ? { m: mc } : {}) });
       }
     } else if ((m = /^č\.\s*([pe])v?\.\s*(.+)$/.exec(l)) && obec) {
       // obec bez ulic: „č. p. 12, 14“ (č. e. = evidenční)
-      for (const n of nums(m[2])) addresses.push({ obec, s: null, [m[1] === "p" ? "cp" : "ce"]: n, ...(c ? { c } : {}) });
+      for (const n of nums(m[2])) addresses.push({ obec, s: null, [m[1] === "p" ? "cp" : "ce"]: n, ...(c ? { c } : {}), ...(mc ? { m: mc } : {}) });
     }
   }
   const day = (d, mo, y) => `${y}-${pad(mo)}-${pad(d)}`;
@@ -128,6 +150,7 @@ export function parseCezNotice(text) {
     start: `${startDay}T${tm[4].length === 4 ? "0" + tm[4] : tm[4]}`,
     end: `${tm[5] ? day(tm[5], tm[6], tm[7]) : startDay}T${tm[8].length === 4 ? "0" + tm[8] : tm[8]}`,
     towns: [...towns],
+    ...(Object.keys(okresy).length ? { okresy } : {}),
     addresses: [...new Map(addresses.map((a) => [JSON.stringify(a), a])).values()],
   };
 }
@@ -161,8 +184,9 @@ export function parseNotice(text) {
 // ---------- LLM: odolné vytažení údajů, když šablona nesedí (tvar textu z PDF se může změnit) ----------
 
 export const NOTICE_SYSTEM = `Jsi extraktor údajů z oznámení distributorů elektřiny o plánovaném přerušení dodávky (ČEZ Distribuce, EG.D, PRE). Vrať POUZE jeden JSON objekt.
-Schéma: {"distributor": "cez"|"egd"|"pre"|"jiny", "cislo": string|null, "od": "YYYY-MM-DDTHH:MM"|null, "do": "YYYY-MM-DDTHH:MM"|null, "zruseno": true|false, "mista": [{"obec": string, "cast_obce": string|null, "ulice": string|null, "cisla_popisna": [string], "cisla_orientacni": [string]}]}
-Pravidla: cislo = číslo odstávky/oznámení (jen číslice). obec a cast_obce v 1. pádě přesně podle textu. ulice bez „ul.“. Čísla domů jako v textu, rozsah ponech jako „4-17“. „č. o.“ = orientační, „č. p.“/„Čp.“ = popisné. „Název: č. p. …“ (název a dvojtečka) je ulice, ne část obce. Parcely a evidenční čísla vynech.
+Schéma: {"distributor": "cez"|"egd"|"pre"|"jiny", "cislo": string|null, "od": "YYYY-MM-DDTHH:MM"|null, "do": "YYYY-MM-DDTHH:MM"|null, "zruseno": true|false, "popis_oblasti": string|null, "mista": [{"obec": string, "okres": string|null, "mestska_cast": string|null, "cast_obce": string|null, "ulice": string|null, "cisla_popisna": [string], "cisla_orientacni": [string], "cisla_evidencni": [string]}]}
+Pravidla: cislo = číslo odstávky/oznámení (jen číslice). obec, okres, mestska_cast a cast_obce v 1. pádě přesně podle textu („Ostrava (okres Ostrava-město)“ → obec Ostrava, okres Ostrava-město; „městská část …“ → mestska_cast). ulice bez „ul.“. Čísla domů jako v textu, rozsah ponech jako „4-17“. „č. o.“ = orientační, „č. p.“/„Čp.“ = popisné, „č. ev.“/„č. e.“ = evidenční (chaty, zahrádky); „Čp./Čo. 859/7“ = popisné 859 a orientační 7. „Název: č. p. …“ (název a dvojtečka) je ulice, ne část obce. Řádek adresy EG.D „Vimperk, Bořanovice, Čp. 10“ = obec, část obce, číslo; „Třeboň, Třeboň II, Lesní, Čp. 1122“ = obec, část obce, ulice, číslo. „Čp. 0“ = bez čísla (celá ulice nebo část obce) – místo uveď s prázdnými čísly. Parcely vynech.
+popis_oblasti = slovní popis vypnuté oblasti, je-li v textu (např. u EG.D „Vypnutá oblast: část ulice Dukelská od č.p. 704/8 …“), doslova a bez seznamu adres; jinak null.
 zruseno = true jen když text výslovně říká, že odstávka je zrušena. Nic nedomýšlej – co v textu není, dej null nebo [].`;
 
 const foldT = (s) =>
@@ -230,25 +254,37 @@ export function validateNotice(x, text, title = "") {
   const okNums = (arr) => (Array.isArray(arr) ? arr : []).filter((n) => !/^0+$/.test(String(n).trim()) && String(n).split(/\s*[-–]\s*/).every((p) => numsIn.has(p.toLowerCase()))).flatMap((n) => nums(String(n)));
   const addresses = [];
   const towns = new Set();
-  for (const p of Array.isArray(x.mista) ? x.mista : []) {
-    const obec = townName(p?.obec);
+  const okresy = {};
+  for (let p of Array.isArray(x.mista) ? x.mista : []) {
+    let obec = townName(p?.obec);
+    // prohozené pořadí z řádku EG.D „Vimperk, Bořanovice, Čp. 10“: model dal část obce jako obec a obec jako ulici
+    if (obec && p.ulice && !p.cast_obce && t.includes(`${foldT(p.ulice)}, ${foldT(obec)}`)) {
+      p = { ...p, obec: p.ulice, cast_obce: obec, ulice: null };
+      obec = townName(p.obec);
+    }
     if (!obec || !hasPlace(obec)) continue;
     towns.add(obec);
+    if (p.okres && has(p.okres)) okresy[obec] = String(p.okres).trim().slice(0, 40);
+    const mc = p.mestska_cast && has(p.mestska_cast) ? String(p.mestska_cast).trim().slice(0, 60) : null;
     const c = p.cast_obce && has(p.cast_obce) && foldT(p.cast_obce) !== foldT(obec) ? String(p.cast_obce).trim() : null;
     const su = p.ulice ? String(p.ulice).replace(/^ul\.\s*/i, "").trim() : "";
     let s = su && has(su) ? su : null;
     let part = c;
     // model občas dá ulici do cast_obce – „Moravská: č. p. 870“ / „ul. Moravská“ je ulice
     if (!s && part && (t.includes(`${foldT(part)}:`) || t.includes(`ul. ${foldT(part)}`))) [s, part] = [part, null];
-    const base = { obec, s, ...(part ? { c: part } : {}) };
+    const base = { obec, s, ...(part ? { c: part } : {}), ...(mc ? { m: mc } : {}) };
     const cps = okNums(p.cisla_popisna);
     const cos = s ? okNums(p.cisla_orientacni) : []; // orientační číslo bez ulice nic neurčuje
+    const ces = okNums(p.cisla_evidencni);
     for (const cp of cps) addresses.push({ ...base, cp });
     for (const co of cos) addresses.push({ ...base, co });
-    if (!cps.length && !cos.length && s) addresses.push({ ...base, cp: null }); // celá ulice
+    for (const ce of ces) addresses.push({ ...base, ce });
+    if (!cps.length && !cos.length && !ces.length && s) addresses.push({ ...base, cp: null }); // celá ulice
   }
   const dist = { cez: "cezd", egd: "egd", pre: "pre" }[x.distributor] || (/EG\.D/.test(text) ? "egd" : "cezd");
-  return { distributor: dist, id, start, end, towns: [...towns], addresses, ...(x.zruseno === true ? { zruseno: true } : {}) };
+  // popis oblasti jen, když je opravdu v textu (prvních 30 znaků)
+  const area = areaText(x) && t.includes(foldT(x.popis_oblasti).slice(0, 30)) ? areaText(x) : null;
+  return { distributor: dist, id, start, end, towns: [...towns], ...(Object.keys(okresy).length ? { okresy } : {}), ...(area ? { area } : {}), addresses, ...(x.zruseno === true ? { zruseno: true } : {}) };
 }
 
 /**
@@ -317,21 +353,29 @@ export function validateScan(x, title = "", board = "", now = new Date()) {
   const clean = (arr) => (Array.isArray(arr) ? arr : []).map((n) => String(n).trim()).filter((n) => /^\d+[a-z]?(\s*[-–]\s*\d+[a-z]?)?$/i.test(n) && !/^0+$/.test(n)).flatMap((n) => nums(n));
   const addresses = [];
   const towns = new Set();
+  const okresy = {};
+  const short = (v, n = 60) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
   for (const p of Array.isArray(x.mista) ? x.mista : []) {
-    const obec = townName(p?.obec);
-    if (!obec || !okTown(obec)) continue;
+    const o0 = townName(p?.obec);
+    if (!o0 || !okTown(o0)) continue;
+    const obec = canonTown(o0) || o0; // ze skenu bývá chyba v diakritice
     towns.add(obec);
+    if (short(p.okres, 40)) okresy[obec] = short(p.okres, 40);
+    const mc = short(p.mestska_cast);
     const part = p.cast_obce && foldT(p.cast_obce) !== foldT(obec) ? String(p.cast_obce).trim().slice(0, 60) : null;
     const s = p.ulice ? String(p.ulice).replace(/^ul\.\s*/i, "").trim().slice(0, 60) || null : null;
-    const base = { obec, s, ...(part ? { c: part } : {}) };
+    const base = { obec, s, ...(part ? { c: part } : {}), ...(mc ? { m: mc } : {}) };
     const cps = clean(p.cisla_popisna);
     const cos = s ? clean(p.cisla_orientacni) : [];
+    const ces = clean(p.cisla_evidencni);
     for (const cp of cps) addresses.push({ ...base, cp });
     for (const co of cos) addresses.push({ ...base, co });
-    if (!cps.length && !cos.length && s) addresses.push({ ...base, cp: null });
+    for (const ce of ces) addresses.push({ ...base, ce });
+    if (!cps.length && !cos.length && !ces.length && s) addresses.push({ ...base, cp: null });
   }
   if (!towns.size) return null;
-  return { distributor: dist, id, start, end, towns: [...towns], addresses, ...(x.zruseno === true ? { zruseno: true } : {}) };
+  const area = areaText(x);
+  return { distributor: dist, id, start, end, towns: [...towns], ...(Object.keys(okresy).length ? { okresy } : {}), ...(area ? { area } : {}), addresses, ...(x.zruseno === true ? { zruseno: true } : {}) };
 }
 
 /** Sken -> SubQ Savant (PDF jako soubor). Vrací {v} nebo {transient: true} při výpadku služby (zkusit příště). */
@@ -530,6 +574,7 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
     if (!byTown.size && n.towns?.length) for (const t of n.towns) byTown.set(townName(t) || t, []);
     for (const [obec, list] of byTown) {
       const parts = [...new Set(list.map((a) => a.c).filter(Boolean))];
+      const mcs = [...new Set(list.map((a) => a.m).filter(Boolean))];
       const streets = [...new Set(list.map((a) => a.s).filter(Boolean))];
       const egd = n.distributor === "egd";
       out.push({
@@ -544,16 +589,17 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
         place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), [obec, parts.length === 1 ? parts[0] : null].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
         obec,
         castObce: parts.length === 1 ? parts[0] : null,
-        mestskaCast: null,
+        mestskaCast: mcs.length === 1 ? mcs[0] : null,
+        ...(n.okresy?.[obec] ? { okres: n.okresy[obec] } : {}),
         streets,
         addressesCount: list.length,
-        addresses: list.map(({ obec: _o, c, ...a }) => ({ ...a, t: [a.s || c || obec, a.cp || a.co || a.ce].filter(Boolean).join(" "), ...(c && parts.length > 1 ? { c } : {}) })),
+        addresses: list.map(({ obec: _o, c, m: _m, ...a }) => ({ ...a, t: [a.s || c || obec, a.cp || a.co || a.ce].filter(Boolean).join(" "), ...(c && parts.length > 1 ? { c } : {}) })),
         lat: null,
         lon: null,
         start: n.start,
         endEst: n.end,
         relief: null,
-        description: egd ? n.area || null : null,
+        description: n.area || null,
         company: egd ? "EG.D" : "ČEZ Distribuce",
         sourceUrl: n.url.replace(/&amp;/g, "&"), // některé desky mají v odkazu HTML entitu
       });

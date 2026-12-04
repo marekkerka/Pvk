@@ -315,3 +315,61 @@ test("desky sken: AI cron pošle PDF bez textu do SubQ, při výpadku služby zk
     globalThis.fetch = orig;
   }
 });
+
+test("desky: evidenční čísla, městská část, okres a popis oblasti – šablona ČEZ, LLM i sken", async () => {
+  const { validateNotice, validateScan, NOTICE_SYSTEM } = await import("../src/desky.js");
+  assert.match(NOTICE_SYSTEM, /cisla_evidencni/);
+  assert.doesNotMatch(NOTICE_SYSTEM, /evidenční čísla vynech/);
+  // šablona ČEZ: okres a městská část z textu
+  const t = "UPOZORNĚNÍ na odstávku elektřiny č. 110061132278\ndne 10. 12. 2026 od 8:00 do 16:00 hodin\nPlánovaná odstávka zahrnuje tyto lokality:\nOstrava (okres Ostrava-město)\nměstská část Mariánské Hory a Hulváky\nčást obce Mariánské Hory\nLudmilina: č. o. 25, 27\nŽatec (okres Louny)\nč. ev. 94, 101\nUPOZORNĚNÍ\n";
+  const [n] = parseNotice(t);
+  assert.deepEqual(n.okresy, { Ostrava: "Ostrava-město", Žatec: "Louny" });
+  assert.deepEqual(n.addresses.find((a) => a.s === "Ludmilina"), { obec: "Ostrava", s: "Ludmilina", co: "25", c: "Mariánské Hory", m: "Mariánské Hory a Hulváky" });
+  assert.deepEqual(n.addresses.filter((a) => a.ce).map((a) => [a.obec, a.ce]), [["Žatec", "94"], ["Žatec", "101"]]);
+  // LLM (text): ev. čísla jen ta z textu, okres a popis jen z textu
+  const text = "Odstávka číslo: 260532662\nDne 08.12.2026 od 07:15 do 08.12.2026 14:45\nVypnutá oblast: Vypnuta bude část ulice Dukelská od č.p. 704/8 pravá strana\nVypnuté adresy: Boskovice (okres Blansko), Dukelská, Čp./Čo. 704/8, č. ev. 383";
+  const x = { distributor: "egd", cislo: "260532662", od: "2026-12-08T07:15", do: "2026-12-08T14:45", popis_oblasti: "Vypnuta bude část ulice Dukelská od č.p. 704/8 pravá strana",
+    mista: [{ obec: "Boskovice", okres: "Blansko", mestska_cast: null, cast_obce: null, ulice: "Dukelská", cisla_popisna: ["704"], cisla_orientacni: ["8"], cisla_evidencni: ["383", "999"] }] };
+  const v = validateNotice(x, text);
+  assert.deepEqual(v.addresses.map((a) => a.cp || a.co || `e${a.ce}`), ["704", "8", "e383"]); // 999 v textu není
+  assert.deepEqual([v.okresy, v.area], [{ Boskovice: "Blansko" }, "Vypnuta bude část ulice Dukelská od č.p. 704/8 pravá strana"]);
+  assert.equal(validateNotice({ ...x, popis_oblasti: "Vymyšlený popis celé obce bez proudu" }, text).area, undefined);
+  // sken: ev. čísla a městská část bez textu
+  const s = validateScan({ distributor: "cez", cislo: "110061128344", od: "2026-12-10T08:00", do: "2026-12-10T10:30", mista: [{ obec: "Žatec", okres: "Louny", cast_obce: null, ulice: null, cisla_popisna: [], cisla_orientacni: [], cisla_evidencni: ["94", "113-115"] }] }, "Upozornění na odstávku elektřiny č. 110061128344", "https://www.mesto-zatec.cz/deska", new Date("2026-12-04T10:00:00Z"));
+  assert.deepEqual(s.addresses.map((a) => a.ce), ["94", "113", "114", "115"]);
+  assert.deepEqual(s.okresy, { Žatec: "Louny" });
+});
+
+test("desky: výpadek nese městskou část, okres a popis oblasti i u ČEZ", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const now = new Date("2026-12-04T10:00:00Z");
+  const data = [{ distributor: "cezd", id: "110061132278", start: "2026-12-10T08:00", end: "2026-12-10T16:00", towns: ["Ostrava"], okresy: { Ostrava: "Ostrava-město" }, area: "Ludmilina a okolí",
+    addresses: [{ obec: "Ostrava", s: "Ludmilina", co: "25", c: "Mariánské Hory", m: "Mariánské Hory a Hulváky" }] }];
+  await db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES ('h', 'b', 'u', 't', '2026-12-01', 'el', ?, NULL, ?)").bind(JSON.stringify(data), now.toISOString()).run();
+  const [o] = await loadDeskyOutages(db, { now });
+  assert.deepEqual([o.mestskaCast, o.okres, o.description, o.castObce], ["Mariánské Hory a Hulváky", "Ostrava-město", "Ludmilina a okolí", "Mariánské Hory"]);
+  assert.equal(o.addresses[0].m, undefined);
+});
+
+test("desky sken: obec v diakritice podle seznamu obcí, popis oblasti jen u EG.D a ne „Viz seznam“", async () => {
+  const { validateScan, canonTown } = await import("../src/desky.js");
+  assert.equal(canonTown("Přestice"), "Přeštice");
+  const now = new Date("2026-12-04T10:00:00Z");
+  const x = { distributor: "cez", cislo: "110061129506", od: "2026-12-08T08:00", do: "2026-12-08T16:00", popis_oblasti: "Přestice (okres Plzeň-jih) část obce Žerovice",
+    mista: [{ obec: "Přestice", okres: "Plzeň-jih", cast_obce: "Žerovice", ulice: null, cisla_popisna: ["2-4"], cisla_orientacni: [], cisla_evidencni: [] }] };
+  const v = validateScan(x, "ČEZ Distribuce a.s. - Oznámení č. 110061129506 dne 08.12.2026", "https://www.prestice-mesto.cz/x", now);
+  assert.deepEqual([v.towns, v.addresses[0].obec, v.area], [["Přeštice"], "Přeštice", undefined]);
+  const e = { ...x, distributor: "egd", cislo: "260528442", popis_oblasti: "Viz seznam v příloze.", mista: [{ obec: "Zlín", ulice: "Hradská", cisla_popisna: ["512"] }] };
+  assert.equal(validateScan(e, "EG.D", "https://www.zlin.eu/x", now).area, undefined);
+  assert.equal(validateScan({ ...e, popis_oblasti: "vypnuta bude celá ulice Hradská" }, "EG.D", "https://www.zlin.eu/x", now).area, "vypnuta bude celá ulice Hradská");
+});
+
+test("desky LLM: prohozená obec a část obce z řádku EG.D „Vimperk, Bořanovice, Čp. 10“ se opraví", async () => {
+  const { validateNotice } = await import("../src/desky.js");
+  const text = fx("egd-vimperk.txt");
+  const v = validateNotice({ distributor: "egd", cislo: "260545314", od: "2027-01-07T08:00", do: "2027-01-07T16:00",
+    mista: [{ obec: "Bořanovice", cast_obce: null, ulice: "Vimperk", cisla_popisna: ["10", "11"], cisla_orientacni: [], cisla_evidencni: [] }] }, text);
+  assert.deepEqual(v.addresses, [{ obec: "Vimperk", s: null, c: "Bořanovice", cp: "10" }, { obec: "Vimperk", s: null, c: "Bořanovice", cp: "11" }]);
+});

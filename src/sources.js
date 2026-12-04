@@ -976,17 +976,39 @@ export function parseThhk(html) {
   return out;
 }
 
-/** Poloha každé adresy z RÚIAN (paměť podle textu adresy z minulého stavu). */
+/** Střed okresu z RÚIAN („Plzeň-jih“ -> {lat, lon}) – výchozí bod pro obce stejného jména (Lhota, Újezd). */
+export async function okresPoint(name) {
+  const p = new URLSearchParams({ SingleLine: name, f: "json", outSR: "4326", maxLocations: "8" });
+  const r = await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 });
+  const c = (r?.candidates || []).find((x) => x.attributes?.Type === "Okres" && String(x.address).toLowerCase() === String(name).toLowerCase());
+  return c ? { lat: c.location.y, lon: c.location.x } : null;
+}
+
+/** Poloha každé adresy z RÚIAN (paměť podle textu adresy z minulého stavu). U známého okresu (úřední desky)
+ *  se hledá u jeho středu – „Lhota“ v okrese Kladno nesmí skončit u Zlína. */
 export async function locateAddresses(outages, prevList, budget = 15, geo = null) {
   const known = new Map();
+  const tk = (o) => (o.okres ? `${o.obec}@${o.okres}` : o.obec); // stejný název obce v jiném okrese = jiné místo
   for (const o of prevList || []) {
-    for (const a of o.addresses || []) if (typeof a.lat === "number" || a.geoMiss) known.set(`${o.obec}|${a.t}`, a);
-    if (o.geoCoarse && typeof o.lat === "number") known.set(`${o.obec}|`, { lat: o.lat, lon: o.lon });
-    else if (o.geoTownMiss) known.set(`${o.obec}|`, { geoMiss: true });
+    if (o.okres && o.okresNear) known.set(`okres|${o.okres}`, o.okresNear);
+    for (const a of o.addresses || []) if (typeof a.lat === "number" || a.geoMiss) known.set(`${tk(o)}|${a.t}`, a);
+    if (o.geoCoarse && typeof o.lat === "number") known.set(`${tk(o)}|`, { lat: o.lat, lon: o.lon });
+    else if (o.geoTownMiss) known.set(`${tk(o)}|`, { geoMiss: true });
   }
   for (const o of outages) {
+    if (o.okres && !known.has(`okres|${o.okres}`) && budget-- > 0 && takeGeo(geo)) {
+      try {
+        const pt = await okresPoint(o.okres);
+        known.set(`okres|${o.okres}`, pt ? [pt.lat, pt.lon] : null);
+      } catch {
+        /* příště */
+      }
+    }
+    const near = o.okres ? known.get(`okres|${o.okres}`) : null;
+    if (near) o.okresNear = near;
+    const find = (q) => (near ? geocodeNear(q, near, 60) : geocodeText(q));
     for (const a of o.addresses) {
-      const k = known.get(`${o.obec}|${a.t}`);
+      const k = known.get(`${tk(o)}|${a.t}`);
       if (k) {
         if (k.geoMiss) a.geoMiss = true;
         else [a.lat, a.lon] = [k.lat, k.lon];
@@ -994,10 +1016,10 @@ export async function locateAddresses(outages, prevList, budget = 15, geo = null
       }
       if (budget-- <= 0 || !takeGeo(geo)) continue;
       try {
-        const g = await geocodeText(`${a.t}, ${o.obec}`);
+        const g = await find(`${a.t}, ${o.obec}`);
         if (g) [a.lat, a.lon] = [g.lat, g.lon];
         else a.geoMiss = true;
-        known.set(`${o.obec}|${a.t}`, a);
+        known.set(`${tk(o)}|${a.t}`, a);
       } catch {
         /* příště */
       }
@@ -1006,14 +1028,14 @@ export async function locateAddresses(outages, prevList, budget = 15, geo = null
     if (pts.length) [o.lat, o.lon] = centroidOf(pts);
     else if (o.obec) {
       // žádná adresa nenalezena (např. „Fáblovka 400“) – aspoň poloha obce, hrubá (větší okruh párování)
-      const k = known.get(`${o.obec}|`);
+      const k = known.get(`${tk(o)}|`);
       if (k) {
         if (!k.geoMiss) [o.lat, o.lon, o.geoCoarse] = [k.lat, k.lon, true];
         else o.geoTownMiss = true;
       } else if (budget-- > 0 && takeGeo(geo)) {
         try {
-          const g = await geocodeText(o.obec);
-          known.set(`${o.obec}|`, g ? { lat: g.lat, lon: g.lon } : { geoMiss: true });
+          const g = await find(o.obec);
+          known.set(`${tk(o)}|`, g ? { lat: g.lat, lon: g.lon } : { geoMiss: true });
           if (g) [o.lat, o.lon, o.geoCoarse] = [g.lat, g.lon, true];
           else o.geoTownMiss = true;
         } catch {

@@ -833,3 +833,27 @@ test("SmVaK: „Frýdek- Místek, 28. října 939“ – spojovník v názvu obc
   assert.equal(streetFromLocation("Frýdek- Místek, 28. října 939 - vývěr vody", ["Frýdek-Místek", "Místek"]), "28. října");
   assert.equal(streetFromLocation("Berounská 353 - neteče voda", ["Budišov"]), "Berounská");
 });
+
+test("locateAddresses: známý okres – obec stejného jména se hledá u středu okresu (Lhota u Kladna, ne u Zlína)", async () => {
+  const { locateAddresses } = await import("../src/sources.js");
+  const orig = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const q = new URL(url).searchParams.get("SingleLine");
+    asked.push(q);
+    const cand = (address, Type, y, x) => ({ address, score: 100, attributes: { Type }, location: { x, y } });
+    const body = q === "Kladno" ? [cand("Kladno", "Okres", 50.2, 14.08)] : [cand("Lhota", "Obec", 49.17, 17.61), cand("Lhota", "Obec", 50.09, 13.98)];
+    return new Response(JSON.stringify({ candidates: body }), { status: 200 });
+  };
+  try {
+    const o = { uid: "egd:1:lhota", obec: "Lhota", okres: "Kladno", addresses: [] };
+    const [r] = await locateAddresses([o], [], 5);
+    assert.deepEqual([r.lat, r.lon, r.geoCoarse], [50.09, 13.98, true]);
+    assert.deepEqual(r.okresNear, [50.2, 14.08]);
+    // bez okresu: první kandidát (dosavadní chování)
+    const [b] = await locateAddresses([{ uid: "x", obec: "Lhota", addresses: [] }], [], 5);
+    assert.equal(b.lat, 49.17);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});

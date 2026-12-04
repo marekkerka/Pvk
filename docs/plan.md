@@ -54,6 +54,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
+- [x] 4. 12. Desky: z oznámení i evidenční čísla (chaty), okres (geokódování obcí stejného jména), městská část a popis oblasti EG.D; oprava obce ze skenu a prohozené obce/části (ADR 0031, doplněk)
 - [x] 4. 12. Naskenovaná oznámení z úředních desek čte SubQ Savant (PDF přímo, ověření bez textu, ADR 0031); dočasná routa `/api/_vision-test` pro srovnání s Mistral/Llama odstraněna
 
 ## Hotovo (nejnovější nahoře)
