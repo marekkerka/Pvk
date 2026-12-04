@@ -69,3 +69,16 @@ Opakovaný test (3 běhy × 3 úlohy, + článek o 146 odstávkách elektřiny):
 kontrolou čísel; Sonnet ~0,0075 USD za text, Haiku ~0,001 USD. Sonnet občas zopakuje údaj (EG.D dvakrát).
 Celý test stál ~0,13 USD.
 
+
+## SubQ Savant 1.4 (4. 12. 2026)
+
+Testovací klíč vlastníka (api.subq.ai, OpenAI-kompatibilní, jen `temperature: 1`, uvažování nejde vypnout;
+`subq-snap-*` chat nepodporuje). Stejné zadání a kontroly jako v provozu.
+
+| Úloha | Výsledek | Čas | Pozn. |
+|---|---|---|---|
+| Ulice z popisů vody (17 textů, `EXTRACT_SYSTEM`) | 16/17 bez chyby, přesnost 0,992 – stejně ve 3 bězích | medián 2 s | jediný „rozdíl“: Tovačov bez Anníně – Annín je část Tovačova, model tedy správně |
+| Oznámení z úředních desek (5 vzorků, `NOTICE_SYSTEM` + `validateNotice`) | 4/5 napoprvé; Vimperk napoprvé bez odpovědi (uvažování vyčerpalo 6 000 tokenů), znovu 15/15 adres | 2–56 s | 1× „č. p. 0“ navíc (Třeboň); celá část obce bez čísel neprojde validací (omezení `validateNotice`, ne modelu) |
+
+Uvažování kolísá 2 700–14 000 tokenů na oznámení (~0,001–0,007 USD); do provozu by chtělo `max_tokens` ≥ 16 000
+a časový limit ~90 s. Kvalitou na úrovni Mistral Small 3.1 (17/17) a lepší než GLM 5.3 Flash (14/17).
