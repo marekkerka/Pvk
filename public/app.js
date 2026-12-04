@@ -921,7 +921,9 @@ function renderSubscribe(message = "") {
   }
   if (sub && sub.channel === "email") {
     box.innerHTML = `<strong>${sub.pending ? T("Čeká na potvrzení", "Waiting for confirmation") : T("Upozornění zapnutá", "Alerts are on")}</strong>
-      <p class="note">${sub.pending ? T(`Klikněte na odkaz v e-mailu, který jsme poslali na ${esc(sub.email)}.`, `Click the link in the e-mail we sent to ${esc(sub.email)}.`) : T(`Zprávy chodí na ${esc(sub.email)}.`, `Messages go to ${esc(sub.email)}.`)}</p>${unsub}${msg}`;
+      <p class="note">${sub.pending ? T(`Klikněte na odkaz v e-mailu, který jsme poslali na ${esc(sub.email)}.`, `Click the link in the e-mail we sent to ${esc(sub.email)}.`) : T(`Zprávy chodí na ${esc(sub.email)}.`, `Messages go to ${esc(sub.email)}.`)}</p>${
+        sub.pending ? `<p class="actions-row"><button class="btn secondary" data-sub-confirmed>${T("Už jsem potvrdil(a)", "I have confirmed it")}</button><button class="btn secondary" data-unsub>${T("Zrušit upozornění", "Turn off alerts")}</button></p>` : unsub
+      }${msg}`;
     return;
   }
   if (sub && sub.channel === "ntfy") {
@@ -1097,6 +1099,23 @@ document.addEventListener("click", async (e) => {
     track("alerts_off");
     renderSubscribe(sub?.id ? T("Upozornění zrušena.", "Alerts turned off.") : T("Odhlásit se můžete odkazem v kterémkoli e-mailu.", "You can unsubscribe with the link in any e-mail."));
   }
+});
+
+// potvrzení e-mailu v jiné kartě (stránka /api/confirm přepne stav v localStorage) – hned překreslit
+window.addEventListener("storage", (e) => {
+  if (e.key !== SUBS_KEY) return;
+  renderSubscribe();
+  renderMine();
+});
+// potvrzeno jinde (v mobilu, jiném prohlížeči): id e-mailového odběru prohlížeč nezná, stav ověřit nejde (ADR 0027)
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-sub-confirmed]") || !state.home) return;
+  const subs = loadSubs();
+  const sub = subs[state.home.nazev];
+  if (!sub) return;
+  sub.pending = false;
+  saveSubs(subs);
+  renderSubscribe(T("Pokud jste odkaz v e-mailu potvrdili, upozornění chodí. Jinak vám nic neposíláme.", "If you confirmed the link in the e-mail, alerts are on. Otherwise we send nothing."));
 });
 
 /** Jednou po načtení ověří i ostatní hlídané adresy (odhlášení odkazem z e-mailu, zaniklý push). */

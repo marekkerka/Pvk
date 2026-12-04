@@ -60,6 +60,16 @@ function json(body, status = 200) {
   });
 }
 
+/**
+ * Potvrzení e-mailu v jiné kartě téhož prohlížeče: přepne uložený stav adresy v localStorage z „čeká na potvrzení“
+ * na zapnuté (otevřená karta s mapou to zachytí událostí „storage“). Prohlížeč id e-mailového odběru nezná
+ * (ADR 0027), takže stav jinak ověřit nejde – karta otevřená od přihlášení ukazovala „čeká“ i po potvrzení.
+ */
+export function markConfirmedScript(nazev) {
+  const n = JSON.stringify(String(nazev)).replace(/</g, "\\u003c");
+  return `<script>try{var k="pvk-alert:odbery",s=JSON.parse(localStorage.getItem(k)||"{}")||{},n=${n};if(s[n]&&s[n].channel==="email"&&s[n].pending){s[n].pending=false;localStorage.setItem(k,JSON.stringify(s))}}catch(e){}</script>`;
+}
+
 function page(title, bodyHtml, status = 200) {
   return new Response(
     `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -278,7 +288,7 @@ export async function handleConfirm(request, env, url) {
   if (!sub || !(await tokenMatches(sub.confirmHash || sub.confirmToken, token))) {
     return page("Odkaz neplatí", "<p>Odkaz vypršel nebo byl odběr zrušen. Přihlaste se prosím znovu.</p>", 404);
   }
-  if (sub.confirmed) return page("Odběr je aktivní", `<p>Upozornění pro <strong>${esc(sub.nazev)}</strong> už chodí.</p>`);
+  if (sub.confirmed) return page("Odběr je aktivní", `<p>Upozornění pro <strong>${esc(sub.nazev)}</strong> už chodí.</p>${markConfirmedScript(sub.nazev)}`);
   if (request.method !== "POST") {
     return page(
       "Potvrdit odběr",
@@ -298,7 +308,7 @@ export async function handleConfirm(request, env, url) {
   return page(
     "Hotovo, odběr je aktivní",
     `<p>Upozornění pro <strong>${esc(sub.nazev)}</strong> budou chodit na <strong>${esc(await subEmail(env, sub))}</strong>.</p>
-     <p class="note">Každý e-mail obsahuje odkaz na odhlášení.</p>`,
+     <p class="note">Každý e-mail obsahuje odkaz na odhlášení.</p>${markConfirmedScript(sub.nazev)}`,
   );
 }
 

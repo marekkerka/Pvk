@@ -66,6 +66,27 @@ test("e-mail: odpověď bez id a tokenu – potvrdit jde jen odkazem z e-mailu",
   assert.equal((await ctx.db.prepare("SELECT confirmed FROM odbery WHERE id = ?").bind(id).first()).confirmed, 1);
 });
 
+test("e-mail: stránka potvrzení přepne „čeká na potvrzení“ v localStorage (karta s mapou id odběru nezná)", async (t) => {
+  const ctx = await setup(t);
+  if (!ctx) return;
+  await ctx.post(place("Dlouhá 1, Praha"));
+  const link = ctx.confirmLink(ctx.sent[0]);
+  const html = await (await handleConfirm(new Request(link, { method: "POST" }), ctx.env, link)).text();
+  const js = /<script>(try\{var k="pvk-alert:odbery"[\s\S]*?)<\/script>/.exec(html)?.[1];
+  assert.ok(js, "skript chybí");
+  const store = new Map([["pvk-alert:odbery", JSON.stringify({ "Dlouhá 1, Praha": { channel: "email", pending: true, email: "a@b.cz" }, "Jiná 2, Praha": { channel: "email", pending: true } })]]);
+  const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  new Function("localStorage", js)(localStorage);
+  const subs = JSON.parse(store.get("pvk-alert:odbery"));
+  assert.equal(subs["Dlouhá 1, Praha"].pending, false);
+  assert.equal(subs["Jiná 2, Praha"].pending, true);
+  // už potvrzený odkaz (druhé kliknutí) přepne stav taky
+  assert.match(await (await handleConfirm(new Request(link), ctx.env, link)).text(), /pvk-alert:odbery/);
+  // název adresy nesmí ukončit skript
+  const { markConfirmedScript } = await import("../src/subscribe.js");
+  assert.doesNotMatch(markConfirmedScript("</script><b>").slice(8, -9), /<\/script>/);
+});
+
 test("e-mail: už potvrzený odběr – stejná odpověď, žádný e-mail navíc", async (t) => {
   const ctx = await setup(t);
   if (!ctx) return;
