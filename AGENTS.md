@@ -23,6 +23,8 @@ adresy, stránky obcí, články), posílá upozornění (Web Push, ntfy) a nab�
 - **Commituj a pushuj rovnou do `main`, žádné větve.** Push = automatický deploy (Workers Builds).
 - Před pushem: `npm test` musí projít; u změn `wrangler.jsonc` i `npx wrangler deploy --dry-run`.
 - Malé commity s českou zprávou „Oblast: co a proč“. Po pushi ověř produkci (`/api/health`, logy).
+- Commity za vlastníka podepisuj jeho **osobním** účtem GitHub `marekkerka`
+  (`Marek Keřka <748956+marekkerka@users.noreply.github.com>`), nikdy pracovním účtem ani pracovním e-mailem.
 - Hromadné úpravy skriptem (`str.replace` bez počtu, `sed`) kontroluj na **všechny výskyty** – 30. 11. tak
   řádek z cronu omylem skončil i v obsluze webu a web vracel 500. Kouřový test `test/smoke.test.js` to teď hlídá.
 - **Jen veřejná data.** Neobcházet WAF, captchu, přihlášení ani blokace; nepoužívat neveřejná API

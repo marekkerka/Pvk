@@ -7,6 +7,8 @@ rozhodnutí majitele: [docs/ke-schvaleni.md](docs/ke-schvaleni.md).
 
 Živě: **[vypadlo.cz](https://vypadlo.cz)** (záloha: [pvk.hook.workers.dev](https://pvk.hook.workers.dev)).
 
+Projekt vlastní a spravuje [@marekkerka](https://github.com/marekkerka); kód je pod licencí [AGPL-3.0](LICENSE).
+
 > Nejde o službu Pražských vodovodů a kanalizací. Závazné jsou vždy
 > informace PVK (pvk.cz, linka 840 111 112).
 
