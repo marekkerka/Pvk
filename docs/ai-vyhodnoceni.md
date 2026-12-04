@@ -88,3 +88,22 @@ Služba (preview) vrátila 3× z ~20 volání 502 „temporarily unavailable“ 
 
 Uvažování kolísá 2 700–14 000 tokenů na oznámení (~0,001–0,007 USD); do provozu by chtělo `max_tokens` ≥ 16 000
 a časový limit ~90 s. Kvalitou na úrovni Mistral Small 3.1 (17/17) a lepší než GLM 5.3 Flash (14/17).
+
+### Naskenovaná oznámení z desek – SubQ Savant vs. Mistral (4. 12. 2026)
+
+10 PDF z D1 `desky` s poznámkou „prázdný text (sken?)“ (Zlín 3×, Boskovice 2×, Přeštice, Mariánské Hory, Žatec,
+Praha 11, Karlovy Vary). Dnes z nich nemáme nic: `toMarkdown` vrátí prázdný text, takže **Mistral dostane prázdný
+vstup – 0/10**. (Mistral Small 3.1 umí obrázky, test se stránkami jako obrázky by ale potřeboval klíč k Workers AI
+v shellu nebo testovací endpoint ve Workeru.) Savant dostal PDF přímo jako soubor (`type: "file"`), zadání `NOTICE_SYSTEM`.
+
+| | Savant 1.4 |
+|---|---|
+| Přečteno | 10/10, 4–37 s, ~1,3–4,6 tis. tokenů vstup, 0,4–7,6 tis. výstup (≤ 0,004 USD/PDF) |
+| Ověřeno ručně proti skenu (7 PDF) | čísla odstávek, termíny, ulice a čísla domů správně – i 4stránkový seznam Boskovic |
+| Chyby | diakritika v názvech částí/ulic („Prstné“/„Prístné“ místo Prštné, „Stojanovo námeští“); č. p./č. o. ve dvou seznamech (párování 859/7 se ztratí) |
+| Osobní údaje | jméno a telefon zhotovitele (PRE, Praha 11) model nevrátil |
+
+Do provozu by bylo potřeba: ověření bez textu (`validateNotice` dnes kontroluje vše proti textu PDF) – např. obec
+= obec desky, číslo ve tvaru ČEZ/EG.D, datum v titulku, je-li tam, a ulice proti RÚIAN obce (opraví i diakritiku);
+oznámení PRE nemají číslo (PRE je zvlášť jako zdroj). Žatec má textovou vrstvu (pdftotext 3 000 znaků), kterou
+`toMarkdown` nevrátil – samostatná oprava.
