@@ -144,3 +144,14 @@ Snippet installation“ (ne „excluding EU“ – to by Čechy neměřilo), ve�
 | Largest Contentful Paint | 4,0 s (dlaždice OpenStreetMap) |
 | Total Blocking Time / CLS | 110 ms / 0 |
 | Stažení zdrojů (studená cache) | WFS ~1,4 s, pvk.cz ~1,6 s |
+
+## Licence
+
+Zdrojový kód je svobodný software pod licencí **GNU Affero General Public License v3.0 nebo novější**
+([LICENSE](LICENSE), SPDX `AGPL-3.0-or-later`): smíte ho používat, upravovat a šířit; kdo upravenou verzi
+provozuje jako službu pro ostatní (web, API), musí jim zpřístupnit i její zdrojový kód.
+
+Licence se týká jen kódu v tomto repozitáři. **Data o výpadcích** pocházejí od provozovatelů (vodárny,
+distributoři, teplárny, úřední desky) a řídí se jejich podmínkami – vypadlo.cz je nabízí jen na webu a přes
+MCP ([ADR 0023](docs/adr/0023-data-jen-pro-web-a-mcp.md)). Knihovny třetích stran (Leaflet, písmo Plus Jakarta
+Sans) mají vlastní licence. Viz [ADR 0032](docs/adr/0032-licence-agpl.md).
