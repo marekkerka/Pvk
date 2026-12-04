@@ -2125,17 +2125,36 @@ export function parseRamjet(html, nowLocal, src) {
   const d = (dd, mm, yyyy, hh = "00", mi = "00") => `${yyyy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}T${String(hh).padStart(2, "0")}:${mi}`;
   const out = [];
   const seen = new Set();
+  // VAK Beroun píše u části bodů jen ulici („Adresa: ul. Steinerova“, kontrola 4. 12.): obec se vezme
+  // z nejbližšího bodu se jménem obce do ~3 km, jinak se bod přeskočí.
+  const named = markers
+    .map((mk) => [mk, (/Adresa:\s*([^,<]+?)\s*,/.exec(cellText(String(mk.shortDescription || ""))) || [])[1]])
+    .filter(([mk, o]) => o && !/^ul\./i.test(o) && typeof mk.lat === "number");
+  const nearObec = (mk) => {
+    let best = null;
+    for (const [n, o] of named) {
+      const dist = Math.hypot(n.lat - mk.lat, (n.lng - mk.lng) * 0.64);
+      if (dist < 0.027 && (!best || dist < best[0])) best = [dist, o];
+    }
+    return best && best[1];
+  };
   for (const mk of markers) {
     const text = cellText(String(mk.shortDescription || "")).replace(/\s+/g, " ").trim();
     for (const part of text.split(/(?=Adresa:)/).filter((x) => /^Adresa:/.test(x))) {
       const adr = (/^Adresa:\s*(.*?)\s+(?:Od:|Vyřizuje:|Předpokládan)/.exec(part) || [])[1] || "";
-      const range = /od:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})\s*do:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})/i.exec(part);
+      // „od:10.12.2026 08:00 do:…“ i „Od: 14. 12. 2026 10:00 Do: 14. 12. 2026 16:00“ (VAK Beroun)
+      const range = /od:\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+(\d{1,2}):(\d{2})\s*do:\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+(\d{1,2}):(\d{2})/i.exec(part);
       const from = /Od:\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+(\d{1,2}):(\d{2})/.exec(part);
       const start = range ? d(range[1], range[2], range[3], range[4], range[5]) : from ? d(from[1], from[2], from[3], from[4], from[5]) : null;
       const end = range ? d(range[6], range[7], range[8], range[9], range[10]) : start ? `${start.slice(0, 10)}T23:59` : null;
       if (!adr || !start || end <= nowLocal) continue;
       // „Kolín, Hlavní U č.p.447“ -> obec Kolín, ulice Hlavní; „Kolín, areál Prameniště …“ -> jen obec
-      const [obec, ...rest] = adr.split(/\s*,\s*/);
+      let [obec, ...rest] = adr.split(/\s*,\s*/);
+      if (/^ul\.\s*/i.test(obec) && !rest.length) {
+        rest = [obec.replace(/^ul\.\s*/i, "")];
+        obec = nearObec(mk);
+        if (!obec) continue;
+      }
       const where = rest.join(", ").replace(/\s+(?:u|U)?\s*č\.\s*p\.?\s*\d+.*$/, "").trim();
       const street = where && !/^(areál|lokalita|oblast|obec|část)\b/i.test(where) ? where : null;
       const key = hashKey(`${src}|${adr}|${start}`);

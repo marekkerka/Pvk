@@ -724,6 +724,12 @@ test("platforma ramjet (Energie AG Kolín, ČEVAK, VAK Beroun): havárie z dat m
   const [c] = parseRamjet(cevak, "2026-12-03T12:00", "cevak");
   assert.deepEqual([c.provider, c.kind, c.place, c.start, c.endEst], ["cevak", "planovana", "Husova · Tábor", "2026-12-10T08:00", "2026-12-10T14:00"]);
   assert.throws(() => parseRamjet("<html></html>", "2026-12-03T12:00", "vakberoun"), /nenalezena data mapy/);
+  // VAK Beroun (kontrola 4. 12.): „Adresa: ul. Steinerova“ bez obce – obec z nejbližšího bodu, konec z „Do:“ s mezerami
+  const beroun = `<script data-fragment="Map.data">{"data":[{"type":8,"id":1,"lat":49.94706,"lng":14.063805,"shortDescription":"<p>Adresa: Beroun, Beroun-Jarov<br/>Od: 14. 12. 2026 10:00<br/>Do: 14. 12. 2026 17:00 NZV nezajištěno</p>"},{"type":8,"id":2,"lat":49.9522247,"lng":14.0734177,"shortDescription":"<p>Adresa: ul. Steinerova<br/>Od: 14. 12. 2026 10:00<br/>Do: 14. 12. 2026 16:00 NZV nezajištěno</p>"},{"type":8,"id":3,"lat":49.5,"lng":15.5,"shortDescription":"<p>Adresa: ul. Daleká<br/>Od: 14. 12. 2026 10:00<br/>Do: 14. 12. 2026 16:00</p>"}]}</script>`;
+  assert.deepEqual(parseRamjet(beroun, "2026-12-04T10:00", "vakberoun").map((o) => [o.obec, o.place, o.streets, o.endEst]), [
+    ["Beroun", "Beroun-Jarov · Beroun", ["Beroun-Jarov"], "2026-12-14T17:00"],
+    ["Beroun", "Steinerova · Beroun", ["Steinerova"], "2026-12-14T16:00"],
+  ]);
 });
 
 test("SmVaK: „Dotčená oblast“ po řádcích s první ulicí ze sloupce Ulice = seznam ulic (kontrola 3. 12.)", async () => {
