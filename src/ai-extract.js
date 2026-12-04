@@ -39,9 +39,17 @@ export function extractInput(o) {
   return [`Oznámení vodárny o ${what}.`, `Obec: ${o.obec || "?"}${o.castObce ? ` – ${o.castObce}` : ""}.`, term ? `Termín: ${term}.` : "", o.place ? `Místo: ${o.place}.` : "", `Popis: ${o.description || ""}`].filter(Boolean).join(" ");
 }
 
-/** Výpadky, jejichž popis má smysl číst (zdroj na seznamu, popis, zatím bez ulic). */
+/**
+ * Výpadky, jejichž popis má smysl číst: zdroj na seznamu, bez seznamu adres (ten je přesný). Čte se i tam,
+ * kde pravidla ulice našla, pokud je popis delší volný text – pravidla ulice ve větě snadno vynechají
+ * („Dostojevského 1646/7 a část ul. Tolstého“ → jen Tolstého, kontrola 4. 12.; ADR 0030).
+ */
 export function aiCandidates(outages) {
-  return (outages || []).filter((o) => AI_SOURCES.has(o.src) && (o.description || "").length >= 12 && !(o.streets || []).length && !(o.addresses || []).length);
+  return (outages || []).filter((o) => {
+    if (!AI_SOURCES.has(o.src) || (o.addresses || []).length) return false;
+    const len = (o.description || "").length;
+    return (o.streets || []).length ? len >= 25 : len >= 12;
+  });
 }
 export const inputHash = (o) => hashKey(`${EXTRACT_MODEL}|${extractInput(o)}`);
 
@@ -122,8 +130,9 @@ export async function refreshAiExtract(env, outages) {
 }
 
 /**
- * Hlavní cron: doplní výpadkům ulice z uložených výsledků (jedno čtení D1). Ulice dostanou příznak
- * `aiStreets` – párování zůstává podle ulice (přibližné, bez čísel domů).
+ * Hlavní cron: doplní výpadkům ulice z uložených výsledků (jedno čtení D1) – sjednocení s ulicemi z pravidel,
+ * nic se nemaže. Příznak `aiStreets` = ulice doplněné modelem. Párování zůstává podle ulice (bez čísel domů).
+ * Ulice doplněné později změní otisk dat (`notifyFingerprint` obsahuje ulice), upozornění se přepočítají.
  */
 export async function applyAiExtract(db, outages) {
   if (!db) return 0;
@@ -133,10 +142,16 @@ export async function applyAiExtract(db, outages) {
   let n = 0;
   for (const o of cands) {
     const r = res.get(inputHash(o));
-    if (r?.typ === "mozne_omezeni") o.maybe = true; // jen „může dojít“ / nižší tlak – bez upozornění
-    if (!r?.ulice?.length || r.typ === "neni_vypadek") continue;
-    o.streets = r.ulice;
-    o.aiStreets = true;
+    const own = o.streets || [];
+    // typ od modelu rozhoduje jen tam, kde pravidla ulice nenašla – jinak by chybné „jen nižší tlak“
+    // nebo „není výpadek“ umlčelo výpadek, který pravidla poznala správně
+    if (!own.length && r?.typ === "mozne_omezeni") o.maybe = true; // jen „může dojít“ / nižší tlak – bez upozornění
+    if (!r?.ulice?.length || (!own.length && r.typ === "neni_vypadek")) continue;
+    const known = new Set(own.map(fold));
+    const added = r.ulice.filter((u) => !known.has(fold(u)));
+    if (!added.length) continue;
+    o.streets = [...own, ...added];
+    o.aiStreets = added;
     n++;
   }
   return n;

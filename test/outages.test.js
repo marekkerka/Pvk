@@ -275,8 +275,25 @@ test("AI čtení popisů: ověření proti textu, uložení výsledku a doplněn
   const fresh = outages.map((o) => ({ ...o, streets: [...o.streets] }));
   assert.equal(await applyAiExtract(db, fresh), 1);
   assert.deepEqual(fresh[0].streets, ["Vinohrady", "Loucká"]);
-  assert.equal(fresh[0].aiStreets, true);
+  assert.deepEqual(fresh[0].aiStreets, ["Vinohrady", "Loucká"]);
   assert.deepEqual(fresh[1].streets, ["Gagarinova"]);
+
+  // ADR 0030: model čte i popis, ve kterém pravidla našla jen část ulic – výsledek se sjednotí (Opava, kontrola 4. 12.)
+  const opava = { uid: "smvak:126691", src: "smvak", kind: "porucha", obec: "Opava", place: "Tolstého · Opava – Předměstí", description: "Opava, Tolstého 1611/24 - porucha na vodovodu – Dostojevského 1646/7 a část ul. Tolstého – Umožněno předzásobení", streets: ["Tolstého"], addresses: [] };
+  assert.deepEqual(aiCandidates([opava]).map((o) => o.uid), ["smvak:126691"], "pravidla něco našla, popis je ale volný text");
+  const env2 = { DB: db, AI: { run: async () => ({ response: JSON.stringify({ typ: "mozne_omezeni", obce: ["Opava"], ulice: ["Dostojevského", "Tolstého", "Puškinova"], cisla: ["1646"], od: null, do: null, nahradni: false }) }) } };
+  await refreshAiExtract(env2, [opava]);
+  const o2 = { ...opava, streets: [...opava.streets] };
+  assert.equal(await applyAiExtract(db, [o2]), 1);
+  assert.deepEqual(o2.streets, ["Tolstého", "Dostojevského"], "sjednocení, vymyšlená Puškinova pryč");
+  assert.deepEqual(o2.aiStreets, ["Dostojevského"]);
+  assert.equal(o2.maybe, undefined, "typ od modelu nepřebije výpadek, který poznala pravidla");
+  await applyAiExtract(db, [o2]);
+  assert.deepEqual(o2.streets, ["Tolstého", "Dostojevského"], "opakované použití (znovu použitá data) nic nezdvojí");
+  // ulice doplněná později změní otisk dat pro upozornění
+  const { notifyFingerprint } = await import("../src/index.js");
+  const fp = (st) => notifyFingerprint({ events: [], havarie: [], extra: { outages: [{ ...opava, streets: st }] } });
+  assert.notEqual(fp(["Tolstého"]), fp(["Tolstého", "Dostojevského"]));
 });
 
 test("PVK: předpokládaný konec z upřesnění, když ho mapa nemá", async () => {

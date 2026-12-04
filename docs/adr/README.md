@@ -44,7 +44,7 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0016](0016-havarie-pvk-bez-mapy.md) | Havárie PVK bez události na mapě Veolie: náhradní událost ze seznamu dotčených adres | Přijato |
 | [0017](0017-analytika-gtm-bez-cookies.md) | Analytika: GA4 bez cookies (`client_storage: none`), bez cookie lišty, události bez osobních údajů | Nahrazeno 0021 |
 | [0018](0018-workers-ai-texty.md) | Texty z Workers AI (Gemma 4, bezplatná kvóta) jen z podkladů, s kontrolou čísel, samostatný cron | Přijato |
-| [0019](0019-ai-cteni-popisu.md) | Čtení popisů výpadků Mistral Small 3.1 – ulice z textu, ověřené proti zdroji, AI cron | Přijato |
+| [0019](0019-ai-cteni-popisu.md) | Čtení popisů výpadků Mistral Small 3.1 – ulice z textu, ověřené proti zdroji, AI cron | Přijato (rozšířeno 0030) |
 | [0020](0020-openrouter-texty.md) | Volitelně placený model pro redakční texty přes OpenRouter (secret + `TEXT_MODEL`), záloha Gemma a šablona | Navrženo |
 | [0021](0021-cloudflare-web-analytics.md) | Měření návštěvnosti: Cloudflare Web Analytics (bez cookies) místo GA4, které bez souhlasu neukazovalo data | Přijato |
 | [0022](0022-licence-dat-cc-by.md) | Licence dat CC BY 4.0 (naše zpracování; údaje od provozovatelů viz /zdroje) | Nahrazeno 0023 |
@@ -55,3 +55,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0027](0027-email-upozorneni.md) | Upozornění e-mailem: šifrovaný e-mail + slepý index, tokeny jako hash, double opt-in bez prozrazení odběru, Turnstile, SPF/DKIM/DMARC, odhlášení jedním klikem; doporučen Cloudflare Email Service (Workers Paid) | Přijato |
 | [0028](0028-email-misto-web-push.md) | Web nabízí jen upozornění e-mailem; Web Push skrytý (stávající odběry dál fungují) | Přijato |
 | [0029](0029-ai-agenti-content-signals.md) | Content Signals `ai-train=no` (vyhledávání a odpovědi AI ano); API katalog, MCP Server Card a hlavička `Link` vedou agenty na MCP | Přijato |
+| [0030](0030-ai-doplnuje-ulice.md) | Model čte i popisy, kde pravidla ulice našla; ulice se sjednotí, typ od modelu jen bez ulic z pravidel; nové regexy na volný text už ne | Přijato |

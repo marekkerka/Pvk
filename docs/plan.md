@@ -57,6 +57,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 4. 12. AI doplňuje ulice i tam, kde je regexy našly jen zčásti (ADR 0030; SmVaK Opava „Dostojevského 1646/7 a část ul. Tolstého“)
 - [x] 4. 12. AI agenti (ADR 0029): `robots.txt` Content Signals `ai-train=no`, `/.well-known/api-catalog`, MCP Server Card, hlavička `Link`
 - [x] 3. 12. Zdroj: THHK – Tepelné hospodářství Hradec Králové (teplo, ulice / č. p. z věty na kartě, `src/sources.js` `parseThhk`)
 

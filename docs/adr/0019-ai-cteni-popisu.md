@@ -1,6 +1,6 @@
 # 0019. Čtení popisů výpadků jazykovým modelem (Mistral Small 3.1)
 
-- Stav: Přijato (vlastník souhlasil s Mistral Small 30. 11. 2026)
+- Stav: Přijato (vlastník souhlasil s Mistral Small 30. 11. 2026); rozšířeno ADR 0030 – model čte i popisy s ulicemi z pravidel
 - Datum: 2026-11-30
 
 ## Kontext
