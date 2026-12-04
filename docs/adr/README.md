@@ -56,3 +56,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0028](0028-email-misto-web-push.md) | Web nabízí jen upozornění e-mailem; Web Push skrytý (stávající odběry dál fungují) | Přijato |
 | [0029](0029-ai-agenti-content-signals.md) | Content Signals `ai-train=no` (vyhledávání a odpovědi AI ano); API katalog, MCP Server Card a hlavička `Link` vedou agenty na MCP | Přijato |
 | [0030](0030-ai-doplnuje-ulice.md) | Model čte i popisy, kde pravidla ulice našla; ulice se sjednotí, typ od modelu jen bez ulic z pravidel; nové regexy na volný text už ne | Přijato |
+| [0031](0031-skeny-subq-savant.md) | Naskenovaná oznámení z desek (PDF bez textu) čte SubQ Savant – PDF přímo, kontrola bez textu (číslo, datum a obec z titulku), klíč `SUBQ_API_KEY` | Přijato |

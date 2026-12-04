@@ -248,3 +248,70 @@ test("desky: LLM dá „0“ místo „bez čísla“ – nejde o číslo domu, 
   const v = validateNotice({ distributor: "egd", cislo: "260540364", od: "2026-12-10T07:30", do: "2026-12-10T15:30", mista: [{ obec: "Třeboň", cast_obce: "Třeboň II", ulice: "U sv. Petra a Pavla", cisla_popisna: ["0"], cisla_orientacni: [] }] }, text);
   assert.deepEqual(v.addresses, [{ obec: "Třeboň", s: "U sv. Petra a Pavla", c: "Třeboň II", cp: null }]);
 });
+
+test("desky sken: ověření výstupu SubQ bez textu (číslo, datum z titulku, obec z titulku nebo desky)", async () => {
+  const { validateScan } = await import("../src/desky.js");
+  const now = new Date("2026-12-04T10:00:00Z");
+  const title = "Upozornění na odstávku elektřiny dne 10.12.2026 od 8:00 do 16:00 hodin.";
+  const board = "https://marianskehory.ostrava.cz/deska.json";
+  const x = { distributor: "cez", cislo: "110061132278", od: "2026-12-10T08:00", do: "2026-12-10T16:00", mista: [
+    { obec: "Ostrava", cast_obce: "Mariánské Hory", ulice: "Ludmilina", cisla_popisna: [], cisla_orientacni: ["25", "29-31", "0"] },
+    { obec: "Brno", cast_obce: null, ulice: "Vymyšlená", cisla_popisna: ["1"], cisla_orientacni: [] }, // obec mimo titulek i desku
+  ] };
+  const v = validateScan(x, title, board, now);
+  assert.deepEqual([v.distributor, v.id, v.start, v.end, v.towns], ["cezd", "110061132278", "2026-12-10T08:00", "2026-12-10T16:00", ["Ostrava"]]);
+  assert.deepEqual(v.addresses.map((a) => a.co), ["25", "29", "30", "31"]);
+  assert.equal(v.addresses[0].c, "Mariánské Hory");
+  assert.equal(validateScan({ ...x, od: "2026-10-12T08:00", do: "2026-10-12T16:00" }, title, board, now), null); // den a měsíc prohozené
+  assert.equal(validateScan({ ...x, cislo: "110061132279" }, "Oznámení č. 110061132278", board, now), null); // jiné číslo než v titulku
+  assert.equal(validateScan({ ...x, cislo: "12345" }, title, board, now), null); // tvar čísla ČEZ
+  assert.equal(validateScan({ ...x, distributor: "pre", cislo: null }, title, board, now), null); // PRE bez čísla
+  assert.equal(validateScan({ ...x, od: "2027-09-10T08:00", do: "2027-09-10T16:00" }, "", board, now), null); // daleko v budoucnu
+});
+
+test("desky sken: AI cron pošle PDF bez textu do SubQ, při výpadku služby zkusí příště, starý sken zpracuje znovu", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const now = new Date("2026-12-04T10:00:00Z");
+  const board = { informace: [
+    { název: { cs: "EG.D" }, vyvěšení: { datum: "2026-12-03" }, dokument: [{ url: "https://www.zlin.eu/file/a.pdf" }] },
+    { název: { cs: "Oznámení o přerušení dodávky elektrické energie" }, vyvěšení: { datum: "2026-11-20" }, dokument: [{ url: "https://www.zlin.eu/file/b.pdf" }] },
+  ] };
+  const { hashKey } = await import("../src/sources.js");
+  // b.pdf už v D1 jako „prázdný text“ z doby před SubQ
+  await db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, 'x', ?, 't', '2026-11-20', 'el', NULL, 'prázdný text (sken?)', ?)").bind(hashKey("https://www.zlin.eu/file/b.pdf"), "https://www.zlin.eu/file/b.pdf", now.toISOString()).run();
+  const answer = (id, day) => ({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ distributor: "egd", cislo: id, od: `${day}T07:30`, do: `${day}T14:00`, zruseno: false, mista: [{ obec: "Zlín", cast_obce: "Prštné", ulice: "Rybníky IV", cisla_popisna: ["326"], cisla_orientacni: [] }] }) } }] });
+  let status = 503;
+  const calls = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    if (status !== 200) return new Response("{}", { status });
+    const day = body.messages[1].content[0].text.includes("EG.D\n") ? "2026-12-18" : "2026-12-08";
+    return new Response(JSON.stringify(answer(day === "2026-12-18" ? "260539602" : "260532452", day)), { status: 200 });
+  };
+  try {
+    const env = { DB: db, AI: {}, SUBQ_API_KEY: "test" };
+    const opts = { now, boards: ["https://www.zlin.eu/deska.json"], fetcher: async () => JSON.stringify(board), text: async () => ({ text: "", buf: new Uint8Array([37, 80, 68, 70, 45]).buffer }) };
+    let r = await refreshDesky(env, opts);
+    assert.equal(r.scans, 2);
+    assert.equal(calls[0].messages[1].content[1].type, "file");
+    assert.match(calls[0].messages[1].content[1].file.file_data, /^data:application\/pdf;base64,JVBERi0=/);
+    assert.equal((await db.prepare("SELECT COUNT(*) n FROM desky").first()).n, 1); // výpadek služby: nic nového nezapsáno
+    status = 200;
+    r = await refreshDesky(env, opts);
+    assert.deepEqual([r.scans, r.parsed], [2, 2]);
+    const rows = (await db.prepare("SELECT url, data, note FROM desky ORDER BY url").all()).results;
+    assert.deepEqual(rows.map((x) => JSON.parse(x.data)[0].via), ["pdf", "pdf"]);
+    assert.deepEqual(rows.map((x) => JSON.parse(x.data)[0].id), ["260539602", "260532452"]);
+    const out = await loadDeskyOutages(db, { now });
+    assert.ok(out.some((o) => o.uid === "egd:260539602:zlin" && o.castObce === "Prštné" && o.streets[0] === "Rybníky IV"));
+    calls.length = 0;
+    r = await refreshDesky(env, opts); // vše zpracováno – žádné další volání
+    assert.deepEqual([r.new, calls.length], [0, 0]);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});

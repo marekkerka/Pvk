@@ -18,6 +18,8 @@ import { EXTRACT_MODEL } from "./ai-extract.js";
 export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 289 desek ≈ jednou za 10 h
 export const PDF_PER_RUN = 3; // nových PDF na běh
 export const LLM_PER_RUN = 2; // nejvýš tolik oznámení na běh přes LLM (kvóta Workers AI, ~50 neuronů na text)
+export const SCAN_PER_RUN = 2; // naskenovaných PDF na běh přes SubQ Savant (ADR 0031)
+export const SUBQ_MODEL = "subq-savant-1.4";
 const MAX_AGE_DAYS = 30; // starší vyvěšení neprocházíme
 
 const norm = (t) => String(t || "").replace(/\r/g, "").replace(/[ \t ]+/g, " ");
@@ -282,6 +284,89 @@ export async function noticeViaLlm(env, title, text) {
   return validateNotice(obj, text, title);
 }
 
+// ---------- naskenovaná PDF (bez textové vrstvy): SubQ Savant čte PDF přímo (ADR 0031) ----------
+
+const SCAN_ID = { cez: /^110\d{9}$/, egd: /^26\d{7}$/ };
+
+/**
+ * Ověří výstup modelu u skenu, kde není text k porovnání: číslo ve tvaru ČEZ/EG.D (a shodné s číslem
+ * v titulku, je-li tam), datum začátku v rozumném okně (a shodné s datem v titulku), obec z titulku
+ * nebo z adresy desky. Ulice bereme, jak jsou – nepřesnou (diakritika) nenajde geokódování RÚIAN.
+ */
+export function validateScan(x, title = "", board = "", now = new Date()) {
+  if (!x || typeof x !== "object") return null;
+  const iso = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : null);
+  const start = iso(x.od);
+  const end = iso(x.do) || (start ? `${start.slice(0, 10)}T23:59` : null);
+  if (!start || end < start) return null;
+  const day = Date.parse(`${start.slice(0, 10)}T12:00:00Z`);
+  if (!(day > now.getTime() - 14 * 864e5 && day < now.getTime() + 120 * 864e5)) return null;
+  const titleDays = [...String(title).matchAll(/(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/g)].map((m) => `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`);
+  if (titleDays.length && !titleDays.includes(start.slice(0, 10))) return null; // např. 12. 10. místo 10. 12.
+  const dist = { cez: "cezd", egd: "egd" }[x.distributor];
+  const id = typeof x.cislo === "string" ? x.cislo.replace(/\s/g, "") : "";
+  if (!dist || !SCAN_ID[x.distributor].test(id)) return null; // PRE bez čísla – má vlastní zdroj
+  const titleIds = String(title).match(/\d{9,12}/g) || [];
+  if (titleIds.length && !titleIds.includes(id)) return null;
+  const tt = foldT(title);
+  const host = foldT(board).replace(/[^a-z0-9]/g, "");
+  const okTown = (o) => {
+    const f = foldT(o);
+    return f.length > 1 && (tt.includes(f) || host.includes(f.replace(/[^a-z0-9]/g, "")));
+  };
+  const clean = (arr) => (Array.isArray(arr) ? arr : []).map((n) => String(n).trim()).filter((n) => /^\d+[a-z]?(\s*[-–]\s*\d+[a-z]?)?$/i.test(n) && !/^0+$/.test(n)).flatMap((n) => nums(n));
+  const addresses = [];
+  const towns = new Set();
+  for (const p of Array.isArray(x.mista) ? x.mista : []) {
+    const obec = townName(p?.obec);
+    if (!obec || !okTown(obec)) continue;
+    towns.add(obec);
+    const part = p.cast_obce && foldT(p.cast_obce) !== foldT(obec) ? String(p.cast_obce).trim().slice(0, 60) : null;
+    const s = p.ulice ? String(p.ulice).replace(/^ul\.\s*/i, "").trim().slice(0, 60) || null : null;
+    const base = { obec, s, ...(part ? { c: part } : {}) };
+    const cps = clean(p.cisla_popisna);
+    const cos = s ? clean(p.cisla_orientacni) : [];
+    for (const cp of cps) addresses.push({ ...base, cp });
+    for (const co of cos) addresses.push({ ...base, co });
+    if (!cps.length && !cos.length && s) addresses.push({ ...base, cp: null });
+  }
+  if (!towns.size) return null;
+  return { distributor: dist, id, start, end, towns: [...towns], addresses, ...(x.zruseno === true ? { zruseno: true } : {}) };
+}
+
+/** Sken -> SubQ Savant (PDF jako soubor). Vrací {v} nebo {transient: true} při výpadku služby (zkusit příště). */
+export async function noticeViaPdf(env, { title, buf, board, now = new Date(), fetchImpl = fetch }) {
+  let bin = "";
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const res = await fetchImpl("https://api.subq.ai/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.SUBQ_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: env.SUBQ_MODEL || SUBQ_MODEL,
+      max_tokens: 20000, // včetně uvažování (nejde vypnout); doporučeno > 16 000
+      messages: [
+        { role: "system", content: NOTICE_SYSTEM },
+        { role: "user", content: [{ type: "text", text: `Titulek z úřední desky: ${title}\nOznámení je v přiloženém PDF (sken).` }, { type: "file", file: { filename: "oznameni.pdf", file_data: `data:application/pdf;base64,${btoa(bin)}` } }] },
+      ],
+    }),
+    signal: AbortSignal.timeout(120000),
+  });
+  if (res.status === 429 || res.status >= 500) return { transient: true, error: `SubQ ${res.status}` };
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) return { error: `SubQ ${res.status} ${j?.error?.code || ""}`.trim() };
+  const raw = String(j.choices?.[0]?.message?.content || "");
+  if (!raw) return { transient: j.choices?.[0]?.finish_reason === "length", error: `SubQ bez odpovědi (${j.choices?.[0]?.finish_reason || "?"})` };
+  let obj = null;
+  try {
+    obj = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+  } catch {
+    return { error: "SubQ: nečitelný JSON" };
+  }
+  const v = validateScan(obj, title, board, now);
+  return v ? { v } : { error: "SubQ: neprošlo kontrolou" };
+}
+
 /** Desky na řadě v tomto běhu AI cronu (dokola). */
 export function deskyDue(now = new Date(), list = DESKY, per = DESKY_PER_RUN) {
   const rounds = Math.ceil(list.length / per);
@@ -313,7 +398,7 @@ async function pdfText(env, url) {
   if (new TextDecoder().decode(buf.slice(0, 5)) !== "%PDF-") throw new Error("není PDF");
   const [r] = await env.AI.toMarkdown([{ name: "oznameni.pdf", blob: new Blob([buf], { type: "application/pdf" }) }]);
   if (r?.format === "error") throw new Error(String(r.error || "toMarkdown").slice(0, 80));
-  return cleanPdfText(r?.data || ""); // hned bez metadat (jména autorů se nikam neuloží)
+  return { text: cleanPdfText(r?.data || ""), buf }; // hned bez metadat (jména autorů se nikam neuloží)
 }
 
 /**
@@ -339,17 +424,22 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
   const fresh = [];
   for (const n of found) {
     const hash = hashKey(n.url);
-    const known = await env.DB.prepare("SELECT 1 FROM desky WHERE hash = ?").bind(hash).first();
+    const known = await env.DB.prepare("SELECT data, note FROM desky WHERE hash = ?").bind(hash).first();
     if (!known) fresh.push({ ...n, hash });
+    // dřívější sken bez textu („prázdný text“) – s klíčem SubQ zpracovat znovu (jednou: poznámka se změní)
+    else if (env.SUBQ_API_KEY && known.data == null && n.kind !== "plyn" && (/^prázdný text/.test(known.note || "") || !String(known.note || "").trim())) fresh.push({ ...n, hash, rescan: true });
   }
+  fresh.sort((a, b) => !!a.rescan - !!b.rescan); // nová oznámení mají přednost
   let parsed = 0;
   let failed = 0;
   let llm = 0;
+  let scans = 0;
   for (const n of fresh.slice(0, PDF_PER_RUN)) {
     let data = null;
     let note = null;
     try {
-      const t = await text(env, n.url);
+      const doc = await text(env, n.url);
+      const t = typeof doc === "string" ? doc : doc.text;
       // plyn: jen vzorek textu pro budoucí parser (data zůstanou NULL, na web nejde nic)
       if (n.kind === "plyn") throw Object.assign(new Error("vzorek"), { sample: `plyn – vzorek: ${scrubPii(t.replace(/\s+/g, " ").trim()).slice(0, 2500)}` });
       let list = parseNotice(t);
@@ -366,6 +456,19 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
         parsed++;
         // rozpoznané číslo a termín, ale bez adres – uložit text, ať jde parser doladit
         if (n.kind === "el" && list.every((x) => !(x.addresses || []).length)) note = `bez adres: ${t.slice(0, 2500)}`;
+      } else if (t.trim().length <= 80 && doc?.buf && env.SUBQ_API_KEY && n.kind !== "plyn") {
+        // sken (nebo PDF, ze kterého toMarkdown vrátil jen metadata) – PDF rovnou modelu SubQ Savant
+        if (scans >= SCAN_PER_RUN) continue; // příští běh
+        scans++;
+        const r = await noticeViaPdf(env, { title: n.title, buf: doc.buf, board: n.board, now }).catch((err) => ({ transient: true, error: String(err.message || err).slice(0, 80) }));
+        if (r.transient) {
+          console.log(JSON.stringify({ deskyScan: r.error }));
+          continue; // služba nedostupná – bez zápisu, zkusí se příště
+        }
+        if (r.v && (r.v.addresses.length || n.kind === "zruseni")) {
+          data = JSON.stringify([{ ...r.v, via: "pdf" }]);
+          parsed++;
+        } else note = `sken – ${r.error || "bez adres"}`;
       } else note = t.replace(/\s+/g, " ").trim().slice(0, 600) || "prázdný text (sken?)";
     } catch (err) {
       if (err.sample) note = err.sample;
@@ -375,11 +478,13 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
       }
     }
     note = scrubPii(note); // ladicí text bez e-mailů, telefonů a kontaktních osob
-    await env.DB.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (hash) DO NOTHING")
+    await env.DB.prepare(
+      `INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (hash) DO ${n.rescan ? "UPDATE SET data = excluded.data, note = excluded.note, at = excluded.at WHERE desky.data IS NULL" : "NOTHING"}`,
+    )
       .bind(n.hash, n.board, n.url, n.title, n.vyveseno, n.kind, data, note, now.toISOString())
       .run();
   }
-  return { boards: boards.length, boardErrors, errors: errors.slice(0, 3), notices: found.length, new: fresh.length, parsed, llm, failed };
+  return { boards: boards.length, boardErrors, errors: errors.slice(0, 3), notices: found.length, new: fresh.length, parsed, llm, scans, failed };
 }
 
 const slug = (s) =>

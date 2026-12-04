@@ -126,6 +126,8 @@ Odesílá Cloudflare Email Service (binding `EMAIL`, Workers Paid; `MAIL_FROM` a
 Secrety: `EMAIL_ENC_KEY`, `EMAIL_HASH_KEY`, `UNSUB_KEY` (záloha v 1Passwordu vlastníka, viz AGENTS.md), `TURNSTILE_SECRET`.
 Volitelně beta: secret `EMAIL_ALLOW` (povolené adresy, web pak e-mail nenabízí). Záložně Resend (`RESEND_API_KEY`). Viz ADR 0027.
 
+Úřední desky: naskenovaná oznámení (PDF bez textu) čte SubQ Savant – secret `SUBQ_API_KEY`, volitelně proměnná `SUBQ_MODEL` (výchozí `subq-savant-1.4`). Viz ADR 0031.
+
 ### Měření návštěvnosti a rychlosti (volitelné)
 
 Cloudflare **Web Analytics** (bez cookies, včetně Core Web Vitals, ADR 0021): site v režimu „Enable with JS
