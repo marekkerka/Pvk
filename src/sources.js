@@ -645,9 +645,12 @@ export function smvakAreaStreets(area) {
   const head = String(area || "").split(/;|dle\s+(?:přiloženého\s+)?map|viz\s+map|\s-\s|nižší tlak/i)[0];
   const m = /\b(?:části\s+ulic|ulice|ulic|ul\.)\s*:?\s*/i.exec(head);
   if (!m) return [];
-  return head
-    .slice(m.index + m[0].length)
+  // ulice s číslem domu před „ul.“: „Dostojevského 1646/7 a část ul. Tolstého“ (kontrola 4. 12.)
+  const before = head
+    .slice(0, m.index)
     .split(/\s*,\s*|\s+a\s+/)
+    .filter((x) => /^\p{Lu}[\p{L}.\s]*?\s+\d+(?:\/\d+[a-z]?)?$/u.test(x.trim()));
+  return [...before, ...head.slice(m.index + m[0].length).split(/\s*,\s*|\s+a\s+/)]
     .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/\s+(?:č\.\s*p\.|čp\.|č\.)?\s*\d[\d\s,/a-z]*$/i, "").trim())
     .filter((x) => x && x.length < 40 && /^(\d+\.\s+\p{L}|[A-ZĚŠČŘŽÝÁÍÉÚŮ]|náměstí\s|nám\.\s|třída\s)/u.test(x) && !/^\d+$/.test(x) && !/\b(TESCO|Lidl|Lídl|Albert|Nemocnice)\b/.test(x));
 }

@@ -350,6 +350,9 @@ test("BVK „sudá/lichá“ a Náchod „Dopravní omezení“", async () => {
 test("SmVaK: ulice z dotčené oblasti", async () => {
   const { smvakAreaStreets } = await import("../src/sources.js");
   assert.deepEqual(smvakAreaStreets("ul. Rychvaldská, Hraniční, Jindřišská, U Letiště; dle mapy"), ["Rychvaldská", "Hraniční", "Jindřišská", "U Letiště"]);
+  // ulice s číslem domu před „ul.“ (Opava, kontrola 4. 12.)
+  assert.deepEqual(smvakAreaStreets("Dostojevského 1646/7 a část ul. Tolstého"), ["Dostojevského", "Tolstého"]);
+  assert.deepEqual(smvakAreaStreets("celá obec a ul. Hlavní"), ["Hlavní"], "text bez čísla domu před „ul.“ není ulice");
   assert.deepEqual(smvakAreaStreets("ulice náměstí Sigmunda Freuda, Karla Čapka, Ostravská, dle mapového podkladu"), ["náměstí Sigmunda Freuda", "Karla Čapka", "Ostravská"]);
   assert.deepEqual(smvakAreaStreets("části ulic: Ke Koryčce a Javorová"), ["Ke Koryčce", "Javorová"]);
   assert.deepEqual(smvakAreaStreets("bez vody zčásti ul. 17. listopadu, Božkova, rest. Skleník; nižší tlak na ul. Za Splavem"), ["17. listopadu", "Božkova"]);
