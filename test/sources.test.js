@@ -744,6 +744,10 @@ test("SmVaK: „Dotčená oblast“ po řádcích s první ulicí ze sloupce Uli
   const [row] = parseSmvakTable(html, "Číslo").rows;
   assert.equal(row["Dotčená oblast"], "Ke Studánce Rydultowská");
   assert.equal(row["Dotčená oblast#lines"], "Ke Studánce\nRydultowská");
+  // stejná ulice s jinou diakritikou ve sloupci a v popisu jen jednou (Opava, kontrola 4. 12.)
+  const { smvakOutage } = await import("../src/sources.js");
+  const o = smvakOutage({ "Číslo": "126576", Obec: "Opava, Předměstí", Ulice: "Bartoníčkova", "Dotčená oblast": "část ul. Bartoníčková, Příkrá, Úvoz - viz map." }, { kind: "planovana", oblast: "Opava" });
+  assert.deepEqual(o.streets, ["Bartoníčkova", "Příkrá", "Úvoz"]);
 });
 
 test("Slovácké VaK: pojmenované dotazy GIS aplikace (havárie a plánované odstávky)", async () => {

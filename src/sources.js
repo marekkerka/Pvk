@@ -665,10 +665,15 @@ export function smvakAreaLines(area, ulice) {
   return lines.filter((x) => x.length < 40 && /^\p{Lu}/u.test(x) && !/\d/.test(x));
 }
 
-function smvakOutage(r, { kind, oblast }) {
+export function smvakOutage(r, { kind, oblast }) {
   const [obec, cast] = String(r["Obec"] || "").split(/,\s*/);
   const own = kind === "porucha" ? [streetFromLocation(r["Předběžná lokalizace poruchy"], [obec, cast])].filter(Boolean) : splitStreets(r["Ulice"]);
-  const streetList = [...new Set([...own, ...smvakAreaStreets(r["Dotčená oblast"]), ...(kind === "porucha" ? [] : smvakAreaLines(r["Dotčená oblast#lines"], r["Ulice"]))])];
+  // jedna ulice jednou, i když ji zdroj napíše s jinou diakritikou („Bartoníčkova“ i „Bartoníčková“, kontrola 4. 12.)
+  const seenStreet = new Set();
+  const streetList = [...own, ...smvakAreaStreets(r["Dotčená oblast"]), ...(kind === "porucha" ? [] : smvakAreaLines(r["Dotčená oblast#lines"], r["Ulice"]))].filter((x) => {
+    const k = x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    return !seenStreet.has(k) && seenStreet.add(k);
+  });
   const street = streetList[0] || null;
   // porucha na přípojce = jeden dům: párovat podle čísla domu, ne celé ulice („Palackého, čp. 127“, „Na Olšinách 365/4“)
   const loc = r["Předběžná lokalizace poruchy"] || "";
