@@ -80,5 +80,11 @@ Testovací klíč vlastníka (api.subq.ai, OpenAI-kompatibilní, jen `temperatur
 | Ulice z popisů vody (17 textů, `EXTRACT_SYSTEM`) | 16/17 bez chyby, přesnost 0,992 – stejně ve 3 bězích | medián 2 s | jediný „rozdíl“: Tovačov bez Anníně – Annín je část Tovačova, model tedy správně |
 | Oznámení z úředních desek (5 vzorků, `NOTICE_SYSTEM` + `validateNotice`) | 4/5 napoprvé; Vimperk napoprvé bez odpovědi (uvažování vyčerpalo 6 000 tokenů), znovu 15/15 adres | 2–56 s | 1× „č. p. 0“ navíc (Třeboň); celá část obce bez čísel neprojde validací (omezení `validateNotice`, ne modelu) |
 
+Podle dokumentace (`docs.subq.ai/endpoints/chat-completions-api`): `reasoning_effort` low/high (výchozí)/max,
+doporučeno `max_tokens` > 16 000, strukturovaný výstup přes JSON Schema, PDF jde poslat přímo jako soubor. Opakovaný test
+4. 12.: **`low` je horší a ne rychlejší** (voda 14–16/17, medián 5–6 s; Vimperk – prohozená obec a část obce),
+**`high` desky 42/45 adres** (zbytek: evidenční čísla, která zadání vynechává, a „č. p. 0“ – nově odmítá `validateNotice`).
+Služba (preview) vrátila 3× z ~20 volání 502 „temporarily unavailable“ – nutný záložní model (v kódu je Mistral).
+
 Uvažování kolísá 2 700–14 000 tokenů na oznámení (~0,001–0,007 USD); do provozu by chtělo `max_tokens` ≥ 16 000
 a časový limit ~90 s. Kvalitou na úrovni Mistral Small 3.1 (17/17) a lepší než GLM 5.3 Flash (14/17).

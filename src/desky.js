@@ -224,7 +224,8 @@ export function validateNotice(x, text, title = "") {
   if (!id) return null; // bez čísla nejde párovat zrušení ani duplicity
   const numsIn = new Set((String(text).match(/\d+[a-z]?/gi) || []).map((n) => n.toLowerCase()));
   // čísla z textu; rozsah „4-17“ rozvinout (krajní čísla musí v textu být)
-  const okNums = (arr) => (Array.isArray(arr) ? arr : []).filter((n) => String(n).split(/\s*[-–]\s*/).every((p) => numsIn.has(p.toLowerCase()))).flatMap((n) => nums(String(n)));
+  // „0“ dává model místo „bez čísla“ (celá ulice) – číslo domu 0 neexistuje
+  const okNums = (arr) => (Array.isArray(arr) ? arr : []).filter((n) => !/^0+$/.test(String(n).trim()) && String(n).split(/\s*[-–]\s*/).every((p) => numsIn.has(p.toLowerCase()))).flatMap((n) => nums(String(n)));
   const addresses = [];
   const towns = new Set();
   for (const p of Array.isArray(x.mista) ? x.mista : []) {

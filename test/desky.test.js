@@ -241,3 +241,10 @@ test("úřední desky: oznámení o přerušení dodávky plynu = druh „plyn�
   assert.equal(noticeKind("Územní rozhodnutí – plynovodní přípojka"), null);
   assert.equal(noticeKind("ČEZ Distribuce – přerušení dodávky elektrické energie"), "el");
 });
+
+test("desky: LLM dá „0“ místo „bez čísla“ – nejde o číslo domu, zůstane celá ulice", async () => {
+  const { validateNotice } = await import("../src/desky.js");
+  const text = "Oznámení o přerušení dodávky elektřiny č. 260540364\ndne 10.12.2026 od 7:30 do 15:30\nTřeboň, Třeboň II, U sv. Petra a Pavla\nčást obce 0 až 3";
+  const v = validateNotice({ distributor: "egd", cislo: "260540364", od: "2026-12-10T07:30", do: "2026-12-10T15:30", mista: [{ obec: "Třeboň", cast_obce: "Třeboň II", ulice: "U sv. Petra a Pavla", cisla_popisna: ["0"], cisla_orientacni: [] }] }, text);
+  assert.deepEqual(v.addresses, [{ obec: "Třeboň", s: "U sv. Petra a Pavla", c: "Třeboň II", cp: null }]);
+});
