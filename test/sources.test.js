@@ -858,3 +858,14 @@ test("locateAddresses: známý okres – obec stejného jména se hledá u stře
     globalThis.fetch = orig;
   }
 });
+
+test("kontrola 5. 12.: Náchod bez pomlčky za datem, Hodonín „Obec - ul. A a B“, Slovácké VaK část obce = obec", async () => {
+  const { parseNachod, parseHodonin, parseSvkuh } = await import("../src/sources.js");
+  const [na] = parseNachod('<div id="aktualita_3846" class="item item-typ-2"><div class="title"><h3> Havárie - 5.12.2026 Vernéřovice - Přerušení dodávky vody </h3></div><div class="text">Dne 5.12.2026 Vernéřovice, kolem čp. 33 je z důvodu havárie na vodovodním řadu přerušena dodávka vody. Vodárenský dispečink Náchod</div></div>', "2026-12-05T20:00");
+  assert.deepEqual([na.obec, na.place], ["Vernéřovice", "Vernéřovice"]);
+  const [h] = parseHodonin('<article data-history-node-id="369" class="node-breakdown_downtime node-369 node"><div class="node-content"><div class="breakdown-teaser-info"><div class="top-info"><h3><span>Sudoměřice - ul. Dolní konec a Zámostí</span> </h3> 5. 12. 2026 </div><div> Z důvodu poruchy na vodovodním potrubí je přerušena dodávka pitné vody v Sudoměřicích ul. Dolní konec, Zámostí a vinné sklepy. Probíhá oprava. </div></div><a href="/pro-spotrebitele/poruchy-odstavky/sudomerice" class="link">Více informací</a></div></article>', "2026-12-05T20:00");
+  assert.deepEqual([h.obec, h.streets, h.place, h.geoQuery], ["Sudoměřice", ["Dolní konec", "Zámostí"], "Dolní konec, Zámostí · Sudoměřice", "Dolní konec, Sudoměřice"]);
+  const cols = ["zacatek", "konec", "lokalita", "popis"];
+  const [s] = parseSvkuh({ state: 1, data: { columns: cols, rows: [["05.12.2026 12:00", "06.12.2026 14:00", "Ostrožská Nová Ves, Ostrožská Nová Ves Dědina 161", "ulice Dědina"]] } }, { state: 1, data: { columns: cols, rows: [] } }, "2026-12-05T20:00");
+  assert.equal(s.place, "Dědina · Ostrožská Nová Ves");
+});

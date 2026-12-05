@@ -1477,7 +1477,8 @@ export function parseNachod(html, nowLocal) {
     const body = parts[i + 1].slice(0, 4000);
     const title = cellText((/<h3>([\s\S]*?)<\/h3>/.exec(body) || [])[1] || "");
     const text = cellText((/class="text">([\s\S]*?)<\/div>/.exec(body) || [])[1] || "").replace(/Vodárenský dispečink.*$/i, "").trim();
-    const tp = title.split(/\s+-\s+/);
+    // 5. 12.: chybějící pomlčka za datem („Havárie - 5.12.2026 Vernéřovice - Přerušení dodávky vody“)
+    const tp = title.replace(/^([^-]+?\s+-\s+[\d.\s-]*\d{4})\s+(?=\p{Lu})/u, "$1 - ").split(/\s+-\s+/);
     if (tp.length < 3) continue;
     if (tp[3] && !/přerušení|odstávk|výpadek/i.test(tp[3])) continue; // „Dopravní omezení“ apod. není výpadek vody
     // „Velké poříčí“ -> „Velké Poříčí“ (předložky malými)
@@ -1524,15 +1525,19 @@ export function parseHodonin(html, nowLocal) {
     const tm = timesFromText(`${title} ${text}`) || timesFromText(`${pub} ${text}`);
     if (!tm || tm.end <= nowLocal) continue;
     const href = (/<a href="([^"]+)" class="link"/.exec(body) || [])[1];
-    const titlePlace = /přeruš|odstávk|poruch|havári|výpadek|dodávk/i.test(title) ? null : title.split(/\s*,\s*/);
+    // „Koryčany, Lískovec“ i „Sudoměřice - ul. Dolní konec a Zámostí“ (5. 12.)
+    const titlePlace = /přeruš|odstávk|poruch|havári|výpadek|dodávk/i.test(title) ? null : title.split(/\s*,\s*|\s+[-–]\s+/);
     // „v obci Rohatec“, „v části obce Koryčany - vše od…“ / „v Hodoníně“; ulice „na ulici Brandlova“, „v ulici …“
     const obec =
       (/\bv (?:části )?obc[ie]\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} -]+?)(?=[,.]|\s+[-–]|\s+(?:na|v|ve|od|dne)\b|$)/u.exec(`${title} ${text}`) || [])[1] ||
       titlePlace?.[0] ||
       (/Hodonín/i.test(`${title} ${text}`) ? "Hodonín" : null);
     if (!obec) continue;
-    const area = titlePlace && titlePlace[0] === obec ? titlePlace.slice(1).join(", ") : ""; // „Lískovec“ – lokalita, ne nutně ulice
-    const street = (/\b(?:na|v)\s+ulic[iíe]\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} .]+?)(?=[,.;]|\s+(?:a|od|dne|č\.)\b|$)/u.exec(text) || [])[1];
+    let area = titlePlace && titlePlace[0] === obec ? titlePlace.slice(1).join(", ") : ""; // „Lískovec“ – lokalita, ne nutně ulice
+    // „ul. Dolní konec a Zámostí“ v titulku = ulice
+    const titleStreets = /^ul(?:\.|ice)\s*/i.test(area) ? area.replace(/^ul(?:\.|ice)\s*/i, "").split(/\s*,\s*|\s+a\s+/).filter(Boolean) : [];
+    if (titleStreets.length) area = "";
+    const street = titleStreets.length ? titleStreets.join(", ") : (/\b(?:na|v)\s+ulic[iíe]\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} .]+?)(?=[,.;]|\s+(?:a|od|dne|č\.)\b|$)/u.exec(text) || [])[1];
     out.push(
       smallWater({
         uid: `hod:${m[1]}`,
@@ -1541,14 +1546,14 @@ export function parseHodonin(html, nowLocal) {
         kind: /poruch|havári/i.test(`${title} ${text}`) ? "porucha" : "planovana",
         place: [street, area, obec].filter(Boolean).join(" · "),
         obec,
-        streets: street ? [street] : [],
+        streets: titleStreets.length ? titleStreets : street ? [street] : [],
         start: tm.start,
         endEst: tm.end,
         relief: /náhradní(ho)? zásobování|cistern/i.test(text) ? { nahradniZasobovani: true } : null,
         description: text.slice(0, 400) || null,
         company: "Vodovody a kanalizace Hodonín",
         sourceUrl: href ? new URL(href, HOD_URL).href : HOD_URL,
-        geoQuery: street ? `${street}, ${obec}` : obec,
+        geoQuery: street ? `${titleStreets[0] || street}, ${obec}` : obec,
         geoNear: [48.85, 17.13],
       }),
     );
@@ -2240,7 +2245,9 @@ export function parseSvkuh(actual, planned, nowLocal) {
       if (!lokalita || !start || end <= nowLocal) continue;
       // „Ostrožská Nová Ves, Chylice Chříb 226“: obec, za čárkou část obce / ulice s č. p. (nerozlišujeme)
       const [obec, ...rest] = lokalita.split(/\s*,\s*/);
-      const detail = rest.join(", ").replace(/\s+\d+[\w/]*\s*$/, "").trim();
+      // „Ostrožská Nová Ves, Ostrožská Nová Ves Dědina 161“ = část obce stejného jména + ulice Dědina (kontrola 5. 12.)
+      let detail = rest.join(", ").replace(/\s+\d+[\w/]*\s*$/, "").trim();
+      if (detail.startsWith(`${obec} `)) detail = detail.slice(obec.length + 1).trim();
       out.push(
         smallWater({
           uid: `svkuh:${hashKey(`${lokalita}|${start}`)}`,

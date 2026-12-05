@@ -373,3 +373,14 @@ test("desky LLM: prohozená obec a část obce z řádku EG.D „Vimperk, Bořan
     mista: [{ obec: "Bořanovice", cast_obce: null, ulice: "Vimperk", cisla_popisna: ["10", "11"], cisla_orientacni: [], cisla_evidencni: [] }] }, text);
   assert.deepEqual(v.addresses, [{ obec: "Vimperk", s: null, c: "Bořanovice", cp: "10" }, { obec: "Vimperk", s: null, c: "Bořanovice", cp: "11" }]);
 });
+
+test("ČEZ: zalomený řádek s čísly domů patří k předchozí ulici (Pardubice, kontrola 5. 12.)", () => {
+  const n = parseNotice(`UPOZORNĚNÍ na odstávku elektřiny č. 110061059277
+dne 9. 12. 2026 od 7:30 do 9:30 hodin
+Plánovaná odstávka zahrnuje tyto lokality:
+Pardubice (okres Pardubice)
+Alešova: č. p. 222, 611,
+654, 776Chelčického: č. p. 609
+UPOZORNĚNÍ`)[0];
+  assert.deepEqual(n.addresses.map((a) => `${a.s} ${a.cp}`), ["Alešova 222", "Alešova 611", "Alešova 654", "Alešova 776", "Chelčického 609"]);
+});

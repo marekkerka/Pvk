@@ -117,10 +117,17 @@ export function parseCezNotice(text) {
   const addresses = [];
   const towns = new Set();
   const okresy = {};
+  let last = null; // poslední ulice a druh čísel – zalomený řádek „654, 704, 723, 776“ k nim patří (kontrola 5. 12.)
   for (const raw of body.split("\n")) {
     const l = raw.trim();
     if (!l || /^\p{Lu}$/u.test(l)) continue; // svislý nápis „ZRUŠENO“ po písmenech
     let m;
+    if (/^\d[\d\s,/a-z-]*$/.test(l) && last) {
+      const { key, obec: o, s: st, ...rest } = last;
+      for (const n of nums(l)) addresses.push({ obec: o, s: st, [key]: n, ...rest });
+      continue;
+    }
+    last = null;
     if ((m = /^(.+?)\s+\(okres ([^)]+)\)$/.exec(l))) {
       obec = townName(m[1]);
       c = null;
@@ -137,10 +144,12 @@ export function parseCezNotice(text) {
         if (!g) continue;
         const key = { p: "cp", o: "co", e: "ce" }[g[1]];
         for (const n of nums(g[2])) addresses.push({ obec, s: m[1], [key]: n, ...(c ? { c } : {}), ...(mc ? { m: mc } : {}) });
+        last = { obec, s: m[1], key, ...(c ? { c } : {}), ...(mc ? { m: mc } : {}) };
       }
     } else if ((m = /^č\.\s*([pe])v?\.\s*(.+)$/.exec(l)) && obec) {
       // obec bez ulic: „č. p. 12, 14“ (č. e. = evidenční)
       for (const n of nums(m[2])) addresses.push({ obec, s: null, [m[1] === "p" ? "cp" : "ce"]: n, ...(c ? { c } : {}), ...(mc ? { m: mc } : {}) });
+      last = { obec, s: null, key: m[1] === "p" ? "cp" : "ce", ...(c ? { c } : {}), ...(mc ? { m: mc } : {}) };
     }
   }
   const day = (d, mo, y) => `${y}-${pad(mo)}-${pad(d)}`;
