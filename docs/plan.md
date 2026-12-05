@@ -16,7 +16,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
-(nic)
+- [~] Články: 30 rad a vysvětlení (CZ + EN) v sekci /clanky, postupné zveřejňování s pravdivým datem, odkaz v horním menu (Claude Code, 5. 12.)
 
 ## Na řadě (priorita shora)
 
