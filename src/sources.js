@@ -342,7 +342,8 @@ export const bvkStreets = (s) =>
   String(s || "")
     .split(/<br\s*\/?>|[\r\n]+/i)
     .map((l) => decode(l).split(/,|\s+č\.|\s+(?:lichá|sudá)(?=[\s,]|$)/)[0].replace(/\s*\([^)]*\)/g, "").trim())
-    .filter((x) => x && x.length < 40 && !/\d|:|bez vody|snížení|tlak/i.test(x));
+    // ulice začíná velkým písmenem – „proti“ (protější strana, BVK 5. 12.) ani jiné upřesnění není ulice
+    .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/\d|:|bez vody|snížení|tlak/i.test(x));
 
 export function parseBvk(gj) {
   const groups = new Map();
