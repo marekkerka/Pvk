@@ -19,7 +19,7 @@ Gemma 3 obrázky nečte. Vlastník 4. 12.: Savant na PDF pustit, klíč uložit 
 
 - Když z PDF nevyjde text (≤ 80 znaků po odstranění metadat), AI cron pošle **PDF přímo** do SubQ
   (`api.subq.ai/v1/chat/completions`, model `subq-savant-1.4`, `type: "file"`), zadání `NOTICE_SYSTEM`.
-  Nejvýš `SCAN_PER_RUN` = 2 skeny na běh, `max_tokens` 20 000 (uvažování nejde vypnout), limit 120 s.
+  Nejvýš `SCAN_PER_RUN` = 3 skeny na běh (od 5. 12.; se 2 čekal třetí sken z téže desky ~10 h na další kolo), `max_tokens` 20 000 (uvažování nejde vypnout), limit 120 s.
 - Klíč jen v secretu Workeru `SUBQ_API_KEY` (bez něj se skeny přeskočí jako dřív); model jde změnit
   proměnnou `SUBQ_MODEL`.
 - **Kontrola bez textu** (`validateScan`): číslo ve tvaru ČEZ (`110…`, 12 číslic) nebo EG.D (`26…`, 9 číslic)
