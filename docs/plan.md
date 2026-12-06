@@ -21,6 +21,9 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ## Na řadě (priorita shora)
 
 ### Data
+- [ ] VaK Náchod: od 6. 12. ~18:50 z Workeru opakovaně „The operation was aborted“ (limit 15 s), z běžného připojení stránka
+  `vakna.cz/info-centrum/poruchy-odstavky.php` odpoví do 0,1 s – zřejmě zpomalení/blokace sítě Cloudflare na straně vakna.cz.
+  Sledovat; trvá-li, zjistit odpověď z Workeru (status, hlavičky) a případně požádat provozovatele (ADR 0002 – nic neobcházet)
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
 - [ ] Veolia Energie / PT: uid z firmy + **prvního odběrného místa** + dne – když zdroj vyřadí obnovená místa, uid se změní
   (4. 12. Libeň: `vecr:1of2t6d` → `vecr:1d8yonj`, stará položka „ukončená“, i když výpadek trvá). Zvážit uid z `fid` nebo
