@@ -151,7 +151,9 @@ export function parsePreLines(lines) {
     const l = raw.trim();
     // pokračování seznamu čísel na dalším řádku („842, 968“, „2220, parc. č. …“, „čp. 3383“)
     const cont = /^(?:č\.\s?p\.\s?|čp\.\s?)?\d/.test(l) ? NUMS.exec(l) : null;
-    if (cont && merged.length && !/^\d+\.\s/.test(l)) {
+    // „…, ZNBO č.“ + další řádek „ZM 1265“ = číslo rozvaděče zalomené na nový řádek, ne ulice „ZM“
+    if (merged.length && /(?:^|\s)č\.\s*$/.test(merged[merged.length - 1])) merged[merged.length - 1] += ` ${l}`;
+    else if (cont && merged.length && !/^\d+\.\s/.test(l)) {
       const nums = cont[1];
       const rest = l.slice(cont[0].length).replace(/^[\s,]+/, "");
       merged[merged.length - 1] = merged[merged.length - 1].replace(/,?\s*$/, ", ") + nums + (rest ? `, ${rest}` : "");

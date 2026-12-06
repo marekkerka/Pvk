@@ -99,6 +99,13 @@ test("elektřina: tabulka PREdistribuce bez osobních údajů", async () => {
   assert.ok(!/Novák|724000000|Elektro s\.r\.o/.test(json), "osobní údaje zhotovitele se nesmí uložit");
 });
 
+test("elektřina PRE: číslo rozvaděče zalomené za „č.“ není ulice", async () => {
+  const { parsePreLines } = await import("../src/sources.js");
+  const r = parsePreLines(["Ovčí hájek x", "Radlická 629/222 - čerpací stanice OMV", "Ovčí hájek parc. č. 3038, čp. 2163/24 - Firma a.s., ZNBO č.", "ZM 1265"]);
+  assert.deepEqual([...new Set(r.addresses.map((a) => a.s))], ["Radlická"]);
+  assert.ok(r.notes.some((n) => /ZNBO č\. ZM 1265/.test(n)));
+});
+
 test("plánované odstávky: probíhá / skončila podle času", async () => {
   const { refreshStatus } = await import("../src/sources.js");
   const list = [
