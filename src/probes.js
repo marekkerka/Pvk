@@ -12,6 +12,8 @@ import { scrubPii } from "./privacy.js";
  * načítá jen přes admin-ajax pluginu (interní API) a text „nejsou žádné poruchy“ je v HTML vždy.
  */
 export const PROBES = [
+  // GasNet (plyn, většina ČR): ze sandboxu 403 (Cloudflare), robots povoluje vše – zjistit, zda Worker projde (nic neobcházíme); první v pořadí, ať je výsledek co nejdřív (7. 12.)
+  { key: "gasnet", name: "GasNet (plyn) – dostupnost z Workeru", url: "https://www.gasnet.cz/", empty: /$^/ },
   { key: "setep", name: "SETEP Most a Litvínov", url: "https://setep.cz/odstavky-a-poruchy", empty: /neevidujeme žádné odstávky/i },
   // výstrahy už čte zdroj `etas` (parseEtas); hlídáme strukturovaný seznam `list-outages`, jehož formát zatím neznáme
   { key: "etas", name: "Energetika Třinec – seznam odstávek", url: "https://etas.trz.cz/odstavky/", empty: /^\s*$/, pick: (html) => (/<div class="row list-outages">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>\s*<\/main>/.exec(String(html || "")) || [, `nečekaný tvar stránky: ${String(html || "").split("list-outages")[1]?.slice(0, 3000) || "bez list-outages"}`])[1].trim() },
@@ -32,8 +34,6 @@ export const PROBES = [
   { key: "tot", name: "Teplárna Otrokovice", url: "https://www.tot.cz/wp-json/wp/v2/posts?per_page=10&_fields=date,title,link", accept: "application/json", empty: /$^/, pick: (x) => { try { return JSON.parse(x).filter((p) => /odstáv|přeruš|omezen/i.test(p.title?.rendered || "")).map((p) => `${p.date} | ${p.title.rendered} | ${p.link}`).join("\n"); } catch { return `nečekaná odpověď: ${String(x).slice(0, 500)}`; } } },
   // ČEZ ESCO – lokální distribuční soustavy (areály, rezidence): řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“
   { key: "cezlds", name: "ČEZ ESCO – odstávky LDS", url: "https://www.cez.cz/cezes/cs/nase-sluzby/lokalni-distribucni-soustavy/odstavky-lds", empty: /$^/, pick: (x) => [...new Set(String(x || "").replace(/<[^>]+>/g, "\n").match(/LDS_\d+[^\n]*?\d{2}\.\d{2}\.\d{4}[^\n]*/g) || [])].join("\n") || "bez řádků LDS" },
-  // GasNet (plyn, většina ČR): ze sandboxu 403 (Cloudflare), robots povoluje vše – zjistit, zda Worker projde (nic neobcházíme)
-  { key: "gasnet", name: "GasNet (plyn) – dostupnost z Workeru", url: "https://www.gasnet.cz/", empty: /$^/ },
   // Z průzkumu 7. 12. (docs/zdroje.md): PPD, VS Chrudim, CHEVAK, VaK Nymburk a Jihlavské kotelny jsou zapojené jako zdroje
   // TERMO Děčín (teplo, ENETIQA): výpis článků mezi filtrem rubrik a patičkou „Přidejte se k TERMU“, 7. 12. prázdný
   { key: "ted", name: "TERMO Děčín (teplo)", url: "https://www.termodecin.cz/aktuality-a-odstavky", empty: /^\s*$/, pick: (x) => { const m = /Ze světa teplárny Rady a tipy(.*?)Přidejte se k TERMU/.exec(probeText(x)); return m ? m[1].trim().slice(0, 3000) : "nečekaný tvar stránky"; } },
