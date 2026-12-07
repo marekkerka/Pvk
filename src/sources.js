@@ -2236,7 +2236,7 @@ export function svkuhStreets(popis) {
   const out = [];
   for (const m of String(popis || "").matchAll(/\bul(?:\.|ice)\s*([^;–]+?)(?=\s*(?:;|–|\s(?:od|do|č\.|po)\s|\bul(?:\.|ice)|$))/gu)) {
     for (const x of m[1].split(/\s*,\s*|\s+a\s+/)) {
-      const n = x.replace(/\s+\d.*$|\s+a$/, "").trim();
+      const n = x.replace(/\s+\d.*$|\s+a$/, "").replace(/(\p{Ll}{2})\.$/u, "$1").trim(); // „U Řeky.“ na konci věty
       if (/^\p{Lu}/u.test(n) && n.length < 40 && !out.includes(n)) out.push(n);
     }
   }
@@ -2266,7 +2266,8 @@ export function parseSvkuh(actual, planned, nowLocal) {
       const streets = svkuhStreets(r[ix("popis")]);
       out.push(
         smallWater({
-          uid: `svkuh:${hashKey(`${lokalita}|${start}`)}`,
+          // bez ID ve zdroji; jen datum začátku – úprava času („01:49“ -> „02:00“, 7. 12.) nesmí založit nový výpadek
+          uid: `svkuh:${hashKey(`${lokalita}|${start.slice(0, 10)}`)}`,
           provider: "svkuh",
           src: "svkuh",
           kind,

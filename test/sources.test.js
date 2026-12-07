@@ -884,4 +884,10 @@ test("Slovácké VaK: ulice z popisu „ul. Údolní a ul. Dolní“ (kontrola 7
   assert.deepEqual(svkuhStreets("ul. Polní, Hlavní 12 a Krátká od č.p. 5"), ["Polní", "Hlavní", "Krátká"]);
   assert.deepEqual(svkuhStreets("Chřib od č.p. 109 po č.p.312"), []);
   assert.deepEqual(svkuhStreets("porucha vodovodu"), []);
+  assert.deepEqual(svkuhStreets("ul. Údolní, ul. Dolní a ul. U Řeky."), ["Údolní", "Dolní", "U Řeky"]);
+  // změna času začátku v témže dni = stejný výpadek (stejné uid)
+  const { parseSvkuh } = await import("../src/sources.js");
+  const cols = ["zacatek", "konec", "lokalita", "popis"];
+  const uid = (t) => parseSvkuh({ state: 1, data: { columns: cols, rows: [[t, "07.12.2026 13:00", "Uherské Hradiště, Jarošov Údolní 398 ", "ul. Údolní"]] } }, { state: 1, data: { columns: cols, rows: [] } }, "2026-12-07T05:00")[0].uid;
+  assert.equal(uid("07.12.2026 01:49"), uid("07.12.2026 02:00"));
 });
