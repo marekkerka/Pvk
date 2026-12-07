@@ -41,8 +41,8 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   jinak požádat PPD o povolení (ke-schvaleni #5)
 - [ ] CHEVAK: v produkci 7. 12. dvě načtení OK, od ~10:10 UTC vrací Workeru 429 (z jiné sítě 200) – stahujeme po 30 min a po chybě se
   nezkouší dřív; když 429 vydrží 24 h, vypnout jako PPD (sonda hlídá dostupnost) a zařadit do žádosti (ke-schvaleni #5)
-- [ ] GasNet – plyn ~80 % ČR: po prvním běhu sondy (`probe:gasnet`) rozhodnout: Worker projde → najít stránku odstávek (sitemap); 403 → jen žádost
-  o data (ke-schvaleni #5, spolu s EG.D #11). Úřední desky za 5 dní žádné oznámení o plynu nedaly
+- [ ] GasNet – plyn ~80 % ČR: **7. 12. z Workeru dostupný** (úvodní stránka 200, ze sandboxu 403). V menu je stránka „Odstávky“
+  (`/distribucni-soustava/odstavky`) – sonda `gasnet` ukládá její vzorek (další běh 18:03 UTC); podle něj napsat parser a zapojit (`utility: "plyn"`)
 - [ ] PPD: měsíční XLSX „Plán odstávek“ (stavby po ulicích, přesnost měsíc; obsahuje jméno zpracovatelky – neukládat) – zvážit jako „plánované stavby“;
   CHEVAK: plánované opravy z příspěvků (Divi shortcodes, ulice v titulku); VS Chrudim: při prvním výpadku ověřit, že mapa nese celé území
 - [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) – prázdné (kontrola 3. 12.), hlídá `src/probes.js`, zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text)

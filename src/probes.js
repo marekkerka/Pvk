@@ -12,8 +12,9 @@ import { scrubPii } from "./privacy.js";
  * načítá jen přes admin-ajax pluginu (interní API) a text „nejsou žádné poruchy“ je v HTML vždy.
  */
 export const PROBES = [
-  // GasNet (plyn, většina ČR): ze sandboxu 403 (Cloudflare), robots povoluje vše – zjistit, zda Worker projde (nic neobcházíme); první v pořadí, ať je výsledek co nejdřív (7. 12.)
-  { key: "gasnet", name: "GasNet (plyn) – dostupnost z Workeru", url: "https://www.gasnet.cz/", empty: /$^/ },
+  // GasNet (plyn, ~80 % ČR): ze sandboxu 403 (Cloudflare), z Workeru 7. 12. úvodní stránka prošla (robots povoluje vše) – teď vzorek
+  // stránky Odstávky z menu, podle něj parser
+  { key: "gasnet", name: "GasNet (plyn) – odstávky", url: "https://www.gasnet.cz/distribucni-soustava/odstavky", empty: /$^/ },
   { key: "setep", name: "SETEP Most a Litvínov", url: "https://setep.cz/odstavky-a-poruchy", empty: /neevidujeme žádné odstávky/i },
   // výstrahy už čte zdroj `etas` (parseEtas); hlídáme strukturovaný seznam `list-outages`, jehož formát zatím neznáme
   { key: "etas", name: "Energetika Třinec – seznam odstávek", url: "https://etas.trz.cz/odstavky/", empty: /^\s*$/, pick: (html) => (/<div class="row list-outages">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>\s*<\/main>/.exec(String(html || "")) || [, `nečekaný tvar stránky: ${String(html || "").split("list-outages")[1]?.slice(0, 3000) || "bez list-outages"}`])[1].trim() },
