@@ -606,6 +606,7 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   const ted = PROBES.find((p) => p.key === "ted");
   assert.ok(ted.empty.test(ted.pick("<a>Ze světa teplárny</a> <a>Rady a tipy</a> <h3>Přidejte se k TERMU</h3>")));
   assert.ok(!ted.empty.test(ted.pick("<a>Ze světa teplárny</a> <a>Rady a tipy</a> <h3>Odstávka tepla Bynov 12. 12.</h3> <h3>Přidejte se k TERMU</h3>")));
+  assert.match(ted.pick("<p>Přístup odepřen</p>"), /^nečekaný tvar stránky \(\d+ znaků\): Přístup odepřen/);
 
   const { memoryD1 } = await import("./d1.js");
   const db = await memoryD1();
