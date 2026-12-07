@@ -2629,7 +2629,7 @@ export const SOURCES = [
   { key: "energiekolin", name: "Energie AG Kolín (voda)", nameEn: "Energie AG Kolín (water)", utility: "voda", providers: ["energiekolin"], every: 30, offset: 8, load: ramjetLoader("energiekolin"), url: "https://www.energiekolin.cz/" },
   { key: "vschr", name: "Vodárenská společnost Chrudim", nameEn: "Chrudim water company", utility: "voda", providers: ["vschrudim"], every: 30, offset: 14, load: ramjetLoader("vschr"), url: "https://www.vschrudim.cz/" },
   // průzkum 7. 12. (docs/zdroje.md)
-  { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 10, offset: 4, load: loadChevak, url: CHEVAK_URL },
+  { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
   { key: "jkot", name: "Jihlavské kotelny (teplo)", nameEn: "Jihlavské kotelny (heating)", utility: "teplo", providers: ["jkot"], every: 60, offset: 26, load: loadJkot, url: "https://www.jihlavskekotelny.cz/odstavky" },
   // PPD (plyn, Praha) – parser hotový (loadPpd), ale z Workeru po prvním načtení 7. 12. požadavky visí do timeoutu (z jiné sítě 0,1 s):
@@ -2685,6 +2685,13 @@ export async function loadSources({ minute = new Date().getUTCMinutes(), prev = 
         target.push(...fix(prevList));
         return;
       }
+      // po chybě (timeout, 429) zkusit znovu až po intervalu zdroje, ne v každém běhu – jinak cron čeká na timeout
+      // a provozovatele zahlcujeme (7. 12.: PPD +15 s na běh, CHEVAK 429)
+      if (!force && prevMeta && !prevMeta.ok && prevMeta.triedAt && Date.now() - Date.parse(prevMeta.triedAt) < Math.max(src.every, 10) * 60000) {
+        meta[src.key] = { ...prevMeta, reused: true };
+        target.push(...fix(prevList));
+        return;
+      }
       try {
         const list = fix(await src.load({ ...ctx, prev: { [src.key]: prevList } }));
         list.forEach((o) => (o.src = src.key));
@@ -2694,7 +2701,7 @@ export async function loadSources({ minute = new Date().getUTCMinutes(), prev = 
         target.push(...list);
       } catch (err) {
         // nepovedlo se – necháme minulá data (pokud jsou), ať výpadky „neskončí“ kvůli chybě zdroje
-        meta[src.key] = { ok: false, error: String(err.message || err), name: src.name, url: src.url, fetchedAt: prevMeta?.fetchedAt || null, lastNonEmpty: prevMeta?.lastNonEmpty || null };
+        meta[src.key] = { ok: false, error: String(err.message || err), name: src.name, url: src.url, triedAt: new Date().toISOString(), fetchedAt: prevMeta?.fetchedAt || null, lastNonEmpty: prevMeta?.lastNonEmpty || null };
         target.push(...prevList);
         console.log(JSON.stringify({ source: src.key, error: meta[src.key].error }));
       }

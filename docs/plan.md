@@ -39,8 +39,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
   (odjinud 0,1 s) – zdroj vypnutý, sonda `ppd` hlídá dostupnost. Až projde, vrátit záznam do `SOURCES` (+ plyn v `coverageBy`, texty pokrytí);
   jinak požádat PPD o povolení (ke-schvaleni #5)
-- [ ] Zdroj s chybou se zkouší v každém běhu cronu (2 min) – u zdroje, který visí do timeoutu, to prodlužuje cron (7. 12. PPD +15 s) a zbytečně
-  zatěžuje provozovatele. Po chybě zkoušet až podle rozvrhu zdroje (`isDue` podle času posledního pokusu, ne úspěchu)
 - [ ] GasNet – plyn ~80 % ČR: po prvním běhu sondy (`probe:gasnet`) rozhodnout: Worker projde → najít stránku odstávek (sitemap); 403 → jen žádost
   o data (ke-schvaleni #5, spolu s EG.D #11). Úřední desky za 5 dní žádné oznámení o plynu nedaly
 - [ ] PPD: měsíční XLSX „Plán odstávek“ (stavby po ulicích, přesnost měsíc; obsahuje jméno zpracovatelky – neukládat) – zvážit jako „plánované stavby“;
@@ -67,6 +65,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
+- [x] 7. 12. Zdroj s chybou (timeout, 429) se zkouší znovu až po svém intervalu (min. 10 min), ne každé 2 min – PPD prodlužovalo cron o 15 s, CHEVAK vracel 429; CHEVAK po 30 min
 - [x] 7. 12. Nové zdroje: CHEVAK Cheb, VS Chrudim (ramjet), VaK Nymburk, Jihlavské kotelny; jejich sondy zrušeny
 - [x] 7. 12. Průzkum dalších zdrojů podle pokrytí (zdroje.md): PPD (plyn Praha), VS Chrudim, CHEVAK, GasNet – sondy `ppd`, `vschr`, `chevak`, `ted` (TERMO Děčín)
 - [x] 7. 12. Hlídání zdrojů: historie vzorků při každé změně (20 na zdroj, 14 dní) a 5 nových sond – VaK Nymburk, Jihlavské kotelny, Teplárna Otrokovice, ČEZ ESCO LDS, GasNet

@@ -71,6 +71,12 @@ test("převzetí zdroje z minulého stavu a zapojení do jednotného modelu", as
   const r = await loadSources({ minute: 7, prev }); // lichá minuta: žádný zdroj není na řadě, nic se nestahuje
   assert.equal(r.meta.vecr.reused, true);
   assert.equal(r.outages.length, 2);
+  // zdroj s nedávnou chybou se v dalším běhu nezkouší znovu (7. 12.: PPD timeout, CHEVAK 429)
+  const failed = { ...prev, meta: { ...prev.meta, vecr: { ok: false, error: "HTTP 429", triedAt: new Date().toISOString(), fetchedAt } } };
+  const r2 = await loadSources({ minute: 7, prev: failed });
+  assert.equal(r2.meta.vecr.reused, true);
+  assert.equal(r2.meta.vecr.ok, false);
+  assert.equal(r2.outages.length, 2);
   const c = collectOutages({ sources: {}, extra: r });
   assert.equal(c.outages.length, 2);
   assert.ok(c.providers.includes("ptas") && c.providers.includes("vecr"));
