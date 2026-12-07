@@ -36,6 +36,11 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
+- [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
+  (odjinud 0,1 s) – zdroj vypnutý, sonda `ppd` hlídá dostupnost. Až projde, vrátit záznam do `SOURCES` (+ plyn v `coverageBy`, texty pokrytí);
+  jinak požádat PPD o povolení (ke-schvaleni #5)
+- [ ] Zdroj s chybou se zkouší v každém běhu cronu (2 min) – u zdroje, který visí do timeoutu, to prodlužuje cron (7. 12. PPD +15 s) a zbytečně
+  zatěžuje provozovatele. Po chybě zkoušet až podle rozvrhu zdroje (`isDue` podle času posledního pokusu, ne úspěchu)
 - [ ] GasNet – plyn ~80 % ČR: po prvním běhu sondy (`probe:gasnet`) rozhodnout: Worker projde → najít stránku odstávek (sitemap); 403 → jen žádost
   o data (ke-schvaleni #5, spolu s EG.D #11). Úřední desky za 5 dní žádné oznámení o plynu nedaly
 - [ ] PPD: měsíční XLSX „Plán odstávek“ (stavby po ulicích, přesnost měsíc; obsahuje jméno zpracovatelky – neukládat) – zvážit jako „plánované stavby“;
@@ -62,7 +67,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
-- [x] 7. 12. Nové zdroje: **Pražská plynárenská Distribuce – první zdroj plynu** (přerušení dodávky v Praze, plyn na kartě adresy a v MCP), CHEVAK Cheb, VS Chrudim (ramjet), VaK Nymburk, Jihlavské kotelny; jejich sondy zrušeny
+- [x] 7. 12. Nové zdroje: CHEVAK Cheb, VS Chrudim (ramjet), VaK Nymburk, Jihlavské kotelny; jejich sondy zrušeny
 - [x] 7. 12. Průzkum dalších zdrojů podle pokrytí (zdroje.md): PPD (plyn Praha), VS Chrudim, CHEVAK, GasNet – sondy `ppd`, `vschr`, `chevak`, `ted` (TERMO Děčín)
 - [x] 7. 12. Hlídání zdrojů: historie vzorků při každé změně (20 na zdroj, 14 dní) a 5 nových sond – VaK Nymburk, Jihlavské kotelny, Teplárna Otrokovice, ČEZ ESCO LDS, GasNet
 - [x] 7. 12. Zdroj: Energetika Třinec (teplo, ulice z ručně vložené výstrahy, `parseEtas`); sonda dál hlídá strukturovaný seznam odstávek

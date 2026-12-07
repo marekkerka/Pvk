@@ -2632,7 +2632,8 @@ export const SOURCES = [
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 10, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
   { key: "jkot", name: "Jihlavské kotelny (teplo)", nameEn: "Jihlavské kotelny (heating)", utility: "teplo", providers: ["jkot"], every: 60, offset: 26, load: loadJkot, url: "https://www.jihlavskekotelny.cz/odstavky" },
-  { key: "ppd", name: "Pražská plynárenská Distribuce (plyn)", nameEn: "Pražská plynárenská Distribuce (gas, Prague)", utility: "plyn", providers: ["ppd"], every: 20, offset: 12, load: loadPpd, url: PPD_URL },
+  // PPD (plyn, Praha) – parser hotový (loadPpd), ale z Workeru po prvním načtení 7. 12. požadavky visí do timeoutu (z jiné sítě 0,1 s):
+  // web zřejmě omezuje síť Cloudflare – neobcházíme (ADR 0002), dostupnost hlídá sonda `ppd`, viz ke-schvaleni #5
   { key: "cez", name: "ČEZ Distribuce (elektřina)", nameEn: "ČEZ Distribuce (power)", utility: "elektrina", providers: ["cezd"], every: 2, offset: 0, load: loadCez, url: CEZ_PLANNED_WEB },
   { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];
