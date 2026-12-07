@@ -68,6 +68,7 @@ Logy: Workers Observability (telemetry query API), každý běh cronu loguje ř�
 | `src/history.js` | historie havárií a výluk, snapshot posledních dat, statistiky |
 | `src/notify.js`, `src/subscribe.js`, `src/webpush.js` | upozornění: párování adres, rozdíly stavů, odběry, Web Push |
 | `src/articles.js` | datové články ke každému výpadku (`/vypadek/…`) |
+| `src/rady.js`, `src/rady/*.js` | rady a vysvětlení v sekci Články (`/clanky/…`, `/en/articles/…`), rozvrh postupného zveřejnění ([ADR 0033](docs/adr/0033-rady-postupne-zverejneni.md)) |
 | `src/towns.js`, `src/pages.js`, `src/guides.js`, `src/sources-page.js`, `src/stats-page.js` | SEO stránky |
 | `src/seo.js`, `src/shell.js`, `src/icons.js`, `src/i18n.js` | HTML úvodní stránky, hlavička/patička, překlady |
 | `src/agents.js` | MCP server, `llms.txt`, objevení pro agenty (`/.well-known/api-catalog`, MCP Server Card, hlavička `Link`) |

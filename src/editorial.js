@@ -3,6 +3,7 @@
 // do souvislostí. Čísla v textu odpovídají datům k uvedenému datu; živý stav je na odkazovaných stránkách.
 
 import { pageShell, esc } from "./shell.js";
+import { radyList } from "./rady.js";
 
 export const EDITORIAL = [
   {
@@ -145,7 +146,7 @@ ${others.length ? `<section class="card"><h2>Další články</h2><ul class="row
     title: `${a.title} | vypadlo.cz`,
     desc: a.desc,
     body,
-    nav: "",
+    nav: "clanky",
     ogType: "article",
     modified: `${a.date}T21:00:00+01:00`,
     ld: [
@@ -167,10 +168,14 @@ ${others.length ? `<section class="card"><h2>Další články</h2><ul class="row
 }
 
 /** /clanky */
-export function editorialsPage({ origin }) {
+export function editorialsPage({ origin, now = Date.now() }) {
+  const rady = radyList("cs", now);
   const body = `<nav class="crumbs" aria-label="Drobečková navigace"><a href="/">Mapa</a> › <span aria-current="page">Články</span></nav>
 <section class="card"><h1>Články o výpadcích vody, proudu a tepla</h1>
-<p class="meta">Souhrny a souvislosti z dat, která vypadlo.cz sbírá od vodáren, distributorů elektřiny a tepláren. Čísla jednotlivých týdnů jsou v <a href="/prehledy">týdenních přehledech</a>.</p>
+<p class="meta">Rady, jak se připravit a co dělat, když neteče voda, nejde proud nebo netopí, vysvětlení odborných pojmů a souhrny z dat, která vypadlo.cz sbírá od vodáren, distributorů elektřiny a tepláren.</p></section>
+${rady ? `<section class="card"><h2>Rady a vysvětlení</h2><ul class="rows">${rady}</ul></section>` : ""}
+<section class="card"><h2>Souhrny z dat</h2>
+<p class="meta">Čísla jednotlivých týdnů jsou v <a href="/prehledy">týdenních přehledech</a>.</p>
 <ul class="rows">${[...EDITORIAL]
     .sort((a, b) => b.date.localeCompare(a.date))
     .map((a) => `<li class="row"><div class="row-main"><div class="row-title"><a href="${editorialUrl(a.slug)}">${esc(a.title)}</a></div><div class="row-note meta">${esc(a.lead)}</div><div class="row-when meta">${fmtDate(a.date)}</div></div></li>`)
@@ -179,9 +184,10 @@ export function editorialsPage({ origin }) {
     lang: "cs",
     origin,
     path: "/clanky",
-    title: "Články o výpadcích vody, proudu a tepla | vypadlo.cz",
-    desc: "Souhrny a souvislosti o haváriích vodovodů, odstávkách elektřiny a výpadcích tepla v Česku z dat vodáren, distributorů a tepláren.",
+    altPath: "/en/articles",
+    title: "Články: rady a souhrny o výpadcích vody, proudu a tepla | vypadlo.cz",
+    desc: "Jak se připravit na výpadek vody, proudu a tepla, co dělat a jaká máte práva, vysvětlení odborných pojmů a souhrny havárií a odstávek v Česku z dat.",
     body,
-    nav: "",
+    nav: "clanky",
   });
 }

@@ -22,8 +22,9 @@ if(navigator.share){navigator.share(d).catch(function(){});}else if(navigator.cl
  * @param {string} [o.modified]
  * @param {string} [o.nav]       aktivní položka hlavičky
  * @param {string} [o.ogType]
+ * @param {string} [o.head]      další značky do <head> (např. article:published_time)
  */
-export function pageShell({ lang = "cs", origin, path, altPath = null, title, desc, body, ld = [], robots = "index, follow", modified = null, nav = "", ogType = "website", status = 200 }) {
+export function pageShell({ lang = "cs", origin, path, altPath = null, title, desc, body, ld = [], robots = "index, follow", modified = null, nav = "", ogType = "website", status = 200, head = "" }) {
   const other = lang === "cs" ? "en" : "cs";
   const url = origin + path;
   const graph = [
@@ -45,7 +46,7 @@ export function pageShell({ lang = "cs", origin, path, altPath = null, title, de
   const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="robots" content="${robots}">
 <link rel="canonical" href="${esc(url)}">${alternates}
-<meta property="og:type" content="${ogType}"><meta property="og:url" content="${esc(url)}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
+<meta property="og:type" content="${ogType}">${head}<meta property="og:url" content="${esc(url)}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:locale" content="${lang === "en" ? "en_GB" : "cs_CZ"}"><meta property="og:site_name" content="vypadlo.cz"><meta property="og:image" content="${esc(origin)}/${lang === "en" ? "og-en.jpg" : "og.jpg"}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b2f52"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css">

@@ -28,6 +28,7 @@ import { feedRows, atomFeed } from "./feed.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES, regionRows, regionPage, regionsPage } from "./towns.js";
 import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
 import { EDITORIAL, editorialPage, editorialsPage, editorialUrl, findEditorial } from "./editorial.js";
+import { findRada, radaPage, radyEnPage, publishedRady, radaUrl } from "./rady.js";
 import { digestPage, digestsPage, digestWeeks, weekRows, weekRange, parseDigestSlug, digestSlug, digestUrl, digestsUrl, digestFacts, loadDigestAi, refreshDigestAi, comparableWeek } from "./digest.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage, apiCatalog, mcpServerCard, AGENT_LINK_HEADER } from "./agents.js";
 import { emailEnabled, emailPublic } from "./email.js";
@@ -414,6 +415,8 @@ async function route(request, env, ctx) {
       for (const k of KRAJE) urls.push({ loc: origin + krajUrl(k.slug), lastmod: today, changefreq: "hourly", priority: "0.8" }, { loc: origin + krajUrl(k.slug, "en"), lastmod: today, changefreq: "daily", priority: "0.4" });
       urls.push({ loc: `${origin}/clanky`, lastmod: today, changefreq: "weekly", priority: "0.7" });
       for (const e of EDITORIAL) urls.push({ loc: origin + editorialUrl(e.slug), lastmod: e.date, changefreq: "monthly", priority: "0.8" });
+      urls.push({ loc: `${origin}/en/articles`, lastmod: today, changefreq: "weekly", priority: "0.4" });
+      for (const r of publishedRady()) urls.push({ loc: origin + radaUrl(r, "cs"), lastmod: r.modified.slice(0, 10), changefreq: "monthly", priority: "0.8" }, { loc: origin + radaUrl(r, "en"), lastmod: r.modified.slice(0, 10), changefreq: "monthly", priority: "0.5" });
       urls.push({ loc: origin + digestsUrl("cs"), lastmod: today, changefreq: "weekly", priority: "0.6" }, { loc: origin + digestsUrl("en"), lastmod: today, changefreq: "weekly", priority: "0.3" });
       for (const w of await digestWeeks(env.DB).catch(() => [])) urls.push({ loc: origin + digestUrl(w.year, w.week), changefreq: "weekly", priority: "0.6" }, { loc: origin + digestUrl(w.year, w.week, "en"), changefreq: "weekly", priority: "0.3" });
       for (const t of await townsCached(env.DB).catch(() => [])) {
@@ -549,10 +552,18 @@ async function route(request, env, ctx) {
   }
   // redakční články: /clanky, /clanky/<slug>
   if (path === "/clanky") return editorialsPage({ origin });
+  if (path === "/en/articles") return radyEnPage({ origin });
   const edM = /^\/clanky\/([a-z0-9-]{3,100})$/.exec(path);
   if (edM) {
     const article = findEditorial(edM[1]);
-    return article ? editorialPage({ origin, article }) : notFound(env, url);
+    if (article) return editorialPage({ origin, article });
+    const rada = findRada(edM[1], "cs");
+    return rada ? radaPage({ origin, rada, lang: "cs" }) : notFound(env, url);
+  }
+  const enArtM = /^\/en\/articles\/([a-z0-9-]{3,100})$/.exec(path);
+  if (enArtM) {
+    const rada = findRada(enArtM[1], "en");
+    return rada ? radaPage({ origin, rada, lang: "en" }) : notFound(env, url);
   }
   // týdenní přehledy „co se dělo“: /prehledy, /prehled/2026-t49 (+ /en/summaries, /en/summary/2026-w49)
   if (env.DB && (path === "/prehledy" || path === "/en/summaries")) {
