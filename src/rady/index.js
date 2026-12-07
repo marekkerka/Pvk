@@ -1,3 +1,33 @@
 // Seznam rad (generováno z obsahu adresáře; rozvrh zveřejnění je v src/rady.js).
+import r0 from "./bez-vody-v-byte.js";
+import r1 from "./blackout-prenosova-soustava.js";
+import r2 from "./cisterna-nahradni-zasobovani.js";
+import r3 from "./distributor-vs-obchodnik.js";
+import r4 from "./havarie-vs-odstavka-vody.js";
+import r5 from "./hlavni-uzaver-vody-vodomer.js";
+import r6 from "./jak-funguje-dalkove-vytapeni.js";
+import r7 from "./jak-k-vam-jde-elektrina.js";
+import r8 from "./jistic-chranic-prepetova-ochrana.js";
+import r9 from "./kalamita-obnova-dodavky.js";
+import r10 from "./lednice-mrazak-vypadek.js";
+import r11 from "./letni-odstavka-teple-vody.js";
+import r12 from "./mobilni-sit-pri-blackoutu.js";
+import r13 from "./nahrada-za-vypadek-elektriny.js";
+import r14 from "./nouzove-zavazadlo.js";
+import r15 from "./planovana-odstavka-elektriny.js";
+import r16 from "./prava-odberatele-vody.js";
+import r17 from "./pripravenost-na-blackout.js";
+import r18 from "./slovnik-vypadku.js";
+import r19 from "./svetlo-vareni-teplo-bez-proudu.js";
+import r20 from "./teplota-teple-vody-legionela.js";
+import r21 from "./topna-sezona-pravidla.js";
+import r22 from "./unik-plynu-co-delat.js";
+import r23 from "./vodojem-tlakova-pasma.js";
+import r24 from "./vodovodni-sit-pojmy.js";
+import r25 from "./zakalena-voda-po-oprave.js";
+import r26 from "./zalozni-zdroje-elektriny.js";
+import r27 from "./zamrzle-potrubi-vodomer.js";
+import r28 from "./zasoba-pitne-vody.js";
+import r29 from "./zdravotnicke-pristroje-vypadek-proudu.js";
 
-export const POSTS = [];
+export const POSTS = [r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, r17, r18, r19, r20, r21, r22, r23, r24, r25, r26, r27, r28, r29,];

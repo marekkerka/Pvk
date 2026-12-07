@@ -16,7 +16,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
-- [~] Články: 30 rad a vysvětlení (CZ + EN) v sekci /clanky, postupné zveřejňování s pravdivým datem, odkaz v horním menu (Claude Code, 5. 12.)
+(nic)
 
 ## Na řadě (priorita shora)
 
@@ -54,6 +54,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ### Web a UX (zbytek z kontroly 30. 11.)
 
 ### SEO
+- [ ] Rady (ADR 0033): po zveřejnění všech 30 projít v Search Console indexaci a dotazy; při změně předpisů (energetický zákon od 1. 1. 2027, vyhláška o pitné vodě) texty aktualizovat a doplnit `updated`
 - [ ] Texty článků a přehledů z placeného modelu – kód hotov (ADR 0020, OpenRouter), čeká na trvalý klíč (ke-schvaleni #3); pak automatické články z dat
 
 
@@ -77,6 +78,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 7. 12. Články: 30 rad a vysvětlení (CZ + EN, připravenost, voda, elektřina, teplo a plyn, pojmy) v sekci Články, vycházejí postupně do 13. 3. 2027 podle `SCHEDULE` v `src/rady.js` (ADR 0033); odkaz Články v horním menu; poruchová linka PREdistribuce opravena na 800 823 823 (224 915 151 na pre.cz není)
 - [x] 5. 12. Kontrola produkce: Náchod – titulek bez pomlčky za datem dával obec „Přerušení Dodávky Vody“; Hodonín – „Sudoměřice - ul. Dolní konec a Zámostí“ celé jako obec (bez polohy); úřední desky ČEZ – zalomený řádek čísel domů se lepil k další ulici („776Chelčického“) a čísla se ztrácela (parser + 3 záznamy v D1 opraveny); Slovácké VaK – ulice bez opakovaného názvu obce
 - [x] 4. 12. AI doplňuje ulice i tam, kde je regexy našly jen zčásti (ADR 0030; SmVaK Opava „Dostojevského 1646/7 a část ul. Tolstého“)
 - [x] 4. 12. AI agenti (ADR 0029): `robots.txt` Content Signals `ai-train=no`, `/.well-known/api-catalog`, MCP Server Card, hlavička `Link`

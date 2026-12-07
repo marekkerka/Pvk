@@ -45,11 +45,11 @@ function content(utility, lang) {
           L("2. Nahlaste poruchu distributorovi", "2. Report the fault to the distributor"),
           L(
             `<p>Volá se distributorovi (ne obchodníkovi s elektřinou). Číslo je i na faktuře:</p><ul>
-<li>Praha a Roztoky – <strong>PREdistribuce</strong>: <a href="tel:224915151">224 915 151</a></li>
+<li>Praha a Roztoky – <strong>PREdistribuce</strong>: <a href="tel:800823823">800 823 823</a></li>
 <li>většina Čech a severní Morava – <strong>ČEZ Distribuce</strong>: <a href="tel:800850860">800 850 860</a></li>
 <li>jižní Čechy a jižní Morava – <strong>EG.D</strong>: <a href="tel:800225577">800 22 55 77</a></li></ul>`,
             `<p>Call the distribution company (not your electricity supplier). The number is also on your bill:</p><ul>
-<li>Prague and Roztoky – <strong>PREdistribuce</strong>: <a href="tel:224915151">224 915 151</a></li>
+<li>Prague and Roztoky – <strong>PREdistribuce</strong>: <a href="tel:800823823">800 823 823</a></li>
 <li>most of Bohemia and North Moravia – <strong>ČEZ Distribuce</strong>: <a href="tel:800850860">800 850 860</a></li>
 <li>South Bohemia and South Moravia – <strong>EG.D</strong>: <a href="tel:800225577">800 22 55 77</a></li></ul>`,
           ),

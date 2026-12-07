@@ -13,9 +13,8 @@ const INTERNAL = {
 test("rady: každý text má termín zveřejnění a každý termín text", () => {
   const ids = POSTS.map((p) => p.id);
   assert.equal(new Set(ids).size, ids.length, "duplicitní id");
-  // texty přibývají postupně (agenti), každý musí mít termín; po dopsání všech 30 platí rovnost
-  for (const id of ids) assert.ok(SCHEDULE.some((s) => s[0] === id), `${id}: chybí v SCHEDULE`);
-  assert.equal(ALL.length, POSTS.length);
+  assert.deepEqual([...ids].sort(), SCHEDULE.map((s) => s[0]).sort());
+  assert.equal(ALL.length, SCHEDULE.length);
 });
 
 test("rady: slugy, meta tagy, HTML a odkazy", () => {
@@ -47,7 +46,7 @@ test("rady: slugy, meta tagy, HTML a odkazy", () => {
   }
 });
 
-test("rady: zveřejnění podle rozvrhu – stránka, přehled i odkazy až od data", { skip: POSTS.length < SCHEDULE.length }, () => {
+test("rady: zveřejnění podle rozvrhu – stránka, přehled i odkazy až od data", () => {
   assert.equal(pragueIso("2026-12-12T07:00"), "2026-12-12T07:00:00+01:00");
   assert.equal(pragueIso("2027-04-02T07:00"), "2027-04-02T07:00:00+02:00");
   const [firstId, firstAt] = SCHEDULE[0];
@@ -65,7 +64,7 @@ test("rady: zveřejnění podle rozvrhu – stránka, přehled i odkazy až od d
   assert.equal(resolveLinks(`<a href="rada:${firstId}">x</a>`, "en", mid), `<a href="${radaUrl(first, "en")}">x</a>`);
 });
 
-test("rady: stránka článku má meta tagy, hreflang, BlogPosting a FAQ", { skip: !POSTS.length }, async () => {
+test("rady: stránka článku má meta tagy, hreflang, BlogPosting a FAQ", async () => {
   const p = ALL.at(-1);
   const now = Date.parse(p.published) + 1000;
   for (const lang of ["cs", "en"]) {

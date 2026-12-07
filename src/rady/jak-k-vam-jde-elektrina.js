@@ -81,7 +81,7 @@ export default {
 <tr><td>Smlouva a faktura za elektřinu</td><td>obchodník (dodavatel)</td><td>obchodník</td></tr>
 </tbody>
 </table>
-<p>Obchodník s elektřinou, kterému platíte fakturu, síť nevlastní a poruchy neopravuje. Proč je to tak a koho kdy kontaktovat, popisuje článek <a href="rada:distributor-vs-obchodnik">distributor vs. obchodník</a>. Poruchové linky distributorů: ČEZ Distribuce 800 850 860, EG.D 800 22 55 77, PREdistribuce 224 915 151.</p>
+<p>Obchodník s elektřinou, kterému platíte fakturu, síť nevlastní a poruchy neopravuje. Proč je to tak a koho kdy kontaktovat, popisuje článek <a href="rada:distributor-vs-obchodnik">distributor vs. obchodník</a>. Poruchové linky distributorů: ČEZ Distribuce 800 850 860, EG.D 800 22 55 77, PREdistribuce 800 823 823.</p>
 
 <h2>Proč odstávka nn vypne jen pár ulic a porucha vn celou obec</h2>
 <p>Síť je stromová: z jedné transformovny 110/22 kV vychází několik vn vedení, na každém visí desítky trafostanic a z každé trafostanice vede několik nn vývodů do ulic. Kde ve stromu porucha vznikne, tolik odběratelů vypadne:</p>
@@ -182,7 +182,7 @@ export default {
 <tr><td>Contract and electricity bill</td><td>the supplier (retailer)</td><td>the supplier</td></tr>
 </tbody>
 </table>
-<p>The supplier you pay your bill to does not own the grid and does not repair faults. Why that is and whom to call when is explained in <a href="rada:distributor-vs-obchodnik">distributor vs supplier</a>. Distributor fault lines: ČEZ Distribuce 800 850 860, EG.D 800 22 55 77, PREdistribuce 224 915 151.</p>
+<p>The supplier you pay your bill to does not own the grid and does not repair faults. Why that is and whom to call when is explained in <a href="rada:distributor-vs-obchodnik">distributor vs supplier</a>. Distributor fault lines: ČEZ Distribuce 800 850 860, EG.D 800 22 55 77, PREdistribuce 800 823 823.</p>
 
 <h2>Why low-voltage work cuts off a few streets but a high-voltage fault cuts off a whole village</h2>
 <p>The distribution network is shaped like a tree: several high-voltage feeders leave each 110/22 kV substation, each feeder carries dozens of transformer stations, and several low-voltage cables run from each transformer station into the streets. Where in the tree the fault happens decides how many customers lose power:</p>

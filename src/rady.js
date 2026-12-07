@@ -8,10 +8,10 @@ import { POSTS } from "./rady/index.js";
 
 /** Rozvrh zveřejnění (místní čas Praha). Pořadí = pořadí vydání. */
 export const SCHEDULE = [
-  ["pripravenost-na-blackout", "2026-12-06T01:30"],
-  ["havarie-vs-odstavka-vody", "2026-12-06T01:30"],
-  ["slovnik-vypadku", "2026-12-06T01:30"],
-  ["zasoba-pitne-vody", "2026-12-06T18:30"],
+  ["pripravenost-na-blackout", "2026-12-07T21:45"],
+  ["havarie-vs-odstavka-vody", "2026-12-07T21:45"],
+  ["slovnik-vypadku", "2026-12-07T21:45"],
+  ["zasoba-pitne-vody", "2026-12-09T18:30"],
   ["planovana-odstavka-elektriny", "2026-12-12T07:00"],
   ["lednice-mrazak-vypadek", "2026-12-16T14:45"],
   ["zamrzle-potrubi-vodomer", "2026-12-18T08:40"],
