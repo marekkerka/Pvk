@@ -36,7 +36,18 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
-- [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) – prázdné (kontrola 3. 12.), hlídá `src/probes.js`, zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
+- [ ] **Další 4 zdroje podle pokrytí (průzkum 7. 12., zdroje.md):** sondy `ppd`, `vschr`, `chevak`, `gasnet` sbírají vzorky; postup podle AGENTS.md „Jak přidat nový zdroj“
+  1. **PPD – plyn Praha (~1,3 mil.)**, první zdroj `utility: "plyn"`: parser karet `planovane-odstavky` (datum, stav „Vyřešeno“ → ukončeno, titulek s městskou částí),
+     detail článku → LLM extrakce ulic (`aiExtract`, jako SmVaK/VAS), `kind` porucha/planovana podle titulku („Havarijní oprava“, „Porucha“ / „Rekonstrukce“);
+     jen položky z posledních 30 dní a nevyřešené. Pak `PROVIDER`/`WHO`/texty pokrytí + **plyn v UI** (ikona, filtr služeb, karta adresy „plyn – Praha“).
+     XLSX plánu (přesnost měsíc, obsahuje jméno zpracovatelky) zatím ne. Odhad: 1 den
+  2. **VS Chrudim – voda (~100 tis.)**: jen záznam v `RAMJET` (+ `SOURCES`, `PROVIDER`, `WHO`) – čekat na první výpadek ve vzorku `probe:vschr`,
+     ověřit, že `Map.data` nese celé území (jiná obec = stejné body). Odhad: 1 h
+  3. **CHEVAK – voda Chebsko (~90 tis.)**: `parseChevak` tabulky (obec, ulice, „Datum opravy do“ = konec, druh havárie/odstávka) + plánované
+     z WP REST (rubrika 26, ulice v titulku, termín z textu LLM). Vzorek tabulky z 7. 12. do testu. Odhad: 3 h
+  4. **GasNet – plyn ~80 % ČR**: po prvním běhu sondy (`probe:gasnet`) rozhodnout: Worker projde → najít stránku odstávek (sitemap); 403 → jen žádost
+     o data (ke-schvaleni #5, spolu s EG.D #11). Úřední desky za 5 dní žádné oznámení o plynu nedaly
+- [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) – prázdné (kontrola 3. 12.), hlídá `src/probes.js`, zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text)
 - [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.). Od 3. 12. úřední desky ukládají oznámení o plynu jen jako vzorek
   (`desky.kind = 'plyn'`, text v `note`, bez osobních údajů); až jich bude pár, napsat parser a pustit na web
 - [ ] VaK Nymburk jako zdroj (stránka `havarie-a-odstavky` + detail „dne … od … do … v těchto obcích: …“, 5. 12. odstávka 14 obcí): napsat parser podle vzorků ze sondy `vaknb`; ČEZ ESCO LDS (`cezlds`) zvážit – lokalita jen názvem areálu
@@ -58,6 +69,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
+- [x] 7. 12. Průzkum dalších zdrojů podle pokrytí (zdroje.md): PPD (plyn Praha), VS Chrudim, CHEVAK, GasNet – sondy `ppd`, `vschr`, `chevak`, `ted` (TERMO Děčín)
 - [x] 7. 12. Hlídání zdrojů: historie vzorků při každé změně (20 na zdroj, 14 dní) a 5 nových sond – VaK Nymburk, Jihlavské kotelny, Teplárna Otrokovice, ČEZ ESCO LDS, GasNet
 - [x] 7. 12. Zdroj: Energetika Třinec (teplo, ulice z ručně vložené výstrahy, `parseEtas`); sonda dál hlídá strukturovaný seznam odstávek
 - [x] 4. 12. Desky: z oznámení i evidenční čísla (chaty), okres (geokódování obcí stejného jména), městská část a popis oblasti EG.D; oprava obce ze skenu a prohozené obce/části (ADR 0031, doplněk)

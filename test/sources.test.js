@@ -591,6 +591,18 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.ok(tcb.empty.test(tcb.pick("<h1>Omezení dodávek</h1><p>Důležité informace…</p>")));
   assert.ok(!tcb.empty.test(tcb.pick('<a href="/omezeni-dodavek/?fid=144584513">Odstávka teplovodu</a>')));
   assert.ok(PROBES.find((p) => p.key === "svak").empty.test("Aktuálně není hlášena žádná odstávka"));
+  // kandidáti z průzkumu 7. 12.: z velkých stránek jen část s položkami
+  const chevak = PROBES.find((p) => p.key === "chevak");
+  const chevakRow = chevak.pick("<table><tr><th>Obec</th><th>Druh hlášení</th></tr><tr><td>7.12.2026 1:30:00</td><td>Cheb</td><td>U Stadionu</td><td>havárie</td></tr></table><p>Po dobu přerušení dodávky vody…</p>");
+  assert.equal(chevakRow, "7.12.2026 1:30:00 Cheb U Stadionu havárie");
+  assert.ok(chevak.empty.test(chevak.pick("<th>Druh hlášení</th></table><p>Po dobu přerušení…</p>")));
+  const vschr = PROBES.find((p) => p.key === "vschr");
+  const map = (data) => `<script type="application/json" data-fragment="Map.data">${JSON.stringify({ data })}</script>`;
+  assert.ok(vschr.empty.test(vschr.pick(map([{ type: 1, text: "ÚV" }]))));
+  assert.equal(JSON.parse(vschr.pick(map([{ type: 1 }, { type: 6, text: "Adresa: Chrudim" }]))).length, 1);
+  const ted = PROBES.find((p) => p.key === "ted");
+  assert.ok(ted.empty.test(ted.pick("<a>Ze světa teplárny</a> <a>Rady a tipy</a> <h3>Přidejte se k TERMU</h3>")));
+  assert.match(PROBES.find((p) => p.key === "ppd").pick("<h2>Přílohy ke stažení</h2><a>Plán odstávek 2026 - listopad</a>"), /^Přílohy ke stažení Plán odstávek/);
 
   const { memoryD1 } = await import("./d1.js");
   const db = await memoryD1();
