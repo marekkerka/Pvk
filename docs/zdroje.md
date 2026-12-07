@@ -208,7 +208,7 @@ Voda je téměř celá pokrytá (MOVO, SčVK a Vodárna Plzeň přes WFS, ramjet
 | 4 | **GasNet** (`gasnet`) | plyn ~80 % ČR (bez Prahy), od 1. 1. 2027 i jižní Čechy | robots povoluje vše, ze sandboxu 403 (Cloudflare); veřejný seznam odstávek nenalezen (web, vyhledávání); úřední desky za 5 dní **0** oznámení o plynu | závisí na sondě z Workeru (`probe:gasnet`); když projde, hledat stránku odstávek v sitemap, jinak žádost o data (ke-schvaleni #5) |
 | – | **VaK Nymburk** (`vaknb`) – ✅ zapojeno 7. 12. | Nymbursko, Poděbradsko | přehled `havarie-a-odstavky` (úvod s termínem) + detail s výčtem obcí („v těchto obcích: …“), detail jen u neskončených | jedna položka na obec |
 | – | **Jihlavské kotelny** (`jkot`) – ✅ zapojeno 7. 12. | Jihlava | RSS: titulek (ulice / sídliště, čas „od 6 do 18 hod.“), `dueDate`/`endDate` | teplo / teplá voda, adresy jen v PDF |
-| – | TERMO Děčín (`ted`, teplo) | Děčín | výpis „Aktuality a odstávky“, 7. 12. prázdný | ⏳ sonda |
+| – | TERMO Děčín (`ted`, teplo) | Děčín | výpis „Aktuality a odstávky“; z Workeru (Cloudflare) jen výzva Anubis proti botům – neobcházíme (ADR 0002) | ⛔ |
 | – | TEPO Kladno | Kladno, 40 tis. lidí | mapa i tabulka jen přes admin-ajax pluginu | ❌ (rozhodnutí 3. 12. platí) |
 | – | EG.D (elektřina) | jih Čech a Moravy, Vysočina | `egd.cz/odstavky` a `/poruchy` (robots povoluje) jen načítají data z `api.egd.cz` (`Disallow: /`) | ❌ bez souhlasu (ke-schvaleni #11) |
 | – | Mobilní operátoři, CETIN | celá ČR | veřejný seznam výpadků ani plánovaných prací neexistuje (jen mapy pokrytí ČTÚ) | ❌ |
