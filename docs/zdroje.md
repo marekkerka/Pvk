@@ -97,6 +97,12 @@ Strakonice, VaK Bruntál, VAK Jablonné, VaK Vsetín, VaK Hodonín a EG.D (dostu
 stránku uloží do D1 `meta` (`probe:<key>`, první neprázdná `probe:<key>:prvni`, v logu `probe … empty:false`).
 Podle vzorku pak napsat parser. Ruční kontrola 3. 12.: SETEP, Energetika Třinec, Teplárna Strakonice, VAK Jablonné a VaK Vsetín stále prázdné; VaK Bruntál a Hodonín už zapojené; TEPO jen přes admin-ajax (nepoužíváme); Liberec za Anubis.
 
+**Sběr vzorků do zásoby** (od 7. 12., `src/probes.js`): VaK Nymburk (`vaknb`, ručně upravované stránky – 5. 12. odstávka
+14 obcí od vodojemu Kostelíček), Jihlavské kotelny (`jkot`, titulky z RSS), Teplárna Otrokovice (`tot`, jen titulky – text
+má kontakty), ČEZ ESCO – odstávky lokálních distribučních soustav (`cezlds`, řádky „LDS_087 RP Kozomín – datum od–do“) a
+GasNet (`gasnet`, jen zda je web z Workeru dostupný; nic neobcházíme). Každá změna stránky se uloží jako vzorek
+`meta probe:<klíč>:v:<čas>` (posledních 20; jako ostatní vzorky se mažou po 14 dnech – ADR 0003).
+
 ### Plyn
 
 | Zdroj | Území | Stav |

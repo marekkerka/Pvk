@@ -607,6 +607,18 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   await runProbe(env, probe, { fetcher });
   const first = JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'probe:setep:prvni'").first()).v);
   assert.match(first.sample, /Jana Palacha/);
+  // historie vzorků: každá změna neprázdné stránky (7. 12.)
+  const hist = (await db.prepare("SELECT k, v FROM meta WHERE k LIKE 'probe:setep:v:%'").all()).results;
+  assert.equal(hist.length, 1);
+  assert.match(JSON.parse(hist[0].v).sample, /Jana Palacha/);
+  // zdroje do zásoby: „empty“ nikdy, výběr jen podstatné části
+  const lds = PROBES.find((p) => p.key === "cezlds");
+  assert.equal(lds.pick("<li>LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30</li><li>LDS_042 CTP Hrbovice - 07.09.2026 od 07:00 do 18:00</li>"), "LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30\nLDS_042 CTP Hrbovice - 07.09.2026 od 07:00 do 18:00");
+  assert.ok(!lds.empty.test(lds.pick("")));
+  const tot = PROBES.find((p) => p.key === "tot");
+  assert.equal(tot.pick('[{"date":"2026-10-19T12:13:53","title":{"rendered":"Odstávka dodávky tepla"},"link":"https://www.tot.cz/a/"},{"date":"2026-10-06","title":{"rendered":"Topná sezona začíná"},"link":"x"}]'), "2026-10-19T12:13:53 | Odstávka dodávky tepla | https://www.tot.cz/a/");
+  const jkot = PROBES.find((p) => p.key === "jkot");
+  assert.equal(jkot.pick("<item><title>Přerušení dodávky teplé vody - Nad Plovárnou</title><dueDate>6. 8. 2026</dueDate></item>"), "6. 8. 2026 | Přerušení dodávky teplé vody - Nad Plovárnou");
 });
 
 test("část obce uvedená jako obec („Staměřice“) -> obec Dolní Újezd, část Staměřice", async () => {

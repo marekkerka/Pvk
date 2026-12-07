@@ -36,7 +36,7 @@ export async function pruneDebugData(db, now = new Date()) {
       continue;
     }
     if (!v?.sample || String(v.since || v.at || "") >= cut) continue;
-    if (r.k.endsWith(":prvni")) await db.prepare("DELETE FROM meta WHERE k = ?").bind(r.k).run();
+    if (r.k.endsWith(":prvni") || r.k.includes(":v:")) await db.prepare("DELETE FROM meta WHERE k = ?").bind(r.k).run();
     else await db.prepare("UPDATE meta SET v = ? WHERE k = ?").bind(JSON.stringify({ ...v, sample: null }), r.k).run();
     samples++;
   }

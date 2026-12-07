@@ -28,11 +28,24 @@ export const PROBES = [
   { key: "svak", name: "Šumavské vodovody a kanalizace", url: "https://www.svak.cz/", empty: /není hlášena žádná odstávka/i },
   // Teplárna Písek: ručně psaný text, 3. 12. „Aktuálně neprobíhá žádná odstávka.“ (starší položky jsou v HTML zakomentované)
   { key: "tpi", name: "Teplárna Písek", url: "https://www.tpi.cz/odstavky.php", empty: /neprobíhá žádná odstávka/i },
+  // Sběr vzorků do zásoby (7. 12.): zdroje, které něco publikují, ale parser zatím nemáme – „empty“ nikdy neplatí, každá
+  // změna se uloží do historie vzorků (posledních HISTORY_KEEP), ať je podle čeho psát parser.
+  // VaK Nymburk: ručně upravované stránky („dne 5. 12. 2026 od 09:00 do 15:00 … v těchto obcích: Dlouhopolsko, …“)
+  { key: "vaknb", name: "VaK Nymburk", url: "https://www.vak-nymburk.cz/havarie-a-odstavky", empty: /$^/ },
+  // Jihlavské kotelny: RSS odstávek (pár za rok, adresy v PDF) – stačí titulky a termíny
+  { key: "jkot", name: "Jihlavské kotelny (RSS)", url: "https://www.jihlavskekotelny.cz/odstavky?action=atom", empty: /$^/, pick: (x) => [...String(x || "").matchAll(/<item>[\s\S]*?<title>([^<]*)<\/title>[\s\S]*?<dueDate>([^<]*)<\/dueDate>/g)].slice(0, 5).map((m) => `${m[2]} | ${m[1]}`).join("\n") },
+  // Teplárna Otrokovice: WordPress REST, odstávky ~2× ročně; text má kontakty zaměstnanců – jen titulky a data
+  { key: "tot", name: "Teplárna Otrokovice", url: "https://www.tot.cz/wp-json/wp/v2/posts?per_page=10&_fields=date,title,link", accept: "application/json", empty: /$^/, pick: (x) => { try { return JSON.parse(x).filter((p) => /odstáv|přeruš|omezen/i.test(p.title?.rendered || "")).map((p) => `${p.date} | ${p.title.rendered} | ${p.link}`).join("\n"); } catch { return `nečekaná odpověď: ${String(x).slice(0, 500)}`; } } },
+  // ČEZ ESCO – lokální distribuční soustavy (areály, rezidence): řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“
+  { key: "cezlds", name: "ČEZ ESCO – odstávky LDS", url: "https://www.cez.cz/cezes/cs/nase-sluzby/lokalni-distribucni-soustavy/odstavky-lds", empty: /$^/, pick: (x) => [...new Set(String(x || "").replace(/<[^>]+>/g, "\n").match(/LDS_\d+[^\n]*?\d{2}\.\d{2}\.\d{4}[^\n]*/g) || [])].join("\n") || "bez řádků LDS" },
+  // GasNet (plyn, většina ČR): ze sandboxu 403 (Cloudflare), robots povoluje vše – zjistit, zda Worker projde (nic neobcházíme)
+  { key: "gasnet", name: "GasNet (plyn) – dostupnost z Workeru", url: "https://www.gasnet.cz/", empty: /$^/ },
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
 
 
 const SLOT_MIN = 10; // AI cron běží po 10 minutách
+const HISTORY_KEEP = 20; // vzorků na zdroj (~60 kB) – D1 to snese
 const CYCLE = 36; // 36 × 10 min = 6 h – každý zdroj jednou za 6 hodin
 
 /** Který zdroj je na řadě v tomto běhu AI cronu (nejvýš jeden). */
@@ -74,6 +87,11 @@ export async function runProbe(env, probe, { now = new Date(), fetcher = fetchTe
   const res = { key: probe.key, empty, changed: prev?.hash !== hash };
   const row = { url: probe.url, at: now.toISOString(), hash, empty, sample: res.changed ? storedSample(html) : prev?.sample, since: res.changed ? now.toISOString() : prev?.since };
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(key, JSON.stringify(row)).run();
+  if (!empty && res.changed) {
+    // historie vzorků: každá změna neprázdné stránky (posledních HISTORY_KEEP na zdroj) – víc příkladů pro parser
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING").bind(`${key}:v:${now.toISOString()}`, JSON.stringify({ url: probe.url, at: now.toISOString(), sample: storedSample(html) })).run();
+    await env.DB.prepare(`DELETE FROM meta WHERE k LIKE ? AND k NOT IN (SELECT k FROM meta WHERE k LIKE ? ORDER BY k DESC LIMIT ${HISTORY_KEEP})`).bind(`${key}:v:%`, `${key}:v:%`).run();
+  }
   if (!empty) {
     // první neprázdný vzorek se nepřepisuje – zůstane, i když položka ze stránky zmizí
     await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING").bind(`${key}:prvni`, JSON.stringify({ url: probe.url, at: now.toISOString(), sample: storedSample(html) })).run();

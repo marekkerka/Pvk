@@ -28,8 +28,11 @@ test("pruneDebugData: staré poznámky a vzorky pryč, data zůstanou", async (t
   await put("probe:x", { hash: "h", sample: "<p>old</p>", since: "2026-12-01T00:00:00Z", at: "2026-12-19T00:00:00Z" });
   await put("probe:x:prvni", { sample: "<p>old</p>", at: "2026-12-01T00:00:00Z" });
   await put("probe:y", { hash: "h", sample: "<p>new</p>", since: "2026-12-18T00:00:00Z" });
+  await put("probe:x:v:2026-12-01T00:00:00.000Z", { sample: "<p>old</p>", at: "2026-12-01T00:00:00Z" });
+  await put("probe:x:v:2026-12-19T00:00:00.000Z", { sample: "<p>new</p>", at: "2026-12-19T00:00:00Z" });
   const r = await pruneDebugData(db, now);
-  assert.deepEqual(r, { notes: 1, samples: 2 });
+  assert.deepEqual(r, { notes: 1, samples: 3 });
+  assert.deepEqual((await db.prepare("SELECT k FROM meta WHERE k LIKE 'probe:x:v:%'").all()).results.map((x) => x.k), ["probe:x:v:2026-12-19T00:00:00.000Z"], "historie vzorků také jen 14 dní");
   const rows = (await db.prepare("SELECT hash, data, note FROM desky ORDER BY hash").all()).results;
   assert.deepEqual(rows.map((x) => [x.hash, x.data, x.note]), [["a", "[1]", null], ["b", null, "nová"]]);
   const x = JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'probe:x'").first()).v);
