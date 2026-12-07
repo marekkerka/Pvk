@@ -875,4 +875,13 @@ test("kontrola 5. 12.: Náchod bez pomlčky za datem, Hodonín „Obec - ul. A a
   const cols = ["zacatek", "konec", "lokalita", "popis"];
   const [s] = parseSvkuh({ state: 1, data: { columns: cols, rows: [["05.12.2026 12:00", "06.12.2026 14:00", "Ostrožská Nová Ves, Ostrožská Nová Ves Dědina 161", "ulice Dědina"]] } }, { state: 1, data: { columns: cols, rows: [] } }, "2026-12-05T20:00");
   assert.equal(s.place, "Dědina · Ostrožská Nová Ves");
+  assert.deepEqual(s.streets, ["Dědina"]);
+});
+
+test("Slovácké VaK: ulice z popisu „ul. Údolní a ul. Dolní“ (kontrola 7. 12.)", async () => {
+  const { svkuhStreets } = await import("../src/sources.js");
+  assert.deepEqual(svkuhStreets("Uherské Hradiště, Jarošov Údolní 398 – ul. Údolní a ul. Dolní"), ["Údolní", "Dolní"]);
+  assert.deepEqual(svkuhStreets("ul. Polní, Hlavní 12 a Krátká od č.p. 5"), ["Polní", "Hlavní", "Krátká"]);
+  assert.deepEqual(svkuhStreets("Chřib od č.p. 109 po č.p.312"), []);
+  assert.deepEqual(svkuhStreets("porucha vodovodu"), []);
 });

@@ -2231,6 +2231,18 @@ const ramjetLoader = (src) => async () => parseRamjet(await fetchText(RAMJET[src
 export const SVKUH_API = "https://gis.svkuh.cz:8444/psx/app/framework/AsyncJSON.ashx";
 export const SVKUH_WEB = "https://www.svkuh.cz/havarie-a-odstavky.htm";
 
+/** „ul. Údolní a ul. Dolní“, „ulice Dědina, Polní“ -> ["Údolní", "Dolní"] (jen názvy s velkým písmenem). */
+export function svkuhStreets(popis) {
+  const out = [];
+  for (const m of String(popis || "").matchAll(/\bul(?:\.|ice)\s*([^;–]+?)(?=\s*(?:;|–|\s(?:od|do|č\.|po)\s|\bul(?:\.|ice)|$))/gu)) {
+    for (const x of m[1].split(/\s*,\s*|\s+a\s+/)) {
+      const n = x.replace(/\s+\d.*$|\s+a$/, "").trim();
+      if (/^\p{Lu}/u.test(n) && n.length < 40 && !out.includes(n)) out.push(n);
+    }
+  }
+  return out;
+}
+
 export function parseSvkuh(actual, planned, nowLocal) {
   const out = [];
   const t = (x) => {
@@ -2250,6 +2262,8 @@ export function parseSvkuh(actual, planned, nowLocal) {
       // „Ostrožská Nová Ves, Ostrožská Nová Ves Dědina 161“ = část obce stejného jména + ulice Dědina (kontrola 5. 12.)
       let detail = rest.join(", ").replace(/\s+\d+[\w/]*\s*$/, "").trim();
       if (detail.startsWith(`${obec} `)) detail = detail.slice(obec.length + 1).trim();
+      // ulice z popisu: „ul. Údolní a ul. Dolní“, „ulice Dědina“ (kontrola 7. 12. – bez nich se adresy nepárovaly)
+      const streets = svkuhStreets(r[ix("popis")]);
       out.push(
         smallWater({
           uid: `svkuh:${hashKey(`${lokalita}|${start}`)}`,
@@ -2259,6 +2273,7 @@ export function parseSvkuh(actual, planned, nowLocal) {
           status: kind === "porucha" ? "probiha" : "planovana",
           place: detail && detail !== obec ? `${detail} · ${obec}` : obec,
           obec,
+          streets,
           start,
           endEst: end,
           description: noContacts([lokalita, r[ix("popis")]].filter(Boolean).join(" – ")).slice(0, 400) || null,
