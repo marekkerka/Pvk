@@ -196,6 +196,11 @@ test("teplo: Plzeňská teplárenská a EOP", async () => {
   const { parsePltep, parseEop, expandHouse } = await import("../src/sources.js");
   assert.deepEqual(expandHouse("Macanova 2424-7").map((a) => a.cp), ["2424", "2425", "2426", "2427"]);
   assert.deepEqual(expandHouse("Lábkova 16").map((a) => a.t), ["Lábkova 16"]);
+  // areál s interními označeními odběrných míst a odstávka pitné vody (7. 12.)
+  const row = (a) => `<tr class="shutdown__item"><td>${a}</td><td>12. 12. 2026 06:30</td><td>12. 12. 2026 10:00</td><td>Odstávka pitné vody. Důvodem je vynucená odstávka při přepojování požární vody.</td></tr>`;
+  const tyl = parsePltep(`<table>${["Tylova 1/57, NH1.5.1.1A", "Tylova 1/57, NH1.5.2.2A", "TylovabDEPOVS 1/57, b.116, DEPO VS3", "TylovaNH 1/57, NH1.5.1.3"].map(row).join("")}</table>`);
+  assert.equal(tyl.length, 1);
+  assert.deepEqual([tyl[0].utility, tyl[0].subUtility, tyl[0].place, tyl[0].addressesCount], ["voda", null, "Tylova · Plzeň", 1]);
   const pl = parsePltep(`<table><tr class="shutdown__item"><td>L&aacute;bkova 16</td><td>9. 12. 2026 04:00</td><td>10. 12. 2026 18:00</td><td>Odstávka tepla a teplé vody.</td></tr>
 <tr class="shutdown__item"><td>Lábkova 18</td><td>9. 12. 2026 04:00</td><td>10. 12. 2026 18:00</td><td>Odstávka tepla a teplé vody.</td></tr></table>`);
   assert.equal(pl.length, 1);

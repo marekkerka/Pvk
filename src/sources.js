@@ -887,12 +887,14 @@ function groupHeat(rows, { provider, company, sourceUrl, orient = false }) {
   return [...groups.values()].map((g) => {
     const streets = [...new Set(g.addresses.map((a) => a.s).filter(Boolean))];
     const porucha = /havári|porucha|poruch/i.test(g.info || "");
+    // teplárna rozvádí v areálech i pitnou vodu („Odstávka pitné vody“, Plzeňská teplárenská 7. 12.)
+    const water = /pitné vody/i.test(g.info || "") && !/tepl/i.test(g.info || "");
     return {
       uid: `${provider}:${hashKey(`${g.obec}|${g.start}|${g.addresses[0]?.t}`)}`,
       provider,
       src: provider,
-      utility: "teplo",
-      subUtility: /teplé vody/i.test(g.info || "") && !/tepla a/i.test(g.info || "") ? "tepla-voda" : "teplo",
+      utility: water ? "voda" : "teplo",
+      subUtility: water ? null : /teplé vody/i.test(g.info || "") && !/tepla a/i.test(g.info || "") ? "tepla-voda" : "teplo",
       kind: porucha ? "porucha" : "planovana",
       status: "planovana",
       place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), g.obec].filter(Boolean).join(" · "),
@@ -919,7 +921,12 @@ export function parsePltep(html) {
   for (const tr of html.match(/<tr[^>]*shutdown__item[\s\S]*?<\/tr>/g) || []) {
     const c = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => cellText(x[1]));
     const start = czLooseDateTime(c[1]);
-    if (c[0] && start) rows.push({ addr: c[0], obec: "Plzeň", start, end: czLooseDateTime(c[2]), info: c[3] || "" });
+    // interní označení odběrných míst areálu („Tylova 1/57, NH1.5.1.1A“, „TylovabDEPOVS 1/57, b.116, DEPO VS3“, 7. 12.) -> „Tylova 1/57“
+    const addr = (c[0] || "")
+      .replace(/,\s*(?:NH\d|b\.\s*\d|DEPO\b).*$/u, "")
+      .replace(/^(\p{L}*?\p{Ll})b?\p{Lu}{2,}\p{L}*(?=\s)/u, "$1")
+      .trim();
+    if (addr && start) rows.push({ addr, obec: "Plzeň", start, end: czLooseDateTime(c[2]), info: c[3] || "" });
   }
   return groupHeat(rows, { provider: "pltep", company: "Plzeňská teplárenská", sourceUrl: PLTEP_URL, orient: true });
 }
