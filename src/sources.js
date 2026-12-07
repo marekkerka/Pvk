@@ -1205,6 +1205,7 @@ export function parseKhp(html, nowLocal, { planned = false } = {}) {
       .replace(/\bp\/O\b/, "pod Orebem")
       .replace(/\bn\.\s*(?=\p{Lu})/u, "nad ")
       .replace(/^(?:HK|H\.\s*Králové)$/, "Hradec Králové") // „3.12.2026 HK, ul. Vachkova…“
+      .replace(/\s+(?:od\s+)?(?:č\.\s*p\.|čp\.)\s*\d.*$/i, "") // „Černilov čp.95“ -> Černilov (kontrola 7. 12.)
       .trim();
     // „ul. Brněnská pro čp. 1228 a 1264“ -> ulice Brněnská (čísla popisná nejsou součást názvu ulice)
     const streets = ulAt >= 0 ? splitStreets(dm[4].slice(ulAt).replace(/^,?\s*(?:[-–]\s*)?ul\.\s*/, "").replace(/\s+(?:pro\s+)?č\.\s*p\.[^,]*/gi, "").replace(/\s+(?:pro\s+)?čp\.[^,]*/gi, "")) : [];
