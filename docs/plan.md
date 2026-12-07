@@ -39,7 +39,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Další vodárny (viz zdroje.md, průzkum 30. 11.): Vsetín (JSON) – prázdné (kontrola 3. 12.), hlídá `src/probes.js`, zkusit znovu, až budou mít položku; VODAKVA plánované opravy (ruční text); CHEVAK bez časů (nevhodné)
 - [ ] Plyn – GasNet nemá veřejný seznam odstávek (průzkum 30. 11.). Od 3. 12. úřední desky ukládají oznámení o plynu jen jako vzorek
   (`desky.kind = 'plyn'`, text v `note`, bez osobních údajů); až jich bude pár, napsat parser a pustit na web
-- [ ] Teplo: Jihlavské kotelny (RSS, úroveň ulice) a Teplárna Otrokovice (jen termín a oblast – text má kontakty zaměstnanců); prázdné, ověřit později: Teplárna Liberec, SETEP, Energetika Třinec, TEPO Kladno; voda: VaK Bruntál, VAK Jablonné (průzkum 1. 12. v zdroje.md)
+- [ ] Teplo: Jihlavské kotelny (RSS, úroveň ulice) a Teplárna Otrokovice (jen termín a oblast – text má kontakty zaměstnanců); prázdné, ověřit později: Teplárna Liberec, SETEP, TEPO Kladno; voda: VaK Bruntál, VAK Jablonné (průzkum 1. 12. v zdroje.md)
 
 ### Web a UX (zbytek z kontroly 30. 11.)
 
@@ -57,6 +57,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
+- [x] 7. 12. Zdroj: Energetika Třinec (teplo, ulice z ručně vložené výstrahy, `parseEtas`); sonda dál hlídá strukturovaný seznam odstávek
 - [x] 4. 12. Desky: z oznámení i evidenční čísla (chaty), okres (geokódování obcí stejného jména), městská část a popis oblasti EG.D; oprava obce ze skenu a prohozené obce/části (ADR 0031, doplněk)
 - [x] 4. 12. Naskenovaná oznámení z úředních desek čte SubQ Savant (PDF přímo, ověření bez textu, ADR 0031); dočasná routa `/api/_vision-test` pro srovnání s Mistral/Llama odstraněna
 

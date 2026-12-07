@@ -27,7 +27,7 @@ Projekt vlastní a spravuje [@marekkerka](https://github.com/marekkerka); kód j
   `noindex`); návod `/netece-voda-co-delat`; sitemap s pravdivým `lastmod`; JSON-LD (WebPage, BreadcrumbList,
   AdministrativeArea); IndexNow při nové havárii (`INDEXNOW_KEY`, klíč na `/<klíč>.txt`). `/oblast/*` → 301.
 - **Všechny služby** – voda (PVK, Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, VaK Vyškov, Přerov, Náchod, Rychnov), elektřina (PREdistribuce, ČEZ Distribuce – větší obce v 10 krajích),
-  teplo (Veolia Energie vč. PTAS, Plzeňská teplárenská, Teplárny Brno, EOP, THHK Hradec Králové, DISTEP Frýdek-Místek); registr zdrojů s rozvrhem
+  teplo (Veolia Energie vč. PTAS, Plzeňská teplárenská, Teplárny Brno, EOP, THHK Hradec Králové, DISTEP Frýdek-Místek, Energetika Třinec); registr zdrojů s rozvrhem
   v `src/sources.js`, jednotná evidence v D1 (`vypadky`), datový článek ke každému výpadku `/vypadek/<id>-<slug>`.
 - **Přehledy** – `/odstavky-vody`, `/vypadky-proudu`, `/vypadky-tepla`, obce `/obce` a `/obec/<slug>` (i anglicky);
   návody `/netece-voda-co-delat`, `/nejde-proud-co-delat`, `/netopi-teplo-co-delat`.

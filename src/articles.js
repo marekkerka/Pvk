@@ -40,6 +40,7 @@ const PROVIDER = {
   egd: { cs: "EG.D (oznámení na úřední desce obce)", en: "EG.D (municipal notice board)", short: "EG.D" },
   vakhod: { cs: "Vodovody a kanalizace Hodonín", en: "Hodonín water company", short: "VaK Hodonín" },
   distep: { cs: "DISTEP (teplo a voda, Frýdek-Místek)", en: "DISTEP (heating and water, Frýdek-Místek)", short: "DISTEP" },
+  etas: { cs: "Energetika Třinec (teplo)", en: "Energetika Třinec (heating)", short: "Energetika Třinec" },
   vakpce: { cs: "Vodovody a kanalizace Pardubice", en: "Pardubice water company", short: "VAK Pardubice" },
   spvs: { cs: "Šumperská provozní vodohospodářská", en: "Šumperk water company", short: "ŠPVS" },
   vakkm: { cs: "Vodovody a kanalizace Kroměříž", en: "Kroměříž water company", short: "VaK Kroměříž" },

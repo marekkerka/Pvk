@@ -892,3 +892,27 @@ test("Slovácké VaK: ulice z popisu „ul. Údolní a ul. Dolní“ (kontrola 7
   const uid = (t) => parseSvkuh({ state: 1, data: { columns: cols, rows: [[t, "07.12.2026 13:00", "Uherské Hradiště, Jarošov Údolní 398 ", "ul. Údolní"]] } }, { state: 1, data: { columns: cols, rows: [] } }, "2026-12-07T05:00")[0].uid;
   assert.equal(uid("07.12.2026 01:49"), uid("07.12.2026 02:00"));
 });
+
+test("Energetika Třinec: ručně vložená výstraha -> ulice, den, teplo; po dni zmizí", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { parseEtas, SOURCES } = await import("../src/sources.js");
+  const html = readFileSync(new URL("./fixtures/etas.html", import.meta.url), "utf8");
+  const [o, ...rest] = parseEtas(html, "2026-12-04T09:00");
+  assert.equal(rest.length, 0);
+  assert.equal(o.provider, "etas");
+  assert.equal(o.obec, "Třinec");
+  assert.deepEqual(o.streets, ["Frýdecká", "Lesní", "Rovná", "Zelená"]);
+  assert.equal(o.kind, "porucha");
+  assert.equal(o.subUtility, "teplo");
+  assert.deepEqual([o.start, o.endEst], ["2026-12-04T00:00", "2026-12-04T23:59"]);
+  assert.ok(!/558/.test(JSON.stringify(o)), "bez telefonu");
+  assert.equal(parseEtas(html, "2026-12-05T00:00").length, 0, "výstraha visí i po termínu – nebrat");
+  const timed = '<main><div class="alert alert-danger"><h4>Odstávka</h4><p>Dne 10. 12. 2026 od 8:00 do 14:00 bude přerušena dodávka teplé vody pro ulice Jablunkovská a Lidická.</p></div></main>';
+  const [t] = parseEtas(timed, "2026-12-07T09:00");
+  assert.deepEqual([t.start, t.endEst, t.kind, t.subUtility, t.streets], ["2026-12-10T08:00", "2026-12-10T14:00", "planovana", "tepla-voda", ["Jablunkovská", "Lidická"]]);
+  assert.ok(SOURCES.some((s) => s.key === "etas"));
+  const { PROBES } = await import("../src/probes.js");
+  const p = PROBES.find((x) => x.key === "etas");
+  assert.ok(p.empty.test(p.pick(html)), "prázdný seznam list-outages");
+  assert.ok(!p.empty.test(p.pick("<html>jiná stránka</html>")), "změna stránky se uloží jako vzorek");
+});

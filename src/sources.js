@@ -979,6 +979,43 @@ export function parseThhk(html) {
   return out;
 }
 
+// Energetika Třinec (hlídání od 1. 12., první položka 3. 12.): odstávky se zatím objevují jen jako ručně vložená výstraha
+// (`<div class="alert …">` nad prázdným seznamem `list-outages`) s větou „bude dne <b>4. 12. 2026</b> … přerušena dodávka
+// tepla pro vytápění i pro ohřev teplé vody pro ulice <b>Frýdecká, Lesní, Rovná, Zelená</b>“. Výstraha visí i po termínu,
+// proto se bere jen do konce dne. Seznam `list-outages` dál hlídá `src/probes.js` (formát položek zatím neznáme).
+export const ETAS_URL = "https://etas.trz.cz/odstavky/";
+export function parseEtas(html, nowLocal) {
+  const out = [];
+  const main = String(html || "").split(/<main\b/)[1] || "";
+  for (const chunk of main.split(/<div class="alert\b/).slice(1)) {
+    const box = chunk.split(/<div class="row list-outages"|<!--\s*\/DOČASNÁ/)[0];
+    const head = cellText((/<h\d[^>]*>([\s\S]*?)<\/h\d>/.exec(box) || [])[1] || "");
+    const text = [...box.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((x) => cellText(x[1])).join(" ").replace(/\s+/g, " ").trim();
+    const all = `${head} ${text}`;
+    const d = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(text);
+    if (!d || !/přeruš|odstáv|omezen|havári|poruch/i.test(all)) continue;
+    const day = `${d[3]}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}`;
+    const tm = /od\s+(\d{1,2})[:.](\d{2})\s*(?:hod\.?\s*)?(?:do|-|–)\s*(\d{1,2})[:.](\d{2})/.exec(text);
+    const hm = (h, m) => `${h.padStart(2, "0")}:${m}`;
+    const start = `${day}T${tm ? hm(tm[1], tm[2]) : "00:00"}`;
+    const end = `${day}T${tm ? hm(tm[3], tm[4]) : "23:59"}`;
+    if (end <= nowLocal) continue;
+    const sm = /\bulic(?:e|i|ích)\s+(.+?)(?=\s+z\s+důvodu|[.;]\s|\.$|$)/i.exec(text);
+    const streets = sm ? splitStreets(sm[1]).filter((x) => /^\p{Lu}/u.test(x)) : [];
+    const rows = (streets.length ? streets : [""]).map((addr) => ({ addr, obec: "Třinec", start, end, info: noContacts(text).slice(0, 400) }));
+    for (const o of groupHeat(rows.filter((r) => r.addr), { provider: "etas", company: "Energetika Třinec", sourceUrl: ETAS_URL })) {
+      o.subUtility = /dodávk\S*\s+tepla\b/i.test(all) ? "teplo" : "tepla-voda";
+      o.kind = /havári|poruch/i.test(all) ? "porucha" : "planovana";
+      o.addressesCount = 0; // celé ulice, ne adresy
+      out.push(o);
+    }
+  }
+  return out;
+}
+export async function loadEtas(ctx = {}) {
+  return locateAddresses(parseEtas(await fetchText(ETAS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.etas, 6, ctx.geo);
+}
+
 /** Střed okresu z RÚIAN („Plzeň-jih“ -> {lat, lon}) – výchozí bod pro obce stejného jména (Lhota, Újezd). */
 export async function okresPoint(name) {
   const p = new URLSearchParams({ SingleLine: name, f: "json", outSR: "4326", maxLocations: "8" });
@@ -2326,6 +2363,7 @@ export const SOURCES = [
   { key: "distep", name: "DISTEP Frýdek-Místek (teplo a voda)", nameEn: "DISTEP Frýdek-Místek (heating and water)", utility: "teplo", providers: ["distep"], every: 30, offset: 0, load: loadDistep, url: "https://www.distep.cz/aktuality" },
   { key: "eop", name: "Elektrárny Opatovice (teplo)", nameEn: "EOP (Pardubice and Hradec Králové heating)", utility: "teplo", providers: ["eop"], every: 30, offset: 16, load: loadEop, url: EOP_URL },
   { key: "thhk", name: "Tepelné hospodářství Hradec Králové", nameEn: "THHK (Hradec Králové district heating)", utility: "teplo", providers: ["thhk"], every: 30, offset: 26, load: loadThhk, url: THHK_URL },
+  { key: "etas", name: "Energetika Třinec (teplo)", nameEn: "Energetika Třinec (heating)", utility: "teplo", providers: ["etas"], every: 30, offset: 18, load: loadEtas, url: ETAS_URL },
   { key: "tb", name: "Teplárny Brno", nameEn: "Teplárny Brno (Brno heating)", utility: "teplo", providers: ["tb"], every: 30, offset: 20, load: loadTb, url: TB_URL },
   { key: "nzv", name: "Cisterny vodáren Veolie mimo Prahu", nameEn: "Veolia water tankers outside Prague", utility: "voda", providers: [], tankers: true, every: 6, offset: 2, load: loadNzv, url: "https://mapy.veoliavoda.cz/udalosti/" },
   { key: "khp", name: "Královéhradecká provozní", nameEn: "Hradec Králové water company (KHP)", utility: "voda", providers: ["khp"], every: 10, offset: 4, load: loadKhp, url: KHP_URL },
