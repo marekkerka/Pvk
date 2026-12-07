@@ -28,25 +28,13 @@ export const PROBES = [
   { key: "svak", name: "Šumavské vodovody a kanalizace", url: "https://www.svak.cz/", empty: /není hlášena žádná odstávka/i },
   // Teplárna Písek: ručně psaný text, 3. 12. „Aktuálně neprobíhá žádná odstávka.“ (starší položky jsou v HTML zakomentované)
   { key: "tpi", name: "Teplárna Písek", url: "https://www.tpi.cz/odstavky.php", empty: /neprobíhá žádná odstávka/i },
-  // Sběr vzorků do zásoby (7. 12.): zdroje, které něco publikují, ale parser zatím nemáme – „empty“ nikdy neplatí, každá
-  // změna se uloží do historie vzorků (posledních HISTORY_KEEP), ať je podle čeho psát parser.
-  // VaK Nymburk: ručně upravované stránky („dne 5. 12. 2026 od 09:00 do 15:00 … v těchto obcích: Dlouhopolsko, …“)
-  { key: "vaknb", name: "VaK Nymburk", url: "https://www.vak-nymburk.cz/havarie-a-odstavky", empty: /$^/ },
-  // Jihlavské kotelny: RSS odstávek (pár za rok, adresy v PDF) – stačí titulky a termíny
-  { key: "jkot", name: "Jihlavské kotelny (RSS)", url: "https://www.jihlavskekotelny.cz/odstavky?action=atom", empty: /$^/, pick: (x) => [...String(x || "").matchAll(/<item>[\s\S]*?<title>([^<]*)<\/title>[\s\S]*?<dueDate>([^<]*)<\/dueDate>/g)].slice(0, 5).map((m) => `${m[2]} | ${m[1]}`).join("\n") },
   // Teplárna Otrokovice: WordPress REST, odstávky ~2× ročně; text má kontakty zaměstnanců – jen titulky a data
   { key: "tot", name: "Teplárna Otrokovice", url: "https://www.tot.cz/wp-json/wp/v2/posts?per_page=10&_fields=date,title,link", accept: "application/json", empty: /$^/, pick: (x) => { try { return JSON.parse(x).filter((p) => /odstáv|přeruš|omezen/i.test(p.title?.rendered || "")).map((p) => `${p.date} | ${p.title.rendered} | ${p.link}`).join("\n"); } catch { return `nečekaná odpověď: ${String(x).slice(0, 500)}`; } } },
   // ČEZ ESCO – lokální distribuční soustavy (areály, rezidence): řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“
   { key: "cezlds", name: "ČEZ ESCO – odstávky LDS", url: "https://www.cez.cz/cezes/cs/nase-sluzby/lokalni-distribucni-soustavy/odstavky-lds", empty: /$^/, pick: (x) => [...new Set(String(x || "").replace(/<[^>]+>/g, "\n").match(/LDS_\d+[^\n]*?\d{2}\.\d{2}\.\d{4}[^\n]*/g) || [])].join("\n") || "bez řádků LDS" },
   // GasNet (plyn, většina ČR): ze sandboxu 403 (Cloudflare), robots povoluje vše – zjistit, zda Worker projde (nic neobcházíme)
   { key: "gasnet", name: "GasNet (plyn) – dostupnost z Workeru", url: "https://www.gasnet.cz/", empty: /$^/ },
-  // Kandidáti z průzkumu 7. 12. (docs/zdroje.md, pořadí podle pokrytí) – sběr vzorků, než napíšeme parser:
-  // Pražská plynárenská Distribuce (plyn, celá Praha): karty „Vyřešeno / datum / titulek / úvod“ + měsíční XLSX plánu
-  { key: "ppd", name: "Pražská plynárenská Distribuce (plyn)", url: "https://www.ppdistribuce.cz/cs/zakaznik/planovane-odstavky", empty: /$^/, pick: (x) => { const t = probeText(x); const i = t.indexOf("Přílohy ke stažení"); return i < 0 ? `nečekaný tvar stránky: ${t.slice(0, 1500)}` : t.slice(i, i + 4000); } },
-  // VS Chrudim: platforma ramjet (jako ČEVAK) – body mapy v <script data-fragment="Map.data">, výpadky = type 6–8
-  { key: "vschr", name: "Vodárenská společnost Chrudim", url: "https://www.vschrudim.cz/qf/cs/ramjet/moje-obec/detail?localPartId=1597", empty: /^\[\]$/, pick: (x) => { const m = /data-fragment="Map\.data"[^>]*>([\s\S]*?)<\/script>/.exec(String(x || "")); if (!m) return "nečekaný tvar stránky: bez Map.data"; try { return JSON.stringify((JSON.parse(m[1]).data || []).filter((d) => [6, 7, 8].includes(d.type))); } catch { return `nečekaná data mapy: ${m[1].slice(0, 500)}`; } } },
-  // CHEVAK Cheb: tabulka „Datum hlášení | Datum opravy do | Obec | Ulice | Druh hlášení“ (7. 12. havárie Cheb U Stadionu)
-  { key: "chevak", name: "CHEVAK Cheb", url: "https://www.chevak.cz/zakaznik/havarie-a-odstavky/", empty: /^\s*$/, pick: (x) => { const t = probeText(x); const m = /Druh hlášení(.*?)(?:Po dobu přerušení|Úvod \d)/.exec(t); return m ? m[1].trim() : `nečekaný tvar stránky: ${t.slice(0, 1500)}`; } },
+  // Z průzkumu 7. 12. (docs/zdroje.md): PPD, VS Chrudim, CHEVAK, VaK Nymburk a Jihlavské kotelny jsou zapojené jako zdroje
   // TERMO Děčín (teplo, ENETIQA): výpis článků mezi filtrem rubrik a patičkou „Přidejte se k TERMU“, 7. 12. prázdný
   { key: "ted", name: "TERMO Děčín (teplo)", url: "https://www.termodecin.cz/aktuality-a-odstavky", empty: /^\s*$/, pick: (x) => { const m = /Ze světa teplárny Rady a tipy(.*?)Přidejte se k TERMU/.exec(probeText(x)); return m ? m[1].trim().slice(0, 3000) : "nečekaný tvar stránky"; } },
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },

@@ -235,7 +235,7 @@ const META_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_CAPS = "io.modelcontextprotocol/clientCapabilities";
 const SERVER_INFO = { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Česku", version: VERSION, websiteUrl: "https://vypadlo.cz" };
 const INSTRUCTIONS =
-  "Neoficiální data o výpadcích vody, elektřiny a tepla v Česku: voda (PVK, vodárny skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, VaK Vyškov, Přerov, Náchod, Rychnov, Kroměříž, Mladá Boleslav, Pardubice, Břeclav, Havlíčkův Brod, VODAKVA, ŠPVS Šumperk), elektřina (PREdistribuce – Praha, ČEZ Distribuce – větší obce v 10 krajích), teplo (Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP, THHK Hradec Králové, Energetika Třinec, ČEZ Teplárenská); plyn a ČEZ Distribuce zatím ne. " +
+  "Neoficiální data o výpadcích vody, elektřiny, tepla a plynu v Česku: voda (PVK, vodárny skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, VaK Vyškov, Přerov, Náchod, Rychnov, Kroměříž, Mladá Boleslav, Pardubice, Břeclav, Havlíčkův Brod, VODAKVA, ŠPVS Šumperk, CHEVAK Cheb, VaK Nymburk, VS Chrudim), elektřina (PREdistribuce – Praha, ČEZ Distribuce – větší obce v 10 krajích), teplo (Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP, THHK Hradec Králové, Energetika Třinec, Jihlavské kotelny, ČEZ Teplárenská), plyn (Pražská plynárenská Distribuce – jen Praha, přerušení dodávky). " +
   "check_address vrací vodu v polích vypadek/planovaneVyluky a teplo a elektřinu v poli ostatniSluzby; list_outages umí filtr obce a služby. " +
   "Pro konkrétní adresu použij check_address. Když vrátí pokryti: false, pro danou oblast data nemáme. Časy jsou místní (Europe/Prague). " +
   "Unofficial Czech utility outage data; use check_address for a specific address.";
@@ -296,7 +296,7 @@ const MCP_TOOLS = [
       type: "object",
       properties: {
         oblast: { type: "string", description: "Obec, část obce nebo městská část, např. „Brno“, „Stodůlky“ nebo „Praha 13“" },
-        sluzba: { type: "string", enum: ["voda", "elektrina", "teplo"], description: "Jen jedna služba" },
+        sluzba: { type: "string", enum: ["voda", "elektrina", "teplo", "plyn"], description: "Jen jedna služba" },
       },
       additionalProperties: false,
     },
@@ -321,7 +321,7 @@ async function callTool(name, args, env) {
     return { data: { cisterny: allTankers(data), aktualizovano: data.generatedAt } };
   }
   if (name === "list_outages") {
-    return { data: outagesSummary(await getData(), args?.oblast, ["voda", "elektrina", "teplo"].includes(args?.sluzba) ? args.sluzba : null) };
+    return { data: outagesSummary(await getData(), args?.oblast, ["voda", "elektrina", "teplo", "plyn"].includes(args?.sluzba) ? args.sluzba : null) };
   }
   return null;
 }

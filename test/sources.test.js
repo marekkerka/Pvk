@@ -591,18 +591,10 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.ok(tcb.empty.test(tcb.pick("<h1>Omezení dodávek</h1><p>Důležité informace…</p>")));
   assert.ok(!tcb.empty.test(tcb.pick('<a href="/omezeni-dodavek/?fid=144584513">Odstávka teplovodu</a>')));
   assert.ok(PROBES.find((p) => p.key === "svak").empty.test("Aktuálně není hlášena žádná odstávka"));
-  // kandidáti z průzkumu 7. 12.: z velkých stránek jen část s položkami
-  const chevak = PROBES.find((p) => p.key === "chevak");
-  const chevakRow = chevak.pick("<table><tr><th>Obec</th><th>Druh hlášení</th></tr><tr><td>7.12.2026 1:30:00</td><td>Cheb</td><td>U Stadionu</td><td>havárie</td></tr></table><p>Po dobu přerušení dodávky vody…</p>");
-  assert.equal(chevakRow, "7.12.2026 1:30:00 Cheb U Stadionu havárie");
-  assert.ok(chevak.empty.test(chevak.pick("<th>Druh hlášení</th></table><p>Po dobu přerušení…</p>")));
-  const vschr = PROBES.find((p) => p.key === "vschr");
-  const map = (data) => `<script type="application/json" data-fragment="Map.data">${JSON.stringify({ data })}</script>`;
-  assert.ok(vschr.empty.test(vschr.pick(map([{ type: 1, text: "ÚV" }]))));
-  assert.equal(JSON.parse(vschr.pick(map([{ type: 1 }, { type: 6, text: "Adresa: Chrudim" }]))).length, 1);
+  // TERMO Děčín: jen výpis článků mezi filtrem rubrik a patičkou
   const ted = PROBES.find((p) => p.key === "ted");
   assert.ok(ted.empty.test(ted.pick("<a>Ze světa teplárny</a> <a>Rady a tipy</a> <h3>Přidejte se k TERMU</h3>")));
-  assert.match(PROBES.find((p) => p.key === "ppd").pick("<h2>Přílohy ke stažení</h2><a>Plán odstávek 2026 - listopad</a>"), /^Přílohy ke stažení Plán odstávek/);
+  assert.ok(!ted.empty.test(ted.pick("<a>Ze světa teplárny</a> <a>Rady a tipy</a> <h3>Odstávka tepla Bynov 12. 12.</h3> <h3>Přidejte se k TERMU</h3>")));
 
   const { memoryD1 } = await import("./d1.js");
   const db = await memoryD1();
@@ -629,8 +621,6 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.ok(!lds.empty.test(lds.pick("")));
   const tot = PROBES.find((p) => p.key === "tot");
   assert.equal(tot.pick('[{"date":"2026-10-19T12:13:53","title":{"rendered":"Odstávka dodávky tepla"},"link":"https://www.tot.cz/a/"},{"date":"2026-10-06","title":{"rendered":"Topná sezona začíná"},"link":"x"}]'), "2026-10-19T12:13:53 | Odstávka dodávky tepla | https://www.tot.cz/a/");
-  const jkot = PROBES.find((p) => p.key === "jkot");
-  assert.equal(jkot.pick("<item><title>Přerušení dodávky teplé vody - Nad Plovárnou</title><dueDate>6. 8. 2026</dueDate></item>"), "6. 8. 2026 | Přerušení dodávky teplé vody - Nad Plovárnou");
 });
 
 test("část obce uvedená jako obec („Staměřice“) -> obec Dolní Újezd, část Staměřice", async () => {
@@ -939,4 +929,64 @@ test("Energetika Třinec: ručně vložená výstraha -> ulice, den, teplo; po d
   const p = PROBES.find((x) => x.key === "etas");
   assert.ok(p.empty.test(p.pick(html)), "prázdný seznam list-outages");
   assert.ok(!p.empty.test(p.pick("<html>jiná stránka</html>")), "změna stránky se uloží jako vzorek");
+});
+
+test("zdroje z průzkumu 7. 12.: CHEVAK, VaK Nymburk, Jihlavské kotelny, PPD (plyn)", async () => {
+  const S = await import("../src/sources.js");
+  // CHEVAK – tabulka aktuálních havárií (vzorek 7. 12.)
+  const chevak = S.parseChevak(
+    '<table class="aktualni-poruchy responsive"><thead><tr><td>Datum hlášení</td><td>Datum opravy do</td><td>Obec</td><td>Ulice</td><td>Druh hlášení</td></tr></thead><tr><td>7.12.2026 1:30:00</td><td>7.12.2026 14:00:00</td><td>Cheb</td><td>U Stadionu </td><td>havárie</td></tr><tr><td>1.12.2026 8:00:00</td><td>1.12.2026 12:00:00</td><td>Aš</td><td>Štefánikova</td><td>odstávka</td></tr><tr><td>7.12.2026 9:00:00</td><td>7.12.2026 15:30:00</td><td>Velká Hleďsebe</td><td>Petra Bezruče 31</td><td>havárie</td></tr></table>',
+    "2026-12-07T10:00",
+  );
+  assert.equal(chevak.length, 2); // odstávka v Aši už skončila
+  assert.deepEqual(chevak[1].streets, ["Petra Bezruče"]);
+  assert.deepEqual([chevak[0].obec, chevak[0].streets, chevak[0].kind, chevak[0].start, chevak[0].endEst], ["Cheb", ["U Stadionu"], "porucha", "2026-12-07T01:30", "2026-12-07T14:00"]);
+  assert.throws(() => S.parseChevak("<p>jiná stránka</p>", "2026-12-07T10:00"), /aktualni-poruchy/);
+
+  // VaK Nymburk – přehled se zkráceným úvodem, detail s celým výčtem obcí (vzorek ze sondy 7. 12.)
+  const list = S.parseVaknbList(
+    '<div class="articleList"><a href="./o"></a><a href="./o"><h5>HAVÁRIE:</h5></a><div class="summary" id="summary_822"> </div></div>' +
+      '<div class="articleList"><a href="./odstavka-pitne-vody-sv-podebrady-mestec-kralove"></a><a href="./odstavka-pitne-vody-sv-podebrady-mestec-kralove"><h5>Odstávka pitné vody vodojem Kostelíček Městec Král</h5></a><div class="summary" id="summary_827"> V&aacute;žen&iacute; odběratel&eacute; … <strong>dne 5. 12. 2026 od 09:00 do 15:00 hodin.</strong> bude přerušena dodávka pitné vody v těchto obcích: Dlouhopolsko, ...</div></div>',
+    "2026-12-05T08:00",
+  );
+  assert.deepEqual(list.map((x) => x.url), ["https://www.vak-nymburk.cz/odstavka-pitne-vody-sv-podebrady-mestec-kralove"]);
+  assert.equal(S.parseVaknbList('<div class="articleList"><a href="./x"></a><a href="./x"><h5>X</h5></a><div class="summary">dne 5. 12. 2026 od 09:00 do 15:00</div></div>', "2026-12-06T00:00").length, 0);
+  const nb = S.parseVaknbDetail(
+    '<div class="articleDetail"><h1>Odstávka</h1><div class="articleDetailContent"><p>Vážení odběratelé pitné vody z vodovodu Městec Králové, z důvodu havárie a následné opravy armatury na vodojemu Kostelíček Vám oznamujeme, že</p><p><strong>dne 5. 12. 2026 od 09:00 do 15:00 hodin.</strong></p><p><strong>bude přeru&scaron;ena dodávka pitné vody</strong> v těchto obc&iacute;ch:</p><p>&nbsp;Dlouhopolsko, Běrunice, Městec Kr&aacute;lov&eacute;, Dvoři&scaron;tě</p><p>Vodovody a kanalizace Nymburk, a.s. jako provozovatel žádá…</p></div></div>\n</div>',
+    list[0],
+    "2026-12-05T08:00",
+  );
+  assert.deepEqual(nb.map((o) => o.obec), ["Dlouhopolsko", "Běrunice", "Městec Králové", "Dvořiště"]);
+  assert.deepEqual([nb[0].kind, nb[0].start, nb[0].endEst], ["planovana", "2026-12-05T09:00", "2026-12-05T15:00"]);
+
+  // Jihlavské kotelny – RSS
+  const rss = (title, due, end) => `<item><title>${title}</title><link>https://www.jihlavskekotelny.cz/odstavky/x?utm_source=a&amp;utm_medium=rss</link><description>x.pdf</description><dueDate>${due}</dueDate><endDate>${end}</endDate><guid>https://www.jihlavskekotelny.cz/odstavky/x-${due}</guid></item>`;
+  const jk = S.parseJkot(
+    rss("Upozornění - přerušení dodávky teplé vody na Březinkách dne 6. 8. 2026 od 6 do 18 hod.", "6. 8. 2026", "6. 8. 2026") +
+      rss("Upozornění - přerušení dodávky tepla a teplé vody v ul. Telečská-Zahradní", "19. 5. 2026", "20. 5. 2026") +
+      rss("Cena tepla pro rok 2027", "1. 1. 2027", "1. 1. 2027"),
+    "2026-01-01T00:00",
+  );
+  assert.deepEqual(jk.map((o) => [o.place, o.subUtility, o.start, o.endEst]), [
+    ["na Březinkách · Jihlava", "tepla-voda", "2026-08-06T06:00", "2026-08-06T18:00"],
+    ["Telečská, Zahradní · Jihlava", "teplo", "2026-05-19T00:00", "2026-05-20T23:59"],
+  ]);
+  assert.equal(jk[0].sourceUrl, "https://www.jihlavskekotelny.cz/odstavky/x");
+  assert.equal(S.parseJkot(rss("Přerušení dodávky teplé vody - Nad Plovárnou", "23. 9. 2024", "23. 9. 2024"), "2026-12-07T10:00").length, 0);
+
+  // PPD – karty (stav „Vyřešeno“, datum) a detail s přerušením dodávky plynu
+  const card = (resolved, date, title, href) => `<div class="odstavka-item"><a href="${href}" class="news-mini"><span class="mini-ico">event_busy</span>${resolved ? '<span class="mini-resolved">Vyřešeno</span>' : ""}<span class="odstavka-date">${date}</span><h4>${title}</h4><p>Z důvodu…</p></a></div>`;
+  const cards = S.parsePpdList(
+    card(true, "10. 2. 2026", "OPRAVENO / Porucha na plynárenském zařízení / Praha 5 - přerušení dádávek plynu", "/cs/aktuality/a") +
+      card(false, "6. 12. 2026", "Porucha na plynárenském zařízení / Praha 5 - přerušení dodávek plynu", "/cs/aktuality/b") +
+      card(false, "7. 3. 2025", "Rekonstrukce plynovodu v ul. Na Václavce a okolí - Praha 5", "/cs/aktuality/c"),
+  );
+  assert.deepEqual(S.ppdCandidates(cards, "2026-12-07T10:00").map((c) => c.url), ["https://www.ppdistribuce.cz/cs/aktuality/b"]);
+  const detail = (extra = "") =>
+    `<section class="detail-text prose reveal"><p>Z důvodu závady na plynárenském zařízení došlo k přerušení dodávek plynu 671 odběratelům Prahy 5. Dotčeny jsou ulice: Bedrnova, Brdlíkova, U hrušky, Wolfova.</p><p>Obnovení dodávek plynu předpokládáme dnes v pozdních večerních hodinách.</p><p>=&gt;Aktualizace stavu:</p>${extra}</section>`;
+  const gas = S.parsePpdDetail(detail("<p>=&gt; 17:40 zahajujeme obnovení dodávek plynu na odběrná místa</p>"), cards[1], "2026-12-07T10:00");
+  assert.deepEqual([gas.utility, gas.kind, gas.mestskaCast, gas.streets, gas.start, gas.endEst], ["plyn", "porucha", "Praha 5", ["Bedrnova", "Brdlíkova", "U hrušky", "Wolfova"], "2026-12-06T00:00", null]);
+  assert.equal(gas.geoQuery, "Bedrnova, Praha 5");
+  assert.equal(S.parsePpdDetail(detail("<p>=&gt; 23:13 obnovení dodávek plynu zajištěno</p>"), cards[1], "2026-12-07T10:00"), null, "obnoveno");
+  assert.equal(S.parsePpdDetail('<section class="detail-text"><p>Z důvodu havarijní opravy plynovodu je omezen provoz v ul. Slezská.</p></section>', cards[2], "2026-12-07T10:00"), null, "jen doprava");
 });

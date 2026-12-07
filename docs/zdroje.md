@@ -108,7 +108,7 @@ GasNet (`gasnet`, jen zda je web z Workeru dostupný; nic neobcházíme). Každ�
 | Zdroj | Území | Stav |
 |---|---|---|
 | GasNet | většina ČR | ❌ 403 (Cloudflare); robots povoluje – zkusit z Workeru |
-| Pražská plynárenská Distribuce | Praha | ❌ timeout ze sandboxu |
+| **Pražská plynárenská Distribuce** (`ppd`) | Praha | ✅ od 7. 12. – přerušení dodávky plynu z karet a detailů článků (viz průzkum 7. 12.) |
 | EG.D plyn / Gas Distribution (gasd.cz) | jižní Čechy | ❌ 403 (Azure) |
 | Úřední desky obcí | lokálně | ✅ záložní zdroj |
 
@@ -202,10 +202,12 @@ Voda je téměř celá pokrytá (MOVO, SčVK a Vodárna Plzeň přes WFS, ramjet
 
 | # | Kandidát | Území | Co je k dispozici | Hodnocení |
 |---|---|---|---|---|
-| 1 | **Pražská plynárenská Distribuce** (`ppd`) | celá Praha ~1,3 mil. (první zdroj plynu) | `ppdistribuce.cz/cs/zakaznik/planovane-odstavky` (robots povoluje, ze sandboxu 200): karty „Vyřešeno / datum / titulek / úvod“ – havárie s ulicemi („přerušení dodávek plynu 671 odběratelům Prahy 5, dotčeny jsou ulice: …“); měsíční XLSX „Plán odstávek“ (stavba, lokalita = ulice, termín jen měsíce „3-7/2026“, jméno zpracovatelky – **neukládat**) | M – karty + detail článku (LLM jako u ostatních textů); XLSX jen jako „plánované stavby“ (přesnost měsíc) – později |
-| 2 | **Vodárenská společnost Chrudim** (`vschr`) | Chrudimsko ~100 tis. | platforma ramjet jako ČEVAK: `vschrudim.cz/qf/cs/ramjet/moje-obec/detail?localPartId=1597` nese `Map.data`; 7. 12. jen bod typu 1 (bez výpadků) | S – záznam do `RAMJET` + `SOURCES`, až sonda ukáže první výpadek (ověřit, že mapa nese celé území) |
-| 3 | **CHEVAK Cheb** (`chevak`) | Chebsko, Mariánské Lázně, Aš ~90 tis. | `chevak.cz/zakaznik/havarie-a-odstavky/` – tabulka „Datum hlášení · Datum opravy do · Obec · Ulice · Druh“ (7. 12.: Cheb U Stadionu, havárie, do 14:00); plánované opravy jako příspěvky WP REST (`wp-json/wp/v2/posts`, rubrika 26, ulice v titulku); robots povoluje | S – tabulka = poruchy s obcí, ulicí a koncem; příspěvky = plánované (LLM na termín). Dřívější „bez časů“ už neplatí |
+| 1 | **Pražská plynárenská Distribuce** (`ppd`) – ✅ zapojeno 7. 12. | celá Praha ~1,3 mil. (první zdroj plynu) | `ppdistribuce.cz/cs/zakaznik/planovane-odstavky` (robots povoluje, ze sandboxu 200): karty „Vyřešeno / datum / titulek / úvod“ – havárie s ulicemi („přerušení dodávek plynu 671 odběratelům Prahy 5, dotčeny jsou ulice: …“); měsíční XLSX „Plán odstávek“ (stavba, lokalita = ulice, termín jen měsíce „3-7/2026“, jméno zpracovatelky – **neukládat**) | `parsePpdList` + `parsePpdDetail`: jen nevyřešené karty z posledních 7 dní (detail nejvýš 3 požadavky) a jen přerušení dodávky plynu (havarijní opravy s omezením dopravy ne); ulice z „Dotčeny jsou ulice: …“, městská část z titulku, „obnovení … zajištěno / všem“ = konec. XLSX plánu (přesnost měsíc) zatím ne |
+| 2 | **Vodárenská společnost Chrudim** (`vschr`) – ✅ zapojeno 7. 12. | Chrudimsko ~100 tis. | platforma ramjet jako ČEVAK: `vschrudim.cz/qf/cs/ramjet/moje-obec/detail?localPartId=1597` nese `Map.data`; 7. 12. jen bod typu 1 (bez výpadků) | záznam v `RAMJET` (provider `vschrudim`); při prvním výpadku ověřit, že `Map.data` nese celé území |
+| 3 | **CHEVAK Cheb** (`chevak`) – ✅ zapojeno 7. 12. | Chebsko, Mariánské Lázně, Aš ~90 tis. | `chevak.cz/zakaznik/havarie-a-odstavky/` – tabulka „Datum hlášení · Datum opravy do · Obec · Ulice · Druh“ (7. 12.: Cheb U Stadionu, havárie, do 14:00); plánované opravy jako příspěvky WP REST (`wp-json/wp/v2/posts`, rubrika 26, ulice v titulku); robots povoluje | `parseChevak` z tabulky (obec, ulice bez č. p., konec); 7. 12. dvě havárie (Cheb, Velká Hleďsebe). Příspěvky (Divi shortcodes) zatím ne |
 | 4 | **GasNet** (`gasnet`) | plyn ~80 % ČR (bez Prahy), od 1. 1. 2027 i jižní Čechy | robots povoluje vše, ze sandboxu 403 (Cloudflare); veřejný seznam odstávek nenalezen (web, vyhledávání); úřední desky za 5 dní **0** oznámení o plynu | závisí na sondě z Workeru (`probe:gasnet`); když projde, hledat stránku odstávek v sitemap, jinak žádost o data (ke-schvaleni #5) |
+| – | **VaK Nymburk** (`vaknb`) – ✅ zapojeno 7. 12. | Nymbursko, Poděbradsko | přehled `havarie-a-odstavky` (úvod s termínem) + detail s výčtem obcí („v těchto obcích: …“), detail jen u neskončených | jedna položka na obec |
+| – | **Jihlavské kotelny** (`jkot`) – ✅ zapojeno 7. 12. | Jihlava | RSS: titulek (ulice / sídliště, čas „od 6 do 18 hod.“), `dueDate`/`endDate` | teplo / teplá voda, adresy jen v PDF |
 | – | TERMO Děčín (`ted`, teplo) | Děčín | výpis „Aktuality a odstávky“, 7. 12. prázdný | ⏳ sonda |
 | – | TEPO Kladno | Kladno, 40 tis. lidí | mapa i tabulka jen přes admin-ajax pluginu | ❌ (rozhodnutí 3. 12. platí) |
 | – | EG.D (elektřina) | jih Čech a Moravy, Vysočina | `egd.cz/odstavky` a `/poruchy` (robots povoluje) jen načítají data z `api.egd.cz` (`Disallow: /`) | ❌ bez souhlasu (ke-schvaleni #11) |

@@ -589,7 +589,7 @@ function coverageHtml(c) {
     if (x.castecne) return `<span class="cov-part">${name} – ${esc(x.kdo || "")} ${T("jen částečně (oznámení na úředních deskách některých obcí)", "partly only (notices on some municipal boards)")}</span>`;
     return `<span class="cov-yes">${name}${x.kdo ? ` (${esc(x.kdo)})` : ""}</span>`;
   };
-  return `<p class="meta coverage-line">${ic("info")} ${T("Na této adrese hlídáme:", "At this address we track:")} ${["voda", "elektrina", "teplo"].map((u) => item(u, c[u])).join(" · ")}</p>`;
+  return `<p class="meta coverage-line">${ic("info")} ${T("Na této adrese hlídáme:", "At this address we track:")} ${["voda", "elektrina", "teplo", "plyn"].filter((u) => u !== "plyn" || c[u]).map((u) => item(u, c[u])).join(" · ")}</p>`;
 }
 
 function renderHavarie() {

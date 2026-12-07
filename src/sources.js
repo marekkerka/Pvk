@@ -112,7 +112,7 @@ export async function loadVecr() {
 
 export const PRE_URL = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
 
-const ENT = { aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", yacute: "ý", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", Yacute: "Ý", ndash: "–", mdash: "—", bdquo: "„", ldquo: "“", rdquo: "”", hellip: "…", deg: "°", ouml: "ö", uuml: "ü", auml: "ä" };
+const ENT = { aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", yacute: "ý", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", Yacute: "Ý", ndash: "–", mdash: "—", bdquo: "„", ldquo: "“", rdquo: "”", hellip: "…", deg: "°", ouml: "ö", uuml: "ü", auml: "ä", scaron: "š", Scaron: "Š", zcaron: "ž", Zcaron: "Ž" };
 const decode = (s) =>
   String(s)
     .replace(/<[^>]+>/g, "")
@@ -2190,6 +2190,7 @@ export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
   energiekolin: { provider: "energiekolin", company: "Energie AG Kolín", url: "https://www.energiekolin.cz/qf/cs/ramjet/moje-obec/detail?localPartId=402095" },
+  vschr: { provider: "vschrudim", company: "Vodárenská společnost Chrudim", url: "https://www.vschrudim.cz/qf/cs/ramjet/moje-obec/detail?localPartId=1597" },
 };
 const RAMJET_KIND = { 6: "porucha", 7: "planovana", 8: "planovana" };
 
@@ -2261,6 +2262,245 @@ export function parseRamjet(html, nowLocal, src) {
   return out;
 }
 const ramjetLoader = (src) => async () => parseRamjet(await fetchText(RAMJET[src].url, { timeoutMs: 20000, accept: "text/html" }), pragueLocalNow(), src);
+
+// ---------- průzkum 7. 12.: CHEVAK, VaK Nymburk, Jihlavské kotelny, Pražská plynárenská Distribuce ----------
+
+/** „7.12.2026 1:30:00“ / „5. 12. 2026“ -> „2026-12-07T01:30“ (bez času 00:00). */
+const czDayTime = (s) => {
+  const m = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(s || ""));
+  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}T${(m[4] || "0").padStart(2, "0")}:${m[5] || "00"}` : null;
+};
+
+// CHEVAK Cheb: tabulka <table class="aktualni-poruchy"> „Datum hlášení | Datum opravy do | Obec | Ulice | Druh hlášení“
+// (7. 12.: „7.12.2026 1:30:00 | 7.12.2026 14:00:00 | Cheb | U Stadionu | havárie“). Plánované opravy jsou příspěvky
+// v kódu stránkového editoru (Divi) – zatím ne.
+export const CHEVAK_URL = "https://www.chevak.cz/zakaznik/havarie-a-odstavky/";
+export function parseChevak(html, nowLocal) {
+  const table = (/<table class="aktualni-poruchy[^"]*">([\s\S]*?)<\/table>/.exec(String(html || "")) || [])[1];
+  if (table == null) throw new Error("chevak: nenalezena tabulka aktualni-poruchy");
+  const out = [];
+  for (const r of table.replace(/<thead>[\s\S]*?<\/thead>/, "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const [from, to, obec, ulice, druh = ""] = [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => cellText(x[1]).replace(/\s+/g, " ").trim());
+    const start = czDayTime(from);
+    const end = czDayTime(to);
+    if (!start || !obec || (end && end <= nowLocal)) continue;
+    const streets = String(ulice || "")
+      .split(/\s*,\s*|\s+a\s+/)
+      .map((s) => s.replace(/\s+(?:č\.\s*p\.\s*)?\d+[\p{L}\d/]*$/u, "").trim()) // „Petra Bezruče 31“ (7. 12.)
+      .filter((s) => /^\p{Lu}/u.test(s));
+    out.push(
+      smallWater({
+        uid: `chevak:${hashKey(`${obec}|${ulice}|${start.slice(0, 10)}`)}`,
+        provider: "chevak",
+        src: "chevak",
+        kind: /havári|poruch/i.test(druh) || !druh ? "porucha" : "planovana",
+        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+        obec,
+        streets,
+        start,
+        endEst: end,
+        description: druh ? `Druh hlášení: ${druh}` : null,
+        company: "CHEVAK Cheb",
+        sourceUrl: CHEVAK_URL,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+        geoNear: [50.08, 12.37],
+      }),
+    );
+  }
+  return out;
+}
+export async function loadChevak(ctx = {}) {
+  return locateByQuery(parseChevak(await fetchText(CHEVAK_URL, { timeoutMs: 15000, accept: "text/html" }), pragueLocalNow()), ctx.prev?.chevak, 4, ctx.geo);
+}
+
+// VaK Nymburk: ručně upravované stránky; přehled `havarie-a-odstavky` má u každé úvod („… dne 5. 12. 2026 od 09:00
+// do 15:00 hodin. bude přerušena dodávka pitné vody v těchto obcích: Dlouhopolsko, …“ – výpis obcí je zkrácený),
+// detail má celý výčet obcí. Detail stahujeme jen u stránek s termínem, který ještě neskončil.
+export const VAKNB_URL = "https://www.vak-nymburk.cz/havarie-a-odstavky";
+export function parseVaknbList(html, nowLocal) {
+  const out = [];
+  for (const m of String(html || "").matchAll(/<div class="articleList"><a href="\.\/([^"]*)"><\/a><a href="\.\/[^"]*"><h5>([\s\S]*?)<\/h5><\/a><div class="summary"[^>]*>([\s\S]*?)<\/div>/g)) {
+    const summary = cellText(m[3]).replace(/\s+/g, " ").trim();
+    const tm = summary && timesFromText(summary);
+    if (!tm || tm.end <= nowLocal || out.some((x) => x.slug === m[1])) continue;
+    out.push({ slug: m[1], title: cellText(m[2]).trim(), url: new URL(m[1], "https://www.vak-nymburk.cz/").href });
+  }
+  return out;
+}
+export function parseVaknbDetail(html, item, nowLocal) {
+  const body = (/<div class="articleDetailContent">([\s\S]*?)<\/div>\s*<\/div>/.exec(String(html || "")) || [])[1] || "";
+  const text = cellText(body.replace(/<\/p>/g, " ")).replace(/\s+/g, " ").trim();
+  const tm = timesFromText(text);
+  if (!tm || tm.end <= nowLocal) return [];
+  // „v těchto obcích: A, B, C“ (do konce odstavce / věty), jinak „v obci X“
+  const list = (/v\s+(?:těchto\s+)?obc(?:ích|i)\s*:?\s*([^.]+?)(?:\.|\s+Vodovody a kanalizace|$)/i.exec(text) || [])[1] || "";
+  const towns = list
+    .split(/\s*,\s*|\s+a\s+/)
+    .map((s) => s.trim())
+    .filter((s) => /^\p{Lu}/u.test(s) && s.length < 40);
+  const kind = /^odstávk/i.test(item.title) || /plánovan/i.test(text) ? "planovana" : "porucha";
+  return towns.map((obec) =>
+    smallWater({
+      uid: `vaknb:${hashKey(`${item.slug}|${obec}|${tm.day}`)}`,
+      provider: "vaknb",
+      src: "vaknb",
+      kind,
+      place: obec,
+      obec,
+      streets: [],
+      start: tm.start,
+      endEst: tm.end,
+      description: stripSignature(text.replace(/Vodovody a kanalizace Nymburk, a\.\s?s\.\s*$/, "")).slice(0, 400) || null,
+      company: "Vodovody a kanalizace Nymburk",
+      sourceUrl: item.url,
+      geoQuery: obec,
+      geoNear: [50.19, 15.04],
+    }),
+  );
+}
+export async function loadVaknb(ctx = {}) {
+  const nowLocal = pragueLocalNow();
+  const items = parseVaknbList(await fetchText(VAKNB_URL, { timeoutMs: 15000, accept: "text/html" }), nowLocal).slice(0, 3);
+  const out = [];
+  for (const it of items) out.push(...parseVaknbDetail(await fetchText(it.url, { timeoutMs: 15000, accept: "text/html" }), it, nowLocal));
+  return locateByQuery(out, ctx.prev?.vaknb, 6, ctx.geo);
+}
+
+// Jihlavské kotelny: RSS odstávek – titulek „Upozornění - přerušení dodávky teplé vody na Březinkách dne 6. 8. 2026
+// od 6 do 18 hod.“ / „… tepla a teplé vody v ul. Telečská-Zahradní“, dny v <dueDate>/<endDate>; adresy jen v PDF.
+export const JKOT_URL = "https://www.jihlavskekotelny.cz/odstavky?action=atom";
+export function parseJkot(xml, nowLocal) {
+  const out = [];
+  for (const m of String(xml || "").matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const tag = (t) => decode(((new RegExp(`<${t}>([\\s\\S]*?)</${t}>`).exec(m[1]) || [])[1] || "").replace(/^<!\[CDATA\[|\]\]>$/g, "")).trim();
+    const title = tag("title");
+    if (!/přeruš|odstávk|omezen/i.test(title)) continue;
+    const due = czDayTime(tag("dueDate"));
+    if (!due) continue;
+    const endDay = (czDayTime(tag("endDate")) || due).slice(0, 10);
+    const tm = timesFromText(`${title} ${tag("dueDate")}`);
+    const start = tm && tm.day === due.slice(0, 10) ? tm.start : due;
+    const end = tm && tm.day === endDay && !tm.end.endsWith("T23:59") ? tm.end : `${endDay}T23:59`;
+    if (end <= nowLocal) continue;
+    // „v ul. Telečská-Zahradní“ -> ulice; „na Březinkách“ / „- Nad Plovárnou“ -> lokalita
+    const ul = (/\bv\s+ul(?:\.|ici)\s*(.+?)(?:\s+dne\b|$)/i.exec(title) || [])[1];
+    const streets = ul ? ul.split(/\s*[-–,]\s*|\s+a\s+/).filter((s) => /^\p{Lu}/u.test(s)) : [];
+    const na = ul ? null : /\bna\s+(\p{Lu}[\p{L} ]+?)(?:\s+dne\b|$)/u.exec(title);
+    const area = ul ? null : na ? `na ${na[1]}` : (/\s[-–]\s+(\p{Lu}[\p{L} ]+)$/u.exec(title) || [])[1] || null;
+    const heat = /tepla\s+(?:a|i)\s+tepl|ÚT/i.test(`${title} ${tag("description")}`);
+    out.push({
+      uid: `jkot:${hashKey(`${tag("guid") || tag("link")}|${due.slice(0, 10)}`)}`,
+      provider: "jkot",
+      src: "jkot",
+      utility: "teplo",
+      subUtility: heat ? "teplo" : "tepla-voda",
+      kind: /havári|poruch/i.test(title) ? "porucha" : "planovana",
+      status: "planovana",
+      place: [streets.join(", ") || area, "Jihlava"].filter(Boolean).join(" · "),
+      obec: "Jihlava",
+      castObce: null,
+      mestskaCast: null,
+      streets,
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start,
+      endEst: end,
+      relief: null,
+      description: title.replace(/^Upozornění\s*[-–]\s*/i, "").slice(0, 400),
+      company: "Jihlavské kotelny",
+      sourceUrl: tag("link").replace(/\?utm_[^]*$/, "") || "https://www.jihlavskekotelny.cz/odstavky",
+      geoQuery: streets[0] ? `${streets[0]}, Jihlava` : "Jihlava",
+      geoNear: [49.4, 15.59],
+    });
+  }
+  return out;
+}
+export async function loadJkot(ctx = {}) {
+  return locateByQuery(parseJkot(await fetchText(JKOT_URL, { timeoutMs: 15000, accept: "application/rss+xml, text/xml" }), pragueLocalNow()), ctx.prev?.jkot, 3, ctx.geo);
+}
+
+// Pražská plynárenská Distribuce (plyn, Praha): karty `odstavka-item` na stránce plánovaných odstávek – stav
+// „Vyřešeno“, datum, titulek, úvod; detail článku: „došlo k přerušení dodávek plynu 671 odběratelům Prahy 5.
+// Dotčeny jsou ulice: Bedrnova, Brdlíkova, …“ a průběžné „=> 17:40 zahajujeme obnovení …“. Většina karet jsou
+// stavby a havarijní opravy s omezením dopravy (bez výpadku plynu) – bereme jen přerušení dodávky plynu.
+export const PPD_URL = "https://www.ppdistribuce.cz/cs/zakaznik/planovane-odstavky";
+const PPD_BASE = "https://www.ppdistribuce.cz";
+export function parsePpdList(html) {
+  const out = [];
+  for (const m of String(html || "").matchAll(/<div class="odstavka-item">([\s\S]*?)<\/a>/g)) {
+    const b = m[1];
+    const href = (/<a href="([^"]+)"/.exec(b) || [])[1];
+    const date = czDayTime(cellText((/<span class="odstavka-date">([\s\S]*?)<\/span>/.exec(b) || [])[1] || ""));
+    const title = cellText((/<h4>([\s\S]*?)<\/h4>/.exec(b) || [])[1] || "").trim();
+    const lead = cellText((/<p>([\s\S]*?)<\/p>/.exec(b) || [])[1] || "").trim();
+    if (!href || !title) continue;
+    out.push({ url: new URL(href, PPD_BASE).href, date: date && date.slice(0, 10), title, lead, resolved: /mini-resolved/.test(b) || /^(?:OPRAVENO|VYŘEŠENO|OBNOVENO)\b/i.test(title) });
+  }
+  return out;
+}
+/** Kandidáti na výpadek: nevyřešené karty z posledních `days` dní. */
+export const ppdCandidates = (cards, nowLocal, days = 7) => {
+  const from = new Date(Date.parse(`${nowLocal.slice(0, 10)}T00:00Z`) - days * 864e5).toISOString().slice(0, 10);
+  return cards.filter((c) => !c.resolved && c.date && c.date >= from);
+};
+const PPD_GAS_OFF = /přeruš\p{L}*\s+(?:dod[aá]v\p{L}*\s+)?plynu|bez\s+(?:dodávky\s+|dodávek\s+)?plynu|odstávk\p{L}*\s+(?:dod[aá]v\p{L}*\s+)?plynu/iu;
+export function parsePpdDetail(html, card, nowLocal) {
+  const body = (/<section class="detail-text[^"]*">([\s\S]*?)<\/section>/.exec(String(html || "")) || [])[1] || "";
+  const text = cellText(body.replace(/<\/p>/g, " ")).replace(/\s+/g, " ").trim();
+  const all = `${card.title} ${card.lead} ${text}`;
+  if (!PPD_GAS_OFF.test(all)) return null;
+  // průběžné aktualizace „=> 23:13 obnovení dodávek plynu zajištěno“ / „obnovení dodávek plynu všem odběratelům“
+  if (/obnoven\p{L}*\s+dod[aá]v\p{L}*\s+plynu\s+(?:zajištěno|všem)/iu.test(text)) return null;
+  const main = text.split(/=>|=&gt;/)[0];
+  const ul = (/(?:Dotčen[éay]\s+(?:jsou\s+)?ulice|v\s+ulicích|ulice)\s*:\s*([^.]+)\./i.exec(main) || [])[1] || "";
+  const streets = ul
+    .split(/\s*,\s*|\s+a\s+/)
+    .map((s) => s.replace(/\s+\d+[\d/]*$/, "").trim())
+    .filter((s) => /^\p{Lu}/u.test(s) && s.length < 40);
+  const part = (/Praha\s?(\d{1,2})\b/.exec(card.title) || /Prah[ay]\s?(\d{1,2})\b/.exec(main) || [])[1];
+  const tm = timesFromText(main);
+  const porucha = /porucha|havári|závad|poškozen|naruš|únik/i.test(`${card.title} ${main}`);
+  const start = tm ? tm.start : `${card.date}T00:00`;
+  const endEst = tm && (!porucha || /do\s*\d{1,2}[:.]\d{2}/.test(main)) && !tm.end.endsWith("T23:59") ? tm.end : null;
+  if (endEst && endEst <= nowLocal) return null;
+  return {
+    uid: `ppd:${hashKey(card.url)}`,
+    provider: "ppd",
+    src: "ppd",
+    utility: "plyn",
+    kind: porucha ? "porucha" : "planovana",
+    status: "probiha",
+    place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), part ? `Praha ${part}` : "Praha"].filter(Boolean).join(" · "),
+    obec: "Praha",
+    castObce: null,
+    mestskaCast: part ? `Praha ${part}` : null,
+    streets,
+    addressesCount: 0,
+    addresses: [],
+    lat: null,
+    lon: null,
+    start,
+    endEst,
+    relief: null,
+    description: noContacts(main).slice(0, 400) || null,
+    company: "Pražská plynárenská Distribuce",
+    sourceUrl: card.url,
+    geoQuery: streets[0] ? `${streets[0]}, Praha${part ? ` ${part}` : ""}` : part ? `Praha ${part}` : null,
+    geoNear: [50.08, 14.43],
+  };
+}
+export async function loadPpd(ctx = {}) {
+  const nowLocal = pragueLocalNow();
+  const cards = ppdCandidates(parsePpdList(await fetchText(PPD_URL, { timeoutMs: 15000, accept: "text/html" })), nowLocal).slice(0, 3);
+  const out = [];
+  for (const c of cards) {
+    const o = parsePpdDetail(await fetchText(c.url, { timeoutMs: 15000, accept: "text/html" }), c, nowLocal);
+    if (o) out.push(o);
+  }
+  return locateByQuery(out, ctx.prev?.ppd, 3, ctx.geo);
+}
 
 // ---------- voda: Slovácké vodárny a kanalizace (Uherské Hradiště) ----------
 // Stránka svkuh.cz/havarie-a-odstavky.htm vkládá GIS aplikaci gis.svkuh.cz:8444/psx/app/publication.html, ta
@@ -2387,6 +2627,12 @@ export const SOURCES = [
   { key: "vakberoun", name: "VAK Beroun", nameEn: "Beroun water company", utility: "voda", providers: ["vakberoun"], every: 20, offset: 18, load: ramjetLoader("vakberoun"), url: "https://www.vakberoun.cz/" },
   { key: "svkuh", name: "Slovácké vodárny a kanalizace", nameEn: "Slovácko water company (Uherské Hradiště)", utility: "voda", providers: ["svkuh"], every: 20, offset: 0, load: loadSvkuh, url: SVKUH_WEB },
   { key: "energiekolin", name: "Energie AG Kolín (voda)", nameEn: "Energie AG Kolín (water)", utility: "voda", providers: ["energiekolin"], every: 30, offset: 8, load: ramjetLoader("energiekolin"), url: "https://www.energiekolin.cz/" },
+  { key: "vschr", name: "Vodárenská společnost Chrudim", nameEn: "Chrudim water company", utility: "voda", providers: ["vschrudim"], every: 30, offset: 14, load: ramjetLoader("vschr"), url: "https://www.vschrudim.cz/" },
+  // průzkum 7. 12. (docs/zdroje.md)
+  { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 10, offset: 4, load: loadChevak, url: CHEVAK_URL },
+  { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
+  { key: "jkot", name: "Jihlavské kotelny (teplo)", nameEn: "Jihlavské kotelny (heating)", utility: "teplo", providers: ["jkot"], every: 60, offset: 26, load: loadJkot, url: "https://www.jihlavskekotelny.cz/odstavky" },
+  { key: "ppd", name: "Pražská plynárenská Distribuce (plyn)", nameEn: "Pražská plynárenská Distribuce (gas, Prague)", utility: "plyn", providers: ["ppd"], every: 20, offset: 12, load: loadPpd, url: PPD_URL },
   { key: "cez", name: "ČEZ Distribuce (elektřina)", nameEn: "ČEZ Distribuce (power)", utility: "elektrina", providers: ["cezd"], every: 2, offset: 0, load: loadCez, url: CEZ_PLANNED_WEB },
   { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];

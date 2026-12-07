@@ -144,7 +144,7 @@ export async function coverage(env, a) {
 setCoverage(coverage);
 
 /**
- * Pokrytí adresy po službách – co tu hlídáme a odkud: {voda, elektrina, teplo} = {kdo, castecne?} | null.
+ * Pokrytí adresy po službách – co tu hlídáme a odkud: {voda, elektrina, teplo, plyn} = {kdo, castecne?} | null.
  * Voda a teplo podle výpadků v okolí (teď i v historii), elektřina podle distributora (PRE v Praze,
  * ČEZ podle okresu z RÚIAN, jinde EG.D – jen oznámení z úředních desek některých obcí, ADR 0026).
  */
@@ -157,7 +157,7 @@ export async function coverageBy(env, a) {
   const nearOf = (dLat, dLon) => (lat, lon) => typeof lat === "number" && Math.abs(lat - a.lat) < dLat && Math.abs(lon - a.lon) < dLon;
   const nearW = nearOf(0.09, 0.14); // ~10 km – vodárna pokrývá okolí
   const nearT = nearOf(0.05, 0.075); // ~5 km – teplárna jen ve městě
-  const out = { voda: prague ? { kdo: "PVK" } : null, elektrina: prague ? { kdo: "PREdistribuce" } : null, teplo: null };
+  const out = { voda: prague ? { kdo: "PVK" } : null, elektrina: prague ? { kdo: "PREdistribuce" } : null, teplo: null, plyn: prague ? { kdo: "PPD" } : null };
   try {
     const data = await getData();
     if (!out.voda) {
