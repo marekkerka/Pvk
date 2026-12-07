@@ -39,6 +39,8 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
   (odjinud 0,1 s) – zdroj vypnutý, sonda `ppd` hlídá dostupnost. Až projde, vrátit záznam do `SOURCES` (+ plyn v `coverageBy`, texty pokrytí);
   jinak požádat PPD o povolení (ke-schvaleni #5)
+- [ ] CHEVAK: v produkci 7. 12. dvě načtení OK, od ~10:10 UTC vrací Workeru 429 (z jiné sítě 200) – stahujeme po 30 min a po chybě se
+  nezkouší dřív; když 429 vydrží 24 h, vypnout jako PPD (sonda hlídá dostupnost) a zařadit do žádosti (ke-schvaleni #5)
 - [ ] GasNet – plyn ~80 % ČR: po prvním běhu sondy (`probe:gasnet`) rozhodnout: Worker projde → najít stránku odstávek (sitemap); 403 → jen žádost
   o data (ke-schvaleni #5, spolu s EG.D #11). Úřední desky za 5 dní žádné oznámení o plynu nedaly
 - [ ] PPD: měsíční XLSX „Plán odstávek“ (stavby po ulicích, přesnost měsíc; obsahuje jméno zpracovatelky – neukládat) – zvážit jako „plánované stavby“;
