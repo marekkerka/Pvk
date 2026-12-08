@@ -39,13 +39,14 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] **Havárie vodáren Veolia mimo PVK** (průzkum 8. 12., docs/zdroje.md – největší díra ve vodě): WFS nese hlavně plánované výluky,
   havárie SVAS, SMV (Olomoucko, ve WFS 0 záznamů) a Vodárny Zlín jsou jen na webech. 1) **SVAS**: `parseHavarieList` z `src/pvk.js`
   funguje beze změny – parametrizovat URL, ulice z odkazu `impacts`; 2) **SMV + Vodárna Zlín** (+ 1.SčV, sonda `scv1`): jeden parser
-  seznamu článků („V cca H:MM … do cca H:MM … obnovena v H:MM“); plánované výluky dál z WFS (nedublovat). (8. 12. ověřeno: dnešní
+  seznamu článků („V cca H:MM … do cca H:MM … obnovena v H:MM“); plánované výluky dál z WFS (nedublovat) – kromě SMV, kde je WFS prázdný (číst i `smv.cz/aktuality/planovane-vyluky/`). Weby SVAS, SMV a 1.SčV jsou z Workeru dostupné (sondy 8. 12.). (8. 12. ověřeno: dnešní
   havárie VZ ve WFS nejsou, jsou tam jen starší `Hav` z listopadu – náš kód nic nezahazuje)
 - [ ] **Teplo: Teplo Přerov (RSS jako `jkot`, s adresami) a Tepelné hospodářství města Ústí n. L. (tabulka po adresách)** – oba strukturované,
   data 8. 12. jsou (vzorky lze stáhnout), pak TTS energo Třebíč (věta jako THHK) a Energo Příbram (WP REST) – průzkum 8. 12.
 - [ ] VaK Jesenicka – novinky + detail (průzkum 8. 12.)
 - [ ] **VHS Vrchlice-Maleč** (Kutnohorsko, Čáslavsko): RSS `vhskh.cz/feed/` s pevnou šablonou (obec, den, od–do, porucha/plánovaná, ulice/č. p.), „odkalování“ vynechat – S (průzkum 8. 12.)
 - [ ] VaK Trutnov: stránka „Hlášené poruchy“ – datované bloky se stálou šablonou (ulice, obec, čas) – M (průzkum 8. 12.)
+- [ ] ČEZ ESCO – odstávky LDS (vzorek v `probe:cezlds`): řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“, i rezidence a RD – parser S, obec z názvu areálu
 - [ ] Aquaconsult (obce u Prahy): WP REST, titulky „Oznámení o přerušení dodávky pitné vody …“ – parser jako `bv`
 - [ ] Teplo Zlín a CTZ Uherské Hradiště v hlídání (sondy `teplozlin`, `ctz`) – parser podle první položky; C-Energy Tábor a TSDB až potom (nízký užitek)
 - [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
