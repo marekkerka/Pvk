@@ -346,6 +346,12 @@ test("KHP i na mapě Veolie: na webu jednou, stávající záznam se neoznačí 
   const den = { ...khp, uid: "khp:den", start: "2099-12-04T00:00" };
   assert.equal(mergeDuplicates({ outages: [den] }, [ev]).outages.length, 0);
   assert.equal(mergeDuplicates({ outages: [den] }, [{ ...ev, start: "2099-12-05T08:00", end: "2099-12-05T13:00" }]).outages.length, 1);
+  // havárie z webu Vodárny Zlín (8. 12.): web „v 18:30“, mapa „11:52“ – stejný den a do 1,5 km = kopie; plánovaná výluka ne
+  const vz = { ...khp, uid: "vzh:abc", src: "vzh", provider: "veolia-vz", kind: "porucha", lat: 49.2266, lon: 17.6672, start: "2099-12-04T18:30", endEst: "2099-12-09T23:59" };
+  const hav = { zdroj: "VZ", kind: "probiha", start: "2099-12-04T11:52", end: null, centroid: [49.2290, 17.6701] };
+  assert.equal(mergeDuplicates({ outages: [vz] }, [hav]).outages.length, 0);
+  assert.equal(mergeDuplicates({ outages: [vz] }, [{ ...hav, kind: "planovana" }]).outages.length, 1);
+  assert.equal(mergeDuplicates({ outages: [vz] }, [{ ...hav, start: "2099-12-05T08:00" }]).outages.length, 1);
   // událost z mapy zmizí -> kopie se vrátí na web
   assert.deepEqual(mergeDuplicates(extra, []).outages.map((o) => o.uid).sort(), ["khp:brnenska", "khp:jinde"]);
 

@@ -37,11 +37,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
-- [ ] **Havárie vodáren Veolia mimo PVK** (průzkum 8. 12., docs/zdroje.md – největší díra ve vodě): WFS nese hlavně plánované výluky,
-  havárie SVAS, SMV (Olomoucko, ve WFS 0 záznamů) a Vodárny Zlín jsou jen na webech. 1) **SVAS**: `parseHavarieList` z `src/pvk.js`
-  funguje beze změny – parametrizovat URL, ulice z odkazu `impacts`; 2) **SMV + Vodárna Zlín** (+ 1.SčV, sonda `scv1`): jeden parser
-  seznamu článků („V cca H:MM … do cca H:MM … obnovena v H:MM“); plánované výluky dál z WFS (nedublovat) – kromě SMV, kde je WFS prázdný (číst i `smv.cz/aktuality/planovane-vyluky/`). Weby SVAS, SMV a 1.SčV jsou z Workeru dostupné (sondy 8. 12.). (8. 12. ověřeno: dnešní
-  havárie VZ ve WFS nejsou, jsou tam jen starší `Hav` z listopadu – náš kód nic nezahazuje)
 - [ ] **Teplo: Teplo Přerov (RSS jako `jkot`, s adresami) a Tepelné hospodářství města Ústí n. L. (tabulka po adresách)** – oba strukturované,
   data 8. 12. jsou (vzorky lze stáhnout), pak TTS energo Třebíč (věta jako THHK) a Energo Příbram (WP REST) – průzkum 8. 12.
 - [ ] VaK Jesenicka – novinky + detail (průzkum 8. 12.)
@@ -88,6 +83,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [x] 7. 12. Zdroj s chybou (timeout, 429) se zkouší znovu až po svém intervalu (min. 10 min), ne každé 2 min – PPD prodlužovalo cron o 15 s, CHEVAK vracel 429; CHEVAK po 30 min
+- [x] 8. 12. Havárie vodáren Veolia mimo PVK z webů: SVAS (`svash`), Vodárna Zlín (`vzh`), SMV (`smvh`); sloučení s mapou při shodě dne a místa
 - [x] 8. 12. Průzkum zdrojů (docs/zdroje.md „Průzkum 8. 12.“): havárie Veolia mimo PVK jen na webech, ~16 nových použitelných zdrojů, sondy; zapojeno VHOS (ramjet); opraveny tiché chyby VAK Pardubice a DISTEP
 - [x] 7. 12. Nové zdroje: CHEVAK Cheb, VS Chrudim (ramjet), VaK Nymburk, Jihlavské kotelny; jejich sondy zrušeny
 - [x] 7. 12. Průzkum dalších zdrojů podle pokrytí (zdroje.md): PPD (plyn Praha), VS Chrudim, CHEVAK, GasNet – sondy `ppd`, `vschr`, `chevak`, `ted` (TERMO Děčín)

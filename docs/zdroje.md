@@ -233,6 +233,8 @@ Olomoucko; WFS pro `MOVO` i `SMV` vrací 0 záznamů a mapa `mapy.veoliavoda.cz/
 Zlín-Kostelec, Otrokovice ×2 (WFS `VZ` má jen tři starší havárie `Hav`/`Prob` – 7. 11., 23. 11. a 4. 12., poslední z nich zapisujeme jako `veolia:h2601501`; dnešní tam nejsou vůbec).
 Weby skupiny mají dva tvary stránky havárií:
 
+✅ **Zapojeno 8. 12.:** `svash` (SVAS, tabulka + dotčené ulice z detailu, 10 min), `vzh` (Vodárna Zlín) a `smvh` (SMV) – parser článků, 10 min; kopie havárie, která je i na mapě (stejný den, do 1,5 km), se sloučí (`mergeDuplicates`).
+
 | Tvar | Vodárny | Jak zapojit |
 |---|---|---|
 | Tabulka z TIS (Popron) „Přehled řešených havárií k …“ (`div.havarie.sortable` / `hrow` / `hcol`: Obec · Část obce · Adresa · Vliv (odkaz `?action=detail&hId=…&show=impacts` = seznam dotčených ulic) · NZV · Upřesnění „Předpoklad do 14:00“) | **SVAS** (`svas.cz/aktuality/aktualni-havarie-vody/`) – stejný formát jako PVK | **`parseHavarieList` z `src/pvk.js` funguje beze změny** (ověřeno na stránce SVAS 8. 12.); stačí parametrizovat základní URL, `mestskaCast` = obec, dotčené ulice z odkazu `impacts` (1 požadavek na havárii, jen u nové). Havárie bez adresy (Řepín) zatím parser vynechá – doplnit obcí |

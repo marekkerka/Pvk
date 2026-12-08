@@ -229,7 +229,9 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
 }
 
 /** Zdroje, které vodárna zveřejňuje i na mapě Veolie (zdroj WFS) – tam jsou přesné adresy, kopie se skryje. */
-const DUP_OF_WFS = { khp: "KHP" };
+const DUP_OF_WFS = { khp: "KHP", svash: "SVAS", vzh: "VZ", smvh: "MOVO" };
+/** Havárie z webů vodáren Veolia (8. 12.): čas začátku se s mapou neshoduje (web „v 18:30“, mapa 11:52) – stačí stejný den a blízko. */
+const LOOSE_DUP = new Set(["svash", "vzh", "smvh"]);
 const near = (a, b, km) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 71) <= km;
 
 /**
@@ -245,6 +247,7 @@ export function mergeDuplicates(extra, events = []) {
     if (!zdroj || typeof o.lat !== "number" || !o.start) return null;
     // khp.cz u poruchy často uvádí jen den („3.12.2026 … do 17,00“ -> start 00:00), mapa Veolie přesný čas
     const sameStart = (e) => e.start === o.start || (o.start.endsWith("T00:00") && e.start?.slice(0, 10) === o.start.slice(0, 10));
+    if (LOOSE_DUP.has(o.src)) return events.find((e) => e.zdroj === zdroj && e.kind !== "planovana" && e.start?.slice(0, 10) === o.start.slice(0, 10) && e.centroid && near(e.centroid, [o.lat, o.lon], 1.5)) || null;
     return events.find((e) => e.zdroj === zdroj && sameStart(e) && (e.end || null) === (o.endEst || null) && e.centroid && near(e.centroid, [o.lat, o.lon], 3)) || null;
   };
   // kopie si pamatuje hlavní záznam (výpadek z mapy Veolie) – D1 ji označí „sloucena“ a článek přesměruje

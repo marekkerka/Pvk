@@ -6,6 +6,7 @@
 import { fetchJson, fetchText, fetchCp1250 } from "./http.js";
 import { pragueNow } from "./wfs.js";
 import { loadCezTowns, CEZ_PLANNED_WEB } from "./cez.js";
+import { parseImpacts } from "./pvk.js";
 
 /** Krátký stabilní hash (FNV-1a) pro složené klíče. */
 export function hashKey(s) {
@@ -2223,6 +2224,155 @@ export async function loadMb(ctx = {}) {
 // body mapy CELÉHO území provozovatele (průzkum 3. 12.). Havárie/uzavírky = type 6, odstávky 7 (probíhající)
 // a 8 (plánované). Text: „Adresa: Kolín, Hlavní U č.p.447 Od: … Předpokládaná uzavírka vody cca
 // od:25.11.2026 09:00 do:25.11.2026 15:00 Náhradní zásobování …“. Jeden marker může nést víc adres.
+// ---------- voda: havárie vodáren Veolia mimo PVK (průzkum 8. 12.) ----------
+// Mapa Veolie (WFS) nese u SVAS, SMV a Vodárny Zlín hlavně plánované výluky; havárie jsou jen na jejich webech.
+// SVAS: tabulka z TIS jako u PVK (Obec · Část obce · Adresa · Vliv → odkaz na dotčené ulice · NZV · Upřesnění „Předpoklad do 14:00“).
+// SMV a Vodárna Zlín: seznam článků (titulek = místo, text „Přibližně v 8:45 hod. došlo k přerušení … cca do 13:00 hod.“).
+export const SVAS_HAV_URL = "https://www.svas.cz/aktuality/aktualni-havarie-vody/";
+const CZ_MONTHS = { ledna: 1, leden: 1, února: 2, únor: 2, března: 3, březen: 3, dubna: 4, duben: 4, května: 5, květen: 5, června: 6, červen: 6, července: 7, červenec: 7, srpna: 8, srpen: 8, září: 9, října: 10, říjen: 10, listopadu: 11, listopad: 11, prosince: 12, prosinec: 12 };
+const pad2 = (n) => String(n).padStart(2, "0");
+
+/** Tabulka havárií SVAS -> [{hid, obec, cast, adresa, impactsUrl, until, day}] */
+export function parseSvasHavarie(html) {
+  const h = String(html || "");
+  const snap = /Přehled řešených havárií k\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4}),?\s*(\d{1,2}):(\d{2})/.exec(cellText(h));
+  const day = snap ? `${snap[3]}-${pad2(snap[2])}-${pad2(snap[1])}` : null;
+  const at = snap ? `${day}T${pad2(snap[4])}:${snap[5]}` : null;
+  const body = h.slice(Math.max(0, h.indexOf('<div class="havarie')));
+  const out = [];
+  for (const row of body.split(/<div class="hrow(?:\s[^"]*)?">/).slice(1)) {
+    const cols = [...row.matchAll(/<div class="hcol[^"]*">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+    if (cols.length < 5) continue;
+    const txt = (c) => cellText(String(c || "").replace(/<(strong|span) class="hnoweb[^"]*">[\s\S]*?<\/\1>/g, "")).replace(/,\s*$/, "").trim();
+    const [obec, cast, adresa] = cols.slice(0, 3).map(txt);
+    if (!obec || obec === "Obec") continue;
+    const link = (/href="([^"]*action=detail[^"]*show=impacts[^"]*)"/.exec(cols[3]) || [])[1];
+    const hid = (/hId=(\d+)/.exec(link || "") || [])[1];
+    const until = (/do\s+(\d{1,2}):(\d{2})/.exec(txt(cols[5] || "")) || []).slice(1);
+    out.push({ hid: hid || hashKey(`${obec}|${cast}|${adresa}`), obec, cast: cast && cast !== obec ? cast : null, adresa, impactsUrl: link ? new URL(decode(link), SVAS_HAV_URL).toString() : null, until: until.length ? `${pad2(until[0])}:${until[1]}` : null, day, at });
+  }
+  return out;
+}
+
+/** Ulice z detailu „Oblast s omezením …“ („Jeneč, Jeneč, Příčná“ -> „Příčná“). */
+export const svasStreets = (lines) => [...new Set((lines || []).map((l) => l.split(/\s*,\s*/).pop()).filter((x) => x && /^\p{Lu}/u.test(x)))];
+
+export async function loadSvasHavarie(ctx = {}) {
+  const nowLocal = pragueLocalNow();
+  const prev = new Map((ctx.prev?.svash || []).map((o) => [o.uid, o]));
+  const out = [];
+  let fetched = 0;
+  for (const h of parseSvasHavarie(await fetchText(SVAS_HAV_URL, { timeoutMs: 15000 }))) {
+    const uid = `svash:${h.hid}`;
+    const old = prev.get(uid);
+    let streets = old?.streets || [];
+    if (!old && h.impactsUrl && fetched < 3) {
+      fetched++;
+      streets = svasStreets(parseImpacts(await fetchText(h.impactsUrl, { timeoutMs: 15000 }).catch(() => "")));
+    }
+    const street = h.adresa ? h.adresa.replace(/\s+\d+[a-z]?(\/\d+[a-z]?)?$/i, "").trim() : null;
+    if (!streets.length && street) streets = [street];
+    const start = old?.start || h.at || `${nowLocal.slice(0, 10)}T00:00`;
+    const day = (h.day || start).slice(0, 10);
+    out.push(
+      smallWater({
+        uid,
+        provider: "veolia-svas",
+        src: "svash",
+        kind: "porucha",
+        place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), [h.obec, h.cast].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+        obec: h.obec,
+        castObce: h.cast,
+        streets,
+        start,
+        endEst: h.until ? `${day}T${h.until}` : null,
+        description: [h.adresa ? `Havárie: ${h.adresa}` : null, h.until ? `předpoklad do ${h.until}` : null].filter(Boolean).join(", ") || null,
+        company: "Středočeské vodárny",
+        sourceUrl: SVAS_HAV_URL,
+        geoQuery: streets[0] ? `${streets[0]}, ${h.obec}` : h.obec,
+        geoNear: [50.15, 14.1],
+      }),
+    );
+  }
+  return locateByQuery(out, ctx.prev?.svash, 4, ctx.geo);
+}
+
+/** Datum článku: <time datetime="2026-12-08"> nebo „7. prosinec 2026“. */
+function articleDay(block) {
+  const iso = /<time datetime="(\d{4}-\d{2}-\d{2})/.exec(block);
+  if (iso) return iso[1];
+  const m = /(\d{1,2})\.\s*(\p{L}+)\s+(\d{4})/u.exec(cellText(block));
+  return m && CZ_MONTHS[m[2].toLowerCase()] ? `${m[3]}-${pad2(CZ_MONTHS[m[2].toLowerCase()])}-${pad2(m[1])}` : null;
+}
+
+/** Titulek „Zlín - Kostelec, ul. Jetelová, Pomněnková“ / „(OL) obec: Olomouc, ul. Želivského“ -> {obec, cast, streets}. */
+export function veoliaPlace(title) {
+  const t = String(title || "").replace(/^\([A-Z]+\)\s*/, "").replace(/^obec:\s*/i, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  const ul = t.search(/\bul\.\s*/i);
+  const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0].trim();
+  const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
+  const [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
+  const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
+    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").trim())
+    .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/^(levá|pravá|strana)/i.test(x)))];
+  return { obec: obec || head, cast: cast || null, streets };
+}
+
+/** Seznam článků o haváriích (Vodárna Zlín, SMV) -> výpadky. */
+export function parseVeoliaArticles(html, cfg, nowLocal) {
+  const h = String(html || "");
+  let blocks = [...h.matchAll(/<a href="([^"]+)"[^>]*class="item">([\s\S]*?)<\/a>/g)].map((m) => ({ href: m[1], body: m[2] }));
+  if (!blocks.length) blocks = h.split(/<div class="col-xs-12 item">/).slice(1).map((b) => ({ href: (/<a href="([^"]+)"/.exec(b) || [])[1] || "", body: b.split(/Důležité odkazy/)[0] }));
+  const out = [];
+  const today = nowLocal.slice(0, 10);
+  for (const { href, body } of blocks) {
+    const title = cellText((/<h[23][^>]*>([\s\S]*?)<\/h[23]>/.exec(body) || [])[1] || "");
+    const day = articleDay(body);
+    if (!title || !day) continue;
+    const text = cellText(body.replace(/<h[23][^>]*>[\s\S]*?<\/h[23]>/, "").replace(/<time[^>]*>[\s\S]*?<\/time>/, "").replace(/<p class="date">[\s\S]*?<\/p>/, "")).replace(/\s+/g, " ").trim();
+    const st = /\bv(?:e)?\s+(?:cca\s+)?(\d{1,2})[:.](\d{2})\s*hod/i.exec(text);
+    const done = /obnoven\S*\s+v\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
+    const until = /(?:do\s+cca|cca\s+do)\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
+    const multi = /obnovení\s+dodávky\s+vody\s+(?:\d{1,2}\s*[-–]\s*)?(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/i.exec(text);
+    const start = `${day}T${st ? `${pad2(st[1])}:${st[2]}` : "00:00"}`;
+    const endEst = done ? `${day}T${pad2(done[1])}:${done[2]}` : until ? `${day}T${pad2(until[1])}:${until[2]}` : multi ? `${multi[3]}-${pad2(multi[2])}-${pad2(multi[1])}T23:59` : `${day}T23:59`;
+    if (endEst <= nowLocal) continue;
+    // bez výslovného konce a starší než 3 dny = už neplatí (archiv se na stránce drží týdny)
+    if (!done && !until && !multi && Date.parse(day) < Date.parse(today) - 3 * 86400000) continue;
+    const { obec, cast, streets } = veoliaPlace(title);
+    if (!obec) continue;
+    out.push(
+      smallWater({
+        uid: `${cfg.src}:${hashKey(href || `${day}|${title}`)}`,
+        provider: cfg.provider,
+        src: cfg.src,
+        kind: /výluk|plánovan/i.test(title + text.slice(0, 80)) ? "planovana" : "porucha",
+        place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), [obec, cast].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+        obec,
+        castObce: cast,
+        streets,
+        start,
+        endEst,
+        relief: /náhradní zásobování (?:zajišťujeme|zajištěno)/i.test(text) ? { nahradniZasobovani: true } : null,
+        description: `${title}. ${text}`.slice(0, 400),
+        company: cfg.company,
+        sourceUrl: href ? new URL(decode(href), cfg.url).toString() : cfg.url,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+        geoNear: cfg.near,
+      }),
+    );
+  }
+  return out;
+}
+export const VEOLIA_WEB = {
+  vzh: { provider: "veolia-vz", src: "vzh", company: "Vodárna Zlín", url: "https://www.vodarnazlin.cz/aktuality/havarie-vody/", near: [49.22, 17.67] },
+  smvh: { provider: "veolia-movo", src: "smvh", company: "Středomoravská vodárenská", url: "https://www.smv.cz/aktuality/havarie-vody/", near: [49.59, 17.25] },
+};
+const veoliaWebLoader = (key) => async (ctx = {}) => {
+  const cfg = VEOLIA_WEB[key];
+  return locateByQuery(parseVeoliaArticles(await fetchText(cfg.url, { timeoutMs: 15000 }), cfg, pragueLocalNow()), ctx.prev?.[key], 4, ctx.geo);
+};
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -2668,6 +2818,10 @@ export const SOURCES = [
   { key: "energiekolin", name: "Energie AG Kolín (voda)", nameEn: "Energie AG Kolín (water)", utility: "voda", providers: ["energiekolin"], every: 30, offset: 8, load: ramjetLoader("energiekolin"), url: "https://www.energiekolin.cz/" },
   { key: "vschr", name: "Vodárenská společnost Chrudim", nameEn: "Chrudim water company", utility: "voda", providers: ["vschrudim"], every: 30, offset: 14, load: ramjetLoader("vschr"), url: "https://www.vschrudim.cz/" },
   { key: "vhos", name: "VHOS Moravská Třebová", nameEn: "VHOS Moravská Třebová water company", utility: "voda", providers: ["vhos"], every: 30, offset: 10, load: ramjetLoader("vhos"), url: "https://www.vhos.cz/" },
+  // havárie vodáren Veolia mimo PVK – ve WFS nejsou (průzkum 8. 12.); plánované výluky dál z WFS
+  { key: "svash", name: "Středočeské vodárny – havárie", nameEn: "Středočeské vodárny – water main failures", utility: "voda", providers: ["veolia-svas"], every: 10, offset: 0, load: loadSvasHavarie, url: SVAS_HAV_URL },
+  { key: "vzh", name: "Vodárna Zlín – havárie", nameEn: "Vodárna Zlín – water main failures", utility: "voda", providers: ["veolia-vz"], every: 10, offset: 2, load: veoliaWebLoader("vzh"), url: VEOLIA_WEB.vzh.url },
+  { key: "smvh", name: "Středomoravská vodárenská – havárie", nameEn: "Středomoravská vodárenská – water main failures", utility: "voda", providers: ["veolia-movo"], every: 10, offset: 8, load: veoliaWebLoader("smvh"), url: VEOLIA_WEB.smvh.url },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

@@ -572,6 +572,32 @@ test("Rychnov: zpráva o odložení zruší původní odstávku ve stejné obci 
   assert.deepEqual(parseRychnov(orig + other + off, "2026-11-24T00:00").map((o) => o.start.slice(0, 10)), ["2026-11-27"]);
 });
 
+test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlín a SMV články", async () => {
+  const { parseSvasHavarie, svasStreets, parseVeoliaArticles, veoliaPlace, VEOLIA_WEB } = await import("../src/sources.js");
+  const svas = `<h2 class="h2big">Přehled řešených havárií k 08. 12. 2026, 10:30</h2><div class="havarie sortable"><div class="hrow filter-m"><div class="hcol">Obec</div><div class="hcol">Část obce</div><div class="hcol">Adresa</div><div class="hcol hnomob">Vliv</div><div class="hcol hnomob">NZV</div><div class="hcol hnomob">Upřesnění</div></div>
+    <div class="hrow"><div class="hcol hcol-s">Jeneč<span class="hnoweb hyesmob">, </span></div><div class="hcol hcol-s">Jeneč<span class="hnoweb hyesmob">, </span></div><div class="hcol hcol-s">Májová 192</div><div class="hcol"><strong class="hnoweb hyesmob">Přehled výluk zásobování: </strong><a href="/aktuality/aktualni-havarie-vody/?action=detail&hId=10735878&show=impacts" class="fillwindow">Ano</a></div><div class="hcol"><strong class="hnoweb hyesmob">Přehled náhradního zásobování: </strong>-</div><div class="hcol hsm"><strong class="hnoweb hyesmob">Upřesnění: </strong>Předpoklad&nbsp;do&nbsp;14:00</div></div>
+    <div class="hrow"><div class="hcol hcol-s">Řepín<span class="hnoweb hyesmob">, </span></div><div class="hcol hcol-s">Řepín<span class="hnoweb hyesmob">, </span></div><div class="hcol hcol-s"></div><div class="hcol">-</div><div class="hcol">-</div><div class="hcol hsm">Předpoklad do 13:00</div></div></div>`;
+  const rows = parseSvasHavarie(svas);
+  assert.deepEqual(rows.map((r) => [r.hid, r.obec, r.cast, r.adresa, r.until, r.at]), [["10735878", "Jeneč", null, "Májová 192", "14:00", "2026-12-08T10:30"], [rows[1].hid, "Řepín", null, "", "13:00", "2026-12-08T10:30"]]);
+  assert.equal(rows[0].impactsUrl, "https://www.svas.cz/aktuality/aktualni-havarie-vody/?action=detail&hId=10735878&show=impacts");
+  assert.deepEqual(svasStreets(["Jeneč, Jeneč, Příčná", "Jeneč, Jeneč, Májová"]), ["Příčná", "Májová"]);
+  const vz = `<div class="row list-page"><div class="col-xs-12 item"><div class="inside"><time datetime="2026-12-08">8. prosince 2026</time><h3 class="title"><a href="/aktuality/havarie-vody/otrokovice-cast/" title="x">Otrokovice, část ul. Svobodova, Družstevní, Jiráskova</a></h3><div class="text"><p>Přibližně v 9:15 hod. došlo k přerušení dodávky vody z důvodu havárie. Náhradní zásobování z důvodu mrazů nezajišťujeme. Předpokládané obnovení dodávky vody dnes, cca do 14:00 hod.</p></div></div></div>
+    <div class="col-xs-12 item"><div class="inside"><time datetime="2026-12-08">8. prosince 2026</time><h3 class="title"><a href="/aktuality/havarie-vody/louky/">Zlín- Louky ,ul. Záhumení I. - IV. , část ul. Hasičská</a></h3><div class="text"><p>Přibližně v 8:45 hod. došlo k přerušení dodávky vody z důvodu havárie. Předpokládané obnovení dodávky vody dnes, cca do 13:00 hod. Dodávka vody obnovena v 10:30 hod.</p></div></div></div>
+    <div class="col-xs-12 item"><div class="inside"><time datetime="2026-12-04">4. prosince 2026</time><h3 class="title"><a href="/aktuality/havarie-vody/nad-pramenem/">Zlín, Nad Pramenem 338</a></h3><div class="text"><p>Přibližně v 18:30 hod. došlo k přerušení dodávky vody z důvodu havárie. Předpokládané obnovení dodávky vody 7-9.12.2026</p></div></div></div>
+    <div class="col-xs-12 item"><div class="inside"><time datetime="2026-11-20">20. listopadu 2026</time><h3 class="title"><a href="/aktuality/havarie-vody/stara/">Zlín, Stará</a></h3><div class="text"><p>Přibližně v 8:00 hod. došlo k přerušení dodávky vody.</p></div></div></div></div> Důležité odkazy`;
+  const z = parseVeoliaArticles(vz, VEOLIA_WEB.vzh, "2026-12-08T11:00");
+  assert.deepEqual(z.map((o) => [o.provider, o.kind, o.obec, o.castObce, o.streets, o.start, o.endEst]), [
+    ["veolia-vz", "porucha", "Otrokovice", null, ["Svobodova", "Družstevní", "Jiráskova"], "2026-12-08T09:15", "2026-12-08T14:00"],
+    ["veolia-vz", "porucha", "Zlín", null, ["Nad Pramenem"], "2026-12-04T18:30", "2026-12-09T23:59"],
+  ]);
+  assert.equal(z[0].sourceUrl, "https://www.vodarnazlin.cz/aktuality/havarie-vody/otrokovice-cast/");
+  assert.equal(z[0].relief, null);
+  const smv = `<div class="article-list"><a href="/aktuality/havarie-vody/ol-zelivskeho/" title="x" class="item"><h2>(OL) obec: Olomouc, ul. Želivského</h2><p class="date">8. prosinec 2026</p><p>V cca 12:45 hod. došlo k přerušení dodávky vody z důvodu havárie.<br />Náhradní zásobování zajišťujeme.<br />Předpoklad obnovení dodávky dnes, do cca 17:00 hod.<br /></p></a></div>`;
+  const [o] = parseVeoliaArticles(smv, VEOLIA_WEB.smvh, "2026-12-08T13:00");
+  assert.deepEqual([o.provider, o.obec, o.streets, o.start, o.endEst, o.relief?.nahradniZasobovani], ["veolia-movo", "Olomouc", ["Želivského"], "2026-12-08T12:45", "2026-12-08T17:00", true]);
+  assert.deepEqual(veoliaPlace("Otrokovice - Kvítkovice ul. K.H. Máchy , levá strana ul. od čp. 66 po čp. 34"), { obec: "Otrokovice", cast: "Kvítkovice", streets: ["K.H. Máchy"] });
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
@@ -636,7 +662,6 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.ok(scv1.empty.test(scv1.pick("<h1>Havárie vody</h1><h2>Havárie vody</h2><p>V tuto chvíli nejsou hlášeny žádné havárie.</p>")));
   const thmu = PROBES.find((p) => p.key === "thmu");
   assert.equal(thmu.pick("<table><tr><th>Číslo</th><th>Ulice</th></tr><tr><td>Resslova 11</td><td>Přepojení VS</td><td>09.12.2026 / 6:00</td><td>09.12.2026 / 16:00</td></tr></table>"), "Resslova 11 Přepojení VS 09.12.2026 / 6:00 09.12.2026 / 16:00");
-  assert.match(PROBES.find((p) => p.key === "svash").pick("<p>Žádná tabulka</p>"), /^nečekaný tvar stránky/);
   const gasnet = PROBES.find((p) => p.key === "gasnet");
   assert.equal(gasnet.pick("<nav>menu menu</nav><div id=\"main\"><h2>Odstávka plynu Brno</h2></div>"), "<div id=\"main\"><h2>Odstávka plynu Brno</h2></div>");
   assert.match(gasnet.pick("<nav>menu</nav>"), /^bez id=main, konec stránky: <nav>menu/);
