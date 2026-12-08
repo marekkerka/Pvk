@@ -2285,7 +2285,8 @@ export async function loadSvasHavarie(ctx = {}) {
         castObce: h.cast,
         streets,
         start,
-        endEst: h.until ? `${day}T${h.until}` : null,
+        // „Předpoklad do 10:00“ u havárie, kterou poprvé vidíme v 10:45 – odhad už neplatí, konec neznámý
+        endEst: h.until && `${day}T${h.until}` > start ? `${day}T${h.until}` : null,
         description: [h.adresa ? `Havárie: ${h.adresa}` : null, h.until ? `předpoklad do ${h.until}` : null].filter(Boolean).join(", ") || null,
         company: "Středočeské vodárny",
         sourceUrl: SVAS_HAV_URL,
