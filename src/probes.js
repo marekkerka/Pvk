@@ -15,7 +15,10 @@ export const PROBES = [
   // GasNet (plyn, ~80 % ČR): ze sandboxu 403 (Cloudflare), z Workeru 7. 12. úvodní stránka prošla (robots povoluje vše) – teď vzorek
   // stránky Odstávky z menu, podle něj parser. Prvních 60 kB HTML je jen menu (vzorek 7. 12. 18:03) – bereme HTML od obsahu (`id="main"`);
   // text obsahu je jen „Volba kraje“ (8. 12.), seznam se načítá skriptem – v HTML hledáme adresu dat (data-* atributy)
-  { key: "gasnet", name: "GasNet (plyn) – odstávky", url: "https://www.gasnet.cz/distribucni-soustava/odstavky", empty: /$^/, pick: (x) => { const h = String(x || ""); const i = h.search(/id=["']main["']/); return (i >= 0 ? "" : "bez id=main, konec stránky: ") + cleanSample(i >= 0 ? h.slice(h.lastIndexOf("<", i)) : h.slice(-80000), 30000); } },
+  { key: "gasnet", name: "GasNet (plyn) – odstávky", url: "https://www.gasnet.cz/distribucni-soustava/odstavky", empty: /$^/, pick: (x) => { const h = String(x || ""); const i = h.search(/id=["']main["']/); const main = i >= 0 ? h.slice(h.lastIndexOf("<", i)) : h.slice(-80000);
+    // hodnoty kraje pro `region` jsou v SVG mapě (cleanSample SVG maže) – uložíme jejich atributy zvlášť (8. 12.: komponenta s prázdným regionem = „chyba systému“)
+    const svg = [...new Set([...main.matchAll(/<svg[\s\S]*?<\/svg>/g)].flatMap((m) => m[0].match(/\b(?:data-[\w-]+|id|name|title)="[^"]{1,80}"/g) || []))].join(" ");
+    return (i >= 0 ? "" : "bez id=main, konec stránky: ") + cleanSample(main, 30000) + (svg ? `\nSVG: ${svg.slice(0, 6000)}` : ""); } },
   // stránka Odstávky načítá seznam skriptem (AjaxLoadMore): GET `data-ajax` s hodnotou pole `region` a `page` z `data-ajax-data-page`
   // (vzorek 8. 12. 06:03). Prázdný region = zatím jen zjišťujeme, co komponenta vrací (výběr krajů/obcí?)
   { key: "gasnetf", name: "GasNet (plyn) – komponenta odstávek", url: "https://www.gasnet.cz/componentsajax/OutagesFilter?region=&page=%7B7EB93B08-9578-4247-AE8E-E85F1D29FA4E%7D", empty: /$^/, headers: true },
