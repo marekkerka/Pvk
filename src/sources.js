@@ -2974,6 +2974,57 @@ export async function loadCezLds(ctx = {}) {
   return locateByQuery(parseCezLds(await fetchText(CEZLDS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.cezlds, 3, ctx.geo);
 }
 
+// ---------- teplo: SATEZA (Šumperk, Jeseník; průzkum 8. 12.) ----------
+// WP REST; „Oznámení o přerušení dodávky tepelné energie – K12 ČSA ve dne 10.11.2026!“, text „… tepelného zdroje K12 ČSA,
+// Šumperk dojde dne 10.11.2026 v době od 07:00 do 13:00 hod. k přerušení dodávky TV a ÚT“. Týká se domů na okruhu kotelny
+// (adresy nejsou) – místo = ulice kotelny. „Odvzdušnění topného systému“ není výpadek.
+export const SATEZA_URL = "https://www.sateza.cz/wp-json/wp/v2/posts?per_page=10&_fields=id,date,link,title,content";
+const SATEZA_STREETS = { ČSA: "Československé armády" };
+export function parseSateza(posts, nowLocal) {
+  const out = [];
+  for (const p of Array.isArray(posts) ? posts : []) {
+    const title = decode(p.title?.rendered || "").trim();
+    if (!/přerušení dodávky|odstávk/i.test(title)) continue;
+    const text = cellText(p.content?.rendered || "").replace(/\s+/g, " ").replace(/\s*Za vzniklou[\s\S]*$/, "").trim();
+    const tm = timesFromText(text.replace(/v době\s+/g, ""));
+    if (!tm || tm.end <= nowLocal) continue;
+    const src = /(?:zdroj\S*|kotelny?)\s+(K\d+)\s+([^,]+?),\s*(\p{Lu}[\p{L}]+)/u.exec(text) || /\b(K\d+)\s+(\p{Lu}[\p{L}]*(?:\s+\p{Lu}[\p{L}]+)?)/u.exec(title);
+    const street = src ? SATEZA_STREETS[src[2].trim()] || src[2].trim() : null;
+    const obec = (src && src[3]) || (/Jeseník/.test(text) ? "Jeseník" : "Šumperk");
+    const tv = /\bTV\b|teplé vody/.test(text);
+    const ut = /\bÚT\b|vytápění/.test(text);
+    out.push({
+      uid: `sateza:${p.id}`,
+      provider: "sateza",
+      src: "sateza",
+      utility: "teplo",
+      subUtility: ut ? "teplo" : tv ? "tepla-voda" : "teplo",
+      kind: /havári|poruch/i.test(text) ? "porucha" : "planovana",
+      status: tm.start <= nowLocal ? "probiha" : "planovana",
+      place: [street ? `okruh kotelny ${src[1]} (${street})` : null, obec].filter(Boolean).join(" · "),
+      obec,
+      castObce: null,
+      mestskaCast: null,
+      streets: street ? [street] : [],
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start: tm.start,
+      endEst: tm.end,
+      relief: null,
+      description: text.slice(0, 400),
+      company: "SATEZA",
+      sourceUrl: p.link || "https://www.sateza.cz/aktuality/",
+      geoQuery: street ? `${street}, ${obec}` : obec,
+    });
+  }
+  return out;
+}
+export async function loadSateza(ctx = {}) {
+  return locateByQuery(parseSateza(await fetchJson(SATEZA_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.sateza, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3434,6 +3485,7 @@ export const SOURCES = [
   { key: "vakjes", name: "Vodovody a kanalizace Jesenicka", nameEn: "Jeseník water company", utility: "voda", providers: ["vakjes"], every: 30, offset: 28, load: loadVakjes, url: VAKJES_URL },
   { key: "aqua", name: "Aquaconsult (obce u Prahy)", nameEn: "Aquaconsult (villages near Prague)", utility: "voda", providers: ["aquaconsult"], every: 30, offset: 12, load: loadAquaconsult, url: "https://aquaconsult.cz/aktuality/" },
   { key: "cezlds", name: "ČEZ ESCO – lokální distribuční soustavy", nameEn: "ČEZ ESCO – local distribution systems", utility: "elektrina", providers: ["cezlds"], every: 60, offset: 32, load: loadCezLds, url: CEZLDS_URL },
+  { key: "sateza", name: "SATEZA (teplo Šumperk, Jeseník)", nameEn: "SATEZA (heating, Šumperk and Jeseník)", utility: "teplo", providers: ["sateza"], every: 60, offset: 46, load: loadSateza, url: "https://www.sateza.cz/aktuality/" },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

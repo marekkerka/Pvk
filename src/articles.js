@@ -55,6 +55,7 @@ const PROVIDER = {
   aquaconsult: { cs: "Aquaconsult", en: "Aquaconsult (water)", short: "Aquaconsult" },
   desky: { cs: "úřední deska obce", en: "municipal notice board", short: "úřední deska" },
   cezlds: { cs: "ČEZ ESCO (lokální distribuční soustava)", en: "ČEZ ESCO (local distribution system)", short: "ČEZ ESCO" },
+  sateza: { cs: "SATEZA", en: "SATEZA (heating)", short: "SATEZA" },
   thmu: { cs: "Tepelné hospodářství města Ústí nad Labem", en: "Ústí nad Labem district heating", short: "THMÚ" },
   jkot: { cs: "Jihlavské kotelny (teplo)", en: "Jihlavské kotelny (heating, Jihlava)", short: "Jihlavské kotelny" },
   ppd: { cs: "Pražská plynárenská Distribuce", en: "Pražská plynárenská Distribuce (gas, Prague)", short: "PPD" },

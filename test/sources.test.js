@@ -714,6 +714,13 @@ test("ČEZ ESCO LDS: řádky odstávek areálů, obec ze seznamu, zrušené", as
   assert.ok(!l.some((o) => o.endEst <= "2026-11-01T00:00"));
 });
 
+test("SATEZA: přerušení dodávky tepla na okruhu kotelny, odvzdušnění vynechá", async () => {
+  const { parseSateza } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const l = parseSateza(JSON.parse(readFileSync(new URL("./fixtures/sateza.json", import.meta.url), "utf8")), "2026-09-01T00:00");
+  assert.deepEqual(l.map((o) => [o.uid, o.obec, o.streets, o.start, o.endEst, o.subUtility]), [["sateza:525", "Šumperk", ["Československé armády"], "2026-11-10T07:00", "2026-11-10T13:00", "teplo"]]);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
