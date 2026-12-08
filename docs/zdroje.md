@@ -260,6 +260,14 @@ Bez zdroje dál zůstává voda v Táboře (Vodárenská společnost Táborsko �
 Jihočeský vodárenský svaz), Pelhřimově (Pelhřimovská vodárenská – web nenalezen; PEVAK Pelhřimov, družstvo má jen
 kontakty), Uherském Brodě (TSUB jen technické služby) a Brandýse n. L. (provozovatel 1. Vodohospodářská společnost – web nenalezen) – tam zbývají úřední desky obcí. Trutnov viz výše (VaK Trutnov).
 
+**Kontrola pokrytí (8. 12.): 59 ze 100 největších měst nemá za 30 dní v datech žádný výpadek vody.** Část jsou díry výše
+(Olomouc a Prostějov – SMV, Otrokovice – Vodárna Zlín, Kutná Hora, Trutnov, Jeseník, Svitavy a Moravská Třebová – VHOS).
+**ČEVAK** (jižní Čechy ~600 tis.: Č. Budějovice, Písek, Strakonice, J. Hradec, Prachatice) vrátil od zapojení 3. 12. **nulu**:
+mapa ramjet nese 1 673 bodů, ale typy 6/7/8 (uzavírky) žádné – typy 20–22 jsou pítka a mlžítka, ne výpadky (parser je
+správně ignoruje). Havárie ČEVAK zveřejňuje jen jako zpětné tiskové novinky („Porucha přívodního vodovodního řadu na sídlišti
+Vltava … bez dodávek byli odběratelé v ulicích Labská, části Krčínova a Otavská“) – pro živá data nízký užitek, nanejvýš jako
+ukončené výpadky do historie (AI čtení). Energie AG Kolín: 4 body typu 6, všechny z listopadu (správně přeskočeny).
+
 **Nepoužitelné (zatím):**
 
 | Kandidát | Proč |
