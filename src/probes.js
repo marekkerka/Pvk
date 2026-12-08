@@ -59,6 +59,8 @@ export const PROBES = [
   { key: "tprerov", name: "Teplo Přerov – RSS poruch a odstávek", url: "https://www.teploprerov.cz/poruchy-a-odstavky?action=atom", empty: /$^/, accept: "application/rss+xml" },
   { key: "thmu", name: "TH města Ústí n. L. – plánované odstávky", url: "https://www.thmu.cz/planovane-odstavky", empty: /^\s*$/, pick: (x) => [...String(x || "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((r) => probeText(r[1])).filter((r) => /\d{2}\.\d{2}\.\d{4}/.test(r)).join("\n") },
   { key: "vhskh", name: "VHS Vrchlice-Maleč – RSS", url: "https://vhskh.cz/feed/", empty: /$^/, accept: "application/rss+xml" },
+  { key: "vzh", name: "Vodárna Zlín – havárie (web)", url: "https://www.vodarnazlin.cz/aktuality/havarie-vody/", empty: /$^/, pick: (x) => (/<div class="row list-page">[\s\S]*?Důležité odkazy/.exec(String(x || "")) || [`nečekaný tvar stránky: ${probeText(x).slice(0, 1500)}`])[0] },
+  { key: "vaktu", name: "VaK Trutnov – hlášené poruchy", url: "https://vaktu.cz/hlasene-poruchy/", empty: /$^/, pick: (x) => { const t = probeText(x); const i = t.indexOf("aktuálně hlášené poruchy"); return i >= 0 ? t.slice(i, i + 4000) : `nečekaný tvar stránky: ${t.slice(0, 1500)}`; } },
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
 

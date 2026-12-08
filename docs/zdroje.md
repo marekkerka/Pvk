@@ -233,7 +233,7 @@ Weby skupiny mají dva tvary stránky havárií:
 VODA Sokolov (`vodasokolov.cz`) odsud neprošla TLS – neověřeno. RAVOS, VOS Rokycany: jen plánované odstávky.
 
 Dostupnost z Workeru (Cloudflare) a vzorky pro parsery hlídají od 8. 12. sondy `svash`, `smv`, `tprerov`, `thmu`, `vhskh`
-(a `teplozlin`, `ctz`, `scv1`) – PPD i TERMO Děčín ukázaly, že „odsud funguje“ nestačí.
+(a `teplozlin`, `ctz`, `scv1`, `vzh`, `vaktu`) – PPD i TERMO Děčín ukázaly, že „odsud funguje“ nestačí.
 
 **Použitelné (plán zapojení v `docs/plan.md`):**
 
@@ -258,7 +258,7 @@ Dostupnost z Workeru (Cloudflare) a vzorky pro parsery hlídají od 8. 12. sondy
 VHS Benešov má „Oznámení“ s RSS (`vhsbenesov.cz/cs/oznameni.feed?type=rss`), ale texty jsou obecné (celoměstská měřicí kampaň „některé úseky budou krátkodobě odstaveny“) – jen jako AI čtení s nízkou přesností (M, nízký užitek). Říčany provozuje 1.SčV (sonda `scv1`, plánované výluky z WFS).
 Bez zdroje dál zůstává voda v Táboře (Vodárenská společnost Táborsko – web s odstávkami nenalezen; dodávku pro Tábor zajišťuje
 Jihočeský vodárenský svaz), Pelhřimově (Pelhřimovská vodárenská – web nenalezen; PEVAK Pelhřimov, družstvo má jen
-kontakty), Uherském Brodě (TSUB jen technické služby) a Brandýse – tam zbývají úřední desky obcí. Trutnov viz výše (VaK Trutnov).
+kontakty), Uherském Brodě (TSUB jen technické služby) a Brandýse n. L. (provozovatel 1. Vodohospodářská společnost – web nenalezen) – tam zbývají úřední desky obcí. Trutnov viz výše (VaK Trutnov).
 
 **Nepoužitelné (zatím):**
 
@@ -279,6 +279,7 @@ kontakty), Uherském Brodě (TSUB jen technické služby) a Brandýse – tam zb
 | CZT Valašské Meziříčí, Teplo Blansko, REGIO UB (Uherský Brod), Energo Český Krumlov, MARTECH Teplo, Energie AG Teplo Bohemia (Rakovník, Rokycany), Městská tepelná zařízení Benešov, Teplárna Varnsdorf, Českolipská teplárenská | web bez seznamu odstávek (jen „hlášení poruch“/kontakty) nebo nenalezen |
 | Elektřina – distributoři podle ERÚ (`tez-sk-12`) | domácnosti mají jen ČEZ Distribuce (~9 060 katastrů), EG.D (~4 020) a PREdistribuce (138) – všechny už řešíme; třetí největší licence je Správa železnic (trakce), další jsou lokální distribuční soustavy v areálech (ČEZ ESL, L.D.Energy, UCED…), veřejné odstávky nevydávají (kromě ČEZ ESCO – sonda `cezlds`) |
 | Úřední desky – nové v NKOD od 2. 12. | dotaz SPARQL (OFN úřední desky) dává 564 sad, nových obecních jen 4: Praha 13, Nové Město na Moravě, Horní Dubenky – **přidány do `src/desky-list.js` (292)**; Kolín (`portal.mukolin.cz/wab/eud/ODEexportData.action`) vrací HTML místo JSON – vynecháno. Jihočeský vodárenský svaz (velkoodběr pro Tábor, ČB) nezveřejňuje odstávky |
+| Menší teplárny z ERÚ (30–60 stanic): Teplo HB (Havlíčkův Brod), Ostrovská teplárenská, TH Kadaň, Energetické centrum Jindřichův Hradec, Služby Boskovice, Správa nemovitostí města Jičína; weby Znojemské tepelné a TH Lovosice nenalezeny | Teplo HB – poslední odstávka v WP 2022; Ostrov – „Termíny plánovaných odstávek“ s textem z roku 2016; ostatní bez seznamu odstávek |
 | Opatherm (teplo Opava) | doména `opatherm.cz` neexistuje (NXDOMAIN), web nenalezen |
 | ČEZ Energo (Svitavy, Horní Slavkov, Vrchlabí…), Havířovská teplárenská | jen tiskové aktuality / roční letní odstávka jako článek |
 | VaK Mladá Boleslav – ramjet | `vakmb.cz/qf/cs/ramjet/moje-obec/seznam` existuje, ale bez `Map.data` – dál parser karet (`mb`) |
