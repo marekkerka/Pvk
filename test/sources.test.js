@@ -651,6 +651,16 @@ test("Středočeská voda: nové položky ze sitemapy (lastmod, datum v adrese) 
   assert.equal(parseScvodaDetail(readFileSync(new URL("./fixtures/scvoda-detail.html", import.meta.url), "utf8"), "u", "2026-12-01T00:00"), null);
 });
 
+test("MěVaK Dvůr Králové: odkazy ze seznamu a detail (místní část / ulice)", async () => {
+  const { mevakdkLinks, parseMevakdk } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const links = mevakdkLinks(readFileSync(new URL("./fixtures/mevakdk-list.html", import.meta.url), "utf8"), "/hlasene-poruchy");
+  assert.equal(links[0], "/hlasene-poruchy/havarie-vodovodniho-radu-zirec-3");
+  const o = parseMevakdk(readFileSync(new URL("./fixtures/mevakdk-detail.html", import.meta.url), "utf8"), links[0], "2026-11-23T09:00");
+  assert.deepEqual([o.kind, o.obec, o.castObce, o.start, o.endEst], ["porucha", "Dvůr Králové nad Labem", "Žireč", "2026-11-23T10:30", "2026-11-23T12:30"]);
+  assert.equal(parseMevakdk(readFileSync(new URL("./fixtures/mevakdk-detail.html", import.meta.url), "utf8"), links[0], "2026-11-24T00:00"), null);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [

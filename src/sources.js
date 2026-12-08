@@ -2625,6 +2625,67 @@ export async function loadScvoda(ctx = {}) {
   return locateByQuery(out, ctx.prev?.scvoda, 3, ctx.geo);
 }
 
+// ---------- voda: Městské vodovody a kanalizace Dvůr Králové n. L. (průzkum 8. 12.) ----------
+// Systém eBRÁNA: seznamy „Hlášené poruchy“ a „Aktuální informace“ (odkazy /hlasene-poruchy/<slug>, /aktualni-informace/<slug>),
+// detail „Havárie vodovodního řadu Žireč – dnes dne 23.11.2026 došlo k havárii … Odstávka … od 10:30 do cca 12:30 hodin“.
+export const MEVAKDK_BASE = "https://mevakdknl.cz";
+export const MEVAKDK_LISTS = ["/hlasene-poruchy", "/aktualni-informace"];
+export function mevakdkLinks(html, list) {
+  return [...new Set([...String(html || "").matchAll(new RegExp(`<a\\s+href="(${list}/[a-z0-9-]+)"\\s+title="([^"]+)"`, "g"))].filter((m) => /havári|odstávk|přeruš|porucha/i.test(decode(m[2]))).map((m) => m[1]))].slice(0, 6);
+}
+export function parseMevakdk(html, path, nowLocal) {
+  const h = String(html || "");
+  const title = cellText((/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(h) || [])[1] || "").trim();
+  const t = cellText(h.replace(/<(script|style|nav|header|footer)[\s\S]*?<\/\1>/g, " ")).replace(/\s+/g, " ");
+  const i = t.indexOf("Vážení");
+  const text = (i >= 0 ? t.slice(i) : "").replace(/\s*(?:Děkujeme|Tweet)[\s\S]*$/, "").trim();
+  const tm = timesFromText(text.replace(/cca\s+/g, ""));
+  if (!title || !tm || tm.end <= nowLocal) return null;
+  // „… řadu ul. Rokycanova, Poděbradova“ = ulice; „… řadu Žireč“ / „Verdek - …“ = místní část
+  const ul = /\bul\.\s*(.+)$/i.exec(title) || /\bv\s+ulic(?:i|ích)\s+(.+?)(?:\.|$)/i.exec(text);
+  const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 40) : [];
+  const part = !ul ? ((/řadu\s+(\p{Lu}[\p{L}]+)/u.exec(title) || /^(\p{Lu}[\p{L}]+)\s+-\s+/u.exec(title) || [])[1] || null) : null;
+  const obec = "Dvůr Králové nad Labem";
+  return smallWater({
+    uid: `mevakdk:${path.split("/").pop()}`,
+    provider: "mevakdk",
+    src: "mevakdk",
+    kind: /havári|poruch/i.test(title) ? "porucha" : "planovana",
+    place: [streets.join(", "), [obec, part].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+    obec,
+    castObce: part,
+    streets,
+    start: tm.start,
+    endEst: tm.end,
+    relief: /cistern/i.test(text) ? { nahradniZasobovani: true } : null,
+    description: text.slice(0, 400),
+    company: "Městské vodovody a kanalizace Dvůr Králové nad Labem",
+    sourceUrl: MEVAKDK_BASE + path,
+    geoQuery: streets[0] ? `${streets[0]}, ${obec}` : part ? `${part}, ${obec}` : obec,
+    geoNear: [50.43, 15.81],
+  });
+}
+export async function loadMevakdk(ctx = {}) {
+  const nowLocal = pragueLocalNow();
+  const prev = new Map((ctx.prev?.mevakdk || []).map((o) => [o.sourceUrl, o]));
+  const out = [];
+  let fetched = 0;
+  for (const list of MEVAKDK_LISTS) {
+    for (const path of mevakdkLinks(await fetchText(MEVAKDK_BASE + list, { timeoutMs: 15000 }), list)) {
+      const known = prev.get(MEVAKDK_BASE + path);
+      if (known) {
+        if ((known.endEst || "") > nowLocal) out.push(known);
+        continue;
+      }
+      if (fetched >= 3) continue;
+      fetched++;
+      const o = parseMevakdk(await fetchText(MEVAKDK_BASE + path, { timeoutMs: 15000 }), path, nowLocal);
+      if (o) out.push(o);
+    }
+  }
+  return locateByQuery(out, ctx.prev?.mevakdk, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3079,6 +3140,7 @@ export const SOURCES = [
   { key: "vhskh", name: "VHS Vrchlice-Maleč (Kutnohorsko)", nameEn: "Vrchlice-Maleč water company (Kutná Hora)", utility: "voda", providers: ["vhskh"], every: 20, offset: 16, load: loadVhskh, url: "https://vhskh.cz/" },
   { key: "vstab", name: "Vodárenská společnost Táborsko (oznámení ČEVAK)", nameEn: "Tábor water notices (ČEVAK)", utility: "voda", providers: ["cevak"], every: 30, offset: 18, load: loadVstab, url: VSTAB_URL },
   { key: "scvoda", name: "Středočeská voda (Brandýs, Lysá)", nameEn: "Středočeská voda (Brandýs, Lysá)", utility: "voda", providers: ["scvoda"], every: 30, offset: 24, load: loadScvoda, url: "https://www.stredoceskavoda.cz/" },
+  { key: "mevakdk", name: "MěVaK Dvůr Králové nad Labem", nameEn: "Dvůr Králové water company", utility: "voda", providers: ["mevakdk"], every: 30, offset: 0, load: loadMevakdk, url: MEVAKDK_BASE },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
