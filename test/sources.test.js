@@ -606,6 +606,12 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.ok(!tcb.empty.test(tcb.pick('<a href="/omezeni-dodavek/?fid=144584513">Odstávka teplovodu</a>')));
   assert.ok(PROBES.find((p) => p.key === "svak").empty.test("Aktuálně není hlášena žádná odstávka"));
   // TERMO Děčín: jen výpis článků mezi filtrem rubrik a patičkou
+  const tz = PROBES.find((p) => p.key === "teplozlin");
+  assert.ok(tz.empty.test(tz.pick("<table><tr><td>Všichni odběratelé teplé vody od naší společnosti</td><td>doba odstávky studené vody</td></tr></table>")));
+  assert.ok(!tz.empty.test(tz.pick("<tr><td>Jižní Svahy, Okružní 4700</td><td>17. 8. 2026 7:00</td><td>17. 8. 2026 15:00</td><td>teplá voda</td><td>oprava</td></tr>")));
+  const ctz = PROBES.find((p) => p.key === "ctz");
+  assert.ok(ctz.empty.test(ctz.pick("<h3>BEZ ODSTÁVKY A HAVÁRIÍ</h3><p>Žádné odstávky ani havárie nejsou hlášeny.</p>")));
+  assert.ok(!ctz.empty.test(ctz.pick("<h3>ODSTÁVKA TEPLA</h3><p>2. 12. 2026 7:30–14:30 Mařatice</p>")));
   const gasnet = PROBES.find((p) => p.key === "gasnet");
   assert.equal(gasnet.pick("<nav>menu menu</nav><div id=\"main\"><h2>Odstávka plynu Brno</h2></div>"), "<div id=\"main\"><h2>Odstávka plynu Brno</h2></div>");
   assert.match(gasnet.pick("<nav>menu</nav>"), /^bez id=main, konec stránky: <nav>menu/);

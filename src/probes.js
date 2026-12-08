@@ -43,6 +43,11 @@ export const PROBES = [
   // TERMO Děčín (teplo): z Workeru 7. 12. jen výzva Anubis (proof-of-work proti botům) – neobcházíme (ADR 0002), sonda zrušena
   // PPD (plyn, Praha): zdroj `loadPpd` je hotový, ale z Workeru požadavky visí (7. 12.) – až sonda uloží vzorek, zapnout zdroj
   { key: "ppd", name: "Pražská plynárenská Distribuce – dostupnost z Workeru", url: "https://www.ppdistribuce.cz/cs/zakaznik/planovane-odstavky", empty: /$^/, pick: (x) => (/<div class="odstavka-item">/.test(String(x || "")) ? "dostupné – karty odstávek na stránce" : `nečekaný tvar stránky: ${String(x || "").slice(0, 500)}`) },
+  // Průzkum 8. 12. (docs/zdroje.md): CTZ Uherské Hradiště (teplo, ENETIQA – Liberec a Děčín jsou za Anubis, tenhle web 8. 12. ne)
+  // má na úvodní stránce rámeček „BEZ ODSTÁVKY A HAVÁRIÍ … Žádné odstávky ani havárie nejsou hlášeny“
+  { key: "ctz", name: "CTZ Uherské Hradiště (teplo)", url: "https://ctz.enetiqa.cz/", empty: /Žádné odstávky ani havárie nejsou hlášeny/i, pick: (x) => { const t = probeText(x); const i = t.search(/BEZ ODSTÁVKY|ODSTÁVK|HAVÁRI/); return i >= 0 ? t.slice(i, i + 3000) : `nečekaný tvar stránky (${t.length} znaků): ${t.slice(0, 1500)}`; } },
+  // Teplo Zlín: tabulka Adresa · Od · Do · Odstávka · Důvod; tři trvalé obecné řádky („Všichni odběratelé…“, bez data) vynecháme
+  { key: "teplozlin", name: "Teplo Zlín – odstávky", url: "https://www.teplozlin.cz/odstavky", empty: /^\s*$/, pick: (x) => [...String(x || "").matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) => probeText(r[1])).filter((r) => /\d{1,2}\.\s*\d{1,2}\./.test(r) && !/^Všichni odběratelé|^Aktuální informace/.test(r)).join("\n") },
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
 

@@ -214,6 +214,33 @@ Voda je téměř celá pokrytá (MOVO, SčVK a Vodárna Plzeň přes WFS, ramjet
 | – | Mobilní operátoři, CETIN | celá ČR | veřejný seznam výpadků ani plánovaných prací neexistuje (jen mapy pokrytí ČTÚ) | ❌ |
 | – | HTS Havířov, VHS Benešov, VS Táborsko | – | jen novinky bez odstávek / jen telefon pohotovosti | ❌ nízký užitek |
 
+### Průzkum 8. 12. 2026 – zdroje, které ještě nemáme
+
+Hledáno hodinu (vodárny mimo velké skupiny, městské teplárny, plyn). Ověřeno vlastním požadavkem s naším User-Agentem a robots.txt.
+
+**Použitelné (plán zapojení v `docs/plan.md`):**
+
+| Kandidát | Území | Co je k dispozici | Jak zapojit | Náročnost |
+|---|---|---|---|---|
+| **Vodárna Zlín – web** (`vodarnazlin.cz/aktuality/havarie-vody/`, `/aktuality/planovane-vyluky/`) | Zlínsko, Otrokovicko, Valašskokloboucko ~190 tis. | Seznam `div.item`: `<time datetime="2026-12-08">`, `h3.title` = místo („Zlín - Kostelec, ul. Jetelová, Pomněnková…“), text „Přibližně v 7:45 hod. došlo k přerušení … Předpokládané obnovení dodávky vody dnes, cca do 15:00 hod.“; výluky „… dne 14. 12. 2026 přerušena dodávka … od 8:00 do 17:00“. robots zakazuje jen `/cms/`. **8. 12. tu byly 3 havárie (Zlín-Louky, Zlín-Kostelec, Otrokovice-Kvítkovice), které ve WFS Veolie (`veolia-vz`) chyběly** – WFS nese hlavně plánované výluky | parser `parseVodarnaZlin` (obec před „-“/„,“, ulice po „ul.“, začátek z data + „v H:MM hod.“, konec „cca do H:MM“ / „dne D. M.“); provider `veolia-vz` s vlastním `src`, aby se plánované výluky nesčítaly s WFS (porovnat obec + den, případně brát z webu jen havárie); 20 min | S |
+| **Teplo Zlín** (`teplozlin.cz/odstavky`) | Zlín ~75 tis. (dálkové teplo) | HTML tabulka `Adresa · Od · Do · Odstávka (teplá voda / vytápění) · Důvod`; trvale tam jsou 3 obecné řádky bez data („Všichni odběratelé…“) – přeskočit; 8. 12. žádná konkrétní odstávka, v létě položky typu „Jižní Svahy 17. 8.“. robots zakazuje jen `/admin`, `/log` | parser tabulky (řádky s datem v „Od“), adresa → RÚIAN, `utility: teplo`, `subUtility` podle sloupce Odstávka; 30 min; do první položky sonda `teplozlin` (od 8. 12.) | S |
+| **Aquaconsult** (`aquaconsult.cz/wp-json/wp/v2/posts`) | obce západně a severně od Prahy (Dobřichovice, Černošice, Líšnice, Mořina, Trněný Újezd, Kostomlaty n. L., Hronětice…) ~20 tis. | WordPress REST, titulky „Oznámení o přerušení dodávky pitné vody v Líšnici 16.11. 2026“, ~2 měsíčně; mezi nimi inzeráty („Technik VaK“) – filtrovat titulkem. robots povoluje | jako VaK Břeclav (`bv`): titulek → obec a den, text → čas; jen příspěvky s „přerušení dodávky“; 30 min | S–M |
+| **CTZ Uherské Hradiště** (`ctz.enetiqa.cz`, teplo, ENETIQA) | Uherské Hradiště ~25 tis. | na úvodní stránce rámeček stavu „BEZ ODSTÁVKY A HAVÁRIÍ … Žádné odstávky ani havárie nejsou hlášeny“ (8. 12.); starší oznámení jako WP příspěvky („Přerušujeme topnou sezónu“, „UPOZORNĚNÍ NA ODSTÁVKU TEPLÉ VODY“). Na rozdíl od Liberce a Děčína (Anubis) web 8. 12. odsud prošel bez výzvy; robots povoluje | sonda `ctz` (od 8. 12.) – ověří dostupnost z Workeru a uloží první skutečné hlášení, podle něj parser rámečku | S |
+| C-Energy Tábor (`c-energy.cz/teplo`) | Tábor, Sezimovo Ústí, Planá n. L. ~50 tis. | blok „Odstávky“: „Plánovaná odstávka dodávek tepla a teplé vody 19. 7. (od 20.00 hod.) - 22. 7. 2026 (do 14. 00 hod.) … v lokalitách - Tábor, Sezimovo Ústí a Planá nad Lužnicí“ – jen celoplošná roční odstávka, havárie ne. robots povoluje | malý parser bloku (výpadek po obcích), 6 h; nízký užitek – až po ostatních | S |
+| TSDB (`tsdb.cz/odstavky-vodovody-a-kanalizace/`) | obce jižně od Prahy (Vestec, Zvole, Vrané n. Vlt., Jesenice…) | ručně psaný text oddělený „___“: „Obec Vrané nad Vltavou 1.6. 2026 8:00-14:00 – Odstávka vodovodního řadu Lokalita: … ulice: …“; mezi tím výzvy k šetření a čištění kanalizace | parser bloků + AI čtení (jako `hb`), jen bloky s „Odstávka/přerušení“ a datem | M |
+
+**Nepoužitelné (zatím):**
+
+| Kandidát | Proč |
+|---|---|
+| Jablonecká energetická (`jeas.cz`, teplo Jablonec) | WP REST funguje, ale rubrika „Odstávky“ má 3 příspěvky, poslední 2022, „Poruchy“ 0 – odstávky nezveřejňuje |
+| CENTROTHERM Mladá Boleslav (`centrothermmb.cz`) | web „stránka v rekonstrukci“ – znovu zkusit v roce 2027 |
+| SUAS Teplárenská (Sokolovsko, Karlovarsko) | web bez odstávek (jen dokumenty a kontakt) |
+| ChVaK Domažlice | jen formulář „Hlášení poruchy“ |
+| VODOVODY Litomyšl | jen novinky (provozní doba, valná hromada), odstávky ne |
+| Energie AG Kolín (`vodos.cz`) | totéž co `energiekolin` (ramjet) – už máme |
+| Opatherm (teplo Opava), VHS Vrchlice-Maleč (voda Kutná Hora, Čáslav), teplo Kroměříž/UH/Prostějov | web nenalezen nebo nedostupný; příště hledat přes rejstřík licencí ERÚ (teplo) a MZe (vodovody) |
+
 ## 4. Pravidla
 
 - Jen veřejně dostupná data, žádné obcházení WAF ani captchy; identifikovat se User-Agentem
