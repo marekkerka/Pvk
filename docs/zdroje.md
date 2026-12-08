@@ -288,6 +288,13 @@ VHOS (zapojeno 8. 12.); Vysočina VAS, VaK Havlíčkův Brod, Pelhřimovská vod
 BVK, VAS, Vyškov, Hodonín, Břeclav; Olomoucký SMV (havárie jen web), ŠPVS, VaK Přerov, VaK Jesenicka (nově); Zlínský Vodárna
 Zlín (havárie jen web), SVK Uherské Hradiště (i Uherský Brod), Kroměříž, Vsetín; Moravskoslezský OVAK, SmVaK, VaK Bruntál.
 
+**Teplo podle soustav ERÚ (8. 12.):** máme Veolia Energie (Praha, Ostrava, Olomouc, Karviná, Nový Jičín, Krnov…), Teplárny
+Brno, ČEZ Teplárenská (Chomutov, Trmice, Trutnov…), Plzeňská teplárenská, EOP (Pardubice, HK), THHK, Energetika Třinec,
+DISTEP, Jihlavské kotelny, Pražská teplárenská; nově použitelné Teplo Přerov, TH Ústí n. L., Teplo Zlín, CTZ Uherské Hradiště,
+TTS Třebíč, Energo Příbram, TEPLO Kopřivnice, C-Energy Tábor; v sondách Teplárna ČB, Strakonice, Písek, SETEP (Most);
+bez veřejných odstávek BYTES Tábor, TEREA Cheb, ZTV Vsetín, ENERGIE Holding, innogy Energo, Teplo Blansko, SATT, Centrotherm
+MB, Jablonecká energetická; nepoužitelné Liberec a Děčín (Anubis), TEPO Kladno (admin-ajax), VYTEZA Vyškov (robots).
+
 **Kontrola pokrytí (8. 12.): 59 ze 100 největších měst nemá za 30 dní v datech žádný výpadek vody.** Část jsou díry výše
 (Olomouc a Prostějov – SMV, Otrokovice – Vodárna Zlín, Kutná Hora, Trutnov, Jeseník, Svitavy a Moravská Třebová – VHOS).
 **ČEVAK** (jižní Čechy ~600 tis.: Č. Budějovice, Písek, Strakonice, J. Hradec, Prachatice) vrátil od zapojení 3. 12. **nulu**:
