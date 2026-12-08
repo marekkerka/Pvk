@@ -274,7 +274,7 @@ VHS Benešov má „Oznámení“ s RSS (`vhsbenesov.cz/cs/oznameni.feed?type=rs
 Bez zdroje dál zůstává voda v Táboře (Vodárenská společnost Táborsko – web s odstávkami nenalezen; dodávku pro Tábor zajišťuje
 Jihočeský vodárenský svaz), Pelhřimově (Pelhřimovská vodárenská – web nenalezen; PEVAK Pelhřimov, družstvo má jen
 kontakty), Uherském Brodě (TSUB jen technické služby) Brandýse n. L. (provozovatel 1. Vodohospodářská společnost – web nenalezen), Dvoře Králové n. L. (VaK Dvůr Králové)
-a Jičíně (Turnovsko a Semilsko provozuje SčVK – máme z WFS) – weby s odstávkami nenalezeny (tipnuté domény neexistují) – tam zbývají úřední desky obcí. Trutnov viz výše (VaK Trutnov).
+a Jičíně (Vodohospodářská a obchodní společnost, `vosjicin.cz` vrací už na první požadavek 429 – neobcházet) (Turnovsko a Semilsko provozuje SčVK – máme z WFS) – weby s odstávkami nenalezeny (tipnuté domény neexistují) – tam zbývají úřední desky obcí. Trutnov viz výše (VaK Trutnov).
 
 **Kontrola pokrytí (8. 12.): 59 ze 100 největších měst nemá za 30 dní v datech žádný výpadek vody.** Část jsou díry výše
 (Olomouc a Prostějov – SMV, Otrokovice – Vodárna Zlín, Kutná Hora, Trutnov, Jeseník, Svitavy a Moravská Třebová – VHOS).
