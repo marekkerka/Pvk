@@ -302,7 +302,8 @@ odpovídají webům (věta „nic tu není“ tam stále je). **Doporučení:** 
 | Jablonecká energetická (`jeas.cz`, teplo Jablonec) | WP REST funguje, ale rubrika „Odstávky“ má 3 příspěvky, poslední 2022, „Poruchy“ 0 – odstávky nezveřejňuje |
 | CENTROTHERM Mladá Boleslav (`centrothermmb.cz`) | web „stránka v rekonstrukci“ – znovu zkusit v roce 2027 |
 | SUAS Teplárenská (Sokolovsko, Karlovarsko) | web bez odstávek (jen dokumenty a kontakt) |
-| ChVaK Domažlice | jen formulář „Hlášení poruchy“ |
+| ChVaK Domažlice | jen formulář „Hlášení poruchy“ (znovu ověřeno 8. 12. – aktuality jen o vodoměrech a provozu) |
+| VODAK Humpolec (`vodakhu.cz`; `vodak.cz` je cizí soukromý web) | WordPress bez příspěvků, odstávky nezveřejňuje – jen telefon pro hlášení poruch |
 | VODOVODY Litomyšl | jen novinky (provozní doba, valná hromada), odstávky ne |
 | Energie AG Kolín (`vodos.cz`) | totéž co `energiekolin` (ramjet) – už máme |
 | VaK Boskovice | provozuje VAS (divize Boskovice) – už máme |
