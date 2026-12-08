@@ -37,7 +37,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
-- [ ] VaK Jesenicka – novinky + detail (průzkum 8. 12.)
 - [ ] ČEZ ESCO – odstávky LDS (vzorek v `probe:cezlds`): řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“, i rezidence a RD – parser S, obec z názvu areálu
 - [ ] SATEZA (teplo Šumperk, Jeseník): WP REST, titulky „Oznámení o přerušení dodávky tepelné energie – K12 ČSA ve dne …“ – S–M (průzkum 8. 12.)
 - [ ] Desky: druh „voda“ v `noticeKind` („přerušení dodávky vody“ v titulku: obec, den, čas) – hlavně kvůli ČEVAK, který oznámení dává na desky obcí (8. 12. Sušice) a ne na mapu
@@ -76,6 +75,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [x] 7. 12. Zdroj s chybou (timeout, 429) se zkouší znovu až po svém intervalu (min. 10 min), ne každé 2 min – PPD prodlužovalo cron o 15 s, CHEVAK vracel 429; CHEVAK po 30 min
+- [x] 8. 12. VaK Jesenicka (`vakjes`)
 - [x] 8. 12. VaK Trutnov (`vaktu`)
 - [x] 8. 12. Pelhřimovská vodárenská (`pelhr`)
 - [x] 8. 12. MěVaK Dvůr Králové (`mevakdk`)

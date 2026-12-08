@@ -2801,6 +2801,71 @@ export async function loadVaktu(ctx = {}) {
   return locateByQuery(parseVaktu(await fetchText(VAKTU_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.vaktu, 3, ctx.geo);
 }
 
+// ---------- voda: VaK Jesenicka (průzkum 8. 12.) ----------
+// Novinky s titulkem „OZNÁMENÍ O PŘERUŠENÍ DODÁVKY PITNÉ VODY 7. 12. 2026 JESENÍK LÁZNĚ“ (datum a místo i v adrese),
+// detail „… bude 7.12. 2026 od 13 do 18 hodin … přerušena dodávka pitné vody. Jedná se o část ulice Kalvodova, V Aleji a Priessnitzova.“
+export const VAKJES_URL = "https://vakjes.cz/novinky/";
+export function vakjesLinks(html, nowLocal) {
+  const today = nowLocal.slice(0, 10);
+  return [...new Set([...String(html || "").matchAll(/href="(https:\/\/vakjes\.cz\/novinky\/\d+-[a-z0-9-]*(?:preruseni|odstavk|havari)[a-z0-9-]*-(\d{1,2})-(\d{1,2})-(\d{4})[a-z0-9-]*\.html)"/g)]
+    .filter((m) => `${m[4]}-${pad2(m[3])}-${pad2(m[2])}` >= today)
+    .map((m) => m[1]))];
+}
+const titleCase = (s) => s.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+export function parseVakjes(html, url, nowLocal) {
+  const h = String(html || "");
+  const title = cellText((/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(h) || [])[1] || "").trim();
+  const d = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+(.+)$/.exec(title);
+  if (!d) return null;
+  const day = `${d[3]}-${pad2(d[2])}-${pad2(d[1])}`;
+  const [obec, ...part] = titleCase(d[4].trim()).split(/\s+[-–]\s+|\s+/);
+  const t = cellText(h.replace(/<(script|style|nav|header|footer)[\s\S]*?<\/\1>/g, " ")).replace(/\s+/g, " ");
+  const i = t.indexOf("Vážení odběratelé");
+  const text = (i >= 0 ? t.slice(i) : "").replace(/\s*Omlouváme se[\s\S]*$/, "").trim();
+  const tm = timesFromText(text);
+  const start = tm && tm.day === day ? tm.start : `${day}T00:00`;
+  const endEst = tm && tm.day === day ? tm.end : `${day}T23:59`;
+  if (endEst <= nowLocal) return null;
+  const ul = /\bulic(?:e|i|ích)\s+(.+?)\./i.exec(text);
+  const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 40) : [];
+  const cast = part.join(" ") || null;
+  return smallWater({
+    uid: `vakjes:${hashKey(url)}`,
+    provider: "vakjes",
+    src: "vakjes",
+    kind: /havári|poruch|opravou/i.test(text) ? "porucha" : "planovana",
+    place: [streets.join(", "), [obec, cast].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+    obec,
+    castObce: cast,
+    streets,
+    start,
+    endEst,
+    description: text.slice(0, 400),
+    company: "Vodovody a kanalizace Jesenicka",
+    sourceUrl: url,
+    geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+    geoNear: [50.23, 17.2],
+  });
+}
+export async function loadVakjes(ctx = {}) {
+  const nowLocal = pragueLocalNow();
+  const prev = new Map((ctx.prev?.vakjes || []).map((o) => [o.sourceUrl, o]));
+  const out = [];
+  let fetched = 0;
+  for (const url of vakjesLinks(await fetchText(VAKJES_URL, { timeoutMs: 15000 }), nowLocal)) {
+    const known = prev.get(url);
+    if (known) {
+      if ((known.endEst || "") > nowLocal) out.push(known);
+      continue;
+    }
+    if (fetched >= 3) continue;
+    fetched++;
+    const o = parseVakjes(await fetchText(url, { timeoutMs: 15000 }), url, nowLocal);
+    if (o) out.push(o);
+  }
+  return locateByQuery(out, ctx.prev?.vakjes, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3258,6 +3323,7 @@ export const SOURCES = [
   { key: "mevakdk", name: "MěVaK Dvůr Králové nad Labem", nameEn: "Dvůr Králové water company", utility: "voda", providers: ["mevakdk"], every: 30, offset: 0, load: loadMevakdk, url: MEVAKDK_BASE },
   { key: "pelhr", name: "Pelhřimovská vodárenská", nameEn: "Pelhřimov water company", utility: "voda", providers: ["pelhr"], every: 30, offset: 12, load: loadPelhr, url: PELHR_BASE },
   { key: "vaktu", name: "Vodovody a kanalizace Trutnov", nameEn: "Trutnov water company", utility: "voda", providers: ["vaktu"], every: 20, offset: 14, load: loadVaktu, url: VAKTU_URL },
+  { key: "vakjes", name: "Vodovody a kanalizace Jesenicka", nameEn: "Jeseník water company", utility: "voda", providers: ["vakjes"], every: 30, offset: 20, load: loadVakjes, url: VAKJES_URL },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

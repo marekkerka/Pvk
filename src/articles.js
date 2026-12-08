@@ -51,6 +51,7 @@ const PROVIDER = {
   mevakdk: { cs: "Městské vodovody a kanalizace Dvůr Králové nad Labem", en: "Dvůr Králové water company", short: "MěVaK Dvůr Králové" },
   pelhr: { cs: "Pelhřimovská vodárenská", en: "Pelhřimov water company", short: "Pelhřimovská vodárenská" },
   vaktu: { cs: "Vodovody a kanalizace Trutnov", en: "Trutnov water company", short: "VaK Trutnov" },
+  vakjes: { cs: "Vodovody a kanalizace Jesenicka", en: "Jeseník water company", short: "VaK Jesenicka" },
   thmu: { cs: "Tepelné hospodářství města Ústí nad Labem", en: "Ústí nad Labem district heating", short: "THMÚ" },
   jkot: { cs: "Jihlavské kotelny (teplo)", en: "Jihlavské kotelny (heating, Jihlava)", short: "Jihlavské kotelny" },
   ppd: { cs: "Pražská plynárenská Distribuce", en: "Pražská plynárenská Distribuce (gas, Prague)", short: "PPD" },

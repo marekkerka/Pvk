@@ -680,6 +680,16 @@ test("VaK Trutnov: karty hlášených poruch (obec, ulice, čas / „ukončení 
   assert.doesNotMatch(JSON.stringify(l), /737 237|499 848/);
 });
 
+test("VaK Jesenicka: odkazy na oznámení podle data v adrese, detail s ulicemi", async () => {
+  const { vakjesLinks, parseVakjes } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const f = (n) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), "utf8");
+  assert.deepEqual(vakjesLinks(f("vakjes-list.html"), "2026-12-07T08:00"), ["https://vakjes.cz/novinky/240-oznameni-o-preruseni-dodavky-pitne-vody-7-12-2026-jesenik-lazne.html"]);
+  assert.deepEqual(vakjesLinks(f("vakjes-list.html"), "2026-12-08T08:00"), []);
+  const o = parseVakjes(f("vakjes-detail.html"), "u", "2026-12-07T08:00");
+  assert.deepEqual([o.obec, o.castObce, o.streets, o.start, o.endEst], ["Jeseník", "Lázně", ["Kalvodova", "V Aleji", "Priessnitzova"], "2026-12-07T13:00", "2026-12-07T18:00"]);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
