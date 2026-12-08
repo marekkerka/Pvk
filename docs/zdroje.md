@@ -253,6 +253,8 @@ VODA Sokolov (`vodasokolov.cz`) odsud neprošla TLS – neověřeno. RAVOS, VOS 
 | ChVaK Domažlice | jen formulář „Hlášení poruchy“ |
 | VODOVODY Litomyšl | jen novinky (provozní doba, valná hromada), odstávky ne |
 | Energie AG Kolín (`vodos.cz`) | totéž co `energiekolin` (ramjet) – už máme |
+| CTZ Uherské Hradiště – starší WP příspěvky | jen „Přerušujeme topnou sezónu“ a pár oznámení za roky 2020–2023; použitelný je rámeček stavu (sonda `ctz`) |
+| NKOD (`data.gov.cz/sparql`, názvy s „odstáv/výluk/výpad/havári/přerušení“) | „Plánované odstávky“ města Bohumín (XML `mesto-bohumin.cz/export/planovane_odstavky.xml.php`) přesměrovává na 404 – mrtvá sada; „Plánované výluky“ ROPID = doprava PID, ne služby; „Havárie ve vodovodní síti“ = BVK (máme). Pro hledání tepláren poslouží sada ERÚ „Technologická energetická zařízení – rozvod tepelné energie“ (seznam držitelů licencí s IČO) |
 | Opatherm (teplo Opava), VHS Vrchlice-Maleč (voda Kutná Hora, Čáslav), teplo Kroměříž/UH/Prostějov | web nenalezen nebo nedostupný; příště hledat přes rejstřík licencí ERÚ (teplo) a MZe (vodovody) |
 
 ## 4. Pravidla
