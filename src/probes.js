@@ -40,8 +40,6 @@ export const PROBES = [
   { key: "tpi", name: "Teplárna Písek", url: "https://www.tpi.cz/odstavky.php", empty: /neprobíhá žádná odstávka/i },
   // Teplárna Otrokovice: WordPress REST, odstávky ~2× ročně; text má kontakty zaměstnanců – jen titulky a data
   { key: "tot", name: "Teplárna Otrokovice", url: "https://www.tot.cz/wp-json/wp/v2/posts?per_page=10&_fields=date,title,link", accept: "application/json", empty: /$^/, pick: (x) => { try { return JSON.parse(x).filter((p) => /odstáv|přeruš|omezen/i.test(p.title?.rendered || "")).map((p) => `${p.date} | ${p.title.rendered} | ${p.link}`).join("\n"); } catch { return `nečekaná odpověď: ${String(x).slice(0, 500)}`; } } },
-  // ČEZ ESCO – lokální distribuční soustavy (areály, rezidence): řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“
-  { key: "cezlds", name: "ČEZ ESCO – odstávky LDS", url: "https://www.cez.cz/cezes/cs/nase-sluzby/lokalni-distribucni-soustavy/odstavky-lds", empty: /$^/, pick: (x) => [...new Set(String(x || "").replace(/<[^>]+>/g, "\n").match(/LDS_\d+[^\n]*?\d{2}\.\d{2}\.\d{4}[^\n]*/g) || [])].join("\n") || "bez řádků LDS" },
   // Z průzkumu 7. 12. (docs/zdroje.md): PPD, VS Chrudim, CHEVAK, VaK Nymburk a Jihlavské kotelny jsou zapojené jako zdroje
   // TERMO Děčín (teplo): z Workeru 7. 12. jen výzva Anubis (proof-of-work proti botům) – neobcházíme (ADR 0002), sonda zrušena
   // PPD (plyn, Praha): zdroj `loadPpd` je hotový, ale z Workeru požadavky visí (7. 12.) – až sonda uloží vzorek, zapnout zdroj

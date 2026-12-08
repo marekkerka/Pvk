@@ -703,6 +703,17 @@ test("Aquaconsult: WP REST, obce ze seznamu (6. pád v titulku), víc obcí = v�
   assert.equal(parseAquaconsult(posts, "2026-12-01T00:00").length, 0);
 });
 
+test("ČEZ ESCO LDS: řádky odstávek areálů, obec ze seznamu, zrušené", async () => {
+  const { parseCezLds } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const l = parseCezLds(readFileSync(new URL("./fixtures/cezlds.html", import.meta.url), "utf8"), "2026-11-01T00:00");
+  const by = Object.fromEntries(l.map((o) => [o.uid, o]));
+  assert.deepEqual([by["cezlds:100:2026-11-04"].status, by["cezlds:100:2026-11-04"].obec], ["zrusena", "Rumburk"]);
+  assert.deepEqual([by["cezlds:011:2026-12-14"].place, by["cezlds:011:2026-12-14"].obec, by["cezlds:011:2026-12-14"].start, by["cezlds:011:2026-12-14"].endEst], ["OC Dragoun Cheb", "Cheb", "2026-12-14T09:00", "2026-12-14T16:00"]);
+  assert.equal(by["cezlds:089:2026-11-19"].utility, "elektrina");
+  assert.ok(!l.some((o) => o.endEst <= "2026-11-01T00:00"));
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
@@ -797,9 +808,6 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.equal(hist.length, 1);
   assert.match(JSON.parse(hist[0].v).sample, /Jana Palacha/);
   // zdroje do zásoby: „empty“ nikdy, výběr jen podstatné části
-  const lds = PROBES.find((p) => p.key === "cezlds");
-  assert.equal(lds.pick("<li>LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30</li><li>LDS_042 CTP Hrbovice - 07.09.2026 od 07:00 do 18:00</li>"), "LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30\nLDS_042 CTP Hrbovice - 07.09.2026 od 07:00 do 18:00");
-  assert.ok(!lds.empty.test(lds.pick("")));
   const tot = PROBES.find((p) => p.key === "tot");
   assert.equal(tot.pick('[{"date":"2026-10-19T12:13:53","title":{"rendered":"Odstávka dodávky tepla"},"link":"https://www.tot.cz/a/"},{"date":"2026-10-06","title":{"rendered":"Topná sezona začíná"},"link":"x"}]'), "2026-10-19T12:13:53 | Odstávka dodávky tepla | https://www.tot.cz/a/");
 });

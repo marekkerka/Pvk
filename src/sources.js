@@ -7,6 +7,8 @@ import { fetchJson, fetchText, fetchCp1250 } from "./http.js";
 import { pragueNow } from "./wfs.js";
 import { loadCezTowns, CEZ_PLANNED_WEB } from "./cez.js";
 import { parseImpacts } from "./pvk.js";
+import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
+import { CEZ_TOWNS } from "./cez-towns.js";
 
 /** Krátký stabilní hash (FNV-1a) pro složené klíče. */
 export function hashKey(s) {
@@ -2914,6 +2916,64 @@ export async function loadAquaconsult(ctx = {}) {
   return locateByQuery(parseAquaconsult(await fetchJson(AQUA_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.aqua, 3, ctx.geo);
 }
 
+// ---------- elektřina: ČEZ ESCO – odstávky lokálních distribučních soustav (průzkum 8. 12.) ----------
+// Řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“ (+ „ - Zrušeno“). Areály obchodní a průmyslové, ale i rezidence
+// a rodinné domy; obec = konec názvu areálu podle seznamu obcí (jinak se místo hledá podle názvu areálu).
+export const CEZLDS_URL = "https://www.cez.cz/cezes/cs/nase-sluzby/lokalni-distribucni-soustavy/odstavky-lds";
+let ldsTowns = null;
+const ldsTown = (name) => {
+  if (!ldsTowns) ldsTowns = new Set([...CEZ_TOWNS, ...CEZ_TOWNS_ALL].map(([, n]) => n));
+  const w = name.replace(/Frýdek Místek/i, "Frýdek-Místek").replace(/Havlíčkův brod/i, "Havlíčkův Brod").split(/\s+/);
+  for (let k = Math.min(3, w.length); k >= 1; k--) {
+    const t = w.slice(-k).join(" ");
+    if (ldsTowns.has(t)) return t;
+  }
+  return null;
+};
+export function parseCezLds(html, nowLocal) {
+  const out = [];
+  const seen = new Set();
+  for (const m of String(html || "").replace(/<[^>]+>/g, "\n").matchAll(/LDS_(\d+)\s+(.+?)\s+-\s+(\d{2})\.(\d{2})\.(\d{4})\s+od\s+(\d{1,2}):(\d{2})\s+do\s+(\d{1,2}):(\d{2})([^\n]*)/g)) {
+    const [, no, rawName, d, mo, y, h1, m1, h2, m2, rest] = m;
+    const name = decode(rawName).trim();
+    const day = `${y}-${mo}-${d}`;
+    const start = `${day}T${pad2(h1)}:${m1}`;
+    const endEst = `${day}T${pad2(h2)}:${m2}`;
+    const uid = `cezlds:${no}:${day}`;
+    if (endEst <= nowLocal || seen.has(uid)) continue;
+    seen.add(uid);
+    const obec = ldsTown(name);
+    out.push({
+      uid,
+      provider: "cezlds",
+      src: "cezlds",
+      utility: "elektrina",
+      kind: "planovana",
+      status: /zrušen/i.test(rest) ? "zrusena" : start <= nowLocal ? "probiha" : "planovana",
+      place: !obec || name.includes(obec) ? name : `${name} · ${obec}`,
+      obec: obec || null,
+      castObce: null,
+      mestskaCast: null,
+      streets: [],
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start,
+      endEst,
+      relief: null,
+      description: `Odstávka lokální distribuční soustavy ${name} (areál napájený přes ČEZ ESCO)`,
+      company: "ČEZ ESCO",
+      sourceUrl: CEZLDS_URL,
+      geoQuery: obec ? (name === obec ? obec : `${name.replace(/^(RP|OC|CTP|PZ|BD\+OC|RD|LDS|Rezidence)\s+/i, "")}`) : name.replace(/^(RP|OC|CTP|PZ|BD\+OC|RD|LDS|Rezidence)\s+/i, ""),
+    });
+  }
+  return out;
+}
+export async function loadCezLds(ctx = {}) {
+  return locateByQuery(parseCezLds(await fetchText(CEZLDS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.cezlds, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3373,6 +3433,7 @@ export const SOURCES = [
   { key: "vaktu", name: "Vodovody a kanalizace Trutnov", nameEn: "Trutnov water company", utility: "voda", providers: ["vaktu"], every: 20, offset: 14, load: loadVaktu, url: VAKTU_URL },
   { key: "vakjes", name: "Vodovody a kanalizace Jesenicka", nameEn: "Jeseník water company", utility: "voda", providers: ["vakjes"], every: 30, offset: 28, load: loadVakjes, url: VAKJES_URL },
   { key: "aqua", name: "Aquaconsult (obce u Prahy)", nameEn: "Aquaconsult (villages near Prague)", utility: "voda", providers: ["aquaconsult"], every: 30, offset: 12, load: loadAquaconsult, url: "https://aquaconsult.cz/aktuality/" },
+  { key: "cezlds", name: "ČEZ ESCO – lokální distribuční soustavy", nameEn: "ČEZ ESCO – local distribution systems", utility: "elektrina", providers: ["cezlds"], every: 60, offset: 32, load: loadCezLds, url: CEZLDS_URL },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
