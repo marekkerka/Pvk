@@ -220,7 +220,7 @@ Hledáno hodinu (vodárny mimo velké skupiny, městské teplárny podle licenc�
 Ověřeno vlastním požadavkem s naším User-Agentem a robots.txt.
 
 **Shrnutí:** největší díra jsou **havárie vodáren Veolia mimo PVK** (SVAS, SMV/Olomoucko, Vodárna Zlín) – ve WFS nejsou, weby
-je mají a jsou z Workeru dostupné (sondy `svash`, `scv1` 8. 12. prošly). Nové použitelné zdroje: voda – SVAS (parser PVK),
+je mají a jsou z Workeru dostupné (sondy `svash` 08:43, `smv` 08:53 a `scv1` 08:33 dne 8. 12. prošly). Nové použitelné zdroje: voda – SVAS (parser PVK),
 SMV + Vodárna Zlín (parser článků), VHOS (ramjet, jen konfigurace), VHS Vrchlice-Maleč (RSS), VaK Trutnov, VaK Jesenicka,
 Aquaconsult, TSDB; teplo – Teplo Přerov (RSS s adresami), TH města Ústí n. L. (tabulka), Teplo Zlín, CTZ Uherské Hradiště,
 TTS Třebíč, Energo Příbram, TEPLO Kopřivnice, C-Energy Tábor. Plyn a elektřina nic nového (kromě GasNet, viz sondy).
