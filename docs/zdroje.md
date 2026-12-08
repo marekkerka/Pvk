@@ -322,7 +322,7 @@ odpovídají webům (věta „nic tu není“ tam stále je). **Doporučení:** 
 | VaK Mladá Boleslav – ramjet | `vakmb.cz/qf/cs/ramjet/moje-obec/seznam` existuje, ale bez `Map.data` – dál parser karet (`mb`) |
 | BYTES Tábor (`bytes.cz`, 289 stanic) | web má „Tepelné hospodářství – aktuality“, ale žádná oznámení o odstávkách (8. 12. ověřeno) |
 | TEREA Cheb (124 stanic), Zásobování teplem Vsetín (302 stanic) | ani hledáním web s odstávkami nenalezen (ZTV jen telefon havarijní služby) |
-| ENERGIE Holding (Louny, Litoměřice), innogy Energo (Náchod, Beroun, Tišnov) | web s odstávkami nenalezen (domény netipnuty) – držitelé licencí z ERÚ, viz níže; `energo.innogy.cz` existuje, ale odstávky nezveřejňuje |
+| ENERGIE Holding (Louny, Litoměřice, Mimoň), innogy Energo (Náchod, Beroun, Tišnov) | web s odstávkami nenalezen ani hledáním (ENERGIE Holding jen tiskové zprávy o cenách) – držitelé licencí z ERÚ, viz níže; `energo.innogy.cz` existuje, ale odstávky nezveřejňuje |
 | Teplárna Zlín (Sev.en) | výrobce, k odběratelům dodává Teplo Zlín (sonda `teplozlin`); vlastní web s odstávkami nemá (`7.cz`) |
 | Teplo Opava, Kroměříž, Prostějov, Karlovy Vary, Jablonec, Teplice | v licencích ERÚ (`tez-sk-32`) nemají samostatnou soustavu s ≥ 15 předávacími stanicemi; Veolia Energie (licence 320100548) má Ostravu, Prahu, Olomouc, Nový Jičín, Krnov… – tyto města ne. Zřejmě malé kotelny nebo stanice nevykazované; bez veřejných odstávek |
 
