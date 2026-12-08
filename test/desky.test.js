@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseEgdNotice, parseCezNotice, parseNotice, noticeKind, boardNotices, deskyDue, refreshDesky, loadDeskyOutages } from "../src/desky.js";
+import { parseEgdNotice, parseCezNotice, parseNotice, noticeKind, boardNotices, deskyDue, refreshDesky, loadDeskyOutages, parseWaterTitle, townFromLocative } from "../src/desky.js";
 import { DESKY } from "../src/desky-list.js";
 import { hitsOutage } from "../src/notify.js";
 
@@ -383,4 +383,21 @@ Alešova: č. p. 222, 611,
 654, 776Chelčického: č. p. 609
 UPOZORNĚNÍ`)[0];
   assert.deepEqual(n.addresses.map((a) => `${a.s} ${a.cp}`), ["Alešova 222", "Alešova 611", "Alešova 654", "Alešova 776", "Chelčického 609"]);
+});
+
+test("Desky: voda z titulku (8. 12. Sušice – ČEVAK na mapě nic), 6. pád obce", async () => {
+  const t = "Oznámení – o přerušení dodávky vody, v Sušici, místní část Červené Dvorce a Volšovy, dne 8.12.2026, od 9:00 hod. do 12:00 hod.";
+  assert.equal(noticeKind(t), "voda");
+  assert.equal(noticeKind("Oprava povrchu komunikace po odstranění havárie vodovodu."), null);
+  assert.equal(noticeKind("Přerušení dodávky tepla a teplé vody"), null);
+  assert.deepEqual(parseWaterTitle(t), { start: "2026-12-08T09:00", end: "2026-12-08T12:00", obec: "Sušice", part: "Červené Dvorce a Volšovy" });
+  assert.deepEqual(["Sušici", "Plané", "Klatovech", "Pardubicích", "Kolíně"].map(townFromLocative), ["Sušice", "Planá", "Klatovy", "Pardubice", "Kolín"]);
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS desky (hash TEXT PRIMARY KEY, board TEXT, url TEXT, title TEXT, vyveseno TEXT, kind TEXT, data TEXT, note TEXT, at TEXT)").run();
+  const data = JSON.stringify([{ id: "abc", distributor: "voda", start: "2099-12-08T09:00", end: "2099-12-08T12:00", towns: ["Sušice"], part: "Červené Dvorce a Volšovy", area: t, addresses: [] }]);
+  await db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind("abc", "b", "https://x/doc.pdf", t, "2099-11-30", "voda", data, null, "2099-11-30T10:00:00.000Z").run();
+  const [o] = (await loadDeskyOutages(db, { now: new Date("2099-12-08T07:00:00Z") })).filter((x) => x.utility === "voda");
+  assert.deepEqual([o.uid, o.provider, o.obec, o.castObce, o.start, o.endEst], ["deskyvoda:abc:susice", "desky", "Sušice", "Červené Dvorce a Volšovy", "2099-12-08T09:00", "2099-12-08T12:00"]);
 });

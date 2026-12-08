@@ -53,6 +53,7 @@ const PROVIDER = {
   vaktu: { cs: "Vodovody a kanalizace Trutnov", en: "Trutnov water company", short: "VaK Trutnov" },
   vakjes: { cs: "Vodovody a kanalizace Jesenicka", en: "Jeseník water company", short: "VaK Jesenicka" },
   aquaconsult: { cs: "Aquaconsult", en: "Aquaconsult (water)", short: "Aquaconsult" },
+  desky: { cs: "úřední deska obce", en: "municipal notice board", short: "úřední deska" },
   thmu: { cs: "Tepelné hospodářství města Ústí nad Labem", en: "Ústí nad Labem district heating", short: "THMÚ" },
   jkot: { cs: "Jihlavské kotelny (teplo)", en: "Jihlavské kotelny (heating, Jihlava)", short: "Jihlavské kotelny" },
   ppd: { cs: "Pražská plynárenská Distribuce", en: "Pražská plynárenská Distribuce (gas, Prague)", short: "PPD" },

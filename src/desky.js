@@ -6,7 +6,7 @@
 // Text z PDF převádí Workers AI (`env.AI.toMarkdown`), parsery jsou obyčejné regulární výrazy.
 
 import { fetchText } from "./http.js";
-import { hashKey } from "./sources.js";
+import { hashKey, timesFromText } from "./sources.js";
 import { nums } from "./cez.js";
 import { DESKY } from "./desky-list.js";
 import { pragueNow } from "./wfs.js";
@@ -32,6 +32,8 @@ export function noticeKind(title) {
   if (/ořez|dřevin|kácen|břemen|stavb|územní|kolaud|výběrové|dražb/i.test(t)) return null;
   // plyn: zatím jen sběr vzorků (formát oznámení GasNet a dalších neznáme) – plán „Plyn – úřední desky“
   if (/plyn|GasNet|Gas Distribution/i.test(t) && /přeruš|odstáv|omezen/i.test(t)) return "plyn";
+  // voda (8. 12.): ČEVAK aj. vyvěšují zákonná oznámení na desky obcí („přerušení dodávky vody, v Sušici, … dne 8.12.2026, od 9:00 do 12:00“)
+  if (/(?:přeruš|odstáv)\S*\s+(?:\S+\s+)?(?:dodávky\s+)?(?:pitné\s+)?vody/i.test(t) && !/elektř|teplé vody|tepla/i.test(t)) return "voda";
   if (!/elektř|el\.\s*energ|elektrick|EG\.?D|proud/i.test(t)) return null;
   if (!/přeruš|odstáv|vypnut|EG\.?D/i.test(t)) return null;
   return /zrušen/i.test(t) ? "zruseni" : "el";
@@ -57,6 +59,28 @@ export function canonTown(name) {
     for (const [, n] of [...CEZ_TOWNS, ...CEZ_TOWNS_ALL]) townCanon.set(f(n), townCanon.has(f(n)) && townCanon.get(f(n)) !== n ? null : n);
   }
   return townCanon.get(String(name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim()) || null;
+}
+
+
+/** 6. pád názvu obce -> 1. pád ze seznamu obcí („Sušici“ -> „Sušice“, „Táboře“ -> „Tábor“), jinak null. */
+export function townFromLocative(word) {
+  const w = String(word || "").trim();
+  const cands = [w, w.replace(/i$/, "e"), w.replace(/ě$/, ""), w.replace(/e$/, ""), w.replace(/ře$/, "r"), w.replace(/é$/, "á"), w.replace(/ích$/, "e"), w.replace(/ách$/, "a"), w.replace(/i$/, ""), w.replace(/ě$/, "a"), w.replace(/e$/, "a"), w.replace(/ově$/, "ov"), w.replace(/ně$/, "eň"), w.replace(/ech$/, "y"), w.replace(/ích$/, "ice"), w.replace(/ách$/, "y"), w.replace(/ě$/, "o")];
+  if (!townExact) townExact = new Set([...CEZ_TOWNS, ...CEZ_TOWNS_ALL].map(([, n]) => n));
+  // přesně včetně diakritiky – canonTown bez diakritiky by z „Plané“ udělal „Pláně“
+  return cands.find((c) => townExact.has(c)) || null;
+}
+let townExact = null;
+
+/** Oznámení o vodě jen z titulku: „Oznámení – o přerušení dodávky vody, v Sušici, místní část Červené Dvorce a Volšovy, dne 8.12.2026, od 9:00 hod. do 12:00 hod.“ */
+export function parseWaterTitle(title) {
+  const t = String(title || "").replace(/\s+/g, " ");
+  const tm = timesFromText(t.replace(/\s*hod\.?/g, ""));
+  const loc = /\bv[e]?\s+(\p{Lu}[\p{L}]+(?:\s+(?:nad|pod|u)\s+\p{Lu}[\p{L}]+)?)/u.exec(t.replace(/^[^,]*?(?:vody|vod)\s*,?/i, ""));
+  const obec = loc ? townFromLocative(loc[1]) || townFromLocative(loc[1].split(/\s+/)[0]) : null;
+  const part = (/místní\s+část\S*\s+([^,]+?)(?:,|\s+dne\b|$)/i.exec(t) || [])[1] || null;
+  if (!tm || !obec) return null;
+  return { start: tm.start, end: tm.end, obec, part: part ? part.trim() : null };
 }
 
 /** Popis vypnuté oblasti (EG.D „Vypnutá oblast“) – ne „Viz seznam v příloze“. */
@@ -482,6 +506,15 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
     // dřívější sken bez textu („prázdný text“) – s klíčem SubQ zpracovat znovu (jednou: poznámka se změní)
     else if (env.SUBQ_API_KEY && known.data == null && n.kind !== "plyn" && (/^prázdný text/.test(known.note || "") || !String(known.note || "").trim())) fresh.push({ ...n, hash, rescan: true });
   }
+  // voda: vše potřebné je v titulku – bez stahování PDF a mimo rozpočet PDF_PER_RUN
+  for (const n of fresh.filter((x) => x.kind === "voda")) {
+    const w = parseWaterTitle(n.title);
+    const data = w ? JSON.stringify([{ id: n.hash, distributor: "voda", start: w.start, end: w.end, towns: [w.obec], part: w.part, area: n.title.slice(0, 300), addresses: [] }]) : null;
+    await env.DB.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (hash) DO NOTHING")
+      .bind(n.hash, n.board, n.url, n.title, n.vyveseno, "voda", data, w ? null : "voda – obec nebo čas z titulku nerozpoznány", now.toISOString())
+      .run();
+  }
+  fresh.splice(0, fresh.length, ...fresh.filter((x) => x.kind !== "voda"));
   fresh.sort((a, b) => !!a.rescan - !!b.rescan); // nová oznámení mají přednost
   let parsed = 0;
   let failed = 0;
@@ -574,6 +607,34 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
   for (const n of notices.values()) {
     if (cancelled.has(n.id) || n.end <= nowLocal) continue;
     if (n.distributor === "cezd" && knownCezIds.has(n.id)) continue;
+    if (n.distributor === "voda") {
+      const obec = n.towns?.[0];
+      if (!obec) continue;
+      out.push({
+        uid: `deskyvoda:${n.id}:${slug(obec)}`,
+        provider: "desky",
+        src: "desky",
+        utility: "voda",
+        kind: /havári|poruch/i.test(n.area || "") ? "porucha" : "planovana",
+        status: n.start <= nowLocal ? "probiha" : "planovana",
+        place: [obec, n.part].filter(Boolean).join(" – "),
+        obec,
+        castObce: n.part || null,
+        mestskaCast: null,
+        streets: [],
+        addressesCount: 0,
+        addresses: [],
+        lat: null,
+        lon: null,
+        start: n.start,
+        endEst: n.end,
+        relief: null,
+        description: n.area || null,
+        company: "oznámení na úřední desce obce",
+        sourceUrl: n.url.replace(/&amp;/g, "&"),
+      });
+      continue;
+    }
     const byTown = new Map();
     for (const a0 of n.addresses) {
       const a = { ...a0, obec: townName(noPageMark(a0.obec)) || a0.obec }; // uložená data z doby před opravou parseru
