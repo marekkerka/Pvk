@@ -2485,6 +2485,80 @@ export async function loadVhskh(ctx = {}) {
   return locateByQuery(parseVhskh(await fetchText(VHSKH_URL, { timeoutMs: 15000, accept: "application/rss+xml" }), pragueLocalNow()), ctx.prev?.vhskh, 4, ctx.geo);
 }
 
+// ---------- voda: Vodárenská společnost Táborsko (oznámení ČEVAK pro Tábor; průzkum 8. 12.) ----------
+// Mapa ČEVAK (ramjet) uzavírky nenese; zákonná oznámení ČEVAK pro Tábor jsou na vstab.cz. Seznam: titulek
+// „Oznámení o přerušení nebo omezení dodávky vody dne 2.12.2026 v Táboře v Klokotech“ (u položky je jméno
+// pracovnice – NEUKLÁDAT, ADR 0003); detail: „… v Táboře – Klokotech, … ulici Jasmínová č.p. 433, 434, … Sasanková č.p. 432
+// … dne 2. 12. 2026 přerušena dodávka pitné vody a to od 8:00 do 14:00 hodin“.
+export const VSTAB_URL = "https://www.vstab.cz/cz/pro-zakazniky-a-verejnost/odstavky-a-havarie/planovane-odstavky";
+const VSTAB_TOWNS = [[/Táboře|Tábor/, "Tábor"], [/Plané|Planá/, "Planá nad Lužnicí"], [/Sezimov/, "Sezimovo Ústí"], [/Chotovin/, "Chotoviny"], [/Měšic|Měšice/, "Měšice"]];
+export function vstabList(html) {
+  const out = [];
+  for (const m of String(html || "").matchAll(/<div class="article-list-description">\s*<a href="([^"]+)">[\s\S]*?<h3 class="article-caption">([\s\S]*?)<\/h3>/g)) {
+    const title = cellText(m[2]).trim();
+    const d = /dne\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(title);
+    if (!d) continue;
+    const where = title.slice(d.index + d[0].length).replace(/^\s*,?\s*v[e]?\s+/, "").trim();
+    const obec = (VSTAB_TOWNS.find(([re]) => re.test(where)) || [, "Tábor"])[1];
+    out.push({ url: new URL(decode(m[1]), VSTAB_URL).toString(), title, day: `${d[3]}-${pad2(d[2])}-${pad2(d[1])}`, obec, where });
+  }
+  return out;
+}
+export function parseVstabDetail(html, item) {
+  const t = cellText(String(html || "").replace(/<(script|style|nav|header|footer)[\s\S]*?<\/\1>/g, " ")).replace(/\s+/g, " ");
+  const i = t.indexOf("Vážený zákazníku");
+  const text = (i >= 0 ? t.slice(i) : "").replace(/\s*(?:Případné nejasnosti|Děkujeme)[\s\S]*$/, "").trim();
+  const tm = /od\s+(\d{1,2})[:.](\d{2})\s+do\s+(\d{1,2})[:.](\d{2})/.exec(text);
+  // „ulici Jasmínová č.p. 433“, „, Kpt. Jaroše 2418, 369“, v titulku „v ulici Trnková a Šípková“
+  const fromText = [...text.matchAll(/(?:ulici\s+|,\s*)(\p{Lu}[\p{L}.]*(?:\s+\p{Lu}[\p{L}.]+){0,2})\s+(?:č\.\s*p\.|\d{1,4}\b)/gu)].map((x) => x[1].trim());
+  const fromTitle = ((/\bv\s+ulic(?:i|ích)\s+(.+)$/i.exec(item.where || "") || [])[1] || "").split(/\s*,\s*|\s+a\s+/);
+  const streets = [...new Set([...fromText, ...fromTitle].filter((x) => x && /^\p{Lu}/u.test(x) && x.length < 40 && !/^(Tábo|Klokot|Plan)/.test(x)))];
+  return {
+    start: `${item.day}T${tm ? `${pad2(tm[1])}:${tm[2]}` : "00:00"}`,
+    end: `${item.day}T${tm ? `${pad2(tm[3])}:${tm[4]}` : "23:59"}`,
+    streets,
+    kind: /poruch|havári/i.test(text) ? "porucha" : "planovana",
+    text: text.slice(0, 400),
+  };
+}
+export async function loadVstab(ctx = {}) {
+  const nowLocal = pragueLocalNow();
+  const prev = new Map((ctx.prev?.vstab || []).map((o) => [o.sourceUrl, o]));
+  const out = [];
+  let fetched = 0;
+  for (const it of vstabList(await fetchText(VSTAB_URL, { timeoutMs: 15000 }))) {
+    if (it.day < nowLocal.slice(0, 10)) continue; // jen dnešní a budoucí
+    const known = prev.get(it.url);
+    if (known) {
+      if ((known.endEst || "") > nowLocal) out.push(known);
+      continue;
+    }
+    if (fetched >= 3) continue;
+    fetched++;
+    const d = parseVstabDetail(await fetchText(it.url, { timeoutMs: 15000 }), it);
+    if (d.end <= nowLocal) continue;
+    out.push(
+      smallWater({
+        uid: `vstab:${hashKey(it.url)}`,
+        provider: "cevak",
+        src: "vstab",
+        kind: d.kind,
+        place: [d.streets.slice(0, 3).join(", ") + (d.streets.length > 3 ? " a další" : ""), it.obec].filter(Boolean).join(" · "),
+        obec: it.obec,
+        streets: d.streets,
+        start: d.start,
+        endEst: d.end,
+        description: d.text,
+        company: "ČEVAK (Vodárenská společnost Táborsko)",
+        sourceUrl: it.url,
+        geoQuery: d.streets[0] ? `${d.streets[0]}, ${it.obec}` : it.obec,
+        geoNear: [49.41, 14.68],
+      }),
+    );
+  }
+  return locateByQuery(out, ctx.prev?.vstab, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -2937,6 +3011,7 @@ export const SOURCES = [
   { key: "tprerov", name: "Teplo Přerov", nameEn: "Teplo Přerov (heating)", utility: "teplo", providers: ["tprerov"], every: 30, offset: 24, load: loadTprerov, url: "https://www.teploprerov.cz/poruchy-a-odstavky" },
   { key: "thmu", name: "Tepelné hospodářství města Ústí nad Labem", nameEn: "Ústí nad Labem district heating (THMÚ)", utility: "teplo", providers: ["thmu"], every: 30, offset: 6, load: loadThmu, url: THMU_URL },
   { key: "vhskh", name: "VHS Vrchlice-Maleč (Kutnohorsko)", nameEn: "Vrchlice-Maleč water company (Kutná Hora)", utility: "voda", providers: ["vhskh"], every: 20, offset: 16, load: loadVhskh, url: "https://vhskh.cz/" },
+  { key: "vstab", name: "Vodárenská společnost Táborsko (oznámení ČEVAK)", nameEn: "Tábor water notices (ČEVAK)", utility: "voda", providers: ["cevak"], every: 30, offset: 18, load: loadVstab, url: VSTAB_URL },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

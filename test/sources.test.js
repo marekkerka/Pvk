@@ -630,6 +630,18 @@ test("VHS Vrchlice-Maleč: RSS s pevnou šablonou, odkalování vynechá", async
   assert.doesNotMatch(l[1].description, /327/);
 });
 
+test("VS Táborsko: seznam oznámení ČEVAK + detail; jméno pracovnice se nebere", async () => {
+  const { vstabList, parseVstabDetail } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const l = vstabList(readFileSync(new URL("./fixtures/vstab-list.html", import.meta.url), "utf8"));
+  assert.deepEqual(l.map((x) => [x.day, x.obec]), [["2026-12-02", "Tábor"], ["2026-11-24", "Planá nad Lužnicí"], ["2026-11-26", "Planá nad Lužnicí"]]);
+  assert.doesNotMatch(JSON.stringify(l), /Kolářov/);
+  const d = parseVstabDetail(readFileSync(new URL("./fixtures/vstab-detail.html", import.meta.url), "utf8"), l[0]);
+  assert.deepEqual([d.start, d.end, d.kind, d.streets], ["2026-12-02T08:00", "2026-12-02T14:00", "porucha", ["Jasmínová", "Kpt. Jaroše", "Sasanková", "Tulipánová"]]);
+  assert.doesNotMatch(d.text, /Kolářov|800 120/);
+  assert.deepEqual(parseVstabDetail("", l[1]).streets, ["Trnková", "Šípková"]);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
