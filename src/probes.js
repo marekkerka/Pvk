@@ -53,6 +53,12 @@ export const PROBES = [
   { key: "teplozlin", name: "Teplo Zlín – odstávky", url: "https://www.teplozlin.cz/odstavky", empty: /^\s*$/, pick: (x) => [...String(x || "").matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) => probeText(r[1])).filter((r) => /\d{1,2}\.\s*\d{1,2}\./.test(r) && !/^Všichni odběratelé|^Aktuální informace/.test(r)).join("\n") },
   // 1.SčV (Příbramsko, Benešovsko; skupina Veolia): havárie jen na webu, ve WFS chybějí (průzkum 8. 12.); dnes „nejsou hlášeny žádné havárie“
   { key: "scv1", name: "1.SčV – havárie vody", url: "https://www.1scv.cz/aktuality/havarie-vody/", empty: /nejsou hlášeny žádné havárie/i, pick: (x) => { const t = probeText(x); const i = t.indexOf("Havárie vody Havárie vody"); return (i >= 0 ? t.slice(i, i + 4000) : t.slice(0, 4000)); } },
+  // Průzkum 8. 12. – nové zdroje s daty: sondy ověří dostupnost z Workeru (Cloudflare) a sbírají vzorky pro parsery (docs/zdroje.md)
+  { key: "svash", name: "SVAS – havárie (tabulka TIS jako PVK)", url: "https://www.svas.cz/aktuality/aktualni-havarie-vody/", empty: /$^/, pick: (x) => (/<div class="havarie sortable">[\s\S]*?<p>Zdroj dat/.exec(String(x || "")) || [`nečekaný tvar stránky: ${probeText(x).slice(0, 1500)}`])[0] },
+  { key: "smv", name: "SMV (Olomoucko) – havárie", url: "https://www.smv.cz/aktuality/havarie-vody/", empty: /$^/, pick: (x) => (/<div class="article-list">[\s\S]*?<div class="navi">/.exec(String(x || "")) || [`bez seznamu: ${probeText(x).slice(0, 1500)}`])[0] },
+  { key: "tprerov", name: "Teplo Přerov – RSS poruch a odstávek", url: "https://www.teploprerov.cz/poruchy-a-odstavky?action=atom", empty: /$^/, accept: "application/rss+xml" },
+  { key: "thmu", name: "TH města Ústí n. L. – plánované odstávky", url: "https://www.thmu.cz/planovane-odstavky", empty: /^\s*$/, pick: (x) => [...String(x || "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((r) => probeText(r[1])).filter((r) => /\d{2}\.\d{2}\.\d{4}/.test(r)).join("\n") },
+  { key: "vhskh", name: "VHS Vrchlice-Maleč – RSS", url: "https://vhskh.cz/feed/", empty: /$^/, accept: "application/rss+xml" },
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
 

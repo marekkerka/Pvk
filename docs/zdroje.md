@@ -232,6 +232,9 @@ Weby skupiny mají dva tvary stránky havárií:
 
 VODA Sokolov (`vodasokolov.cz`) odsud neprošla TLS – neověřeno. RAVOS, VOS Rokycany: jen plánované odstávky.
 
+Dostupnost z Workeru (Cloudflare) a vzorky pro parsery hlídají od 8. 12. sondy `svash`, `smv`, `tprerov`, `thmu`, `vhskh`
+(a `teplozlin`, `ctz`, `scv1`) – PPD i TERMO Děčín ukázaly, že „odsud funguje“ nestačí.
+
 **Použitelné (plán zapojení v `docs/plan.md`):**
 
 | Kandidát | Území | Co je k dispozici | Jak zapojit | Náročnost |
