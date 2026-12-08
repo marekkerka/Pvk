@@ -39,8 +39,8 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] **Havárie vodáren Veolia mimo PVK** (průzkum 8. 12., docs/zdroje.md – největší díra ve vodě): WFS nese hlavně plánované výluky,
   havárie SVAS, SMV (Olomoucko, ve WFS 0 záznamů) a Vodárny Zlín jsou jen na webech. 1) **SVAS**: `parseHavarieList` z `src/pvk.js`
   funguje beze změny – parametrizovat URL, ulice z odkazu `impacts`; 2) **SMV + Vodárna Zlín** (+ 1.SčV, sonda `scv1`): jeden parser
-  seznamu článků („V cca H:MM … do cca H:MM … obnovena v H:MM“); plánované výluky dál z WFS (nedublovat). Ověřit, zda havárie VZ
-  (`Hav`, ve WFS 8. 12. se zpožděním) zapisujeme do `vypadky`
+  seznamu článků („V cca H:MM … do cca H:MM … obnovena v H:MM“); plánované výluky dál z WFS (nedublovat). (8. 12. ověřeno: dnešní
+  havárie VZ ve WFS nejsou, jsou tam jen starší `Hav` z listopadu – náš kód nic nezahazuje)
 - [ ] **Teplo: Teplo Přerov (RSS jako `jkot`, s adresami) a Tepelné hospodářství města Ústí n. L. (tabulka po adresách)** – oba strukturované,
   data 8. 12. jsou (vzorky lze stáhnout), pak TTS energo Třebíč (věta jako THHK) a Energo Příbram (WP REST) – průzkum 8. 12.
 - [ ] **VHOS** (Moravská Třebová): ramjet – jen záznam v `RAMJET` + `SOURCES` jako `vschr` (nejrychlejší nový zdroj z průzkumu 8. 12.); VaK Jesenicka – novinky + detail

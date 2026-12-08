@@ -222,7 +222,7 @@ Hledáno hodinu (vodárny mimo velké skupiny, městské teplárny, plyn). Ově�
 a dalších hlavně plánované výluky (`typ_udalosti` 1000/Ods). 8. 12. ráno měly weby vodáren havárie, které v našich datech
 nebyly: **SVAS** Jeneč (Májová 192), Lidice (J. Stříbrného 61), Řepín; **SMV** (Středomoravská vodárenská, dříve MOVO –
 Olomoucko; WFS pro `MOVO` i `SMV` vrací 0 záznamů a mapa `mapy.veoliavoda.cz/udalosti/?branch=SMV` filtruje právě `MOVO`, takže havárie SMV nejsou ani na mapě) Olomouc Želivského a Selské nám.; **Vodárna Zlín** Zlín-Louky,
-Zlín-Kostelec, Otrokovice ×2 (u VZ se havárie (`Hav`) ve WFS objevily se zpožděním – ověřit, zda je zapisujeme).
+Zlín-Kostelec, Otrokovice ×2 (WFS `VZ` má jen tři starší havárie `Hav`/`Prob` – 7. 11., 23. 11. a 4. 12., poslední z nich zapisujeme jako `veolia:h2601501`; dnešní tam nejsou vůbec).
 Weby skupiny mají dva tvary stránky havárií:
 
 | Tvar | Vodárny | Jak zapojit |
