@@ -233,7 +233,8 @@ Weby skupiny mají dva tvary stránky havárií:
 SčVK (vlastní WFS) proti webu 8. 12.: havárie sedí (Most, Libochovice-Poplze, Ústí-Krásné Březno; Hrádek n. N. už ukončený) – web nepotřebujeme.
 Pro srovnání Vodárna Plzeň (vlastní WFS): havárie ve WFS jsou (8. 12. porucha Plzeň-Brožíkova od 8:00), web `vodarna.cz/havarie/` má jen
 články (poslední z června) – tam web nepotřebujeme. 1.SčV web je z Workeru dostupný (sonda `scv1` 8. 12. 08:33 prošla).
-VODA Sokolov (`vodasokolov.cz`) odsud neprošla TLS – neověřeno. RAVOS, VOS Rokycany: jen plánované odstávky.
+VODÁRNA SOKOLOVSKO (`vodasok.cz`; doména `vodasokolov.cz` neexistuje) odkazuje na mapu Veolie (`VODASOK` ve WFS máme), web má jen
+občasné články („Porucha na vodovodním řadu“ 15. 10.) – samostatně nepotřeba. RAVOS, VOS Rokycany: jen plánované odstávky.
 
 Dostupnost z Workeru (Cloudflare) a vzorky pro parsery hlídají od 8. 12. sondy `svash`, `smv`, `tprerov`, `thmu`, `vhskh`
 (a `teplozlin`, `ctz`, `scv1`, `vzh`, `vaktu`) – PPD i TERMO Děčín ukázaly, že „odsud funguje“ nestačí.
