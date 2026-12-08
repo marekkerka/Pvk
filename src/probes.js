@@ -16,6 +16,9 @@ export const PROBES = [
   // stránky Odstávky z menu, podle něj parser. Prvních 60 kB HTML je jen menu (vzorek 7. 12. 18:03) – bereme HTML od obsahu (`id="main"`);
   // text obsahu je jen „Volba kraje“ (8. 12.), seznam se načítá skriptem – v HTML hledáme adresu dat (data-* atributy)
   { key: "gasnet", name: "GasNet (plyn) – odstávky", url: "https://www.gasnet.cz/distribucni-soustava/odstavky", empty: /$^/, pick: (x) => { const h = String(x || ""); const i = h.search(/id=["']main["']/); return (i >= 0 ? "" : "bez id=main, konec stránky: ") + cleanSample(i >= 0 ? h.slice(h.lastIndexOf("<", i)) : h.slice(-80000), 30000); } },
+  // stránka Odstávky načítá seznam skriptem (AjaxLoadMore): GET `data-ajax` s hodnotou pole `region` a `page` z `data-ajax-data-page`
+  // (vzorek 8. 12. 06:03). Prázdný region = zatím jen zjišťujeme, co komponenta vrací (výběr krajů/obcí?)
+  { key: "gasnetf", name: "GasNet (plyn) – komponenta odstávek", url: "https://www.gasnet.cz/componentsajax/OutagesFilter?region=&page=%7B7EB93B08-9578-4247-AE8E-E85F1D29FA4E%7D", empty: /$^/, headers: true },
   { key: "setep", name: "SETEP Most a Litvínov", url: "https://setep.cz/odstavky-a-poruchy", empty: /neevidujeme žádné odstávky/i },
   // výstrahy už čte zdroj `etas` (parseEtas); hlídáme strukturovaný seznam `list-outages`, jehož formát zatím neznáme
   { key: "etas", name: "Energetika Třinec – seznam odstávek", url: "https://etas.trz.cz/odstavky/", empty: /^\s*$/, pick: (html) => (/<div class="row list-outages">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>\s*<\/main>/.exec(String(html || "")) || [, `nečekaný tvar stránky: ${String(html || "").split("list-outages")[1]?.slice(0, 3000) || "bez list-outages"}`])[1].trim() },
