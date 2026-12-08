@@ -71,6 +71,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [x] 7. 12. Zdroj s chybou (timeout, 429) se zkouší znovu až po svém intervalu (min. 10 min), ne každé 2 min – PPD prodlužovalo cron o 15 s, CHEVAK vracel 429; CHEVAK po 30 min
+- [x] 8. 12. TTS energo Třebíč (`tts`) a Energo Příbram (`epribram`)
 - [x] 8. 12. SATEZA (`sateza`, teplo Šumperk a Jeseník)
 - [x] 8. 12. ČEZ ESCO – odstávky lokálních distribučních soustav (`cezlds`, elektřina, areály i rezidence)
 - [x] 8. 12. Úřední desky: druh „voda“ z titulku (obec ze 6. pádu podle seznamu obcí ČEZ – EG.D území zatím ne)

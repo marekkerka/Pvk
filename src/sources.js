@@ -3076,6 +3076,62 @@ export async function loadTts(ctx = {}) {
   return locateByQuery(parseTts(await fetchJson(TTS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.tts, 3, ctx.geo);
 }
 
+// ---------- teplo: Energo Příbram (průzkum 8. 12.) ----------
+// WP REST, nepravidelné texty: „VS F přerušení dodávky UT+TV 13.4-14.4.2026“ (VS = výměníková stanice, okruh domů),
+// „letní odstávka CZT … od 4. 7. 2026 od 0:00 hod. do 12. 7. 2026 do 24:00 hod.“, „Dne 4. 5. 2026 … do 12 hod.“ Adresy chybí –
+// místo = okruh VS (nebo celé CZT), poloha jen obec. Zprávy „obnovení / ukončení opravy“ přeskočíme.
+export const EPRIBRAM_URL = "https://energopribram.cz/wp-json/wp/v2/posts?per_page=10&_fields=id,date,link,title,content";
+export function parseEnergoPribram(posts, nowLocal) {
+  const out = [];
+  for (const p of Array.isArray(posts) ? posts : []) {
+    const title = decode(p.title?.rendered || "").replace(/\s+/g, " ").trim();
+    if (!/přeruš|odstáv|havári/i.test(title) || /obnoven|ukončení opravy/i.test(title)) continue;
+    const text = cellText(p.content?.rendered || "").replace(/\s+/g, " ").replace(/\s*Omlouváme se[\s\S]*$/, "").trim();
+    const year = (/(20\d\d)/.exec(`${title} ${text}`) || [])[1];
+    const dates = [...`${text} ${title}`.matchAll(/(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(20\d\d))?/g)].map((m) => `${m[3] || year}-${pad2(m[2])}-${pad2(m[1])}`);
+    if (!year || !dates.length) continue;
+    const from = /\bod\s+(\d{1,2})(?::(\d{2})|\s+(\d{2}))?\s*hod/i.exec(text);
+    const to = /\bdo\s+(\d{1,2})(?::(\d{2})|\s+(\d{2}))?\s*hod/i.exec(text);
+    const start = `${dates[0]}T${from ? `${pad2(from[1])}:${from[2] || from[3] || "00"}` : "00:00"}`;
+    let endEst = `${dates[dates.length > 1 ? 1 : 0]}T${to ? `${pad2(Math.min(23, +to[1]))}:${+to[1] >= 24 ? "59" : to[2] || to[3] || "00"}` : "23:59"}`;
+    if (endEst < start) endEst = `${start.slice(0, 10)}T23:59`;
+    if (endEst <= nowLocal) continue;
+    const vs = (/\b(VS\s+[A-Z0-9+]+(?:\s*,\s*VS\s*\d+)?)/.exec(title) || [])[1];
+    const cast = (/Příbram\s+([IVX]+)\b/.exec(`${title} ${text}`) || [])[1];
+    const tv = /\bTV\b|teplé vody/i.test(title);
+    const ut = /\bUT\b|tepla/i.test(title);
+    out.push({
+      uid: `epribram:${p.id}`,
+      provider: "epribram",
+      src: "epribram",
+      utility: "teplo",
+      subUtility: tv && !ut ? "tepla-voda" : "teplo",
+      kind: /havári|poruch/i.test(title + text) ? "porucha" : "planovana",
+      status: start <= nowLocal ? "probiha" : "planovana",
+      place: [vs ? `okruh ${vs.replace(/\s+/g, " ")}` : /CZT/.test(title) ? "celá soustava CZT" : null, cast ? `Příbram – Příbram ${cast}` : "Příbram"].filter(Boolean).join(" · "),
+      obec: "Příbram",
+      castObce: cast ? `Příbram ${cast}` : null,
+      mestskaCast: null,
+      streets: [],
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start,
+      endEst,
+      relief: null,
+      description: text.slice(0, 400),
+      company: "Energo Příbram",
+      sourceUrl: p.link || "https://energopribram.cz/rubrika/aktuality/",
+      geoQuery: cast ? `Příbram ${cast}` : "Příbram",
+    });
+  }
+  return out;
+}
+export async function loadEnergoPribram(ctx = {}) {
+  return locateByQuery(parseEnergoPribram(await fetchJson(EPRIBRAM_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.epribram, 2, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3538,6 +3594,7 @@ export const SOURCES = [
   { key: "cezlds", name: "ČEZ ESCO – lokální distribuční soustavy", nameEn: "ČEZ ESCO – local distribution systems", utility: "elektrina", providers: ["cezlds"], every: 60, offset: 32, load: loadCezLds, url: CEZLDS_URL },
   { key: "sateza", name: "SATEZA (teplo Šumperk, Jeseník)", nameEn: "SATEZA (heating, Šumperk and Jeseník)", utility: "teplo", providers: ["sateza"], every: 60, offset: 46, load: loadSateza, url: "https://www.sateza.cz/aktuality/" },
   { key: "tts", name: "TTS energo Třebíč", nameEn: "TTS energo Třebíč (heating)", utility: "teplo", providers: ["tts"], every: 60, offset: 16, load: loadTts, url: "https://www.ttsenergo.cz/home/aktuality/" },
+  { key: "epribram", name: "Energo Příbram (teplo)", nameEn: "Energo Příbram (heating)", utility: "teplo", providers: ["epribram"], every: 60, offset: 38, load: loadEnergoPribram, url: "https://energopribram.cz/rubrika/aktuality/" },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

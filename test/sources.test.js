@@ -729,6 +729,17 @@ test("TTS energo Třebíč: WP REST, ulice i se zkratkou („Plk. Bartejse“)",
   assert.equal(parseTts(JSON.parse(readFileSync(new URL("./fixtures/tts.json", import.meta.url), "utf8")), "2026-11-01T00:00").length, 0);
 });
 
+test("Energo Příbram: okruh výměníkové stanice nebo celé CZT, zprávy o obnovení vynechá", async () => {
+  const { parseEnergoPribram } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const l = parseEnergoPribram(JSON.parse(readFileSync(new URL("./fixtures/energopribram.json", import.meta.url), "utf8")), "2026-04-01T00:00");
+  assert.deepEqual(l.map((o) => [o.uid, o.place, o.start.slice(0, 10), o.endEst.slice(0, 10)]), [
+    ["epribram:357", "celá soustava CZT · Příbram", "2026-07-04", "2026-07-12"],
+    ["epribram:499", "okruh VS O+T · Příbram", "2026-05-04", "2026-05-06"],
+    ["epribram:495", "okruh VS F · Příbram", "2026-04-13", "2026-04-14"],
+  ]);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
