@@ -2533,7 +2533,7 @@ export async function loadVstab(ctx = {}) {
       if ((known.endEst || "") > nowLocal) out.push(known);
       continue;
     }
-    if (fetched >= 3) continue;
+    if (fetched >= 2) continue; // detail nejvýš 2 za běh (limit 50 požadavků)
     fetched++;
     const d = parseVstabDetail(await fetchText(it.url, { timeoutMs: 15000 }), it);
     if (d.end <= nowLocal) continue;
@@ -2617,7 +2617,7 @@ export async function loadScvoda(ctx = {}) {
       if ((known.endEst || "") > nowLocal) out.push(known);
       continue;
     }
-    if (fetched >= 3) continue;
+    if (fetched >= 2) continue; // detail nejvýš 2 za běh (limit 50 požadavků)
     fetched++;
     const o = parseScvodaDetail(await fetchText(url, { timeoutMs: 15000 }), url, nowLocal);
     if (o) out.push(o);
@@ -2677,7 +2677,7 @@ export async function loadMevakdk(ctx = {}) {
         if ((known.endEst || "") > nowLocal) out.push(known);
         continue;
       }
-      if (fetched >= 3) continue;
+      if (fetched >= 2) continue; // detail nejvýš 2 za běh (limit 50 požadavků)
       fetched++;
       const o = parseMevakdk(await fetchText(MEVAKDK_BASE + path, { timeoutMs: 15000 }), path, nowLocal);
       if (o) out.push(o);
@@ -2746,7 +2746,7 @@ export async function loadPelhr(ctx = {}) {
       if ((known.endEst || "") > nowLocal) out.push(known);
       continue;
     }
-    if (fetched >= 3) continue;
+    if (fetched >= 2) continue; // detail nejvýš 2 za běh (limit 50 požadavků)
     fetched++;
     const o = parsePelhr(await fetchText(PELHR_BASE + path, { timeoutMs: 15000 }), path, nowLocal);
     if (o) out.push(o);
@@ -2858,7 +2858,7 @@ export async function loadVakjes(ctx = {}) {
       if ((known.endEst || "") > nowLocal) out.push(known);
       continue;
     }
-    if (fetched >= 3) continue;
+    if (fetched >= 2) continue; // detail nejvýš 2 za běh (limit 50 požadavků)
     fetched++;
     const o = parseVakjes(await fetchText(url, { timeoutMs: 15000 }), url, nowLocal);
     if (o) out.push(o);
@@ -3358,21 +3358,21 @@ export const SOURCES = [
   { key: "svkuh", name: "Slovácké vodárny a kanalizace", nameEn: "Slovácko water company (Uherské Hradiště)", utility: "voda", providers: ["svkuh"], every: 20, offset: 0, load: loadSvkuh, url: SVKUH_WEB },
   { key: "energiekolin", name: "Energie AG Kolín (voda)", nameEn: "Energie AG Kolín (water)", utility: "voda", providers: ["energiekolin"], every: 30, offset: 8, load: ramjetLoader("energiekolin"), url: "https://www.energiekolin.cz/" },
   { key: "vschr", name: "Vodárenská společnost Chrudim", nameEn: "Chrudim water company", utility: "voda", providers: ["vschrudim"], every: 30, offset: 14, load: ramjetLoader("vschr"), url: "https://www.vschrudim.cz/" },
-  { key: "vhos", name: "VHOS Moravská Třebová", nameEn: "VHOS Moravská Třebová water company", utility: "voda", providers: ["vhos"], every: 30, offset: 10, load: ramjetLoader("vhos"), url: "https://www.vhos.cz/" },
+  { key: "vhos", name: "VHOS Moravská Třebová", nameEn: "VHOS Moravská Třebová water company", utility: "voda", providers: ["vhos"], every: 30, offset: 0, load: ramjetLoader("vhos"), url: "https://www.vhos.cz/" },
   // havárie vodáren Veolia mimo PVK – ve WFS nejsou (průzkum 8. 12.); plánované výluky dál z WFS
   { key: "svash", name: "Středočeské vodárny – havárie", nameEn: "Středočeské vodárny – water main failures", utility: "voda", providers: ["veolia-svas"], every: 10, offset: 0, load: loadSvasHavarie, url: SVAS_HAV_URL },
-  { key: "vzh", name: "Vodárna Zlín – havárie", nameEn: "Vodárna Zlín – water main failures", utility: "voda", providers: ["veolia-vz"], every: 10, offset: 2, load: veoliaWebLoader("vzh"), url: VEOLIA_WEB.vzh.url },
-  { key: "smvh", name: "Středomoravská vodárenská – havárie", nameEn: "Středomoravská vodárenská – water main failures", utility: "voda", providers: ["veolia-movo"], every: 10, offset: 8, load: veoliaWebLoader("smvh"), url: VEOLIA_WEB.smvh.url },
-  { key: "tprerov", name: "Teplo Přerov", nameEn: "Teplo Přerov (heating)", utility: "teplo", providers: ["tprerov"], every: 30, offset: 24, load: loadTprerov, url: "https://www.teploprerov.cz/poruchy-a-odstavky" },
-  { key: "thmu", name: "Tepelné hospodářství města Ústí nad Labem", nameEn: "Ústí nad Labem district heating (THMÚ)", utility: "teplo", providers: ["thmu"], every: 30, offset: 6, load: loadThmu, url: THMU_URL },
-  { key: "vhskh", name: "VHS Vrchlice-Maleč (Kutnohorsko)", nameEn: "Vrchlice-Maleč water company (Kutná Hora)", utility: "voda", providers: ["vhskh"], every: 20, offset: 16, load: loadVhskh, url: "https://vhskh.cz/" },
-  { key: "vstab", name: "Vodárenská společnost Táborsko (oznámení ČEVAK)", nameEn: "Tábor water notices (ČEVAK)", utility: "voda", providers: ["cevak"], every: 30, offset: 18, load: loadVstab, url: VSTAB_URL },
-  { key: "scvoda", name: "Středočeská voda (Brandýs, Lysá)", nameEn: "Středočeská voda (Brandýs, Lysá)", utility: "voda", providers: ["scvoda"], every: 30, offset: 24, load: loadScvoda, url: "https://www.stredoceskavoda.cz/" },
-  { key: "mevakdk", name: "MěVaK Dvůr Králové nad Labem", nameEn: "Dvůr Králové water company", utility: "voda", providers: ["mevakdk"], every: 30, offset: 0, load: loadMevakdk, url: MEVAKDK_BASE },
-  { key: "pelhr", name: "Pelhřimovská vodárenská", nameEn: "Pelhřimov water company", utility: "voda", providers: ["pelhr"], every: 30, offset: 12, load: loadPelhr, url: PELHR_BASE },
+  { key: "vzh", name: "Vodárna Zlín – havárie", nameEn: "Vodárna Zlín – water main failures", utility: "voda", providers: ["veolia-vz"], every: 10, offset: 8, load: veoliaWebLoader("vzh"), url: VEOLIA_WEB.vzh.url },
+  { key: "smvh", name: "Středomoravská vodárenská – havárie", nameEn: "Středomoravská vodárenská – water main failures", utility: "voda", providers: ["veolia-movo"], every: 10, offset: 2, load: veoliaWebLoader("smvh"), url: VEOLIA_WEB.smvh.url },
+  { key: "tprerov", name: "Teplo Přerov", nameEn: "Teplo Přerov (heating)", utility: "teplo", providers: ["tprerov"], every: 30, offset: 6, load: loadTprerov, url: "https://www.teploprerov.cz/poruchy-a-odstavky" },
+  { key: "thmu", name: "Tepelné hospodářství města Ústí nad Labem", nameEn: "Ústí nad Labem district heating (THMÚ)", utility: "teplo", providers: ["thmu"], every: 30, offset: 0, load: loadThmu, url: THMU_URL },
+  { key: "vhskh", name: "VHS Vrchlice-Maleč (Kutnohorsko)", nameEn: "Vrchlice-Maleč water company (Kutná Hora)", utility: "voda", providers: ["vhskh"], every: 20, offset: 4, load: loadVhskh, url: "https://vhskh.cz/" },
+  { key: "vstab", name: "Vodárenská společnost Táborsko (oznámení ČEVAK)", nameEn: "Tábor water notices (ČEVAK)", utility: "voda", providers: ["cevak"], every: 30, offset: 6, load: loadVstab, url: VSTAB_URL },
+  { key: "scvoda", name: "Středočeská voda (Brandýs, Lysá)", nameEn: "Středočeská voda (Brandýs, Lysá)", utility: "voda", providers: ["scvoda"], every: 30, offset: 10, load: loadScvoda, url: "https://www.stredoceskavoda.cz/" },
+  { key: "mevakdk", name: "MěVaK Dvůr Králové nad Labem", nameEn: "Dvůr Králové water company", utility: "voda", providers: ["mevakdk"], every: 30, offset: 18, load: loadMevakdk, url: MEVAKDK_BASE },
+  { key: "pelhr", name: "Pelhřimovská vodárenská", nameEn: "Pelhřimov water company", utility: "voda", providers: ["pelhr"], every: 30, offset: 24, load: loadPelhr, url: PELHR_BASE },
   { key: "vaktu", name: "Vodovody a kanalizace Trutnov", nameEn: "Trutnov water company", utility: "voda", providers: ["vaktu"], every: 20, offset: 14, load: loadVaktu, url: VAKTU_URL },
-  { key: "vakjes", name: "Vodovody a kanalizace Jesenicka", nameEn: "Jeseník water company", utility: "voda", providers: ["vakjes"], every: 30, offset: 20, load: loadVakjes, url: VAKJES_URL },
-  { key: "aqua", name: "Aquaconsult (obce u Prahy)", nameEn: "Aquaconsult (villages near Prague)", utility: "voda", providers: ["aquaconsult"], every: 30, offset: 2, load: loadAquaconsult, url: "https://aquaconsult.cz/aktuality/" },
+  { key: "vakjes", name: "Vodovody a kanalizace Jesenicka", nameEn: "Jeseník water company", utility: "voda", providers: ["vakjes"], every: 30, offset: 28, load: loadVakjes, url: VAKJES_URL },
+  { key: "aqua", name: "Aquaconsult (obce u Prahy)", nameEn: "Aquaconsult (villages near Prague)", utility: "voda", providers: ["aquaconsult"], every: 30, offset: 12, load: loadAquaconsult, url: "https://aquaconsult.cz/aktuality/" },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
