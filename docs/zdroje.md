@@ -216,7 +216,15 @@ Voda je téměř celá pokrytá (MOVO, SčVK a Vodárna Plzeň přes WFS, ramjet
 
 ### Průzkum 8. 12. 2026 – zdroje, které ještě nemáme
 
-Hledáno hodinu (vodárny mimo velké skupiny, městské teplárny, plyn). Ověřeno vlastním požadavkem s naším User-Agentem a robots.txt.
+Hledáno hodinu (vodárny mimo velké skupiny, městské teplárny podle licencí ERÚ, plyn, elektřina, NKOD, obecní systémy).
+Ověřeno vlastním požadavkem s naším User-Agentem a robots.txt.
+
+**Shrnutí:** největší díra jsou **havárie vodáren Veolia mimo PVK** (SVAS, SMV/Olomoucko, Vodárna Zlín) – ve WFS nejsou, weby
+je mají a jsou z Workeru dostupné (sondy `svash`, `scv1` 8. 12. prošly). Nové použitelné zdroje: voda – SVAS (parser PVK),
+SMV + Vodárna Zlín (parser článků), VHOS (ramjet, jen konfigurace), VHS Vrchlice-Maleč (RSS), VaK Trutnov, VaK Jesenicka,
+Aquaconsult, TSDB; teplo – Teplo Přerov (RSS s adresami), TH města Ústí n. L. (tabulka), Teplo Zlín, CTZ Uherské Hradiště,
+TTS Třebíč, Energo Příbram, TEPLO Kopřivnice, C-Energy Tábor. Plyn a elektřina nic nového (kromě GasNet, viz sondy).
+Při kontrole se našly dvě tiché chyby parserů (VAK Pardubice, DISTEP) – opraveno.
 
 **Hlavní zjištění: havárie vodáren Veolia mimo PVK na mapě (WFS) chybějí.** Vrstva `ppu_pu_om` nese u SVAS, 1.SčV
 a dalších hlavně plánované výluky (`typ_udalosti` 1000/Ods). 8. 12. ráno měly weby vodáren havárie, které v našich datech
