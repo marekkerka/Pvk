@@ -303,6 +303,8 @@ odpovídají webům (věta „nic tu není“ tam stále je). **Doporučení:** 
 | CENTROTHERM Mladá Boleslav (`centrothermmb.cz`) | web „stránka v rekonstrukci“ – znovu zkusit v roce 2027 |
 | SUAS Teplárenská (Sokolovsko, Karlovarsko) | web bez odstávek (jen dokumenty a kontakt) |
 | ChVaK Domažlice | jen formulář „Hlášení poruchy“ (znovu ověřeno 8. 12. – aktuality jen o vodoměrech a provozu) |
+| Chotěboř (web města, „Odstávka pitné vody dne 10.9.2026“) | pěkné titulky, ale robots.txt pouští jen vyjmenované vyhledávače (`User-agent: *` → `Disallow: /`) – nepoužívat |
+| Lanškroun, Vlašim | Lanškroun zásobuje VAK Jablonné (sonda `vakjno`), Vlašim přivaděč Štěpánka (VHS Benešov) – samostatný zdroj nepotřeba |
 | VODAK Humpolec (`vodakhu.cz`; `vodak.cz` je cizí soukromý web) | WordPress bez příspěvků, odstávky nezveřejňuje – jen telefon pro hlášení poruch |
 | VODOVODY Litomyšl | jen novinky (provozní doba, valná hromada), odstávky ne |
 | Energie AG Kolín (`vodos.cz`) | totéž co `energiekolin` (ramjet) – už máme |
