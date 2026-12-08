@@ -289,7 +289,8 @@ VAK Pardubice (`pce`) – **chyba**: článek s datem slovem („dne 8. prosince
 odstávky se zahazoval (opraveno `d3fe50b`); DISTEP – **chyba**: nová šablona („do objektů na ulicích:“ + řádky čísel) a
 titulek „o odstávce“ (opraveno `868929b`). Bez chyby (zdroj je opravdu prázdný): ČEVAK a VS Chrudim (mapa bez uzavírek),
 Energie AG Kolín (jen listopadové), Jihlavské kotelny (poslední v srpnu), VaK Rychnov (jen „snížení tlaku“), VaK Nymburk,
-Energetika Třinec (bez výstrahy). **Doporučení:** hlídat v hodinové kontrole zdroje s `lastNonEmptyDays: null` déle než týden.
+Energetika Třinec (bez výstrahy); prázdné sondy Teplárna Strakonice, Teplárna Písek, Šumavské VaK, SETEP, VAK Jablonné a VaK Vsetín
+odpovídají webům (věta „nic tu není“ tam stále je). **Doporučení:** hlídat v hodinové kontrole zdroje s `lastNonEmptyDays: null` déle než týden.
 
 **Nepoužitelné (zatím):**
 
