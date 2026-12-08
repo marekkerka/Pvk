@@ -2227,6 +2227,8 @@ export const RAMJET = {
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
   energiekolin: { provider: "energiekolin", company: "Energie AG Kolín", url: "https://www.energiekolin.cz/qf/cs/ramjet/moje-obec/detail?localPartId=402095" },
   vschr: { provider: "vschrudim", company: "Vodárenská společnost Chrudim", url: "https://www.vschrudim.cz/qf/cs/ramjet/moje-obec/detail?localPartId=1597" },
+  // VHOS (Moravská Třebová, Svitavsko) – průzkum 8. 12.: mapa nese celé území (ČOV i z jiných obcí), uzavírky zatím žádné
+  vhos: { provider: "vhos", company: "VHOS", url: "https://www.vhos.cz/qf/cs/ramjet/moje-obec/detail?localPartId=850" },
 };
 const RAMJET_KIND = { 6: "porucha", 7: "planovana", 8: "planovana" };
 
@@ -2664,6 +2666,7 @@ export const SOURCES = [
   { key: "svkuh", name: "Slovácké vodárny a kanalizace", nameEn: "Slovácko water company (Uherské Hradiště)", utility: "voda", providers: ["svkuh"], every: 20, offset: 0, load: loadSvkuh, url: SVKUH_WEB },
   { key: "energiekolin", name: "Energie AG Kolín (voda)", nameEn: "Energie AG Kolín (water)", utility: "voda", providers: ["energiekolin"], every: 30, offset: 8, load: ramjetLoader("energiekolin"), url: "https://www.energiekolin.cz/" },
   { key: "vschr", name: "Vodárenská společnost Chrudim", nameEn: "Chrudim water company", utility: "voda", providers: ["vschrudim"], every: 30, offset: 14, load: ramjetLoader("vschr"), url: "https://www.vschrudim.cz/" },
+  { key: "vhos", name: "VHOS Moravská Třebová", nameEn: "VHOS Moravská Třebová water company", utility: "voda", providers: ["vhos"], every: 30, offset: 10, load: ramjetLoader("vhos"), url: "https://www.vhos.cz/" },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

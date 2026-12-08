@@ -43,7 +43,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   havárie VZ ve WFS nejsou, jsou tam jen starší `Hav` z listopadu – náš kód nic nezahazuje)
 - [ ] **Teplo: Teplo Přerov (RSS jako `jkot`, s adresami) a Tepelné hospodářství města Ústí n. L. (tabulka po adresách)** – oba strukturované,
   data 8. 12. jsou (vzorky lze stáhnout), pak TTS energo Třebíč (věta jako THHK) a Energo Příbram (WP REST) – průzkum 8. 12.
-- [ ] **VHOS** (Moravská Třebová): ramjet – jen záznam v `RAMJET` + `SOURCES` jako `vschr` (nejrychlejší nový zdroj z průzkumu 8. 12.); VaK Jesenicka – novinky + detail
+- [ ] VaK Jesenicka – novinky + detail (průzkum 8. 12.)
 - [ ] **VHS Vrchlice-Maleč** (Kutnohorsko, Čáslavsko): RSS `vhskh.cz/feed/` s pevnou šablonou (obec, den, od–do, porucha/plánovaná, ulice/č. p.), „odkalování“ vynechat – S (průzkum 8. 12.)
 - [ ] VaK Trutnov: stránka „Hlášené poruchy“ – datované bloky se stálou šablonou (ulice, obec, čas) – M (průzkum 8. 12.)
 - [ ] Aquaconsult (obce u Prahy): WP REST, titulky „Oznámení o přerušení dodávky pitné vody …“ – parser jako `bv`
@@ -81,6 +81,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [x] 7. 12. Zdroj s chybou (timeout, 429) se zkouší znovu až po svém intervalu (min. 10 min), ne každé 2 min – PPD prodlužovalo cron o 15 s, CHEVAK vracel 429; CHEVAK po 30 min
+- [x] 8. 12. Průzkum zdrojů (docs/zdroje.md „Průzkum 8. 12.“): havárie Veolia mimo PVK jen na webech, ~16 nových použitelných zdrojů, sondy; zapojeno VHOS (ramjet); opraveny tiché chyby VAK Pardubice a DISTEP
 - [x] 7. 12. Nové zdroje: CHEVAK Cheb, VS Chrudim (ramjet), VaK Nymburk, Jihlavské kotelny; jejich sondy zrušeny
 - [x] 7. 12. Průzkum dalších zdrojů podle pokrytí (zdroje.md): PPD (plyn Praha), VS Chrudim, CHEVAK, GasNet – sondy `ppd`, `vschr`, `chevak`, `ted` (TERMO Děčín)
 - [x] 7. 12. Hlídání zdrojů: historie vzorků při každé změně (20 na zdroj, 14 dní) a 5 nových sond – VaK Nymburk, Jihlavské kotelny, Teplárna Otrokovice, ČEZ ESCO LDS, GasNet
