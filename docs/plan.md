@@ -28,6 +28,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Veolia Energie / PT: uid z firmy + **prvního odběrného místa** + dne – když zdroj vyřadí obnovená místa, uid se změní
   (4. 12. Libeň: `vecr:1of2t6d` → `vecr:1d8yonj`, stará položka „ukončená“, i když výpadek trvá). Zvážit uid z `fid` nebo
   firmy + lokality + začátku (změna uid = jednorázový přechod všech probíhajících výpadků tepla)
+- [ ] VaK Kroměříž: uid obsahuje text místa – 8. 12. provozovatel přepsal „Rychlov“ na „Bystřice pod Hostýnem, Rychlov“ a vznikl nový výpadek, starý se ukončil (smazán ručně). Zvážit uid z data + času + důvodu (změna uid = jednorázový přechod)
 - [ ] KHP: uid je slug odkazu a KHP ho mění s titulkem (3. 12. „…-ul-staromestske-namesti“ → „…-staromestske-namesti“) –
   stará položka skončí jako „ukončená“, i když výpadek trvá. Zvážit uid z data + obce + první ulice (změna uid = jednorázový přechod)
 - [ ] Desky: dopis EG.D bez obce v textu ani titulku („Vypnutá oblast: ul. 9. května č.p. 348/7“ na desce Třebíče) se teď
