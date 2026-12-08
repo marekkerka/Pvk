@@ -49,6 +49,7 @@ const PROVIDER = {
   vhskh: { cs: "Vodohospodářská společnost Vrchlice-Maleč", en: "Vrchlice-Maleč water company", short: "VHS Vrchlice-Maleč" },
   scvoda: { cs: "Středočeská voda", en: "Středočeská voda (water)", short: "Středočeská voda" },
   mevakdk: { cs: "Městské vodovody a kanalizace Dvůr Králové nad Labem", en: "Dvůr Králové water company", short: "MěVaK Dvůr Králové" },
+  pelhr: { cs: "Pelhřimovská vodárenská", en: "Pelhřimov water company", short: "Pelhřimovská vodárenská" },
   thmu: { cs: "Tepelné hospodářství města Ústí nad Labem", en: "Ústí nad Labem district heating", short: "THMÚ" },
   jkot: { cs: "Jihlavské kotelny (teplo)", en: "Jihlavské kotelny (heating, Jihlava)", short: "Jihlavské kotelny" },
   ppd: { cs: "Pražská plynárenská Distribuce", en: "Pražská plynárenská Distribuce (gas, Prague)", short: "PPD" },

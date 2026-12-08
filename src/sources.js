@@ -2686,6 +2686,74 @@ export async function loadMevakdk(ctx = {}) {
   return locateByQuery(out, ctx.prev?.mevakdk, 3, ctx.geo);
 }
 
+// ---------- voda: Pelhřimovská vodárenská (průzkum 8. 12.) ----------
+// Úvodní stránka má karty <li><h3>titulek</h3><p>datum / podtitulek</p><a href="/slug/">; „Aktuality a havárie“ se načítá
+// skriptem. Detail: „Havárie vodovodu- Ostrovec 10.11.2026 … v místní části Ostrovec bude přerušena dodávka pitné vody cca od
+// 9:00 do 11:00 hodin“ (rozsah jen v plánku).
+export const PELHR_BASE = "https://www.pelhrimovska.cz";
+export function pelhrLinks(html) {
+  return [...String(html || "").matchAll(/<h3[^>]*>([^<]*)<\/h3>\s*(?:<p[^>]*>[^<]*<\/p>\s*)?<a href="(\/[a-z0-9-]+\/)"/g)]
+    .filter((m) => /havári|přeruš|odstáv/i.test(cellText(m[1])))
+    .map((m) => m[2]);
+}
+export function parsePelhr(html, path, nowLocal) {
+  const h = String(html || "");
+  const title = cellText((/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(h) || [])[1] || "").trim();
+  const t = cellText(h.replace(/<(script|style|nav|header|footer)[\s\S]*?<\/\1>/g, " ")).replace(/\s+/g, " ");
+  const i = t.indexOf("Vážení");
+  const head = i >= 0 ? t.slice(Math.max(0, i - 40), i) : "";
+  const text = (i >= 0 ? t.slice(i) : "").replace(/\s*(?:Děkujeme|Pelhřimovská vodárenská s\.r\.o\.)[\s\S]*$/, "").trim();
+  const d = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(`${head} ${text}`);
+  if (!title || !d) return null;
+  const day = `${d[3]}-${pad2(d[2])}-${pad2(d[1])}`;
+  const tm = /od\s+(\d{1,2})[:.](\d{2})\s+do\s+(\d{1,2})[:.](\d{2})/.exec(text);
+  const start = `${day}T${tm ? `${pad2(tm[1])}:${tm[2]}` : "00:00"}`;
+  let endEst = `${day}T${tm ? `${pad2(tm[3])}:${tm[4]}` : "23:59"}`;
+  // noční hledání úniku „od 21:00 do 6:45“ – konec až druhý den
+  if (endEst <= start) endEst = `${new Date(Date.parse(day) + 86400000).toISOString().slice(0, 10)}${endEst.slice(10)}`;
+  if (endEst <= nowLocal || !/přeruš|odstáv|omez/i.test(text)) return null;
+  // „Havárie vodovodu- Ostrovec“ / „v místní části Ostrovec“ -> místní část Pelhřimova; „v ulici X“ -> ulice
+  const part = (/místní\s+části?\s+(\p{Lu}[\p{L}]+(?:\s+\p{Lu}[\p{L}]+)?)/u.exec(text) || /[-–]\s*(\p{Lu}[\p{L}]+(?:\s+\p{Lu}[\p{L}]+)?)\s*$/u.exec(title) || [])[1] || null;
+  const ul = /\bv\s+ulic(?:i|ích)\s+(.+?)(?:\s+bude|\.|,|$)/i.exec(text);
+  const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+/).filter((x) => /^\p{Lu}/u.test(x)) : [];
+  const obec = "Pelhřimov";
+  return smallWater({
+    uid: `pelhr:${path.replace(/\//g, "")}`,
+    provider: "pelhr",
+    src: "pelhr",
+    kind: /havári|poruch/i.test(title + text) ? "porucha" : "planovana",
+    place: [streets.join(", "), [obec, part].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+    obec,
+    castObce: part,
+    streets,
+    start,
+    endEst,
+    description: text.slice(0, 400),
+    company: "Pelhřimovská vodárenská",
+    sourceUrl: PELHR_BASE + path,
+    geoQuery: streets[0] ? `${streets[0]}, ${obec}` : part ? `${part}, ${obec}` : obec,
+    geoNear: [49.43, 15.22],
+  });
+}
+export async function loadPelhr(ctx = {}) {
+  const nowLocal = pragueLocalNow();
+  const prev = new Map((ctx.prev?.pelhr || []).map((o) => [o.sourceUrl, o]));
+  const out = [];
+  let fetched = 0;
+  for (const path of pelhrLinks(await fetchText(`${PELHR_BASE}/`, { timeoutMs: 15000 }))) {
+    const known = prev.get(PELHR_BASE + path);
+    if (known) {
+      if ((known.endEst || "") > nowLocal) out.push(known);
+      continue;
+    }
+    if (fetched >= 3) continue;
+    fetched++;
+    const o = parsePelhr(await fetchText(PELHR_BASE + path, { timeoutMs: 15000 }), path, nowLocal);
+    if (o) out.push(o);
+  }
+  return locateByQuery(out, ctx.prev?.pelhr, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3141,6 +3209,7 @@ export const SOURCES = [
   { key: "vstab", name: "Vodárenská společnost Táborsko (oznámení ČEVAK)", nameEn: "Tábor water notices (ČEVAK)", utility: "voda", providers: ["cevak"], every: 30, offset: 18, load: loadVstab, url: VSTAB_URL },
   { key: "scvoda", name: "Středočeská voda (Brandýs, Lysá)", nameEn: "Středočeská voda (Brandýs, Lysá)", utility: "voda", providers: ["scvoda"], every: 30, offset: 24, load: loadScvoda, url: "https://www.stredoceskavoda.cz/" },
   { key: "mevakdk", name: "MěVaK Dvůr Králové nad Labem", nameEn: "Dvůr Králové water company", utility: "voda", providers: ["mevakdk"], every: 30, offset: 0, load: loadMevakdk, url: MEVAKDK_BASE },
+  { key: "pelhr", name: "Pelhřimovská vodárenská", nameEn: "Pelhřimov water company", utility: "voda", providers: ["pelhr"], every: 30, offset: 12, load: loadPelhr, url: PELHR_BASE },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

@@ -661,6 +661,17 @@ test("MěVaK Dvůr Králové: odkazy ze seznamu a detail (místní část / ulic
   assert.equal(parseMevakdk(readFileSync(new URL("./fixtures/mevakdk-detail.html", import.meta.url), "utf8"), links[0], "2026-11-24T00:00"), null);
 });
 
+test("Pelhřimovská vodárenská: odkazy z úvodní stránky, detail, noční odstávka přes půlnoc", async () => {
+  const { pelhrLinks, parsePelhr } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const f = (n) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), "utf8");
+  assert.deepEqual(pelhrLinks(f("pelhr-home.html")), ["/preruseni-dodavky-pitne-vody/", "/havarie-vodovodu-ostrovec/"]);
+  const o = parsePelhr(f("pelhr-detail.html"), "/havarie-vodovodu-ostrovec/", "2026-11-10T08:00");
+  assert.deepEqual([o.kind, o.obec, o.castObce, o.start, o.endEst], ["porucha", "Pelhřimov", "Ostrovec", "2026-11-10T09:00", "2026-11-10T11:00"]);
+  const n = parsePelhr(f("pelhr-detail2.html"), "/preruseni-dodavky-pitne-vody/", "2026-12-02T10:00");
+  assert.deepEqual([n.start, n.endEst], ["2026-12-02T21:00", "2026-12-03T06:45"]);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
