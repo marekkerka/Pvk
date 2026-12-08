@@ -322,6 +322,8 @@ odpovídají webům (věta „nic tu není“ tam stále je). **Doporučení:** 
 | CENTROTHERM Mladá Boleslav (`centrothermmb.cz`) | web „stránka v rekonstrukci“ – znovu zkusit v roce 2027 |
 | SUAS Teplárenská (Sokolovsko, Karlovarsko) | web bez odstávek (jen dokumenty a kontakt) |
 | ChVaK Domažlice | jen formulář „Hlášení poruchy“ (znovu ověřeno 8. 12. – aktuality jen o vodoměrech a provozu) |
+| Weby měst – Choceň (`chocen.cz/clanky-rss.xml`), Polička | Choceň má RSS se 112 položkami, 29 z nich „Odstávka vody/elektřiny“, ale `pubDate` je u všech dnešní (kanál se přegeneruje) a titulky často jen „Odstávka vody“ – bez detailu nepoužitelné; stejná adresa RSS u dalších měst (Vysoké Mýto, Litomyšl, Svitavy, Hlinsko…) neexistuje, není to platforma. Polička zásobuje VHOS (zapojeno). Weby měst systematicky nevytěžíme – zůstávají úřední desky |
+| VaK Vysoké Mýto (`vodovody-vm.cz`, RSS `aktualne?format=feed&type=rss`) | RSS jen novinky (ceny, vodoměry); stránka „Plánované opravy“ prázdná – odstávky nezveřejňuje |
 | Chotěboř (web města, „Odstávka pitné vody dne 10.9.2026“) | pěkné titulky, ale robots.txt pouští jen vyjmenované vyhledávače (`User-agent: *` → `Disallow: /`) – nepoužívat |
 | Lanškroun, Vlašim | Lanškroun zásobuje VAK Jablonné (sonda `vakjno`), Vlašim přivaděč Štěpánka (VHS Benešov) – samostatný zdroj nepotřeba |
 | VODAK Humpolec (`vodakhu.cz`; `vodak.cz` je cizí soukromý web) | WordPress bez příspěvků, odstávky nezveřejňuje – jen telefon pro hlášení poruch |
