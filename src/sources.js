@@ -2754,6 +2754,53 @@ export async function loadPelhr(ctx = {}) {
   return locateByQuery(out, ctx.prev?.pelhr, 3, ctx.geo);
 }
 
+// ---------- voda: VaK Trutnov (průzkum 8. 12.) ----------
+// Stránka „Hlášené poruchy“ – karty příspěvků (Avada, REST je nevystavuje) s datem a textem podle šablony:
+// „z důvodu havárie vodovodního řadu v ul. Kubelíkova, obec Trutnov, dojde v pátek 4.12.2026 od 7:30 do cca 12:00 hodin…“,
+// „… v lokalitě pod hřbitovem, obec Mladé Buky … Předpokládané ukončení prací je 15. hod.“ Telefon na konci je linka firmy.
+export const VAKTU_URL = "https://vaktu.cz/hlasene-poruchy/";
+export function parseVaktu(html, nowLocal) {
+  const out = [];
+  for (const card of String(html || "").split(/<li class="[^"]*post-card/).slice(1)) {
+    const date = cellText((/fusion-tb-published-date">([^<]+)</.exec(card) || [])[1] || "");
+    const d = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(date);
+    const body = (/fusion-content-tb[^>]*>([\s\S]*?)<\/div>/.exec(card) || [])[1] || "";
+    const text = cellText(body).replace(/\s+/g, " ").replace(/\s*Omlouváme se[\s\S]*$/, "").trim();
+    if (!d || !/přeruš|omez|odstáv|havári/i.test(text)) continue;
+    const day = `${d[3]}-${pad2(d[2])}-${pad2(d[1])}`;
+    const tm = timesFromText(text.replace(/cca\s+/g, ""));
+    const endH = /ukončení prací je\s+(\d{1,2})(?:[:.](\d{2}))?\.?\s*hod/i.exec(text);
+    const start = tm && tm.day === day ? tm.start : `${day}T00:00`;
+    const endEst = tm && tm.day === day && !tm.end.endsWith("T23:59") ? tm.end : endH ? `${day}T${pad2(endH[1])}:${endH[2] || "00"}` : `${day}T23:59`;
+    if (endEst <= nowLocal) continue;
+    const obec = (/\bobec\s+(\p{Lu}[\p{L}]+(?:\s+(?:nad|pod|u)\s+\p{Lu}[\p{L}]+|\s+\p{Lu}[\p{L}]+)?)/u.exec(text) || [, "Trutnov"])[1];
+    const ul = /\bul\.\s*([^,.]+?)(?:,|\s+obec|\.)/i.exec(text);
+    const streets = ul ? ul[1].split(/\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
+    out.push(
+      smallWater({
+        uid: `vaktu:${hashKey(`${day}|${text.slice(0, 120)}`)}`,
+        provider: "vaktu",
+        src: "vaktu",
+        kind: /havári|poruch/i.test(text) ? "porucha" : "planovana",
+        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+        obec,
+        streets,
+        start,
+        endEst,
+        description: text.slice(0, 400),
+        company: "Vodovody a kanalizace Trutnov",
+        sourceUrl: VAKTU_URL,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+        geoNear: [50.56, 15.91],
+      }),
+    );
+  }
+  return out;
+}
+export async function loadVaktu(ctx = {}) {
+  return locateByQuery(parseVaktu(await fetchText(VAKTU_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.vaktu, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3210,6 +3257,7 @@ export const SOURCES = [
   { key: "scvoda", name: "Středočeská voda (Brandýs, Lysá)", nameEn: "Středočeská voda (Brandýs, Lysá)", utility: "voda", providers: ["scvoda"], every: 30, offset: 24, load: loadScvoda, url: "https://www.stredoceskavoda.cz/" },
   { key: "mevakdk", name: "MěVaK Dvůr Králové nad Labem", nameEn: "Dvůr Králové water company", utility: "voda", providers: ["mevakdk"], every: 30, offset: 0, load: loadMevakdk, url: MEVAKDK_BASE },
   { key: "pelhr", name: "Pelhřimovská vodárenská", nameEn: "Pelhřimov water company", utility: "voda", providers: ["pelhr"], every: 30, offset: 12, load: loadPelhr, url: PELHR_BASE },
+  { key: "vaktu", name: "Vodovody a kanalizace Trutnov", nameEn: "Trutnov water company", utility: "voda", providers: ["vaktu"], every: 20, offset: 14, load: loadVaktu, url: VAKTU_URL },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

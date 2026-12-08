@@ -55,7 +55,6 @@ export const PROBES = [
   { key: "scv1", name: "1.SčV – havárie vody", url: "https://www.1scv.cz/aktuality/havarie-vody/", empty: /nejsou hlášeny žádné havárie/i, pick: (x) => { const t = probeText(x); const i = t.indexOf("Havárie vody Havárie vody"); return (i >= 0 ? t.slice(i, i + 4000) : t.slice(0, 4000)); } },
   // Průzkum 8. 12. – nové zdroje s daty: sondy ověří dostupnost z Workeru (Cloudflare) a sbírají vzorky pro parsery (docs/zdroje.md);
   // havárie SVAS, SMV a Vodárny Zlín jsou od 8. 12. zdroje (svash, smvh, vzh)
-  { key: "vaktu", name: "VaK Trutnov – hlášené poruchy", url: "https://vaktu.cz/hlasene-poruchy/", empty: /$^/, pick: (x) => { const t = probeText(x); const i = t.indexOf("aktuálně hlášené poruchy"); return i >= 0 ? t.slice(i, i + 4000) : `nečekaný tvar stránky: ${t.slice(0, 1500)}`; } },
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
 

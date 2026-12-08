@@ -672,6 +672,14 @@ test("Pelhřimovská vodárenská: odkazy z úvodní stránky, detail, noční o
   assert.deepEqual([n.start, n.endEst], ["2026-12-02T21:00", "2026-12-03T06:45"]);
 });
 
+test("VaK Trutnov: karty hlášených poruch (obec, ulice, čas / „ukončení prací je 15. hod.“)", async () => {
+  const { parseVaktu } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const l = parseVaktu(readFileSync(new URL("./fixtures/vaktu.html", import.meta.url), "utf8"), "2026-12-04T06:00");
+  assert.deepEqual(l.map((o) => [o.obec, o.streets, o.start, o.endEst]), [["Mladé Buky", [], "2026-12-04T00:00", "2026-12-04T15:00"], ["Trutnov", ["Kubelíkova"], "2026-12-04T07:30", "2026-12-04T12:00"]]);
+  assert.doesNotMatch(JSON.stringify(l), /737 237|499 848/);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
