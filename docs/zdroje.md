@@ -272,6 +272,13 @@ správně ignoruje). Havárie ČEVAK zveřejňuje jen jako zpětné tiskové nov
 Vltava … bez dodávek byli odběratelé v ulicích Labská, části Krčínova a Otavská“) – pro živá data nízký užitek, nanejvýš jako
 ukončené výpadky do historie (AI čtení). Energie AG Kolín: 4 body typu 6, všechny z listopadu (správně přeskočeny).
 
+**Kontrola zdrojů, které od zapojení nevrátily nic (`/api/health` → `lastNonEmptyDays: null`), 8. 12.:**
+VAK Pardubice (`pce`) – **chyba**: článek s datem slovem („dne 8. prosince 2026 od 8:00“) a s dnem havárie před dnem
+odstávky se zahazoval (opraveno `d3fe50b`); DISTEP – **chyba**: nová šablona („do objektů na ulicích:“ + řádky čísel) a
+titulek „o odstávce“ (opraveno `868929b`). Bez chyby (zdroj je opravdu prázdný): ČEVAK a VS Chrudim (mapa bez uzavírek),
+Energie AG Kolín (jen listopadové), Jihlavské kotelny (poslední v srpnu), VaK Rychnov (jen „snížení tlaku“), VaK Nymburk,
+Energetika Třinec (bez výstrahy). **Doporučení:** hlídat v hodinové kontrole zdroje s `lastNonEmptyDays: null` déle než týden.
+
 **Nepoužitelné (zatím):**
 
 | Kandidát | Proč |
