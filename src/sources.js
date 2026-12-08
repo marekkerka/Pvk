@@ -3597,7 +3597,8 @@ export const SOURCES = [
   { key: "tts", name: "TTS energo Třebíč", nameEn: "TTS energo Třebíč (heating)", utility: "teplo", providers: ["tts"], every: 60, offset: 16, load: loadTts, url: "https://www.ttsenergo.cz/home/aktuality/" },
   { key: "epribram", name: "Energo Příbram (teplo)", nameEn: "Energo Příbram (heating)", utility: "teplo", providers: ["epribram"], every: 60, offset: 38, load: loadEnergoPribram, url: "https://energopribram.cz/rubrika/aktuality/" },
   // průzkum 7. 12. (docs/zdroje.md)
-  { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
+  { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 60, offset: 34, // 8. 12.: opakované HTTP 429 při 30 min – dotazujeme se jednou za hodinu
+    load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
   { key: "jkot", name: "Jihlavské kotelny (teplo)", nameEn: "Jihlavské kotelny (heating)", utility: "teplo", providers: ["jkot"], every: 60, offset: 26, load: loadJkot, url: "https://www.jihlavskekotelny.cz/odstavky" },
   // PPD (plyn, Praha) – parser hotový (loadPpd), ale z Workeru po prvním načtení 7. 12. požadavky visí do timeoutu (z jiné sítě 0,1 s):
