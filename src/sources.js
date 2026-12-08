@@ -2441,6 +2441,50 @@ export async function loadThmu(ctx = {}) {
   return locateAddresses(parseThmu(await fetchText(THMU_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.thmu, 10, ctx.geo);
 }
 
+// ---------- voda: VHS Vrchlice-Maleč (Kutnohorsko, Čáslavsko; průzkum 8. 12.) ----------
+// RSS WordPressu (REST je zavřené – 401), pevná šablona: titulek „PŘERUŠENÍ (OMEZENÍ) DODÁVKY PITNÉ VODY – Čáslav – 8.12.2026“,
+// text „dnes 8.12.2026 v čase od 7:00 do 15:00 bude z důvodu poruchy vodovodu přerušena … v Čáslavi, ulice Pod Nádražím.
+// Dotčená č.p. 1, 3 …“. „ODKALOVÁNÍ – obec“ je jen pokles tlaku, ne výpadek – vynecháme. Telefon v textu je linka firmy.
+export const VHSKH_URL = "https://vhskh.cz/feed/";
+export function parseVhskh(xml, nowLocal) {
+  const out = [];
+  for (const m of String(xml || "").matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const raw = (t) => ((new RegExp(`<${t}>([\\s\\S]*?)</${t}>`).exec(m[1]) || [])[1] || "").replace(/^<!\[CDATA\[|\]\]>$/g, "");
+    const title = decode(raw("title")).trim();
+    if (!/PŘERUŠENÍ|OMEZENÍ|ODSTÁVK/i.test(title) || /ODKALOV/i.test(title)) continue;
+    const text = cellText(raw("content:encoded") || decode(raw("description"))).replace(/\s+/g, " ").replace(/\s*Více informací[\s\S]*$/, "").trim();
+    const tm = timesFromText(text);
+    if (!tm || tm.end <= nowLocal) continue;
+    const obec = (title.split(/\s+[–-]\s+/)[1] || "").trim();
+    if (!obec) continue;
+    const ul = /\bulic(?:e|i|ích)\s+(.+?)(?:\.\s|\.$|$)/i.exec(text);
+    const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 40) : [];
+    const cps = ((/Dotčená\s+č\.\s*p\.\s*([^.]+)/i.exec(text) || [])[1] || "").match(/\d+/g) || [];
+    out.push(
+      smallWater({
+        uid: `vhskh:${hashKey(decode(raw("link")) || title)}`,
+        provider: "vhskh",
+        src: "vhskh",
+        kind: /plánovan/i.test(text) ? "planovana" : "porucha",
+        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+        obec,
+        streets,
+        start: tm.start,
+        endEst: tm.end,
+        description: (cps.length > 12 ? text.replace(/Dotčená\s+č\.\s*p\.[^.]+\./i, `Dotčeno ${cps.length} čísel popisných.`) : text).slice(0, 400),
+        company: "Vodohospodářská společnost Vrchlice-Maleč",
+        sourceUrl: decode(raw("link")) || "https://vhskh.cz/",
+        geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+        geoNear: [49.95, 15.27],
+      }),
+    );
+  }
+  return out;
+}
+export async function loadVhskh(ctx = {}) {
+  return locateByQuery(parseVhskh(await fetchText(VHSKH_URL, { timeoutMs: 15000, accept: "application/rss+xml" }), pragueLocalNow()), ctx.prev?.vhskh, 4, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -2892,6 +2936,7 @@ export const SOURCES = [
   { key: "smvh", name: "Středomoravská vodárenská – havárie", nameEn: "Středomoravská vodárenská – water main failures", utility: "voda", providers: ["veolia-movo"], every: 10, offset: 8, load: veoliaWebLoader("smvh"), url: VEOLIA_WEB.smvh.url },
   { key: "tprerov", name: "Teplo Přerov", nameEn: "Teplo Přerov (heating)", utility: "teplo", providers: ["tprerov"], every: 30, offset: 24, load: loadTprerov, url: "https://www.teploprerov.cz/poruchy-a-odstavky" },
   { key: "thmu", name: "Tepelné hospodářství města Ústí nad Labem", nameEn: "Ústí nad Labem district heating (THMÚ)", utility: "teplo", providers: ["thmu"], every: 30, offset: 6, load: loadThmu, url: THMU_URL },
+  { key: "vhskh", name: "VHS Vrchlice-Maleč (Kutnohorsko)", nameEn: "Vrchlice-Maleč water company (Kutná Hora)", utility: "voda", providers: ["vhskh"], every: 20, offset: 16, load: loadVhskh, url: "https://vhskh.cz/" },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

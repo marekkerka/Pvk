@@ -619,6 +619,17 @@ test("TH města Ústí n. L.: tabulka odstávek po adresách", async () => {
   assert.equal(parseThmu(html, "2026-12-09T16:00").length, 0);
 });
 
+test("VHS Vrchlice-Maleč: RSS s pevnou šablonou, odkalování vynechá", async () => {
+  const { parseVhskh } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const l = parseVhskh(readFileSync(new URL("./fixtures/vhskh.xml", import.meta.url), "utf8"), "2026-12-08T08:00");
+  assert.deepEqual(l.map((o) => [o.kind, o.obec, o.streets, o.start, o.endEst]), [
+    ["porucha", "Rataje nad Sázavou", ["Lesní", "Na Vinici"], "2026-12-08T09:30", "2026-12-08T14:00"],
+    ["porucha", "Čáslav", ["Pod Nádražím"], "2026-12-08T07:00", "2026-12-08T15:00"],
+  ]);
+  assert.doesNotMatch(l[1].description, /327/);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
