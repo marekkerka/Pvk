@@ -279,6 +279,15 @@ Dostupnost z Workeru (Cloudflare) a vzorky pro parsery hlídají od 8. 12. sondy
 VHS Benešov má „Oznámení“ s RSS (`vhsbenesov.cz/cs/oznameni.feed?type=rss`), ale texty jsou obecné (celoměstská měřicí kampaň „některé úseky budou krátkodobě odstaveny“) – jen jako AI čtení s nízkou přesností (M, nízký užitek). Říčany provozuje 1.SčV (sonda `scv1`, plánované výluky z WFS).
 Tábor má zdroj VS Táborsko (výše), Uherský Brod provozuje SVK Uherské Hradiště (máme). Pelhřimov má zdroj Pelhřimovská vodárenská (výše). Brandýs n. L. má zdroj Středočeská voda a Dvůr Králové MěVaK (výše). Bez zdroje dál zůstává voda v Jičíně (Vodohospodářská a obchodní společnost, `vosjicin.cz` vrací už na první požadavek 429 – neobcházet) (Turnovsko a Semilsko provozuje SčVK – máme z WFS) – weby s odstávkami nenalezeny (tipnuté domény neexistují) – tam zbývají úřední desky obcí. Trutnov viz výše (VaK Trutnov).
 
+**Voda po krajích (8. 12., po průzkumu):** Praha PVK; Středočeský SVAS (havárie jen web), 1.SčV (sonda), VAK Beroun,
+Energie AG Kolín, VaK Mladá Boleslav, VaK Nymburk, Středočeská voda (Brandýs, Lysá – nově), Aquaconsult a TSDB (okolí Prahy –
+nově); Jihočeský ČEVAK (mapa bez uzavírek → VS Táborsko pro Tábor – nově); Plzeňský Vodárna Plzeň, VOS Rokycany, Šumavské VaK
+(sonda), ChVaK (nic); Karlovarský VODAKVA, CHEVAK, VODÁRNA SOKOLOVSKO; Ústecký a Liberecký SčVK; Královéhradecký KHP,
+Náchod, Rychnov, VaK Trutnov a MěVaK Dvůr Králové (nově), Jičín (429); Pardubický VAK Pardubice, VS Chrudim, VAK Jablonné,
+VHOS (zapojeno 8. 12.); Vysočina VAS, VaK Havlíčkův Brod, Pelhřimovská vodárenská (nově), VODAK Humpolec (nic); Jihomoravský
+BVK, VAS, Vyškov, Hodonín, Břeclav; Olomoucký SMV (havárie jen web), ŠPVS, VaK Přerov, VaK Jesenicka (nově); Zlínský Vodárna
+Zlín (havárie jen web), SVK Uherské Hradiště (i Uherský Brod), Kroměříž, Vsetín; Moravskoslezský OVAK, SmVaK, VaK Bruntál.
+
 **Kontrola pokrytí (8. 12.): 59 ze 100 největších měst nemá za 30 dní v datech žádný výpadek vody.** Část jsou díry výše
 (Olomouc a Prostějov – SMV, Otrokovice – Vodárna Zlín, Kutná Hora, Trutnov, Jeseník, Svitavy a Moravská Třebová – VHOS).
 **ČEVAK** (jižní Čechy ~600 tis.: Č. Budějovice, Písek, Strakonice, J. Hradec, Prachatice) vrátil od zapojení 3. 12. **nulu**:
