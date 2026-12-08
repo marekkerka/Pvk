@@ -353,7 +353,8 @@ odpovídají webům (věta „nic tu není“ tam stále je). **Doporučení:** 
 | PREdistribuce – poruchy (ověřeno znovu 8. 12.) | veřejná mapa ani seznam poruch není (jen formulář „Hlášení poruchy“); plánovaná vypnutí máme (`pre`) |
 | Telekomunikace (CETIN, operátoři) – ověřeno znovu 8. 12. | veřejný seznam plánovaných prací ani poruch po lokalitách není (CETIN zveřejňuje jen vyjádření o poloze sítě pro stavebníky) |
 | Opatherm (teplo Opava) | doména `opatherm.cz` neexistuje (NXDOMAIN), web nenalezen |
-| ČEZ Energo (Svitavy, Horní Slavkov, Vrchlabí…), Havířovská teplárenská | jen tiskové aktuality / roční letní odstávka jako článek |
+| ČEZ Energo (Svitavy, Horní Slavkov, Vrchlabí…), Havířovská teplárenská | jen tiskové aktuality / roční letní odstávka jako článek (HTS: WP REST, „Pravidelná letní odstávka teplé vody“ 1× ročně – případně ručně/AI v červnu) |
+| MS UTILITIES & SERVICES (teplo Bohumín) | web nenalezen |
 | VaK Mladá Boleslav – ramjet | `vakmb.cz/qf/cs/ramjet/moje-obec/seznam` existuje, ale bez `Map.data` – dál parser karet (`mb`) |
 | BYTES Tábor (`bytes.cz`, 289 stanic) | web má „Tepelné hospodářství – aktuality“, ale žádná oznámení o odstávkách (8. 12. ověřeno) |
 | TEREA Cheb (124 stanic), Zásobování teplem Vsetín (302 stanic) | ani hledáním web s odstávkami nenalezen (ZTV jen telefon havarijní služby) |
