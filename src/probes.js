@@ -48,6 +48,8 @@ export const PROBES = [
   { key: "ctz", name: "CTZ Uherské Hradiště (teplo)", url: "https://ctz.enetiqa.cz/", empty: /Žádné odstávky ani havárie nejsou hlášeny/i, pick: (x) => { const t = probeText(x); const i = t.search(/BEZ ODSTÁVKY|ODSTÁVK|HAVÁRI/); return i >= 0 ? t.slice(i, i + 3000) : `nečekaný tvar stránky (${t.length} znaků): ${t.slice(0, 1500)}`; } },
   // Teplo Zlín: tabulka Adresa · Od · Do · Odstávka · Důvod; tři trvalé obecné řádky („Všichni odběratelé…“, bez data) vynecháme
   { key: "teplozlin", name: "Teplo Zlín – odstávky", url: "https://www.teplozlin.cz/odstavky", empty: /^\s*$/, pick: (x) => [...String(x || "").matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) => probeText(r[1])).filter((r) => /\d{1,2}\.\s*\d{1,2}\./.test(r) && !/^Všichni odběratelé|^Aktuální informace/.test(r)).join("\n") },
+  // 1.SčV (Příbramsko, Benešovsko; skupina Veolia): havárie jen na webu, ve WFS chybějí (průzkum 8. 12.); dnes „nejsou hlášeny žádné havárie“
+  { key: "scv1", name: "1.SčV – havárie vody", url: "https://www.1scv.cz/aktuality/havarie-vody/", empty: /nejsou hlášeny žádné havárie/i, pick: (x) => { const t = probeText(x); const i = t.indexOf("Havárie vody Havárie vody"); return (i >= 0 ? t.slice(i, i + 4000) : t.slice(0, 4000)); } },
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
 

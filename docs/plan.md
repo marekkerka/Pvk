@@ -36,8 +36,11 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
-- [ ] **Vodárna Zlín – web** (průzkum 8. 12., docs/zdroje.md): havárie z `vodarnazlin.cz/aktuality/havarie-vody/` (8. 12. tři havárie, které WFS
-  `veolia-vz` neměl) – parser seznamu `time` + `h3.title` + text „Přibližně v H:MM … cca do H:MM“; plánované výluky už nese WFS (nedublovat)
+- [ ] **Havárie vodáren Veolia mimo PVK** (průzkum 8. 12., docs/zdroje.md – největší díra ve vodě): WFS nese hlavně plánované výluky,
+  havárie SVAS, SMV (Olomoucko, ve WFS 0 záznamů) a Vodárny Zlín jsou jen na webech. 1) **SVAS**: `parseHavarieList` z `src/pvk.js`
+  funguje beze změny – parametrizovat URL, ulice z odkazu `impacts`; 2) **SMV + Vodárna Zlín** (+ 1.SčV, sonda `scv1`): jeden parser
+  seznamu článků („V cca H:MM … do cca H:MM … obnovena v H:MM“); plánované výluky dál z WFS (nedublovat). Ověřit, zda havárie VZ
+  (`Hav`, ve WFS 8. 12. se zpožděním) zapisujeme do `vypadky`
 - [ ] Aquaconsult (obce u Prahy): WP REST, titulky „Oznámení o přerušení dodávky pitné vody …“ – parser jako `bv`
 - [ ] Teplo Zlín a CTZ Uherské Hradiště v hlídání (sondy `teplozlin`, `ctz`) – parser podle první položky; C-Energy Tábor a TSDB až potom (nízký užitek)
 - [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu

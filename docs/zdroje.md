@@ -218,6 +218,20 @@ Voda je téměř celá pokrytá (MOVO, SčVK a Vodárna Plzeň přes WFS, ramjet
 
 Hledáno hodinu (vodárny mimo velké skupiny, městské teplárny, plyn). Ověřeno vlastním požadavkem s naším User-Agentem a robots.txt.
 
+**Hlavní zjištění: havárie vodáren Veolia mimo PVK na mapě (WFS) chybějí.** Vrstva `ppu_pu_om` nese u SVAS, 1.SčV
+a dalších hlavně plánované výluky (`typ_udalosti` 1000/Ods). 8. 12. ráno měly weby vodáren havárie, které v našich datech
+nebyly: **SVAS** Jeneč (Májová 192), Lidice (J. Stříbrného 61), Řepín; **SMV** (Středomoravská vodárenská, dříve MOVO –
+Olomoucko; WFS pro `MOVO` i `SMV` vrací 0 záznamů) Olomouc Želivského a Selské nám.; **Vodárna Zlín** Zlín-Louky,
+Zlín-Kostelec, Otrokovice ×2 (u VZ se havárie (`Hav`) ve WFS objevily se zpožděním – ověřit, zda je zapisujeme).
+Weby skupiny mají dva tvary stránky havárií:
+
+| Tvar | Vodárny | Jak zapojit |
+|---|---|---|
+| Tabulka z TIS (Popron) „Přehled řešených havárií k …“ (`div.havarie.sortable` / `hrow` / `hcol`: Obec · Část obce · Adresa · Vliv (odkaz `?action=detail&hId=…&show=impacts` = seznam dotčených ulic) · NZV · Upřesnění „Předpoklad do 14:00“) | **SVAS** (`svas.cz/aktuality/aktualni-havarie-vody/`) – stejný formát jako PVK | **`parseHavarieList` z `src/pvk.js` funguje beze změny** (ověřeno na stránce SVAS 8. 12.); stačí parametrizovat základní URL, `mestskaCast` = obec, dotčené ulice z odkazu `impacts` (1 požadavek na havárii, jen u nové). Havárie bez adresy (Řepín) zatím parser vynechá – doplnit obcí |
+| Seznam článků (`div.item` s `<time datetime>` + `h3.title`, nebo `a.item` s `h2` + `p.date` „7. prosinec 2026“) a text „V cca 12:45 hod. došlo k přerušení … Předpoklad obnovení dodávky dnes, do cca 17:00 hod. … Dodávka vody byla obnovena v 15:00 hod.“ | **Vodárna Zlín**, **SMV** („(OL) obec: Olomouc, ul. Želivského“), 1.SčV (8. 12. „nejsou hlášeny žádné havárie“ – tvar položky neznámý, sonda `scv1`) | jeden parser pro oba tvary článků: obec a ulice z titulku, začátek z data + „v H:MM“, konec „do cca H:MM“, „obnovena v H:MM“ = skončeno; provider `veolia-vz` / `veolia-smv` (nový) s vlastním `src` |
+
+VODA Sokolov (`vodasokolov.cz`) odsud neprošla TLS – neověřeno. RAVOS, VOS Rokycany: jen plánované odstávky.
+
 **Použitelné (plán zapojení v `docs/plan.md`):**
 
 | Kandidát | Území | Co je k dispozici | Jak zapojit | Náročnost |

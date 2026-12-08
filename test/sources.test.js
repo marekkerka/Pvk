@@ -612,6 +612,8 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   const ctz = PROBES.find((p) => p.key === "ctz");
   assert.ok(ctz.empty.test(ctz.pick("<h3>BEZ ODSTÁVKY A HAVÁRIÍ</h3><p>Žádné odstávky ani havárie nejsou hlášeny.</p>")));
   assert.ok(!ctz.empty.test(ctz.pick("<h3>ODSTÁVKA TEPLA</h3><p>2. 12. 2026 7:30–14:30 Mařatice</p>")));
+  const scv1 = PROBES.find((p) => p.key === "scv1");
+  assert.ok(scv1.empty.test(scv1.pick("<h1>Havárie vody</h1><h2>Havárie vody</h2><p>V tuto chvíli nejsou hlášeny žádné havárie.</p>")));
   const gasnet = PROBES.find((p) => p.key === "gasnet");
   assert.equal(gasnet.pick("<nav>menu menu</nav><div id=\"main\"><h2>Odstávka plynu Brno</h2></div>"), "<div id=\"main\"><h2>Odstávka plynu Brno</h2></div>");
   assert.match(gasnet.pick("<nav>menu</nav>"), /^bez id=main, konec stránky: <nav>menu/);
