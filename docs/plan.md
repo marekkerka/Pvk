@@ -36,6 +36,10 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
+- [ ] **Vodárna Zlín – web** (průzkum 8. 12., docs/zdroje.md): havárie z `vodarnazlin.cz/aktuality/havarie-vody/` (8. 12. tři havárie, které WFS
+  `veolia-vz` neměl) – parser seznamu `time` + `h3.title` + text „Přibližně v H:MM … cca do H:MM“; plánované výluky už nese WFS (nedublovat)
+- [ ] Aquaconsult (obce u Prahy): WP REST, titulky „Oznámení o přerušení dodávky pitné vody …“ – parser jako `bv`
+- [ ] Teplo Zlín a CTZ Uherské Hradiště v hlídání (sondy `teplozlin`, `ctz`) – parser podle první položky; C-Energy Tábor a TSDB až potom (nízký užitek)
 - [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
   (odjinud 0,1 s) – zdroj vypnutý, sonda `ppd` hlídá dostupnost. Až projde, vrátit záznam do `SOURCES` (+ plyn v `coverageBy`, texty pokrytí);
   jinak požádat PPD o povolení (ke-schvaleni #5)
