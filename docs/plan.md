@@ -37,8 +37,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
-- [ ] **Teplo: Teplo Přerov (RSS jako `jkot`, s adresami) a Tepelné hospodářství města Ústí n. L. (tabulka po adresách)** – oba strukturované,
-  data 8. 12. jsou (vzorky lze stáhnout), pak TTS energo Třebíč (věta jako THHK) a Energo Příbram (WP REST) – průzkum 8. 12.
 - [ ] VaK Jesenicka – novinky + detail (průzkum 8. 12.)
 - [ ] **VHS Vrchlice-Maleč** (Kutnohorsko, Čáslavsko): RSS `vhskh.cz/feed/` s pevnou šablonou (obec, den, od–do, porucha/plánovaná, ulice/č. p.), „odkalování“ vynechat – S (průzkum 8. 12.)
 - [ ] VS Táborsko (Tábor – oznámení ČEVAK): seznam + detail, bez jména pracovnice (ADR 0003) – S–M (průzkum 8. 12.)
@@ -83,6 +81,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [x] 7. 12. Zdroj s chybou (timeout, 429) se zkouší znovu až po svém intervalu (min. 10 min), ne každé 2 min – PPD prodlužovalo cron o 15 s, CHEVAK vracel 429; CHEVAK po 30 min
+- [x] 8. 12. Teplo Přerov (`tprerov`, RSS s adresami) a Tepelné hospodářství města Ústí n. L. (`thmu`, tabulka po adresách)
 - [x] 8. 12. Havárie vodáren Veolia mimo PVK z webů: SVAS (`svash`), Vodárna Zlín (`vzh`), SMV (`smvh`); sloučení s mapou při shodě dne a místa
 - [x] 8. 12. Průzkum zdrojů (docs/zdroje.md „Průzkum 8. 12.“): havárie Veolia mimo PVK jen na webech, ~16 nových použitelných zdrojů, sondy; zapojeno VHOS (ramjet); opraveny tiché chyby VAK Pardubice a DISTEP
 - [x] 7. 12. Nové zdroje: CHEVAK Cheb, VS Chrudim (ramjet), VaK Nymburk, Jihlavské kotelny; jejich sondy zrušeny

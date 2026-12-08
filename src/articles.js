@@ -45,6 +45,8 @@ const PROVIDER = {
   vaknb: { cs: "Vodovody a kanalizace Nymburk", en: "Nymburk water company", short: "VaK Nymburk" },
   vschrudim: { cs: "Vodárenská společnost Chrudim", en: "Chrudim water company", short: "VS Chrudim" },
   vhos: { cs: "VHOS Moravská Třebová", en: "VHOS Moravská Třebová (water)", short: "VHOS" },
+  tprerov: { cs: "Teplo Přerov", en: "Teplo Přerov (heating)", short: "Teplo Přerov" },
+  thmu: { cs: "Tepelné hospodářství města Ústí nad Labem", en: "Ústí nad Labem district heating", short: "THMÚ" },
   jkot: { cs: "Jihlavské kotelny (teplo)", en: "Jihlavské kotelny (heating, Jihlava)", short: "Jihlavské kotelny" },
   ppd: { cs: "Pražská plynárenská Distribuce", en: "Pražská plynárenská Distribuce (gas, Prague)", short: "PPD" },
   vakpce: { cs: "Vodovody a kanalizace Pardubice", en: "Pardubice water company", short: "VAK Pardubice" },

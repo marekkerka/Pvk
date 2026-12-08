@@ -598,6 +598,27 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   assert.deepEqual(veoliaPlace("Otrokovice - Kvítkovice ul. K.H. Máchy , levá strana ul. od čp. 66 po čp. 34"), { obec: "Otrokovice", cast: "Kvítkovice", streets: ["K.H. Máchy"] });
 });
 
+test("Teplo Přerov: RSS s adresami v <li>, čas z textu, teplá voda", async () => {
+  const { parseTprerov } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const xml = readFileSync(new URL("./fixtures/tprerov.xml", import.meta.url), "utf8");
+  const [o] = parseTprerov(xml, "2026-12-02T00:00");
+  assert.deepEqual([o.provider, o.subUtility, o.obec, o.streets, o.start, o.endEst, o.addressesCount], ["tprerov", "tepla-voda", "Přerov", ["Velká Dlážka", "Sokolská"], "2026-12-03T08:30", "2026-12-03T13:30", 38]);
+  assert.deepEqual(o.addresses[0], { t: "Velká Dlážka 9", s: "Velká Dlážka", cp: null, co: "9" });
+  assert.doesNotMatch(o.description, /606|581|dispečink/);
+  assert.equal(parseTprerov(xml, "2026-12-04T00:00").length, 0);
+});
+
+test("TH města Ústí n. L.: tabulka odstávek po adresách", async () => {
+  const { parseThmu } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("./fixtures/thmu.html", import.meta.url), "utf8");
+  const [o] = parseThmu(html, "2026-12-08T12:00");
+  assert.deepEqual([o.provider, o.utility, o.obec, o.streets, o.start, o.endEst, o.addressesCount, o.description], ["thmu", "teplo", "Ústí nad Labem", ["Resslova"], "2026-12-09T06:00", "2026-12-09T16:00", 4, "Přepojení VS"]);
+  assert.deepEqual(o.addresses.map((a) => a.cp), ["11", "13", "15", "9"]);
+  assert.equal(parseThmu(html, "2026-12-09T16:00").length, 0);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
@@ -660,8 +681,6 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.ok(!ctz.empty.test(ctz.pick("<h3>ODSTÁVKA TEPLA</h3><p>2. 12. 2026 7:30–14:30 Mařatice</p>")));
   const scv1 = PROBES.find((p) => p.key === "scv1");
   assert.ok(scv1.empty.test(scv1.pick("<h1>Havárie vody</h1><h2>Havárie vody</h2><p>V tuto chvíli nejsou hlášeny žádné havárie.</p>")));
-  const thmu = PROBES.find((p) => p.key === "thmu");
-  assert.equal(thmu.pick("<table><tr><th>Číslo</th><th>Ulice</th></tr><tr><td>Resslova 11</td><td>Přepojení VS</td><td>09.12.2026 / 6:00</td><td>09.12.2026 / 16:00</td></tr></table>"), "Resslova 11 Přepojení VS 09.12.2026 / 6:00 09.12.2026 / 16:00");
   const gasnet = PROBES.find((p) => p.key === "gasnet");
   assert.equal(gasnet.pick("<nav>menu menu</nav><div id=\"main\"><h2>Odstávka plynu Brno</h2></div>"), "<div id=\"main\"><h2>Odstávka plynu Brno</h2></div>");
   assert.match(gasnet.pick("<nav>menu</nav>"), /^bez id=main, konec stránky: <nav>menu/);

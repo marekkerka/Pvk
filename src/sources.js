@@ -2374,6 +2374,73 @@ const veoliaWebLoader = (key) => async (ctx = {}) => {
   return locateByQuery(parseVeoliaArticles(await fetchText(cfg.url, { timeoutMs: 15000 }), cfg, pragueLocalNow()), ctx.prev?.[key], 4, ctx.geo);
 };
 
+// ---------- teplo: Teplo Přerov (průzkum 8. 12.) ----------
+// RSS systému IPO (jako Jihlavské kotelny): dueDate/endDate, v content:encoded čas („od 8:30 hodin“, „Obnovení …
+// se předpokládá od 13:30 hodin“) a seznam adres v <li> („Velká Dlážka 9, 10, 11“, „Sokolská 2, 4, 6“).
+export const TPREROV_URL = "https://www.teploprerov.cz/poruchy-a-odstavky?action=atom";
+export function parseTprerov(xml, nowLocal) {
+  const out = [];
+  for (const m of String(xml || "").matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const raw = (t) => ((new RegExp(`<${t}>([\\s\\S]*?)</${t}>`).exec(m[1]) || [])[1] || "").replace(/^<!\[CDATA\[|\]\]>$/g, "");
+    const title = decode(raw("title")).trim();
+    if (!/odstávk|přeruš|porucha|havári|omezen/i.test(title)) continue;
+    const due = czDayTime(decode(raw("dueDate")));
+    if (!due) continue;
+    const day = due.slice(0, 10);
+    const endDay = (czDayTime(decode(raw("endDate"))) || due).slice(0, 10);
+    const html = raw("content:encoded") || decode(raw("description"));
+    const text = cellText(html);
+    const st = /\bod\s+(\d{1,2})[:.](\d{2})\s*hod/i.exec(text);
+    const back = /obnoven\S*[^.]*?\b(?:od|v|do)\s+(\d{1,2})[:.](\d{2})/i.exec(text);
+    const start = `${day}T${st ? `${pad2(st[1])}:${st[2]}` : "00:00"}`;
+    const end = `${endDay}T${back ? `${pad2(back[1])}:${back[2]}` : "23:59"}`;
+    if (end <= nowLocal) continue;
+    const rows = [];
+    for (const li of html.matchAll(/<li>([\s\S]*?)<\/li>/g)) {
+      const t = cellText(li[1]).replace(/\s+/g, " ").trim();
+      const a = /^(\p{Lu}[\p{L}.\s]*?\p{L})\s+(\d[\d\s,–-]*)$/u.exec(t);
+      if (!a) continue;
+      for (const n of expandCpList(a[2].replace(/,\s*$/, ""))) rows.push({ addr: `${a[1]} ${n}`, obec: "Přerov", start, end, info: title });
+    }
+    if (!rows.length) continue; // bez adres (celé město) nepoužijeme – nevíme, koho se týká
+    for (const o of groupHeat(rows, { provider: "tprerov", company: "Teplo Přerov", sourceUrl: decode(raw("link")).replace(/\?utm_[^]*$/, "") || TPREROV_URL, orient: true })) {
+      o.subUtility = /užitkov\S*\s+vod|teplé vody|TUV/i.test(title) && !/vytápění|tepla\s+(?:a|i)/i.test(title) ? "tepla-voda" : "teplo";
+      o.kind = /havári|poruch/i.test(title + " " + text.slice(0, 200)) ? "porucha" : "planovana";
+      o.description = text.replace(/\s*V případě potřeby[\s\S]*$/, "").slice(0, 400);
+      out.push(o);
+    }
+  }
+  return out;
+}
+export async function loadTprerov(ctx = {}) {
+  return locateAddresses(parseTprerov(await fetchText(TPREROV_URL, { timeoutMs: 15000, accept: "application/rss+xml" }), pragueLocalNow()), ctx.prev?.tprerov, 10, ctx.geo);
+}
+
+// ---------- teplo: Tepelné hospodářství města Ústí nad Labem (průzkum 8. 12.) ----------
+// Tabulka plánovaných odstávek po adresách: „Resslova 11 · Přepojení VS · 09.12.2026 / 6:00 – 09.12.2026 / 16:00“
+// (č. p. / č. e.; stránka neuvádí, zda jde jen o teplou vodu – bereme teplo i teplou vodu).
+export const THMU_URL = "https://www.thmu.cz/planovane-odstavky";
+export function parseThmu(html, nowLocal) {
+  const body = (/<tbody>([\s\S]*?)<\/tbody>/.exec(String(html || "")) || [])[1] || "";
+  const dt = (s) => {
+    const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})\s*\/\s*(\d{1,2}):(\d{2})/.exec(s || "");
+    return m ? `${m[3]}-${pad2(m[2])}-${pad2(m[1])}T${pad2(m[4])}:${m[5]}` : null;
+  };
+  const rows = [];
+  for (const tr of body.match(/<tr[\s\S]*?<\/tr>/g) || []) {
+    const c = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => x[1]);
+    if (c.length < 3) continue;
+    const addr = cellText(c[0]).trim();
+    const [from, to] = c[2].split(/<br\s*\/?>/i).map((x) => dt(cellText(x)));
+    if (!addr || !from || (to || `${from.slice(0, 10)}T23:59`) <= nowLocal) continue;
+    rows.push({ addr, obec: "Ústí nad Labem", start: from, end: to || null, info: cellText(c[1]).trim() });
+  }
+  return groupHeat(rows, { provider: "thmu", company: "Tepelné hospodářství města Ústí nad Labem", sourceUrl: THMU_URL });
+}
+export async function loadThmu(ctx = {}) {
+  return locateAddresses(parseThmu(await fetchText(THMU_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.thmu, 10, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -2823,6 +2890,8 @@ export const SOURCES = [
   { key: "svash", name: "Středočeské vodárny – havárie", nameEn: "Středočeské vodárny – water main failures", utility: "voda", providers: ["veolia-svas"], every: 10, offset: 0, load: loadSvasHavarie, url: SVAS_HAV_URL },
   { key: "vzh", name: "Vodárna Zlín – havárie", nameEn: "Vodárna Zlín – water main failures", utility: "voda", providers: ["veolia-vz"], every: 10, offset: 2, load: veoliaWebLoader("vzh"), url: VEOLIA_WEB.vzh.url },
   { key: "smvh", name: "Středomoravská vodárenská – havárie", nameEn: "Středomoravská vodárenská – water main failures", utility: "voda", providers: ["veolia-movo"], every: 10, offset: 8, load: veoliaWebLoader("smvh"), url: VEOLIA_WEB.smvh.url },
+  { key: "tprerov", name: "Teplo Přerov", nameEn: "Teplo Přerov (heating)", utility: "teplo", providers: ["tprerov"], every: 30, offset: 24, load: loadTprerov, url: "https://www.teploprerov.cz/poruchy-a-odstavky" },
+  { key: "thmu", name: "Tepelné hospodářství města Ústí nad Labem", nameEn: "Ústí nad Labem district heating (THMÚ)", utility: "teplo", providers: ["thmu"], every: 30, offset: 6, load: loadThmu, url: THMU_URL },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
