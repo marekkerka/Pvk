@@ -1185,6 +1185,19 @@ export function applyTbDetail(o, html) {
   const st = /od\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*(?:od\s*)?(\d{1,2}):(\d{2})/.exec(body);
   if (st) o.start = `${st[3]}-${st[2].padStart(2, "0")}-${st[1].padStart(2, "0")}T${st[4].padStart(2, "0")}:${st[5]}`;
   if (tbHotWaterOnly(body)) o.subUtility = "tepla-voda";
+  // 8. 12.: „Odběrná místa: B. Němcové 8,10,12,14 Bulharská 102“ – úplný seznam domů (titulek nese jen ulice)
+  const om = /Odběrná místa:\s*(.+)$/i.exec(body);
+  if (om) {
+    const addrs = [];
+    for (const m of om[1].matchAll(/(\p{Lu}[\p{L}.]*(?:\s+(?!\d)[\p{L}.]+)*?)\s+(\d+[a-z]?(?:\s*,\s*\d+[a-z]?)*)/gu)) {
+      for (const n of m[2].split(/\s*,\s*/)) addrs.push({ t: `${m[1]} ${n}`, s: m[1], cp: null, co: n });
+    }
+    if (addrs.length) {
+      o.addresses = addrs;
+      o.addressesCount = addrs.length;
+      o.streets = [...new Set(addrs.map((a) => a.s))];
+    }
+  }
   return o;
 }
 const tbHotWaterOnly = (t) => /teplé (užitkové )?vody|\bTUV\b/i.test(t) && !/vytápění|topení|ústřední|\bÚT\b|tepla a teplé/i.test(t);
@@ -1198,6 +1211,8 @@ export async function loadTb(ctx = {}) {
     if (p?.detailed) {
       // druh (teplo / teplá voda) znovu z popisu – oprava pravidla se tak projeví i u starších výpadků
       Object.assign(o, { description: p.description, start: p.start, subUtility: tbHotWaterOnly(p.description || "") ? "tepla-voda" : o.subUtility, detailed: true });
+      applyTbDetail(o, `Vážení, ${p.description || ""}`); // adresy z „Odběrná místa“ i u dříve stažených oznámení
+      o.description = p.description;
       continue;
     }
     if (details-- <= 0) continue;

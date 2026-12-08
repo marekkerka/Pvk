@@ -757,6 +757,14 @@ test("VHS Vrchlice-Maleč: výčet ulic bez tečky před „Dotčená č.p.“, 
   assert.ok(!/The post/.test(o.description));
 });
 
+test("Teplárny Brno: adresy z „Odběrná místa“ v detailu oznámení", async () => {
+  const { applyTbDetail } = await import("../src/sources.js");
+  const o = { start: "2026-12-08T00:00", subUtility: "teplo", streets: ["B. Němcová, Bulharská"], addresses: [], addressesCount: 1 };
+  applyTbDetail(o, "<p>Vážení zákazníci,</p><p>je od 8.12. 2026 přerušena dodávka tepla z důvodu havárie.</p><p>Odběrná místa: B. Němcové 8,10,12,14 Bulharská 102</p><p>Zákaznická linka 545 161 111</p>");
+  assert.deepEqual(o.streets, ["B. Němcové", "Bulharská"]);
+  assert.deepEqual(o.addresses.map((a) => [a.s, a.co]), [["B. Němcové", "8"], ["B. Němcové", "10"], ["B. Němcové", "12"], ["B. Němcové", "14"], ["Bulharská", "102"]]);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
