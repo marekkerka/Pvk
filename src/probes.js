@@ -44,6 +44,7 @@ export const PROBES = [
   // TERMO Děčín (teplo): z Workeru 7. 12. jen výzva Anubis (proof-of-work proti botům) – neobcházíme (ADR 0002), sonda zrušena
   // PPD (plyn, Praha): zdroj `loadPpd` je hotový, ale z Workeru požadavky visí (7. 12.) – až sonda uloží vzorek, zapnout zdroj
   { key: "ppd", name: "Pražská plynárenská Distribuce – dostupnost z Workeru", url: "https://www.ppdistribuce.cz/cs/zakaznik/planovane-odstavky", empty: /$^/, pick: (x) => (/<div class="odstavka-item">/.test(String(x || "")) ? "dostupné – karty odstávek na stránce" : `nečekaný tvar stránky: ${String(x || "").slice(0, 500)}`) },
+  { key: "chevak", name: "CHEVAK Cheb – dostupnost z Workeru", url: "https://www.chevak.cz/zakaznik/havarie-a-odstavky/", empty: /$^/, pick: (x) => (/havári|odstáv/i.test(String(x || "")) ? "dostupné – stránka havárií a odstávek" : `nečekaný tvar stránky: ${String(x || "").slice(0, 500)}`) },
   // Průzkum 8. 12. (docs/zdroje.md): CTZ Uherské Hradiště (teplo, ENETIQA – Liberec a Děčín jsou za Anubis, tenhle web 8. 12. ne)
   // má na úvodní stránce rámeček „BEZ ODSTÁVKY A HAVÁRIÍ … Žádné odstávky ani havárie nejsou hlášeny“
   { key: "ctz", name: "CTZ Uherské Hradiště (teplo)", url: "https://ctz.enetiqa.cz/", empty: /Žádné odstávky ani havárie nejsou hlášeny/i, pick: (x) => { const t = probeText(x); const i = t.search(/BEZ ODSTÁVKY|ODSTÁVK|HAVÁRI/); return i >= 0 ? t.slice(i, i + 3000) : `nečekaný tvar stránky (${t.length} znaků): ${t.slice(0, 1500)}`; } },

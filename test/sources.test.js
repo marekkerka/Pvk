@@ -31,6 +31,19 @@ test("teplo: Veolia Energie – teplo a teplá voda na stejném místě a dni ma
   assert.equal(list[0].uid, parseVecr({ features: [f("a", "Teplá voda", "2026-12-01T16:00:00")] })[0].uid);
 });
 
+test("teplo: Veolia Energie – tatáž porucha u Pražské teplárenské i Veolie (8. 12. Kbely) jen jednou", () => {
+  const f = (fid, firma, om, adresa) => ({
+    fid,
+    properties: { SPOLECNOST: firma, OM_CISLO: om, ULICE: adresa.split(",")[0], OM_ADRESY: adresa, MESTO: "Praha", TYP: "Prob", OMEZENI: "Teplo a teplá voda", TYP_UDALOSTI: "Porucha", ZAHAJENI: "2026-12-08T22:30:00", UKONCENI: "2026-12-09T23:50:00", FORMAT: "S" },
+    geometry: { type: "Point", coordinates: [14.54, 50.13] },
+  });
+  const list = parseVecr({ features: [
+    f("p", "Pražská teplárenská a.s.", "1", "Vágnerova, 1036/4, Kbely"), f("p", "Pražská teplárenská a.s.", "2", "Tauferova, 1041/2, Kbely"), f("p", "Pražská teplárenská a.s.", "3", "Mladoboleslavská, 1096/2, Kbely"),
+    f("v", "Veolia Energie ČR, a.s.", "8", "Vágnerova 1036/4"), f("v", "Veolia Energie ČR, a.s.", "9", "Tauferova 1041/2"),
+  ] });
+  assert.deepEqual(list.map((o) => [o.provider, o.addressesCount]), [["ptas", 3]]);
+});
+
 test("teplo: Veolia Energie -> Outage", () => {
   const [a, b] = parseVecr(VECR);
   assert.equal(a.provider, "ptas");

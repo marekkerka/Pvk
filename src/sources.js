@@ -101,7 +101,19 @@ export function parseVecr(gj) {
       sourceUrl: VECR_WEB,
     });
   }
-  return out;
+  // 8. 12. Kbely: stejná porucha dvakrát – Pražská teplárenská (104 míst) i Veolia Energie (8 týchž domů), stejné časy.
+  // Událost, jejíž domy jsou všechny v jiné (větší, nebo stejně velké dřívější) se stejným začátkem a koncem, vynecháme.
+  const houseKey = (a) => `${a.s}|${a.cp || ""}|${a.co || ""}`;
+  return out.filter((o, k) => {
+    if (!o.addresses.length) return true;
+    const mine = o.addresses.map(houseKey);
+    return !out.some((x, n) => {
+      if (n === k || x.start !== o.start || x.endEst !== o.endEst || x.addresses.length < o.addresses.length) return false;
+      if (x.addresses.length === o.addresses.length && n > k) return false;
+      const theirs = new Set(x.addresses.map(houseKey));
+      return mine.every((h) => theirs.has(h));
+    });
+  });
 }
 
 export async function loadVecr() {
@@ -3623,8 +3635,8 @@ export const SOURCES = [
   { key: "tts", name: "TTS energo Třebíč", nameEn: "TTS energo Třebíč (heating)", utility: "teplo", providers: ["tts"], every: 60, offset: 16, load: loadTts, url: "https://www.ttsenergo.cz/home/aktuality/" },
   { key: "epribram", name: "Energo Příbram (teplo)", nameEn: "Energo Příbram (heating)", utility: "teplo", providers: ["epribram"], every: 60, offset: 38, load: loadEnergoPribram, url: "https://energopribram.cz/rubrika/aktuality/" },
   // průzkum 7. 12. (docs/zdroje.md)
-  { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 60, offset: 34, // 8. 12.: opakované HTTP 429 při 30 min – dotazujeme se jednou za hodinu
-    load: loadChevak, url: CHEVAK_URL },
+  // CHEVAK (voda, Cheb) – parser hotový (loadChevak); z Workeru od 7. 12. HTTP 429 i při 1 dotazu za hodinu, 8. 12. večer HTTP 403:
+  // web omezuje síť Cloudflare – neobcházíme (ADR 0002), dostupnost hlídá sonda `chevak`, viz ke-schvaleni #5
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
   { key: "jkot", name: "Jihlavské kotelny (teplo)", nameEn: "Jihlavské kotelny (heating)", utility: "teplo", providers: ["jkot"], every: 60, offset: 26, load: loadJkot, url: "https://www.jihlavskekotelny.cz/odstavky" },
   // PPD (plyn, Praha) – parser hotový (loadPpd), ale z Workeru po prvním načtení 7. 12. požadavky visí do timeoutu (z jiné sítě 0,1 s):

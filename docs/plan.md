@@ -44,6 +44,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] CHEVAK: v produkci 7. 12. dvě načtení OK, od ~10:10 UTC vrací Workeru 429 (z jiné sítě 200) – stahujeme po 30 min a po chybě se
   nezkouší dřív; když 429 vydrží 24 h, vypnout jako PPD (sonda hlídá dostupnost) a zařadit do žádosti (ke-schvaleni #5)
   – 8. 12.: 429 přerušovaně (mezi tím data, `lastNonEmptyDays` 0) → zpomaleno na 1× za hodinu; když 429 nepřestane, vypnout
+  – 8. 12. 23:15 UTC: HTTP 403 → **vypnuto** (jako PPD), dostupnost hlídá sonda `chevak`; zapnout po souhlasu (ke-schvaleni #5)
 - [ ] GasNet – plyn ~80 % ČR: **7. 12. z Workeru dostupný** (úvodní stránka 200, ze sandboxu 403). V menu je stránka „Odstávky“
   (`/distribucni-soustava/odstavky`) – sonda `gasnet` ukládá její vzorek (další běh 18:03 UTC); podle něj napsat parser a zapojit (`utility: "plyn"`)
 - [ ] PPD: měsíční XLSX „Plán odstávek“ (stavby po ulicích, přesnost měsíc; obsahuje jméno zpracovatelky – neukládat) – zvážit jako „plánované stavby“;
