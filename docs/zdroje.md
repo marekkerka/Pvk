@@ -267,9 +267,12 @@ VODA Sokolov (`vodasokolov.cz`) odsud neprošla TLS – neověřeno. RAVOS, VOS 
 | Plyn – další distributoři podle ERÚ (`tez-sk-22`): Gas Distribution (jih Čech, 629 katastrů – od 1. 1. 2027 odštěpením do GasNet), QUANTUM/DISTI (Třebíčsko, Vyškovsko, 141), Green Gas DPB (Frýdecko, 68), ČEZ ESL, UCED | `gasd.cz` už odsud odpovídá (dřív 403), ale odstávky nezveřejňuje; DISTI a DPB také ne. Kromě GasNet (~6 900 katastrů) a PPD tedy v plynu nic dalšího |
 | **VYTEZA Vyškov** (teplo, 101 stanic) | WP s pěknými titulky „Odstávka – ul. Tyršova, ul. Smetanovo nábřeží – dne 29. 10. 2026“, ale **robots.txt `Disallow: /`** → nepoužívat (ADR 0002); případně požádat o souhlas |
 | CZT Valašské Meziříčí, Teplo Blansko, REGIO UB (Uherský Brod), Energo Český Krumlov, MARTECH Teplo, Energie AG Teplo Bohemia (Rakovník, Rokycany), Městská tepelná zařízení Benešov, Teplárna Varnsdorf, Českolipská teplárenská | web bez seznamu odstávek (jen „hlášení poruch“/kontakty) nebo nenalezen |
+| Elektřina – distributoři podle ERÚ (`tez-sk-12`) | domácnosti mají jen ČEZ Distribuce (~9 060 katastrů), EG.D (~4 020) a PREdistribuce (138) – všechny už řešíme; třetí největší licence je Správa železnic (trakce), další jsou lokální distribuční soustavy v areálech (ČEZ ESL, L.D.Energy, UCED…), veřejné odstávky nevydávají (kromě ČEZ ESCO – sonda `cezlds`) |
+| Opatherm (teplo Opava) | doména `opatherm.cz` neexistuje (NXDOMAIN), web nenalezen |
 | ČEZ Energo (Svitavy, Horní Slavkov, Vrchlabí…), Havířovská teplárenská | jen tiskové aktuality / roční letní odstávka jako článek |
+| VaK Mladá Boleslav – ramjet | `vakmb.cz/qf/cs/ramjet/moje-obec/seznam` existuje, ale bez `Map.data` – dál parser karet (`mb`) |
 | BYTES Tábor, TEREA Cheb, Zásobování teplem Vsetín, ENERGIE Holding (Louny, Litoměřice), innogy Energo (Náchod, Beroun, Tišnov) | web s odstávkami nenalezen (domény netipnuty) – držitelé licencí z ERÚ, viz níže |
-| Opatherm (teplo Opava), teplo Kroměříž/Prostějov | web nenalezen nebo nedostupný; příště hledat přes rejstřík licencí ERÚ (teplo) a MZe (vodovody) |
+| Teplo Kroměříž/Prostějov | v licencích ERÚ mezi soustavami nad 60 stanicemi nejsou samostatně – zřejmě Veolia nebo malé kotelny |
 
 ## 4. Pravidla
 
