@@ -41,6 +41,8 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   funguje beze změny – parametrizovat URL, ulice z odkazu `impacts`; 2) **SMV + Vodárna Zlín** (+ 1.SčV, sonda `scv1`): jeden parser
   seznamu článků („V cca H:MM … do cca H:MM … obnovena v H:MM“); plánované výluky dál z WFS (nedublovat). Ověřit, zda havárie VZ
   (`Hav`, ve WFS 8. 12. se zpožděním) zapisujeme do `vypadky`
+- [ ] **Teplo: Teplo Přerov (RSS jako `jkot`, s adresami) a Tepelné hospodářství města Ústí n. L. (tabulka po adresách)** – oba strukturované,
+  data 8. 12. jsou (vzorky lze stáhnout), pak TTS energo Třebíč (věta jako THHK) a Energo Příbram (WP REST) – průzkum 8. 12.
 - [ ] Aquaconsult (obce u Prahy): WP REST, titulky „Oznámení o přerušení dodávky pitné vody …“ – parser jako `bv`
 - [ ] Teplo Zlín a CTZ Uherské Hradiště v hlídání (sondy `teplozlin`, `ctz`) – parser podle první položky; C-Energy Tábor a TSDB až potom (nízký užitek)
 - [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
