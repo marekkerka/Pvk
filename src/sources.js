@@ -956,10 +956,13 @@ export const THHK_URL = "https://www.thhk.cz/Odstavky.html";
 export function thhkPlaces(text) {
   const t = String(text || "").replace(/\s+/g, " ");
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  const streets = /\bv\s+ulic(?:i|ích)\s+(.+?)(?=\s+z\s+důvodu|[.;]|$)/i.exec(t);
+  // tečka za iniciálou („E. Beneše“) větu nekončí
+  const streets = /\b[vV]\s+ulic(?:i|ích)\s+(.+?)(?=\s+z\s+důvodu|;|(?<!(?:^|\s)[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ])\.|$)/u.exec(t);
   if (streets) return splitStreets(streets[1]).map(cap);
   // jen slova s malými písmeny („DPS“ a „B 01“ / „D 36“ = označení stanice nejsou ulice)
-  return [...t.matchAll(/(\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?)\s+(\d{1,4}(?:\s*[-–,]\s*\d{1,4})*)(?![\d.:])/gu)].map((x) => `${x[1]} ${x[2].replace(/\s+/g, "")}`);
+  // „V Lipkách 1609“ (předložka patří k ulici), „Farářství 1769, 1770“ = dvě adresy (rozsah „1374 - 1375“ rozloží groupHeat)
+  return [...t.matchAll(/((?:(?:V|Ve|Na|U|K|Ke|Pod|Nad|Za|Před)\s+)?\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?)\s+(\d{1,4}(?:\s*[-–,]\s*\d{1,4})*)(?![\d.:])/gu)].flatMap((x) =>
+    x[2].replace(/\s+/g, "").split(",").map((n) => `${x[1]} ${n}`));
 }
 
 export function parseThhk(html) {

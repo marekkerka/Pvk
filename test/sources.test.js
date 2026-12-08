@@ -860,6 +860,10 @@ test("THHK Hradec Králové: karty odstávek -> ulice nebo adresy, čas od–do,
   assert.equal(b.kind, "planovana"); // výpadek elektřiny u dodavatele není porucha teplárny
   // označení předávací stanice ani datum nejsou adresa
   assert.deepEqual(thhkPlaces("V době od 4. 12. 2026 8:00 do 4. 12. 2026 15:00 bude přerušena dodávka z předávací stanice B 01 v DPS Václavkova 1613-1614"), ["Václavkova 1613-1614"]);
+  // 8. 12.: předložka patří k ulici, výčet čísel za čárkou = víc adres, tečka za iniciálou nekončí výčet ulic
+  assert.deepEqual(thhkPlaces("z domovních předávacích stanic Baarova 1376 a V Lipkách 1609 z důvodu plánované údržby"), ["Baarova 1376", "V Lipkách 1609"]);
+  assert.deepEqual(thhkPlaces("z předávací stanice B 01 v DPS Farářství 1769, 1770 z důvodu plánované údržby"), ["Farářství 1769", "Farářství 1770"]);
+  assert.deepEqual(thhkPlaces("z předávací stanice C 29 v ulicích Mandysova, Selicharova, E. Beneše a Brožíkova z důvodu plánované údržby technologie."), ["Mandysova", "Selicharova", "E. Beneše", "Brožíkova"]);
   assert.ok(SOURCES.some((s) => s.key === "thhk"));
 });
 
