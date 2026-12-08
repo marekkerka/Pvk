@@ -2058,13 +2058,7 @@ export function parseDistep(posts, nowLocal) {
       if (cur?.list) {
         const m = /^(\p{Lu}[\p{L}.\s]*?\p{L})\s+(\d[\d\s,–-]*?),?\s*$/u.exec(l.trim());
         if (m) {
-          const nums = m[2].split(/\s*,\s*/).flatMap((x) => {
-            const r = /^(\d+)\s*[-–]\s*(\d+)$/.exec(x.trim());
-            if (!r) return /^\d+$/.test(x.trim()) ? [x.trim()] : [];
-            const [a, b] = [+r[1], +r[2]];
-            return b >= a && b - a <= 30 ? Array.from({ length: b - a + 1 }, (_, i) => String(a + i)) : [r[1], r[2]];
-          });
-          for (const cp of nums) for (const u of ["teplo", "voda"]) if (cur[u]) groups[u].set(`${m[1]} ${cp}`, { t: `${m[1]} ${cp}`, s: m[1], cp, co: null, obec: "Frýdek-Místek" });
+          for (const cp of expandCpList(m[2])) for (const u of ["teplo", "voda"]) if (cur[u]) groups[u].set(`${m[1]} ${cp}`, { t: `${m[1]} ${cp}`, s: m[1], cp, co: null, obec: "Frýdek-Místek" });
           continue;
         }
       }
