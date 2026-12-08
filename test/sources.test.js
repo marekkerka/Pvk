@@ -749,6 +749,14 @@ test("VaK Náchod: dvě obce v titulku („… a …“), první s částí obce
   ]);
 });
 
+test("VHS Vrchlice-Maleč: výčet ulic bez tečky před „Dotčená č.p.“, bez „The post …“", async () => {
+  const { parseVhskh } = await import("../src/sources.js");
+  const xml = "<item><title>PŘERUŠENÍ (OMEZENÍ) DODÁVKY PITNÉ VODY – Sázava – 9.12.2026</title><link>https://vhskh.cz/x/</link><description><![CDATA[Vážení zákazníci, dnes 9.12.2026 v čase od 10:30 do 12:00 bude z důvodu poruchy vodovodu přerušena nebo omezena dodávka pitné vody v Sázavě-Černé Budy, ulicích Luční, Na Poustevníku, Zahradní Dotčená č.p. 1, 2, 3. Omlouváme se.The post PŘERUŠENÍ appeared first on VHS.]]></description></item>";
+  const [o] = parseVhskh(xml, "2026-12-08T00:00");
+  assert.deepEqual(o.streets, ["Luční", "Na Poustevníku", "Zahradní"]);
+  assert.ok(!/The post/.test(o.description));
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [

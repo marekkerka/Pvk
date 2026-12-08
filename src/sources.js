@@ -2465,12 +2465,13 @@ export function parseVhskh(xml, nowLocal) {
     const raw = (t) => ((new RegExp(`<${t}>([\\s\\S]*?)</${t}>`).exec(m[1]) || [])[1] || "").replace(/^<!\[CDATA\[|\]\]>$/g, "");
     const title = decode(raw("title")).trim();
     if (!/PŘERUŠENÍ|OMEZENÍ|ODSTÁVK/i.test(title) || /ODKALOV/i.test(title)) continue;
-    const text = cellText(raw("content:encoded") || decode(raw("description"))).replace(/\s+/g, " ").replace(/\s*Více informací[\s\S]*$/, "").trim();
+    const text = cellText(raw("content:encoded") || decode(raw("description"))).replace(/\s+/g, " ").replace(/\s*(?:Více informací|The post\b)[\s\S]*$/, "").trim();
     const tm = timesFromText(text);
     if (!tm || tm.end <= nowLocal) continue;
     const obec = (title.split(/\s+[–-]\s+/)[1] || "").trim();
     if (!obec) continue;
-    const ul = /\bulic(?:e|i|ích)\s+(.+?)(?:\.\s|\.$|$)/i.exec(text);
+    // 9. 12. Sázava: „ulicích Luční, Na Poustevníku, Zahradní Dotčená č.p. …“ – výčet končí i bez tečky před „Dotčen…“
+    const ul = /\bulic(?:e|i|ích)\s+(.+?)(?:\s+Dotčen|\.\s|\.$|$)/i.exec(text);
     const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 40) : [];
     const cps = ((/Dotčená\s+č\.\s*p\.\s*([^.]+)/i.exec(text) || [])[1] || "").match(/\d+/g) || [];
     out.push(
