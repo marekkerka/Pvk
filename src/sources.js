@@ -3025,6 +3025,57 @@ export async function loadSateza(ctx = {}) {
   return locateByQuery(parseSateza(await fetchJson(SATEZA_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.sateza, 3, ctx.geo);
 }
 
+// ---------- teplo: TTS energo Třebíč (průzkum 8. 12.) ----------
+// WP REST; „Oznámení o přerušení dodávky tepelné energie (teplé vody)“: „Od 15.10.2026 08:00 hodin do ukončení prací maximálně
+// do 15.10.2026 18:00 hodin bude přerušena dodávka tepelné energie v ulici Plk. Bartejse Třebíč“ / „v ulicích Myslbekova, …“.
+export const TTS_URL = "https://www.ttsenergo.cz/wp-json/wp/v2/posts?per_page=10&_fields=id,date,link,title,content";
+export function parseTts(posts, nowLocal) {
+  const out = [];
+  for (const p of Array.isArray(posts) ? posts : []) {
+    const title = decode(p.title?.rendered || "").trim();
+    if (!/přerušení dodávky|odstávk/i.test(title)) continue;
+    const text = cellText(p.content?.rendered || "").replace(/\s+/g, " ").trim();
+    const a = /[Oo]d\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})/.exec(text);
+    const b = /do\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})/.exec(text);
+    if (!a) continue;
+    const start = `${a[3]}-${pad2(a[2])}-${pad2(a[1])}T${pad2(a[4])}:${a[5]}`;
+    const endEst = b ? `${b[3]}-${pad2(b[2])}-${pad2(b[1])}T${pad2(b[4])}:${b[5]}` : `${start.slice(0, 10)}T23:59`;
+    if (endEst <= nowLocal) continue;
+    // „v ulici Plk. Bartejse Třebíč.“ – tečka za zkratkou („Plk.“) výčet nekončí, proto nejdřív až po „Třebíč“
+    const ul = /v\s+ulic(?:i|ích)\s+(.+?)\s+Třebíč\b/.exec(text) || /v\s+ulic(?:i|ích)\s+(.+?)\.\s+(?=Důvod|Předpoklád|Děkujeme)/.exec(text);
+    const streets = ul ? ul[1].replace(/\s+Třebíč$/, "").split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 40) : [];
+    out.push({
+      uid: `tts:${p.id}`,
+      provider: "tts",
+      src: "tts",
+      utility: "teplo",
+      subUtility: /teplé vody/i.test(title) && !/vytápění/i.test(text) ? "tepla-voda" : "teplo",
+      kind: /havári|poruch/i.test(text) ? "porucha" : "planovana",
+      status: start <= nowLocal ? "probiha" : "planovana",
+      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), "Třebíč"].filter(Boolean).join(" · "),
+      obec: "Třebíč",
+      castObce: null,
+      mestskaCast: null,
+      streets,
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start,
+      endEst,
+      relief: null,
+      description: text.slice(0, 400),
+      company: "TTS energo",
+      sourceUrl: p.link || "https://www.ttsenergo.cz/home/aktuality/",
+      geoQuery: streets[0] ? `${streets[0]}, Třebíč` : "Třebíč",
+    });
+  }
+  return out;
+}
+export async function loadTts(ctx = {}) {
+  return locateByQuery(parseTts(await fetchJson(TTS_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.tts, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3486,6 +3537,7 @@ export const SOURCES = [
   { key: "aqua", name: "Aquaconsult (obce u Prahy)", nameEn: "Aquaconsult (villages near Prague)", utility: "voda", providers: ["aquaconsult"], every: 30, offset: 12, load: loadAquaconsult, url: "https://aquaconsult.cz/aktuality/" },
   { key: "cezlds", name: "ČEZ ESCO – lokální distribuční soustavy", nameEn: "ČEZ ESCO – local distribution systems", utility: "elektrina", providers: ["cezlds"], every: 60, offset: 32, load: loadCezLds, url: CEZLDS_URL },
   { key: "sateza", name: "SATEZA (teplo Šumperk, Jeseník)", nameEn: "SATEZA (heating, Šumperk and Jeseník)", utility: "teplo", providers: ["sateza"], every: 60, offset: 46, load: loadSateza, url: "https://www.sateza.cz/aktuality/" },
+  { key: "tts", name: "TTS energo Třebíč", nameEn: "TTS energo Třebíč (heating)", utility: "teplo", providers: ["tts"], every: 60, offset: 16, load: loadTts, url: "https://www.ttsenergo.cz/home/aktuality/" },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

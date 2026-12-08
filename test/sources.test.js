@@ -721,6 +721,14 @@ test("SATEZA: přerušení dodávky tepla na okruhu kotelny, odvzdušnění vyne
   assert.deepEqual(l.map((o) => [o.uid, o.obec, o.streets, o.start, o.endEst, o.subUtility]), [["sateza:525", "Šumperk", ["Československé armády"], "2026-11-10T07:00", "2026-11-10T13:00", "teplo"]]);
 });
 
+test("TTS energo Třebíč: WP REST, ulice i se zkratkou („Plk. Bartejse“)", async () => {
+  const { parseTts } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const l = parseTts(JSON.parse(readFileSync(new URL("./fixtures/tts.json", import.meta.url), "utf8")), "2026-10-01T00:00");
+  assert.deepEqual(l.map((o) => [o.uid, o.streets[0], o.streets.length, o.start, o.endEst]), [["tts:4498", "Plk. Bartejse", 1, "2026-10-15T08:00", "2026-10-15T18:00"], ["tts:4474", "Myslbekova", 12, "2026-10-07T09:00", "2026-10-07T18:00"]]);
+  assert.equal(parseTts(JSON.parse(readFileSync(new URL("./fixtures/tts.json", import.meta.url), "utf8")), "2026-11-01T00:00").length, 0);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
