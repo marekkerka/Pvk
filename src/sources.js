@@ -1910,10 +1910,17 @@ export function parsePceArticle(html, path, nowLocal) {
   if (i < 0) i = body.search(/dojde k (přerušení|omezení)/i);
   if (i < 0) return null;
   const text = body.slice(i, i + 700).replace(/\s+Děkujeme za pochopení[\s\S]*$/, "").trim();
-  const tm = timesFromText(text);
+  // „dne 8. prosince 2026 od 8:00 do 15:00 hod.“ (8. 12.) – měsíc slovem převedeme na číslo
+  const MES = ["ledna", "února", "března", "dubna", "května", "června", "července", "srpna", "září", "října", "listopadu", "prosince"];
+  const num = text.replace(/(\d{1,2})\.\s*(ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince)\s+(\d{4})/g, (_, d, m, y) => `${d}.${MES.indexOf(m) + 1}.${y}`);
+  // „dne 7. 12. došlo k havárii … odstávka … dne 8. 12. od 8:00“ – platí datum u časů, ne den havárie
+  const at = num.search(/od\s*\d{1,2}[:.]\d{2}/);
+  const from = at > 0 ? Math.max(0, num.lastIndexOf("dne", at)) : 0;
+  const tm = timesFromText(num.slice(from)) || timesFromText(num);
   if (!tm || tm.end <= nowLocal) return null;
   const obec = (/(?:občanům|obyvatelům)\s+(?:města|obce)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^\s,.]+(?:\s+(?:nad|pod|u)\s+[^\s,.]+)?)/.exec(text) || [])[1] || "Pardubice";
-  const streetsText = (/v\s+(?:části\s+)?ulic[íie]?\s+([^.]+)\./.exec(text) || [])[1] || "";
+  // ulice z věty o odstávce („Odstávka … bude probíhat v ulicích A, B a C dne …“), ne z místa havárie („v ulici X, došlo k havárii“)
+  const streetsText = ([...text.matchAll(/v\s+(?:části\s+)?ulic(?:ích|i|e|í)?\s+([^.]+?)(?=\s+dne\s|\.|$)/g)].map((m) => m[1]).filter((x) => !/došlo/.test(x)).pop()) || "";
   const streets = streetsText
     .split(/\s*,\s*|\s+a\s+/)
     .map((x) => x.replace(/^(ul\.|ulice)\s*/i, "").trim())

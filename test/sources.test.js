@@ -425,6 +425,10 @@ test("VAK Pardubice: odkazy ze sekce aktuálních informací a článek s ustál
   assert.deepEqual([o.uid, o.obec, o.streets, o.start, o.endEst, o.kind, Boolean(o.relief?.nahradniZasobovani)], ["pce:upozorneni-181", "Pardubice", ["U Divadla", "Karla IV", "Jiráskova", "Jindřišská"], "2026-11-30T09:00", "2026-11-30T17:00", "planovana", true]);
   assert.match(o.description, /^Oznamujeme/);
   assert.equal(parsePceArticle(html, "/novinky/upozorneni-181", "2026-12-01T00:00"), null); // skončilo
+  // 8. 12.: datum slovem a den havárie před dnem odstávky; ulice z věty o odstávce, ne z místa havárie
+  const h2 = `<meta property="og:title" content="Havárie – vodovodní řad Pardubice"><p>Oznamujeme občanům města Pardubice, že dne 7. prosince 2026 v ulici Kosmonautů, došlo k havárii vodovodního řadu. Odstávka pitné vody z důvodu opravy havárie bude probíhat v ulicích Kosmonautů, Stavbařů a Rosická dne 8. prosince 2026 od 8:00 do 15:00 hod. Na místě bude zajištěno náhradní zásobování pitnou vodou. Děkujeme za pochopení.</p>`;
+  const o2 = parsePceArticle(h2, "/novinky/havarie-vodovodni-rad-219", "2026-12-08T09:40");
+  assert.deepEqual([o2.kind, o2.streets, o2.start, o2.endEst], ["porucha", ["Kosmonautů", "Stavbařů", "Rosická"], "2026-12-08T08:00", "2026-12-08T15:00"]);
 });
 
 test("VaK Břeclav: oznámení s obcemi v titulku, akcie a úpis se přeskočí", async () => {
