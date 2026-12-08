@@ -740,6 +740,15 @@ test("Energo Příbram: okruh výměníkové stanice nebo celé CZT, zprávy o o
   ]);
 });
 
+test("VaK Náchod: dvě obce v titulku („… a …“), první s částí obce", async () => {
+  const { parseNachod } = await import("../src/sources.js");
+  const l = parseNachod('<div id="aktualita_3847" class="item item-typ-2"><div class="title"><h3>Havárie - 9.12.2026 - Velké Petrovice-petrovice a Police nad Metují - Přerušení dodávky vody</h3></div><div class="text">Dne 9.12.2026 v části obce Velké Petrovice-Petrovice a Police nad Metují v ulici Nádražní bude přerušena dodávka vody od 8:00 do 14:00 hodin.</div></div>', "2026-12-08T00:00");
+  assert.deepEqual(l.map((o) => [o.uid, o.obec, o.castObce, o.place]), [
+    ["nachod:3847", "Velké Petrovice", "Petrovice", "Velké Petrovice – Petrovice"],
+    ["nachod:3847:1", "Police nad Metují", null, "Police nad Metují"],
+  ]);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [

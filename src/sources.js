@@ -1540,30 +1540,36 @@ export function parseNachod(html, nowLocal) {
     if (tp.length < 3) continue;
     if (tp[3] && !/přerušení|odstávk|výpadek/i.test(tp[3])) continue; // „Dopravní omezení“ apod. není výpadek vody
     // „Velké poříčí“ -> „Velké Poříčí“ (předložky malými)
-    tp[2] = tp[2].replace(/(^|[\s-])(\p{Ll})/gu, (m, a, c, i, str) => (/^(nad|pod|na|u|v)\b/.test(str.slice(i + a.length)) ? m : a + c.toUpperCase()));
+    tp[2] = tp[2].replace(/(^|[\s-])(\p{Ll})/gu, (m, a, c, i, str) => (/^(nad|pod|na|u|v|a)\b/.test(str.slice(i + a.length)) ? m : a + c.toUpperCase()));
     const tm = timesFromText(`${tp[1]} ${text}`);
     if (!tm || tm.end <= nowLocal) continue;
-    const [obec, ...streets] = tp[2].split(/\s*,\s*/);
+    const [obce, ...streets] = tp[2].split(/\s*,\s*/);
+    // 8. 12.: „Velké Petrovice-Petrovice a Police nad Metují“ – dvě obce, první s částí („Obec-Část“, vlevo víceslovný název)
+    obce.split(/\s+a\s+(?=\p{Lu})/u).forEach((name, k) => {
+    const oc = /^(\S+\s.+?)-(\p{Lu}[\p{L}]+)$/u.exec(name.trim());
+    const obec = oc ? oc[1] : name;
     out.push(
       smallWater({
-        uid: `nachod:${id}`,
+        uid: k ? `nachod:${id}:${k}` : `nachod:${id}`,
         provider: "vakna",
         src: "nachod",
         kind: /havári|porucha/i.test(tp[0]) ? "porucha" : "planovana",
         // „může dojít k omezení“, nižší tlak – možné omezení: ukázat, ale neupozorňovat
         ...(/může dojít|mohou nastat|může být|nižší tlak|snížení tlaku|kolísání tlaku/i.test(`${title} ${text}`) && !/bude přerušen|dojde k přerušení|přerušena dodávka|bez vody/i.test(`${title} ${text}`) ? { maybe: true } : {}),
-        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+        place: [streets.join(", "), oc ? `${obec} – ${oc[2]}` : obec].filter(Boolean).join(" · "),
         obec: obec.trim(),
+        ...(oc ? { castObce: oc[2] } : {}),
         streets: splitStreets(streets.join(", ")),
         start: tm.start,
         endEst: tm.end,
         description: text.slice(0, 400) || null,
         company: "Vodovody a kanalizace Náchod",
         sourceUrl: NACHOD_URL,
-        geoQuery: streets[0] ? `${streets[0]}, ${obec.trim()}` : obec.trim(),
+        geoQuery: streets[0] ? `${streets[0]}, ${obec.trim()}` : oc ? `${oc[2]}, ${obec.trim()}` : obec.trim(),
         geoNear: [50.42, 16.16],
       }),
     );
+    });
   }
   return out;
 }
