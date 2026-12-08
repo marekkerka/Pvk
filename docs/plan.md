@@ -51,6 +51,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Středočeská voda (Brandýs, Lysá n. L.; sitemap typu `blue` + detail) a MěVaK Dvůr Králové (stejný CMS jako VAK Pardubice) – S (průzkum 8. 12.)
 - [ ] VaK Trutnov: stránka „Hlášené poruchy“ – datované bloky se stálou šablonou (ulice, obec, čas) – M (průzkum 8. 12.)
 - [ ] ČEZ ESCO – odstávky LDS (vzorek v `probe:cezlds`): řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“, i rezidence a RD – parser S, obec z názvu areálu
+- [ ] SATEZA (teplo Šumperk, Jeseník): WP REST, titulky „Oznámení o přerušení dodávky tepelné energie – K12 ČSA ve dne …“ – S–M (průzkum 8. 12.)
 - [ ] Aquaconsult (obce u Prahy): WP REST, titulky „Oznámení o přerušení dodávky pitné vody …“ – parser jako `bv`
 - [ ] Teplo Zlín a CTZ Uherské Hradiště v hlídání (sondy `teplozlin`, `ctz`) – parser podle první položky; C-Energy Tábor a TSDB až potom (nízký užitek)
 - [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
