@@ -255,9 +255,10 @@ Dostupnost z Workeru (Cloudflare) a vzorky pro parsery hlídají od 8. 12. sondy
 | C-Energy Tábor (`c-energy.cz/teplo`) | Tábor, Sezimovo Ústí, Planá n. L. ~50 tis. | blok „Odstávky“: „Plánovaná odstávka dodávek tepla a teplé vody 19. 7. (od 20.00 hod.) - 22. 7. 2026 (do 14. 00 hod.) … v lokalitách - Tábor, Sezimovo Ústí a Planá nad Lužnicí“ – jen celoplošná roční odstávka, havárie ne. robots povoluje | malý parser bloku (výpadek po obcích), 6 h; nízký užitek – až po ostatních | S |
 | TSDB (`tsdb.cz/odstavky-vodovody-a-kanalizace/`) | obce jižně od Prahy (Vestec, Zvole, Vrané n. Vlt., Jesenice…) | ručně psaný text oddělený „___“: „Obec Vrané nad Vltavou 1.6. 2026 8:00-14:00 – Odstávka vodovodního řadu Lokalita: … ulice: …“; mezi tím výzvy k šetření a čištění kanalizace | parser bloků + AI čtení (jako `hb`), jen bloky s „Odstávka/přerušení“ a datem | M |
 
+VHS Benešov má „Oznámení“ s RSS (`vhsbenesov.cz/cs/oznameni.feed?type=rss`), ale texty jsou obecné (celoměstská měřicí kampaň „některé úseky budou krátkodobě odstaveny“) – jen jako AI čtení s nízkou přesností (M, nízký užitek). Říčany provozuje 1.SčV (sonda `scv1`, plánované výluky z WFS).
 Bez zdroje dál zůstává voda v Táboře (Vodárenská společnost Táborsko – web s odstávkami nenalezen; dodávku pro Tábor zajišťuje
-Jihočeský vodárenský svaz), Benešově, Pelhřimově (Pelhřimovská vodárenská – web nenalezen; PEVAK Pelhřimov, družstvo má jen
-kontakty), Uherském Brodě (TSUB jen technické služby), Brandýse a Říčanech – tam zbývají úřední desky obcí. Trutnov viz výše (VaK Trutnov).
+Jihočeský vodárenský svaz), Pelhřimově (Pelhřimovská vodárenská – web nenalezen; PEVAK Pelhřimov, družstvo má jen
+kontakty), Uherském Brodě (TSUB jen technické služby) a Brandýse – tam zbývají úřední desky obcí. Trutnov viz výše (VaK Trutnov).
 
 **Nepoužitelné (zatím):**
 
