@@ -604,8 +604,8 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   assert.ok(PROBES.find((p) => p.key === "svak").empty.test("Aktuálně není hlášena žádná odstávka"));
   // TERMO Děčín: jen výpis článků mezi filtrem rubrik a patičkou
   const gasnet = PROBES.find((p) => p.key === "gasnet");
-  assert.equal(gasnet.pick("<nav>menu menu</nav><div id=\"main\"><h2>Odstávka plynu Brno</h2></div>"), "Odstávka plynu Brno");
-  assert.match(gasnet.pick("<nav>menu</nav>"), /^bez id=main, konec stránky: menu/);
+  assert.equal(gasnet.pick("<nav>menu menu</nav><div id=\"main\"><h2>Odstávka plynu Brno</h2></div>"), "<div id=\"main\"><h2>Odstávka plynu Brno</h2></div>");
+  assert.match(gasnet.pick("<nav>menu</nav>"), /^bez id=main, konec stránky: <nav>menu/);
 
 
   const { memoryD1 } = await import("./d1.js");
