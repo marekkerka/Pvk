@@ -2265,7 +2265,8 @@ export async function loadSvasHavarie(ctx = {}) {
   const out = [];
   let fetched = 0;
   for (const h of parseSvasHavarie(await fetchText(SVAS_HAV_URL, { timeoutMs: 15000 }))) {
-    const uid = `svash:${h.hid}`;
+    // hId z TIS se mění při každém obnovení stránky (8. 12.: 10735878 → 10736014 → …) – uid z místa, jako u PVK
+    const uid = `svash:${hashKey(`${h.obec}|${h.cast || ""}|${h.adresa}`)}`;
     const old = prev.get(uid);
     let streets = old?.streets || [];
     if (!old && h.impactsUrl && fetched < 3) {
