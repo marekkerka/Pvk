@@ -241,6 +241,8 @@ Weby skupiny mají dva tvary stránky havárií:
 SčVK (vlastní WFS) proti webu 8. 12.: havárie sedí (Most, Libochovice-Poplze, Ústí-Krásné Březno; Hrádek n. N. už ukončený) – web nepotřebujeme.
 Pro srovnání Vodárna Plzeň (vlastní WFS): havárie ve WFS jsou (8. 12. porucha Plzeň-Brožíkova od 8:00), web `vodarna.cz/havarie/` má jen
 články (poslední z června) – tam web nepotřebujeme. 1.SčV web je z Workeru dostupný (sonda `scv1` 8. 12. 08:33 prošla).
+SMV (Olomouc a Prostějov) má i `smv.cz/aktuality/planovane-vyluky/` (8. 12. „V tuto chvíli nejsou plánované žádné výluky“) – protože WFS
+pro SMV/MOVO je prázdný, parser článků SMV má číst obě stránky (havárie i výluky).
 VODÁRNA SOKOLOVSKO (`vodasok.cz`; doména `vodasokolov.cz` neexistuje) odkazuje na mapu Veolie (`VODASOK` ve WFS máme), web má jen
 občasné články („Porucha na vodovodním řadu“ 15. 10.) – samostatně nepotřeba. RAVOS, VOS Rokycany: jen plánované odstávky.
 
