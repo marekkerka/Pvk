@@ -47,6 +47,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] VaK Jesenicka – novinky + detail (průzkum 8. 12.)
 - [ ] **VHS Vrchlice-Maleč** (Kutnohorsko, Čáslavsko): RSS `vhskh.cz/feed/` s pevnou šablonou (obec, den, od–do, porucha/plánovaná, ulice/č. p.), „odkalování“ vynechat – S (průzkum 8. 12.)
 - [ ] VS Táborsko (Tábor – oznámení ČEVAK): seznam + detail, bez jména pracovnice (ADR 0003) – S–M (průzkum 8. 12.)
+- [ ] Pelhřimovská vodárenská: odkazy z úvodní stránky + detail („přerušena dodávka … cca od 9:00 do 11:00“) – S–M (průzkum 8. 12.)
 - [ ] VaK Trutnov: stránka „Hlášené poruchy“ – datované bloky se stálou šablonou (ulice, obec, čas) – M (průzkum 8. 12.)
 - [ ] ČEZ ESCO – odstávky LDS (vzorek v `probe:cezlds`): řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“, i rezidence a RD – parser S, obec z názvu areálu
 - [ ] Aquaconsult (obce u Prahy): WP REST, titulky „Oznámení o přerušení dodávky pitné vody …“ – parser jako `bv`
