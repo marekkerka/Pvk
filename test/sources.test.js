@@ -690,6 +690,19 @@ test("VaK Jesenicka: odkazy na oznámení podle data v adrese, detail s ulicemi"
   assert.deepEqual([o.obec, o.castObce, o.streets, o.start, o.endEst], ["Jeseník", "Lázně", ["Kalvodova", "V Aleji", "Priessnitzova"], "2026-12-07T13:00", "2026-12-07T18:00"]);
 });
 
+test("Aquaconsult: WP REST, obce ze seznamu (6. pád v titulku), víc obcí = víc výpadků", async () => {
+  const { parseAquaconsult } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const posts = JSON.parse(readFileSync(new URL("./fixtures/aquaconsult.json", import.meta.url), "utf8"));
+  const l = parseAquaconsult(posts, "2026-09-29T12:00");
+  const by = (o) => [o.obec, o.streets.slice(0, 3), o.start, o.endEst];
+  assert.deepEqual(by(l.find((o) => o.obec === "Líšnice")), ["Líšnice", [], "2026-11-16T09:00", "2026-11-16T14:00"]);
+  assert.equal(l.filter((o) => o.start === "2026-10-03T08:00").length, 3); // Mořina, Trněný Újezd, Roblín
+  assert.deepEqual(by(l.find((o) => o.obec === "Dobřichovice" && o.start.startsWith("2026-09-30"))), ["Dobřichovice", ["Pod Nádražím", "Všenorská", "U Kruhárny"], "2026-09-30T08:00", "2026-09-30T15:00"]);
+  assert.equal(l.find((o) => o.obec === "Lány").geoNear[0], 50.18);
+  assert.equal(parseAquaconsult(posts, "2026-12-01T00:00").length, 0);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [

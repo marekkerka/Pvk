@@ -2866,6 +2866,54 @@ export async function loadVakjes(ctx = {}) {
   return locateByQuery(out, ctx.prev?.vakjes, 3, ctx.geo);
 }
 
+// ---------- voda: Aquaconsult (obce u Prahy: Dobřichovice, Černošice, Líšnice, Mořina…; průzkum 8. 12.) ----------
+// WordPress REST; příspěvky „Oznámení o přerušení dodávky pitné vody v Líšnici 16.11. 2026“ (obce v 6. pádě – proto seznam
+// obcí, které firma provozuje), text „… dne 16.11.2026 od 9:00 do 14:00 hodin … ul. Pod Nádražím ul. Všenorská …“.
+export const AQUA_URL = "https://aquaconsult.cz/wp-json/wp/v2/posts?per_page=10&_fields=id,date,link,title,content";
+const AQUA_TOWNS = [["Dobřichovic", "Dobřichovice"], ["Černošic", "Černošice"], ["Líšnic", "Líšnice"], ["Mořin", "Mořina"], ["Trněný Újezd", "Trněný Újezd"], ["Roblín", "Roblín"], ["Kuchařík", "Kuchařík"], ["Kuchař,", "Kuchař"], ["Kostomlat", "Kostomlaty nad Labem"], ["Hronětic", "Hronětice"], ["Lány", "Lány"], ["Rozkoš", "Rozkoš"], ["Vápensk", "Vápensko"], ["Praha", "Praha"], ["Zličín", "Praha"]];
+export function parseAquaconsult(posts, nowLocal) {
+  const out = [];
+  for (const p of Array.isArray(posts) ? posts : []) {
+    const title = decode(p.title?.rendered || "").trim();
+    if (!/přerušení dodávky/i.test(title)) continue;
+    const text = cellText(p.content?.rendered || "").replace(/\s+/g, " ").replace(/\s*(?:Děkujeme|V případě dotazů)[\s\S]*$/, "").trim();
+    // „vlivem poruchy je přerušena dodávka …“ bez data -> den zveřejnění
+    const tm = timesFromText(text) || timesFromText(title) || (p.date ? { day: p.date.slice(0, 10), start: p.date.slice(0, 16), end: `${p.date.slice(0, 10)}T23:59` } : null);
+    if (!tm) continue;
+    const end = /do odstranění/i.test(text) ? `${tm.day}T23:59` : tm.end;
+    if (end <= nowLocal) continue;
+    const towns = [...new Set(AQUA_TOWNS.filter(([stem]) => `${title} ${text}`.includes(stem)).map(([, t]) => t))];
+    const streets = [...new Set([...text.matchAll(/\bul(?:\.|ici|icích)\s+(\p{Lu}[\p{L}]*(?:\s+\p{Lu}[\p{L}]+)?)/gu)].map((m) => m[1].trim()))].filter((x) => !AQUA_TOWNS.some(([, t]) => t === x));
+    for (const obec of towns.length ? towns : []) {
+      const own = towns.length === 1 ? streets : [];
+      out.push(
+        smallWater({
+          uid: `aqua:${p.id}:${hashKey(obec)}`,
+          provider: "aquaconsult",
+          src: "aqua",
+          kind: /havári|poruch/i.test(title + text) ? "porucha" : "planovana",
+          place: [own.slice(0, 3).join(", ") + (own.length > 3 ? " a další" : ""), obec].filter(Boolean).join(" · "),
+          obec,
+          streets: own,
+          start: tm.start,
+          endEst: end,
+          relief: /náhradní zásobování (?:bude|je) zajištěno/i.test(text) && !/nebude zajištěno/i.test(text) ? { nahradniZasobovani: true } : null,
+          description: text.slice(0, 400),
+          company: "Aquaconsult",
+          sourceUrl: p.link || "https://aquaconsult.cz/aktuality/",
+          geoQuery: own[0] ? `${own[0]}, ${obec}` : obec,
+          // Kostomlaty n. L. a okolí jsou u Nymburka (Lány tam ≠ Lány u Kladna); ostatní obce západně od Prahy
+          geoNear: /Kostomlaty|Hronětice|Lány|Rozkoš|Vápensko/.test(obec) ? [50.18, 14.96] : [49.93, 14.27],
+        }),
+      );
+    }
+  }
+  return out;
+}
+export async function loadAquaconsult(ctx = {}) {
+  return locateByQuery(parseAquaconsult(await fetchJson(AQUA_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.aqua, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3324,6 +3372,7 @@ export const SOURCES = [
   { key: "pelhr", name: "Pelhřimovská vodárenská", nameEn: "Pelhřimov water company", utility: "voda", providers: ["pelhr"], every: 30, offset: 12, load: loadPelhr, url: PELHR_BASE },
   { key: "vaktu", name: "Vodovody a kanalizace Trutnov", nameEn: "Trutnov water company", utility: "voda", providers: ["vaktu"], every: 20, offset: 14, load: loadVaktu, url: VAKTU_URL },
   { key: "vakjes", name: "Vodovody a kanalizace Jesenicka", nameEn: "Jeseník water company", utility: "voda", providers: ["vakjes"], every: 30, offset: 20, load: loadVakjes, url: VAKJES_URL },
+  { key: "aqua", name: "Aquaconsult (obce u Prahy)", nameEn: "Aquaconsult (villages near Prague)", utility: "voda", providers: ["aquaconsult"], every: 30, offset: 2, load: loadAquaconsult, url: "https://aquaconsult.cz/aktuality/" },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
