@@ -43,6 +43,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   (`Hav`, ve WFS 8. 12. se zpožděním) zapisujeme do `vypadky`
 - [ ] **Teplo: Teplo Přerov (RSS jako `jkot`, s adresami) a Tepelné hospodářství města Ústí n. L. (tabulka po adresách)** – oba strukturované,
   data 8. 12. jsou (vzorky lze stáhnout), pak TTS energo Třebíč (věta jako THHK) a Energo Příbram (WP REST) – průzkum 8. 12.
+- [ ] **VHS Vrchlice-Maleč** (Kutnohorsko, Čáslavsko): RSS `vhskh.cz/feed/` s pevnou šablonou (obec, den, od–do, porucha/plánovaná, ulice/č. p.), „odkalování“ vynechat – S (průzkum 8. 12.)
 - [ ] Aquaconsult (obce u Prahy): WP REST, titulky „Oznámení o přerušení dodávky pitné vody …“ – parser jako `bv`
 - [ ] Teplo Zlín a CTZ Uherské Hradiště v hlídání (sondy `teplozlin`, `ctz`) – parser podle první položky; C-Energy Tábor a TSDB až potom (nízký užitek)
 - [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
