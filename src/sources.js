@@ -2151,7 +2151,8 @@ export function parseKv(html, nowLocal) {
     const loc = locRaw.replace(/\s*\([^)]*\)\s*/g, " ").trim();
     // „Karlovy Vary, Stará Role, ul. Pražská“ / „Verušičky“
     // „Žlutice; ul. Čechova a části ul. Purkyňova“ – obec, pak ulice oddělené čárkou, středníkem nebo „a“
-    const [obec, ...rest] = loc.split(/\s*[,;]\s*/);
+    // „…; ul. Strážská, v obci Nový Dvůr a Boječnice může být nízký tlak vody“ – vedlejší poznámka o tlaku, ne ulice
+    const [obec, ...rest] = loc.replace(/,?\s*v\s+obc[ií]\s.*?může\s+být.*$|\s+může\s+být.*$/i, "").split(/\s*[,;]\s*/);
     const streets = rest
       .flatMap((x) => x.split(/\s+a\s+/))
       .map((x) => x.replace(/^(?:části\s+|část\s+)?ul(?:ice|\.)?\s*/i, "").trim())

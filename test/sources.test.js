@@ -460,6 +460,9 @@ test("VODAKVA Karlovy Vary: export z dispečinku (windows-1250)", async () => {
   assert.equal(parseKv(html, "2026-12-03T00:00").length, 1); // plánovaná po konci zmizí, porucha zůstává, dokud ji hlásí
   const z = parseKv(`<p> Dne <B>1.12.2026</B> v <B>9:00</B> bude přerušena dodávka pitné vody v lokalitě <B>Žlutice; ul. Čechova a části ul. Purkyňova; </B> z důvodu opravy havárie vodovodního potrubí. Předpokládané ukončení <B>1.12.2026</B> v <B>13:00</B>. </p>`, "2026-12-01T08:00");
   assert.deepEqual([z[0].obec, z[0].streets], ["Žlutice", ["Čechova", "Purkyňova"]]);
+  // 8. 12.: poznámka o nízkém tlaku v okolních obcích není ulice
+  const b = parseKv(`<p> Dne <B>8.12.2026</B> v <B>9:00</B> bude přerušena dodávka pitné vody v lokalitě <B>Bor u Tachova; ul. Strážská, v obci Nový Dvůr a Boječnice může být nízký tlak vody </B> z důvodu opravy havárie vodovodního potrubí. Předpokládané ukončení <B>8.12.2026</B> v <B>12:00</B>. </p>`, "2026-12-08T08:00");
+  assert.deepEqual([b[0].obec, b[0].streets], ["Bor u Tachova", ["Strážská"]]);
 });
 
 test("locateAddresses: bez nalezené adresy hrubá poloha obce, neúspěch se pamatuje", async () => {
