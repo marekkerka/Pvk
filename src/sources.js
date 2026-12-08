@@ -2559,6 +2559,72 @@ export async function loadVstab(ctx = {}) {
   return locateByQuery(out, ctx.prev?.vstab, 3, ctx.geo);
 }
 
+// ---------- voda: Středočeská voda (Brandýs n. L., Lysá n. L. a obce severně od Prahy; průzkum 8. 12.) ----------
+// Oznámení jsou WP typ „blue“, který REST nevystavuje – nové položky bereme ze sitemapy (lastmod do 7 dní, v adrese datum),
+// detail: „Lysá nad Labem 30.11.2026 – z důvodu havárie bude cca od 20 hodin přerušena dodávka vody v ulici … Cisterna …“.
+export const SCVODA_SITEMAP = "https://www.stredoceskavoda.cz/wp-sitemap-posts-blue-1.xml";
+export function scvodaSitemap(xml, nowLocal) {
+  const since = new Date(Date.parse(nowLocal.slice(0, 10)) - 7 * 86400000).toISOString().slice(0, 10);
+  return [...String(xml || "").matchAll(/<loc>([^<]+)<\/loc><lastmod>([^<]+)<\/lastmod>/g)]
+    .filter(([, loc, lm]) => lm.slice(0, 10) >= since && /-\d{1,2}-\d{1,2}-20\d\d\/?$/.test(loc))
+    .map(([, loc]) => loc);
+}
+export function parseScvodaDetail(html, url, nowLocal) {
+  const h = String(html || "");
+  const title = cellText((/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(h) || [])[1] || "").trim();
+  const d = /^(.+?)\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(title);
+  if (!d) return null;
+  const obec = d[1].trim();
+  const day = `${d[4]}-${pad2(d[3])}-${pad2(d[2])}`;
+  const t = cellText(h.replace(/<(script|style|nav|header|footer)[\s\S]*?<\/\1>/g, " ")).replace(/\s+/g, " ");
+  const i = t.indexOf(`${title} –`);
+  const text = (i >= 0 ? t.slice(i + title.length + 2) : "").replace(/\s*(?:Děkujeme|Aktuality a novinky)[\s\S]*$/, "").trim();
+  if (!/přeruš|omez|odstáv/i.test(text)) return null;
+  const from = /od\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:hod|h\b)/i.exec(text);
+  const to = /do\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:hod|h\b)/i.exec(text);
+  const start = `${day}T${from ? `${pad2(from[1])}:${from[2] || "00"}` : "00:00"}`;
+  const endEst = `${day}T${to ? `${pad2(to[1])}:${to[2] || "00"}` : "23:59"}`;
+  if (endEst <= nowLocal) return null;
+  // „v ulici Jaromírovy sady a ul. Sadová.“ – tečka za „ul“ větu nekončí
+  const ul = /\bv\s+ul(?:ici|icích)?\s+(.+?)(?:\.\s|\.$|$)/i.exec(text.replace(/\bul\.\s*/g, "ul "));
+  const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+(?:ul\s+)?/).map((x) => x.replace(/^ul\s+/, "").trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 40) : [];
+  return smallWater({
+    uid: `scvoda:${hashKey(url)}`,
+    provider: "scvoda",
+    src: "scvoda",
+    kind: /havári|poruch/i.test(text) ? "porucha" : "planovana",
+    place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+    obec,
+    streets,
+    start,
+    endEst,
+    relief: /cistern/i.test(text) ? { nahradniZasobovani: true } : null,
+    description: text.slice(0, 400),
+    company: "Středočeská voda",
+    sourceUrl: url,
+    geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
+    geoNear: [50.19, 14.66],
+  });
+}
+export async function loadScvoda(ctx = {}) {
+  const nowLocal = pragueLocalNow();
+  const prev = new Map((ctx.prev?.scvoda || []).map((o) => [o.sourceUrl, o]));
+  const out = [];
+  let fetched = 0;
+  for (const url of scvodaSitemap(await fetchText(SCVODA_SITEMAP, { timeoutMs: 15000 }), nowLocal)) {
+    const known = prev.get(url);
+    if (known) {
+      if ((known.endEst || "") > nowLocal) out.push(known);
+      continue;
+    }
+    if (fetched >= 3) continue;
+    fetched++;
+    const o = parseScvodaDetail(await fetchText(url, { timeoutMs: 15000 }), url, nowLocal);
+    if (o) out.push(o);
+  }
+  return locateByQuery(out, ctx.prev?.scvoda, 3, ctx.geo);
+}
+
 export const RAMJET = {
   cevak: { provider: "cevak", company: "ČEVAK", url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=35" },
   vakberoun: { provider: "vakberoun", company: "VAK Beroun", url: "https://www.vakberoun.cz/qf/cs/ramjet/moje-obec/detail?localPartId=401901" },
@@ -3012,6 +3078,7 @@ export const SOURCES = [
   { key: "thmu", name: "Tepelné hospodářství města Ústí nad Labem", nameEn: "Ústí nad Labem district heating (THMÚ)", utility: "teplo", providers: ["thmu"], every: 30, offset: 6, load: loadThmu, url: THMU_URL },
   { key: "vhskh", name: "VHS Vrchlice-Maleč (Kutnohorsko)", nameEn: "Vrchlice-Maleč water company (Kutná Hora)", utility: "voda", providers: ["vhskh"], every: 20, offset: 16, load: loadVhskh, url: "https://vhskh.cz/" },
   { key: "vstab", name: "Vodárenská společnost Táborsko (oznámení ČEVAK)", nameEn: "Tábor water notices (ČEVAK)", utility: "voda", providers: ["cevak"], every: 30, offset: 18, load: loadVstab, url: VSTAB_URL },
+  { key: "scvoda", name: "Středočeská voda (Brandýs, Lysá)", nameEn: "Středočeská voda (Brandýs, Lysá)", utility: "voda", providers: ["scvoda"], every: 30, offset: 24, load: loadScvoda, url: "https://www.stredoceskavoda.cz/" },
   // průzkum 7. 12. (docs/zdroje.md)
   { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 30, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },

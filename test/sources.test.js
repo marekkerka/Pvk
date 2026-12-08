@@ -642,6 +642,15 @@ test("VS Táborsko: seznam oznámení ČEVAK + detail; jméno pracovnice se nebe
   assert.deepEqual(parseVstabDetail("", l[1]).streets, ["Trnková", "Šípková"]);
 });
 
+test("Středočeská voda: nové položky ze sitemapy (lastmod, datum v adrese) a detail", async () => {
+  const { scvodaSitemap, parseScvodaDetail } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  assert.deepEqual(scvodaSitemap(readFileSync(new URL("./fixtures/scvoda-sitemap.xml", import.meta.url), "utf8"), "2026-12-01T10:00"), ["https://www.stredoceskavoda.cz/blue/lysa-nad-labem-30-11-2026/"]);
+  const o = parseScvodaDetail(readFileSync(new URL("./fixtures/scvoda-detail.html", import.meta.url), "utf8"), "u", "2026-11-30T10:00");
+  assert.deepEqual([o.kind, o.obec, o.streets, o.start, o.endEst, o.relief?.nahradniZasobovani], ["porucha", "Lysá nad Labem", ["Jaromírovv sady", "Sadová"], "2026-11-30T20:00", "2026-11-30T23:59", true]);
+  assert.equal(parseScvodaDetail(readFileSync(new URL("./fixtures/scvoda-detail.html", import.meta.url), "utf8"), "u", "2026-12-01T00:00"), null);
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [

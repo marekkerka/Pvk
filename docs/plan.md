@@ -39,7 +39,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
 - [ ] VaK Jesenicka – novinky + detail (průzkum 8. 12.)
 - [ ] Pelhřimovská vodárenská: odkazy z úvodní stránky + detail („přerušena dodávka … cca od 9:00 do 11:00“) – S–M (průzkum 8. 12.)
-- [ ] Středočeská voda (Brandýs, Lysá n. L.; sitemap typu `blue` + detail) a MěVaK Dvůr Králové (stejný CMS jako VAK Pardubice) – S (průzkum 8. 12.)
+- [ ] MěVaK Dvůr Králové (stejný CMS jako VAK Pardubice) – S (průzkum 8. 12.)
 - [ ] VaK Trutnov: stránka „Hlášené poruchy“ – datované bloky se stálou šablonou (ulice, obec, čas) – M (průzkum 8. 12.)
 - [ ] ČEZ ESCO – odstávky LDS (vzorek v `probe:cezlds`): řádky „LDS_087 RP Kozomín - 03.09.2026 od 07:30 do 18:30“, i rezidence a RD – parser S, obec z názvu areálu
 - [ ] SATEZA (teplo Šumperk, Jeseník): WP REST, titulky „Oznámení o přerušení dodávky tepelné energie – K12 ČSA ve dne …“ – S–M (průzkum 8. 12.)
@@ -79,6 +79,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 Viz [ke-schvaleni.md](ke-schvaleni.md): e-maily (Resend), LLM pro texty článků, placený plán,
 kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [x] 7. 12. Zdroj s chybou (timeout, 429) se zkouší znovu až po svém intervalu (min. 10 min), ne každé 2 min – PPD prodlužovalo cron o 15 s, CHEVAK vracel 429; CHEVAK po 30 min
+- [x] 8. 12. Středočeská voda (`scvoda`, Brandýs, Lysá a obce severně od Prahy)
 - [x] 8. 12. VS Táborsko (`vstab`, oznámení ČEVAK pro Tábor a Planou)
 - [x] 8. 12. VHS Vrchlice-Maleč (`vhskh`, RSS Kutnohorsko a Čáslavsko)
 - [x] 8. 12. Teplo Přerov (`tprerov`, RSS s adresami) a Tepelné hospodářství města Ústí n. L. (`thmu`, tabulka po adresách)
