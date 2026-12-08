@@ -2021,7 +2021,7 @@ export function parseDistep(posts, nowLocal) {
   const pad = (n) => String(n).padStart(2, "0");
   for (const p of Array.isArray(posts) ? posts : []) {
     const title = decode(p.title?.rendered || "");
-    if (!/přerušení|odstávk/i.test(title)) continue;
+    if (!/přerušen|odstáv/i.test(title)) continue; // i „Oznámení o odstávce teplé vody“
     // řádky z HTML (decode slučuje bílé znaky, proto po řádcích)
     const raw = String(p.content?.rendered || "").replace(/<\/(p|h\d|tr|td|li|div)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").split(/\n/).map((l) => decode(l)).filter(Boolean);
     const text = raw.join(" ");
@@ -2043,6 +2043,30 @@ export function parseDistep(posts, nowLocal) {
         cur = { voda: water, teplo: hot || heat };
         if (heat) heatOnly = false;
         continue;
+      }
+      // šablona od 12/2026: „… do objektů na ulicích:“ a pod tím řádky „Lískovecká 220-225, 294, 1290“,
+      // nebo vše v jedné větě „… do objektu na ulici 17. listopadu č.p. 915 a č.p. 917.“
+      const hdr = /do\s+objekt\S*\s+na\s+ulic(?:ích|i)\s*:?\s*(.*)$/i.exec(l);
+      if (hdr) {
+        const heat = /vytápění/i.test(l);
+        cur = { voda: /PITN/i.test(l), teplo: /tepl/i.test(l), list: true };
+        if (heat) heatOnly = false;
+        const inl = /^(.+?)\s+č\.\s*p\.\s*(.+?)\.?$/i.exec(hdr[1].trim());
+        if (inl) for (const cp of inl[2].match(/\d+/g) || []) for (const u of ["teplo", "voda"]) if (cur[u]) groups[u].set(`${inl[1]} ${cp}`, { t: `${inl[1]} ${cp}`, s: inl[1], cp, co: null, obec: "Frýdek-Místek" });
+        continue;
+      }
+      if (cur?.list) {
+        const m = /^(\p{Lu}[\p{L}.\s]*?\p{L})\s+(\d[\d\s,–-]*?),?\s*$/u.exec(l.trim());
+        if (m) {
+          const nums = m[2].split(/\s*,\s*/).flatMap((x) => {
+            const r = /^(\d+)\s*[-–]\s*(\d+)$/.exec(x.trim());
+            if (!r) return /^\d+$/.test(x.trim()) ? [x.trim()] : [];
+            const [a, b] = [+r[1], +r[2]];
+            return b >= a && b - a <= 30 ? Array.from({ length: b - a + 1 }, (_, i) => String(a + i)) : [r[1], r[2]];
+          });
+          for (const cp of nums) for (const u of ["teplo", "voda"]) if (cur[u]) groups[u].set(`${m[1]} ${cp}`, { t: `${m[1]} ${cp}`, s: m[1], cp, co: null, obec: "Frýdek-Místek" });
+          continue;
+        }
       }
       const a = /^(.+?)\s+(\d+[a-z]?),\s*([^,]+),\s*\d{3}\s?\d{2}\s+(.+)$/.exec(l);
       if (!a || !cur) continue;

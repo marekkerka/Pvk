@@ -569,6 +569,19 @@ test("Rychnov: zpráva o odložení zruší původní odstávku ve stejné obci 
   assert.deepEqual(parseRychnov(orig + other + off, "2026-11-24T00:00").map((o) => o.start.slice(0, 10)), ["2026-11-27"]);
 });
 
+test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
+  const { parseDistep } = await import("../src/sources.js");
+  const posts = [
+    { id: 2871, title: { rendered: "Oznámení o přerušení dodávky tepla pro vytápění a teplé vody" }, link: "x", content: { rendered: "<p>Náš dodavatel tepelné energie <strong>Veolia Energie ČR, a.s. </strong>bude <strong>ve středu 9. 12. 2026 </strong><strong>od 7:00 do 19:00 hodin </strong>provádět opravu.</p>\n<p>Z tohoto důvodu dojde k přerušení <strong>dodávky tepla pro vytápění (ÚT) a teplé vody </strong>do objektů na ulicích:</p>\n<p><strong>Sokolská  </strong>1347</p>\n<p><strong>Lískovecká  </strong>220-222, 294</p>\n<p><strong>Na Aleji   </strong> 2591-2592,</p>\n<p><strong>Dodávka </strong>bude obnovena ihned po ukončení opravy.</p>" } },
+    { id: 2863, title: { rendered: "Oznámení o odstávce teplé vody" }, link: "y", content: { rendered: "<p>bude <strong>v pondělí 07. 12. 2026 </strong><strong>od 8:00 do 15:00 hodin </strong>provádět opravu.</p>\n<p>Z tohoto důvodu dojde k přerušení <strong>dodávky </strong><strong>teplé vody </strong>do objektu na ulici 17. listopadu<strong> č.p. 915 a č.p. 917.</strong></p>" } },
+  ];
+  const out = parseDistep(posts, "2026-12-06T00:00");
+  assert.deepEqual(out.map((o) => [o.uid, o.subUtility, o.start, o.endEst, o.addresses.map((a) => a.t)]), [
+    ["distep:2871:teplo", "teplo", "2026-12-09T07:00", "2026-12-09T19:00", ["Sokolská 1347", "Lískovecká 220", "Lískovecká 221", "Lískovecká 222", "Lískovecká 294", "Na Aleji 2591", "Na Aleji 2592"]],
+    ["distep:2863:teplo", "tepla-voda", "2026-12-07T08:00", "2026-12-07T15:00", ["17. listopadu 915", "17. listopadu 917"]],
+  ]);
+});
+
 test("DISTEP: oznámení s adresami -> teplo a voda, č. p., cisterna; bez adres vynechá", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const { readFileSync } = await import("node:fs");
