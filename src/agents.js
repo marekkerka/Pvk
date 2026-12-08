@@ -104,7 +104,7 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     // teplo (Veolia Energie, Pražská teplárenská) a elektřina (PREdistribuce, ČEZ Distribuce): výpadky na této adrese
     ostatniSluzby,
     poznamka:
-      "Neoficiální údaje z PVK, mapy havárií a výluk Veolie, dalších vodáren (BVK, OVAK, VAS, SčVK, Vodárna Plzeň), Veolia Energie , PREdistribuce a ČEZ Distribuce. Časy jsou místní čas. Cisterna typu Rozvoz objíždí okolí, adresa je orientační. Závazné jsou informace vašeho vodárenského provozovatele.",
+      "Neoficiální údaje z veřejných stránek vodáren, distributorů elektřiny a tepláren (seznam zdrojů: https://vypadlo.cz/zdroje). Časy jsou místní čas. Cisterna typu Rozvoz objíždí okolí, adresa je orientační. Závazné jsou informace vašeho vodárenského provozovatele.",
     zdroje: data.sources,
   };
 }
