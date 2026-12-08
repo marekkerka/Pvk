@@ -45,6 +45,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   data 8. 12. jsou (vzorky lze stáhnout), pak TTS energo Třebíč (věta jako THHK) a Energo Příbram (WP REST) – průzkum 8. 12.
 - [ ] **VHOS** (Moravská Třebová): ramjet – jen záznam v `RAMJET` + `SOURCES` jako `vschr` (nejrychlejší nový zdroj z průzkumu 8. 12.); VaK Jesenicka – novinky + detail
 - [ ] **VHS Vrchlice-Maleč** (Kutnohorsko, Čáslavsko): RSS `vhskh.cz/feed/` s pevnou šablonou (obec, den, od–do, porucha/plánovaná, ulice/č. p.), „odkalování“ vynechat – S (průzkum 8. 12.)
+- [ ] VaK Trutnov: stránka „Hlášené poruchy“ – datované bloky se stálou šablonou (ulice, obec, čas) – M (průzkum 8. 12.)
 - [ ] Aquaconsult (obce u Prahy): WP REST, titulky „Oznámení o přerušení dodávky pitné vody …“ – parser jako `bv`
 - [ ] Teplo Zlín a CTZ Uherské Hradiště v hlídání (sondy `teplozlin`, `ctz`) – parser podle první položky; C-Energy Tábor a TSDB až potom (nízký užitek)
 - [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
