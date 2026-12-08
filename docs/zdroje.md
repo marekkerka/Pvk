@@ -357,6 +357,7 @@ odpovídají webům (věta „nic tu není“ tam stále je). **Doporučení:** 
 | Opatherm (teplo Opava) | doména `opatherm.cz` neexistuje (NXDOMAIN), web nenalezen |
 | ČEZ Energo (Svitavy, Horní Slavkov, Vrchlabí…), Havířovská teplárenská | jen tiskové aktuality / roční letní odstávka jako článek (HTS: WP REST, „Pravidelná letní odstávka teplé vody“ 1× ročně – případně ručně/AI v červnu) |
 | MS UTILITIES & SERVICES (teplo Bohumín) | web nenalezen |
+| Menší pražské soustavy tepla (Transfer Energy – Letňany, STH Praha 8, PT Distribuční, nemocnice VFN a Thomayerova) | Transfer Energy jen články o energetice, STH Praha 8 jen telefon pro hlášení; PT Distribuční patří k Pražské teplárenské (máme přes Veolia Energie); nemocnice jsou vlastní areály – bez veřejných odstávek |
 | VaK Mladá Boleslav – ramjet | `vakmb.cz/qf/cs/ramjet/moje-obec/seznam` existuje, ale bez `Map.data` – dál parser karet (`mb`) |
 | BYTES Tábor (`bytes.cz`, 289 stanic) | web má „Tepelné hospodářství – aktuality“, ale žádná oznámení o odstávkách (8. 12. ověřeno) |
 | TEREA Cheb (124 stanic), Zásobování teplem Vsetín (302 stanic) | ani hledáním web s odstávkami nenalezen (ZTV jen telefon havarijní služby) |
