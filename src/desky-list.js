@@ -291,4 +291,8 @@ export const DESKY = [
 "https://www.vysoke-myto.cz/opendata-board.php",
 "https://edeska.mesto-most.cz/opendata",
 "https://www.vodnany.eu/api/open-data/ofn6aeb63c6b1320",
+// doplněno 8. 12. 2026 (nové obecní desky v NKOD; Kolín ODEexportData vrací HTML – vynecháno)
+"https://eud.praha13.cz/pub/opendata/17000002/edeska1",
+"https://ud.nmnm.cz/Gordic/Ginis/App/UDE01/OpenData/ude_opendata.json",
+"https://www.hornidubenky.cz/11147560-open-data.jsonld",
 ];
