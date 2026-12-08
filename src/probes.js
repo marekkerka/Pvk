@@ -106,7 +106,18 @@ const pageText = (html) =>
 
 export async function runProbe(env, probe, { now = new Date(), fetcher = fetchText } = {}) {
   if (!env.DB || !probe) return null;
-  const raw = await fetcher(probe.url, { timeoutMs: 15000, ...(probe.accept ? { accept: probe.accept } : {}), ...(probe.headers ? { headers: { "X-Requested-With": "xmlhttprequest" } } : {}) });
+  let raw;
+  try {
+    raw = await fetcher(probe.url, { timeoutMs: 15000, ...(probe.accept ? { accept: probe.accept } : {}), ...(probe.headers ? { headers: { "X-Requested-With": "xmlhttprequest" } } : {}) });
+  } catch (err) {
+    // chybu (timeout, 403, 429) zapíšeme k vzorku – jinak nejde poznat „z Workeru nedostupné“ od „ještě neběželo“ (PPD 8. 12.)
+    const key = `probe:${probe.key}`;
+    const old = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(key).first().catch(() => null);
+    const prev = old ? JSON.parse(old.v) : { url: probe.url };
+    const row = { ...prev, url: probe.url, errorAt: now.toISOString(), error: String(err?.message || err).slice(0, 200) };
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(key, JSON.stringify(row)).run();
+    throw err;
+  }
   const html = probe.pick ? probe.pick(raw) : raw; // velké stránky: jen část, která nás zajímá
   const text = pageText(html);
   const hash = hashKey(text);

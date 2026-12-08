@@ -657,6 +657,13 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   await runProbe(env, probe, { fetcher });
   const first = JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'probe:setep:prvni'").first()).v);
   assert.match(first.sample, /Jana Palacha/);
+  // chyba stažení se zapíše k vzorku (8. 12. – PPD: „nedostupné“ vs. „ještě neběželo“), vzorek zůstane; úspěch chybu smaže
+  await assert.rejects(runProbe(env, probe, { fetcher: async () => { throw new Error("The operation was aborted"); } }), /aborted/);
+  const failed = JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'probe:setep'").first()).v);
+  assert.equal(failed.error, "The operation was aborted");
+  assert.ok(failed.hash && failed.errorAt);
+  await runProbe(env, probe, { fetcher });
+  assert.equal(JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'probe:setep'").first()).v).error, undefined);
   // historie vzorků: každá změna neprázdné stránky (7. 12.)
   const hist = (await db.prepare("SELECT k, v FROM meta WHERE k LIKE 'probe:setep:v:%'").all()).results;
   assert.equal(hist.length, 1);
