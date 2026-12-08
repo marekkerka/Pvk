@@ -191,7 +191,11 @@ export function parsePreLines(lines) {
 /** HTML stránky PRE -> Outage[] (bez souřadnic; ty doplní loadPre). */
 export function parsePre(html) {
   const i = html.indexOf("<table");
-  if (i < 0) throw new Error("PRE: tabulka nenalezena");
+  if (i < 0) {
+    // 8. 12.: z Workeru opakovaně bez tabulky, odjinud s tabulkou – do chyby titulek a délku stránky, ať je vidět, co přišlo
+    const title = (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1];
+    throw new Error(`PRE: tabulka nenalezena (${html.length} B${title ? `, „${decode(title).trim().slice(0, 60)}“` : ""})`);
+  }
   const table = html.slice(i, html.indexOf("</table>", i));
   const out = [];
   for (const row of table.match(/<tr[\s\S]*?<\/tr>/g) || []) {
