@@ -220,6 +220,9 @@ test("teplo: Teplárny Brno", async () => {
   assert.deepEqual(parseCzRange("27. lis 2026 - 1. pro 2026"), { from: "2026-11-27", to: "2026-12-01" });
   const [o] = parseTbList(`<a href="https://www.teplarny.cz/cs/havarijni-odstavka-malinovskeho-namesti-2" class="news__item"><div class="news__date">27. lis 2026 - 1. pro 2026</div><div class="news__category"> Odstávky </div><h3>Havarijní odstávka Malinovského náměstí 2</h3></a>
 <a href="https://www.teplarny.cz/cs/vykop-x" class="news__item"><div class="news__date">1. pro 2026</div><div class="news__category"> Výkopové práce </div><h3>Výkop Lidická</h3></a>`);
+  // 8. 12.: „HB3“ = interní kód výměníku, ne adresa
+  const [hb] = parseTbList(`<a href="https://www.teplarny.cz/cs/havarijni-odstavka-hb3-galandauerova-17" class="news__item"><div class="news__date">7. pro 2026 - 9. pro 2026</div><div class="news__category"> Odstávky </div><h3>Havarijní odstávka HB3 Galandauerova 17</h3></a>`);
+  assert.equal(hb.place, "Galandauerova 17 · Brno");
   assert.equal(o.uid, "tb:havarijni-odstavka-malinovskeho-namesti-2");
   assert.equal(o.kind, "porucha");
   assert.equal(o.addresses[0].t, "Malinovského náměstí 2");

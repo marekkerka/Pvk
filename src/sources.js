@@ -1136,7 +1136,8 @@ export function parseTbList(html) {
     const title = cellText(/<h3>([\s\S]*?)<\/h3>/.exec(body)?.[1] || "");
     const range = parseCzRange(cellText(/news__date">([\s\S]*?)<\/div>/.exec(body)?.[1] || ""));
     if (!title || !range?.from) continue;
-    const addr = title.replace(/^(havarijní|plánovaná|neplánovaná)?\s*(odstávka|porucha|havárie)\s*(tepla|teplé vody|TUV|ÚT|vytápění)?\s*[-–:,]?\s*/i, "").trim();
+    // „Havarijní odstávka HB3 Galandauerova 17“ – „HB3“ je interní označení výměníku, ne součást adresy (8. 12.)
+    const addr = title.replace(/^(havarijní|plánovaná|neplánovaná)?\s*(odstávka|porucha|havárie)\s*(tepla|teplé vody|TUV|ÚT|vytápění)?\s*[-–:,]?\s*/i, "").replace(/^[A-Z]{1,3}\d{1,3}[a-z]?\s+(?=\p{Lu}\p{Ll})/u, "").trim();
     const houses = addr ? expandHouse(addr, { orient: true }) : [];
     const h = houses[0] || {};
     out.push({
