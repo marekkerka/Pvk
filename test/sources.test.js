@@ -608,6 +608,7 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   const smv = `<div class="article-list"><a href="/aktuality/havarie-vody/ol-zelivskeho/" title="x" class="item"><h2>(OL) obec: Olomouc, ul. Želivského</h2><p class="date">8. prosinec 2026</p><p>V cca 12:45 hod. došlo k přerušení dodávky vody z důvodu havárie.<br />Náhradní zásobování zajišťujeme.<br />Předpoklad obnovení dodávky dnes, do cca 17:00 hod.<br /></p></a></div>`;
   const [o] = parseVeoliaArticles(smv, VEOLIA_WEB.smvh, "2026-12-08T13:00");
   assert.deepEqual([o.provider, o.obec, o.streets, o.start, o.endEst, o.relief?.nahradniZasobovani], ["veolia-movo", "Olomouc", ["Želivského"], "2026-12-08T12:45", "2026-12-08T17:00", true]);
+  assert.deepEqual(veoliaPlace("Obec Slopné ( oblast od cca Kostela sv. Rocha po č.p. 217 )"), { obec: "Slopné", cast: null, streets: [] });
   assert.deepEqual(veoliaPlace("Otrokovice - Kvítkovice ul. K.H. Máchy , levá strana ul. od čp. 66 po čp. 34"), { obec: "Otrokovice", cast: "Kvítkovice", streets: ["K.H. Máchy"] });
 });
 
