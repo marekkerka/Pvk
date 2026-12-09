@@ -491,7 +491,8 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
     try {
       const raw = await fetcher(b, { timeoutMs: 20000, accept: "application/ld+json,application/json,*/*;q=0.5" });
       if (raw.startsWith("PK")) throw new Error("ZIP"); // některé desky (Ivančice) dávají ZIP – zatím ne
-      const j = JSON.parse(raw);
+      // mestonachod.cz (9. 12.): neescapované řídicí znaky v řetězcích – JSON.parse by celou desku zahodil
+      const j = JSON.parse(raw.replace(/[\u0000-\u001f]+/g, " "));
       for (const n of boardNotices(j, now)) found.push({ ...n, board: b });
     } catch (err) {
       boardErrors++;

@@ -74,6 +74,9 @@ test("desky: AI cron uloží oznámení, hlavní cron z nich udělá výpadky (b
   assert.deepEqual([r.notices, r.new, r.parsed], [3, 3, 2]);
   const again = await refreshDesky(env, { now, boards: ["https://obec.cz/deska"], fetcher: async () => JSON.stringify(board), text: async () => assert.fail("už zpracováno") });
   assert.equal(again.new, 0);
+  // neescapovaný tabulátor v řetězci (mestonachod.cz) – deska se přesto přečte
+  const raw = await refreshDesky(env, { now, boards: ["https://obec.cz/deska"], fetcher: async () => JSON.stringify(board).replace("část ul.", "část\tul."), text: async () => "" });
+  assert.deepEqual([raw.boardErrors, raw.notices], [0, 3]);
   let out = await loadDeskyOutages(db, { now });
   assert.deepEqual(out.map((o) => o.uid).sort(), ["cez:110061131564:554804", "egd:260540364:trebon"]); // ČEZ: uid jako z bezstavy.cz (kód obce RÚIAN)
   const egd = out.find((o) => o.provider === "egd");
