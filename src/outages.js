@@ -48,6 +48,11 @@ export function endFromNote(note, start) {
   return `${day}T${hm}`;
 }
 
+// Adresy Veolie uvádějí místo obce i část s římským číslem: „Děčín XXV-Chmelnice“ → obec Děčín, část Chmelnice
+const ROMAN_PART = /^(.+?)\s+[IVXLC]+-(\p{Lu}.*)$/u;
+const townObec = (t) => (t ? (ROMAN_PART.exec(t)?.[1] ?? t) : null);
+const townCast = (t) => (t ? (ROMAN_PART.exec(t)?.[2] ?? null) : null);
+
 export function fromVeoliaEvents(events, havarie = []) {
   const affecting = havarie.filter((h) => h.impactsUrl || h.supplyUrl);
   return events.map((ev) => {
@@ -67,8 +72,8 @@ export function fromVeoliaEvents(events, havarie = []) {
       kind: KIND_OF[ev.kind] || "porucha",
       status: ev.kind === "planovana" ? "planovana" : "probiha",
       place: towns.length || streets.length || !ev.place ? placeOf(streets, towns) : ev.place, // bez adres obec podle polohy
-      obec: towns[0] || ev.obec || null,
-      castObce: null,
+      obec: townObec(towns[0]) || ev.obec || null,
+      castObce: townCast(towns[0]),
       mestskaCast: null,
       streets,
       addressesCount: ev.addresses.length,

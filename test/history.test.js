@@ -64,6 +64,10 @@ test("výpadek z WFS + doplnění z havárie PVK", async () => {
   assert.equal(p.provider, "veolia-scv");
   assert.equal(p.status, "planovana");
   assert.equal(p.obec, "Lešetice");
+  // část s římským číslem místo obce (SčVK Děčín)
+  const [q] = fromVeoliaEvents([{ ...ev, id: "3", hlasenka: null, zdroj: "SCVK", addresses: [{ adresa: "Chmelnická 5, Děčín XXV-Chmelnice" }, { adresa: "Vilsnická 2, Děčín" }] }]);
+  assert.equal(q.obec, "Děčín");
+  assert.equal(q.castObce, "Chmelnice");
 });
 
 test("článek: titulek a úvod podle stavu", async () => {
