@@ -310,6 +310,8 @@ test("voda: Vyškov, Rychnov, Náchod a časy z textu", async () => {
   const { timesFromText, parseVyskov, parseRychnov, parseNachod } = await import("../src/sources.js");
   assert.deepEqual(timesFromText("dne 25.11.2026 od 8:00 do 13:00"), { day: "2026-11-25", start: "2026-11-25T08:00", end: "2026-11-25T13:00" });
   assert.equal(timesFromText("dnes 23.11.2026 do 14:00 přerušena").end, "2026-11-23T14:00");
+  assert.deepEqual(timesFromText("dne 9.12.2026 od 19:00 do 24:00 hod. a 10.12.2026 od 0:00 do 16:00 hod."), { day: "2026-12-09", start: "2026-12-09T19:00", end: "2026-12-10T16:00" });
+  assert.equal(timesFromText("dne 9.12.2026 od 19:00 do 24:00 hod.").end, "2026-12-09T23:59");
   assert.deepEqual(timesFromText("Dne 15.10.-12.11.2026 bude"), { day: "2026-10-15", start: "2026-10-15T00:00", end: "2026-11-12T23:59" });
   const vy = parseVyskov('<article data-history-node-id="4311" class="event full"><h2><a href="/havarie-poruchy/x">Rousínov, V Sídlišti - porucha</a></h2><time datetime="2026-11-27T21:30:00Z">x</time> - <time datetime="2026-11-28T11:00:00Z">y</time><div class="field field--name-body x"><p>- odstávka</p></div></article>', "2026-11-27T00:00");
   assert.equal(vy[0].start, "2026-11-27T22:30");

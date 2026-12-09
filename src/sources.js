@@ -1436,10 +1436,15 @@ export function timesFromText(text) {
   const range = /od\s*(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:-|–|do)\s*(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
   const to = range ? null : /do\s*(\d{1,2})[:.,](\d{2})/.exec(t) || /do\s*(\d{1,2})()\s*(?:hod|h\b)/.exec(t);
   const from = range ? null : /od\s*(\d{1,2})[:.,](\d{2})/.exec(t);
+  // „… od 19:00 do 24:00 hod. a 10.12.2026 od 0:00 do 16:00 hod.“ (VaK Pardubice 9. 12.) – pokračuje přes půlnoc
+  const next = range && /^\s*(?:hod\.?|hodin)?\s*a\s+(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\s+od\s*0?0[:.,]00\s*(?:hod\.?)?\s*(?:-|–|do)\s*(\d{1,2})(?:[:.,](\d{2}))?/.exec(t.slice(range.index + range[0].length));
+  const endOf = (d, h, m) => (Number(h) >= 24 ? `${d}T23:59` : `${d}T${hm(h, m)}`); // „do 24:00“ = konec dne
   return {
     day,
     start: range ? `${day}T${hm(range[1], range[2])}` : from ? `${day}T${hm(from[1], from[2])}` : `${day}T00:00`,
-    end: range ? `${day}T${hm(range[3], range[4])}` : to ? `${day}T${hm(to[1], to[2])}` : `${day}T23:59`,
+    end: next
+      ? endOf(`${next[3]}-${next[2].padStart(2, "0")}-${next[1].padStart(2, "0")}`, next[4], next[5])
+      : range ? endOf(day, range[3], range[4]) : to ? endOf(day, to[1], to[2]) : `${day}T23:59`,
   };
 }
 
@@ -1998,7 +2003,8 @@ export async function loadPce(ctx = {}) {
   let fetched = 0;
   for (const path of pceLinks(await fetchText(PCE_URL, { timeoutMs: 15000 }))) {
     const known = prev.get(PCE_BASE + path);
-    if (known) {
+    // „T24:00“ uložilo starší čtení času (9. 12.) – takový článek načteme znovu
+    if (known && !/T24:/.test(known.endEst || "")) {
       if (!known.endEst || known.endEst > nowLocal) out.push(known);
       continue;
     }
