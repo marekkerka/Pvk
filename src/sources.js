@@ -1158,8 +1158,12 @@ export function parseTbList(html) {
     if (!title || !range?.from) continue;
     // „Havarijní odstávka HB3 Galandauerova 17“ – „HB3“ je interní označení výměníku, ne součást adresy (8. 12.)
     const addr = title.replace(/^(havarijní|plánovaná|neplánovaná)?\s*(odstávka|porucha|havárie)\s*(tepla|teplé vody|TUV|ÚT|vytápění)?\s*[-–:,]?\s*/i, "").replace(/^[A-Z]{1,3}\d{1,3}[a-z]?\s+(?=\p{Lu}\p{Ll})/u, "").trim();
-    const houses = addr ? expandHouse(addr, { orient: true }) : [];
+    // 9. 12.: „Havarijní odstávka horkovodu DN 350 Líšeň (ul. Zikova, Synkova, Horníkova, Elplova)“ – část Brna a výčet ulic
+    const area = /^(?:(?:horkovodu|teplovodu|parovodu|potrubí)\s+)?(?:DN\s*\d+\s+)?([^()]*?)\s*\(ul\.\s*([^)]+)\)\s*$/i.exec(addr);
+    const areaStreets = area ? area[2].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
+    const houses = addr && !areaStreets.length ? expandHouse(addr, { orient: true }) : [];
     const h = houses[0] || {};
+    const cast = areaStreets.length && /^\p{Lu}/u.test(area[1]) ? area[1] : null;
     out.push({
       uid: `tb:${(/\/cs\/([a-z0-9-]+)/.exec(m[1]) || [])[1] || hashKey(title + range.from)}`,
       provider: "tb",
@@ -1168,11 +1172,11 @@ export function parseTbList(html) {
       subUtility: "teplo",
       kind: /havarijní|porucha|havári/i.test(title) ? "porucha" : "planovana",
       status: "planovana",
-      place: `${addr || title} · Brno`,
+      place: areaStreets.length ? `${areaStreets.slice(0, 3).join(", ")}${areaStreets.length > 3 ? " a další" : ""} · Brno${cast ? ` – ${cast}` : ""}` : `${addr || title} · Brno`,
       obec: "Brno",
-      castObce: null,
+      castObce: cast,
       mestskaCast: null,
-      streets: h.s ? [h.s] : [],
+      streets: areaStreets.length ? areaStreets : h.s ? [h.s] : [],
       addressesCount: houses.length,
       addresses: houses.map((x) => ({ t: x.t, s: x.s, cp: x.cp, co: x.co })),
       lat: null,
