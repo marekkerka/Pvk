@@ -194,6 +194,7 @@ test("voda: SmVaK HTML tabulky", async () => {
   assert.equal(t.geoQuery, "Palackého, Frýdek-Místek");
   assert.deepEqual(t.streets, ["Palackého"]);
   assert.deepEqual(t.addresses, []); // „porucha“ bez přípojky – celá ulice
+  assert.equal(parseSmvak(troubles.replace("Místek, Palackého, čp. 127 - porucha", "test"), planned).length, 1); // zkušební záznam vynechat
   const [tp] = parseSmvak(troubles.replace("čp. 127 - porucha", "čp. 127 - porucha na vodovodní přípojce"), planned);
   assert.deepEqual(tp.addresses, [{ t: "Palackého 127", s: "Palackého", cp: "127", co: null }]); // přípojka = jeden dům
   const [ts] = parseSmvak(troubles.replace("Místek, Palackého, čp. 127 - porucha", "Místek, ul. Palackého 365/4 - porucha na přípojce"), planned);

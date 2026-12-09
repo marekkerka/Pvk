@@ -739,7 +739,8 @@ export function parseSmvak(troublesHtml, plannedHtml) {
   const t = parseSmvakTable(troublesHtml, "Datum");
   const p = parseSmvakTable(plannedHtml, "Číslo");
   return [
-    ...t.rows.filter((r) => r["Číslo"]).map((r) => smvakOutage(r, { kind: "porucha", oblast: t.oblast })),
+    // zkušební záznam provozovatele („Opava, test“, 9. 12.) – žádný výpadek
+    ...t.rows.filter((r) => r["Číslo"] && !/^\s*test\w*\s*$/i.test(r["Předběžná lokalizace poruchy"] || "")).map((r) => smvakOutage(r, { kind: "porucha", oblast: t.oblast })),
     ...p.rows.filter((r) => r["Číslo"]).map((r) => smvakOutage(r, { kind: "planovana", oblast: p.oblast })),
   ];
 }
