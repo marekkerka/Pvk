@@ -41,37 +41,37 @@ const hrow = (r, series, max) => `<div class="hrow" tabindex="0" data-tip="${esc
   <span class="hv">${nf(r.value)}</span></div>`;
 
 /**
- * Ilustrace: kulový plynojem na nosnících (jak vypadají zásobníky u kompresních stanic), naplněný do `full` % výšky koule,
- * čárkovaná čára cíle EU 90 %. `muted` = loňský stav (šedší). Inline SVG s barvami z proměnných stránky.
+ * Ilustrace zásobníku plynu: válcová nádrž s klenutou střechou, dvěma obručemi a žebříkem (vlastní zjednodušená kresba,
+ * vlastník 10. 12.), naplněná zespodu do `full` % výšky pláště; čárkovaná čára = cíl EU 90 %. `muted` = loňský stav.
  */
-function gasSphere(full, { id, muted = false, label = "" }) {
+export function gasTankSvg(full, { id, muted = false, label = "" }) {
   const f = Math.max(0, Math.min(100, Number(full) || 0));
-  const cx = 70;
-  const cy = 66;
-  const r = 50;
-  const level = cy + r - 2 * r * (f / 100);
-  const target = cy + r - 2 * r * 0.9;
+  const top = 40; // horní hrana pláště
+  const bottom = 158;
+  const h = bottom - top;
+  const level = bottom - h * (f / 100);
+  const target = bottom - h * 0.9;
   const fill = muted ? "var(--muted)" : "var(--accent)";
-  const legs = [26, 48, 92, 114].map((x) => `<rect x="${x - 3}" y="92" width="6" height="66" rx="1" style="fill:var(--ink)" opacity=".45"/>`).join("");
+  const rungs = Array.from({ length: 12 }, (_, i) => `<line x1="99" x2="109" y1="${(48 + i * 10).toFixed(0)}" y2="${(48 + i * 10).toFixed(0)}"/>`).join("");
   return `<svg class="gas-tank" viewBox="0 0 140 170" width="140" height="170" role="img" aria-label="${esc(label)}">
-<defs><clipPath id="${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>
-<radialGradient id="${id}-g" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
-${legs}
-<path d="M26 112 L48 138 M48 112 L26 138 M92 112 L114 138 M114 112 L92 138" style="stroke:var(--ink)" stroke-opacity=".35" stroke-width="2"/>
-<rect x="14" y="156" width="112" height="5" rx="2.5" style="fill:var(--ink)" opacity=".4"/>
-<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:var(--surface)"/>
-<g clip-path="url(#${id})"><rect x="${cx - r}" y="${level.toFixed(1)}" width="${2 * r}" height="${(cy + r - level).toFixed(1)}" style="fill:${fill}" opacity="${muted ? ".8" : ".9"}"/><line x1="${cx - r}" x2="${cx + r}" y1="${level.toFixed(1)}" y2="${level.toFixed(1)}" style="stroke:${fill}" stroke-width="2.5"/></g>
-<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}-g)"/>
-<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" style="stroke:var(--ink)" stroke-opacity=".6" stroke-width="3"/>
-<rect x="${cx - 7}" y="${cy - r - 8}" width="14" height="9" rx="2" style="fill:var(--ink)" opacity=".5"/>
-<line x1="8" x2="132" y1="${target.toFixed(1)}" y2="${target.toFixed(1)}" style="stroke:var(--ink)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<defs><clipPath id="${id}"><rect x="20" y="${top}" width="100" height="${h}"/></clipPath></defs>
+<path d="M17 ${top} Q70 12 123 ${top} Z" style="fill:var(--ink)" opacity=".55"/>
+<rect x="62" y="17" width="16" height="9" rx="3" style="fill:var(--ink)" opacity=".6"/>
+<rect x="20" y="${top}" width="100" height="${h}" style="fill:var(--surface)"/>
+<g clip-path="url(#${id})"><rect x="20" y="${level.toFixed(1)}" width="100" height="${(bottom - level).toFixed(1)}" style="fill:${fill}" opacity="${muted ? ".75" : ".9"}"/></g>
+<rect x="16" y="58" width="108" height="7" rx="3" style="fill:var(--ink)" opacity=".28"/>
+<rect x="16" y="104" width="108" height="7" rx="3" style="fill:var(--ink)" opacity=".28"/>
+<rect x="20" y="${top}" width="100" height="${h}" fill="none" style="stroke:var(--ink)" stroke-opacity=".6" stroke-width="3"/>
+<g style="stroke:var(--ink)" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"><line x1="99" x2="99" y1="32" y2="${bottom}"/><line x1="109" x2="109" y1="32" y2="${bottom}"/>${rungs}</g>
+<rect x="12" y="${bottom}" width="116" height="5" rx="2.5" style="fill:var(--ink)" opacity=".45"/>
+<line x1="6" x2="134" y1="${target.toFixed(1)}" y2="${target.toFixed(1)}" style="stroke:var(--ink)" stroke-width="1.5" stroke-dasharray="5 4"/>
 </svg>`;
 }
 
 /** Dva zásobníky vedle sebe: teď a loni ve stejný den, každý s popiskem nad hodnotou. */
 function gasTanks(gas, pct, Lg) {
   const one = (full, { id, muted, title, sub }) =>
-    `<figure class="gas-fig${muted ? " gas-ly" : ""}">${gasSphere(full, { id, muted, label: `${title}: ${pct(full)}` })}<figcaption><span class="gas-cap">${esc(title)}</span><strong>${esc(pct(full))}</strong><span class="gas-sub">${esc(sub)}</span></figcaption></figure>`;
+    `<figure class="gas-fig${muted ? " gas-ly" : ""}">${gasTankSvg(full, { id, muted, label: `${title}: ${pct(full)}` })}<figcaption><span class="gas-cap">${esc(title)}</span><strong>${esc(pct(full))}</strong><span class="gas-sub">${esc(sub)}</span></figcaption></figure>`;
   return `<div class="gas-pair">${one(gas.full, { id: "gas-now", title: Lg("Teď", "Now"), sub: gas.dayTxt })}${
     gas.lastYearFull != null ? one(gas.lastYearFull, { id: "gas-ly", muted: true, title: Lg("Loni", "Last year"), sub: Lg("stejný den", "same day") }) : ""
   }</div><p class="gas-legend"><svg width="26" height="6" aria-hidden="true"><line x1="0" x2="26" y1="3" y2="3" style="stroke:var(--ink)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>${Lg("cíl EU: 90 % na začátku zimy", "EU target: 90% at the start of winter")}</p>`;

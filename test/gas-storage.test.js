@@ -38,4 +38,9 @@ test("zásobníky plynu (GIE AGSI+): souhrn, uložení do meta a sekce ve Statis
   assert.match(html, /proti loňsku −17,2 p\. b\./);
   assert.match(html, /GIE AGSI\+/); // podmínka GIE: uvést zdroj
   assert.equal(gasSection(null), "");
+  // nádrž: hladina zespodu do 57,35 % pláště (40–158), čára cíle 90 %
+  const { gasTankSvg } = await import("../src/stats-page.js");
+  const svg = gasTankSvg(57.35, { id: "t" });
+  assert.match(svg, /<rect x="20" y="90\.3" width="100" height="67\.7"/);
+  assert.match(svg, /y1="51\.8" y2="51\.8"/);
 });
