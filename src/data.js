@@ -253,7 +253,10 @@ export function mergeDuplicates(extra, events = []) {
   // kopie si pamatuje hlavní záznam (výpadek z mapy Veolie) – D1 ji označí „sloucena“ a článek přesměruje
   const merged = all.flatMap((o) => {
     const e = twinOf(o);
-    return e ? [{ ...o, mergedInto: `veolia:${veoliaKey(e)}` }] : [];
+    if (!e) return [];
+    // událost mapy bez adres by se ukázala jen jako „Zlín“ – místo s ulicemi převezme z webu vodárny (Zlín 10. 12.)
+    if (!(e.addresses || []).length && (o.streets || []).length && o.place) Object.assign(e, { place: o.place, webStreets: o.streets });
+    return [{ ...o, mergedInto: `veolia:${veoliaKey(e)}` }];
   });
   const mergedUids = new Set(merged.map((o) => o.uid));
   if (!merged.length && !extra.merged?.length) return extra;

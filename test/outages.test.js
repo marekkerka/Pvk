@@ -349,7 +349,15 @@ test("KHP i na mapě Veolie: na webu jednou, stávající záznam se neoznačí 
   // havárie z webu Vodárny Zlín (8. 12.): web „v 18:30“, mapa „11:52“ – stejný den a do 1,5 km = kopie; plánovaná výluka ne
   const vz = { ...khp, uid: "vzh:abc", src: "vzh", provider: "veolia-vz", kind: "porucha", lat: 49.2266, lon: 17.6672, start: "2099-12-04T18:30", endEst: "2099-12-09T23:59" };
   const hav = { zdroj: "VZ", kind: "probiha", start: "2099-12-04T11:52", end: null, centroid: [49.2290, 17.6701] };
-  assert.equal(mergeDuplicates({ outages: [vz] }, [hav]).outages.length, 0);
+  const hav1 = { ...hav };
+  assert.equal(mergeDuplicates({ outages: [vz] }, [hav1]).outages.length, 0);
+  assert.equal(hav1.place, "Brněnská · Hradec Králové"); // událost mapy bez adres převezme místo s ulicemi z webu
+  const { fromVeoliaEvents } = await import("../src/outages.js");
+  const [wo] = fromVeoliaEvents([{ ...hav1, id: "9", hlasenka: "9", addresses: [] }]);
+  assert.deepEqual([wo.place, wo.streets], ["Brněnská · Hradec Králové", ["Brněnská"]]);
+  const withAddr = { ...hav, addresses: [{ adresa: "Kvítková 1, Zlín" }] };
+  mergeDuplicates({ outages: [vz] }, [withAddr]);
+  assert.equal(withAddr.place, undefined); // adresy z mapy jsou přesnější
   assert.equal(mergeDuplicates({ outages: [vz] }, [{ ...hav, kind: "planovana" }]).outages.length, 1);
   assert.equal(mergeDuplicates({ outages: [vz] }, [{ ...hav, start: "2099-12-05T08:00" }]).outages.length, 1);
   // událost z mapy zmizí -> kopie se vrátí na web

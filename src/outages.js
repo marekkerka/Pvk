@@ -62,7 +62,8 @@ export function fromVeoliaEvents(events, havarie = []) {
       if (street) st.add(street);
       if (town) tw.add(town);
     }
-    const streets = [...st];
+    // událost bez adres: ulice z webu vodárny, jejíž kopie se do události sloučila (mergeDuplicates)
+    const streets = st.size ? [...st] : [...(ev.webStreets || [])];
     const towns = [...tw];
     const o = {
       uid: `veolia:${veoliaKey(ev)}`,
@@ -70,7 +71,7 @@ export function fromVeoliaEvents(events, havarie = []) {
       utility: "voda",
       kind: KIND_OF[ev.kind] || "porucha",
       status: ev.kind === "planovana" ? "planovana" : "probiha",
-      place: towns.length || streets.length || !ev.place ? placeOf(streets, towns) : ev.place, // bez adres obec podle polohy
+      place: towns.length || st.size || !ev.place ? placeOf(streets, towns) : ev.place, // bez adres obec podle polohy
       obec: townObec(towns[0]) || ev.obec || null,
       castObce: townCast(towns[0]),
       mestskaCast: null,
