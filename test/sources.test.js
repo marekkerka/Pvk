@@ -636,6 +636,8 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   assert.deepEqual(veoliaPlace("Obec Slopné ( oblast od cca Kostela sv. Rocha po č.p. 217 )"), { obec: "Slopné", cast: null, streets: [] });
   // „Obec Pozlovice č.p. 100 a 108“ – čísla popisná nejsou součást názvu obce
   assert.deepEqual(veoliaPlace("Obec Pozlovice č.p. 100 a 108"), { obec: "Pozlovice", cast: null, streets: [] });
+  // „…, LEsní čtvrť II-III snížení tlaku“ (Zlín 10. 12.) – druh omezení není součást názvu ulice
+  assert.deepEqual(veoliaPlace("Zlín ul. Příkrá (část),Lesní čtvrť I (část), LEsní čtvrť II-III snížení tlaku").streets, ["Příkrá", "Lesní čtvrť I", "LEsní čtvrť II-III"]);
   assert.deepEqual(veoliaPlace("Otrokovice - Kvítkovice ul. K.H. Máchy , levá strana ul. od čp. 66 po čp. 34"), { obec: "Otrokovice", cast: "Kvítkovice", streets: ["K.H. Máchy"] });
 });
 

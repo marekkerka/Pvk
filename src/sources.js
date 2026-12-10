@@ -2384,7 +2384,7 @@ export function veoliaPlace(title) {
   const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
   const [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
-    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").trim())
+    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").trim())
     .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/^(levá|pravá|strana)/i.test(x)))];
   return { obec: obec || head, cast: cast || null, streets };
 }
