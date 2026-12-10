@@ -10,6 +10,7 @@ const MONTHS = { cs: ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp
 const MONTH_FULL = { cs: ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"], en: MONTHS.en };
 
 const dayOfYear = (d) => (Date.parse(`${d}T00:00:00Z`) - Date.parse(`${d.slice(0, 4)}-01-01T00:00:00Z`)) / 864e5;
+const num1 = (n, lang) => (lang === "en" ? n.toFixed(1) : n.toFixed(1).replace(".", ","));
 const fmtPct = (n, lang) => (n == null ? "–" : `${lang === "en" ? n.toFixed(1) : n.toFixed(1).replace(".", ",")} %`);
 const fmtDay = (d, lang) => {
   const [y, m, dd] = d.split("-").map(Number);
@@ -75,7 +76,6 @@ export function gasHistoryPage({ origin, lang = "cs", history, gas = null }) {
     return pageShell({ lang, origin, path, altPath: gasPath(lang === "en" ? "cs" : "en"), title, desc, nav: "statistiky", robots: "noindex, follow", body: `${crumbs}<section class="card"><h1>${L("Zásobníky plynu v Česku", "Gas storage in Czechia")}</h1><p>${L("Historii právě načítáme, zkuste to prosím později.", "The history is loading, please try again later.")}</p></section>` });
   }
   const diffLy = sum.lastYearSame != null ? sum.lastFull - sum.lastYearSame : null;
-  const pp = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${(lang === "en" ? Math.abs(n).toFixed(1) : Math.abs(n).toFixed(1).replace(".", ","))} ${L("p. b.", "pp")}`;
   const legend = sum.years
     .map((yr, i) => `<span class="gh-leg"><i style="background:${i === 0 ? "var(--accent)" : "var(--muted)"};opacity:${[1, 0.9, 0.45][i]};height:${[4, 3, 2][i]}px"></i>${yr}</span>`)
     .join("");
@@ -87,8 +87,8 @@ export function gasHistoryPage({ origin, lang = "cs", history, gas = null }) {
 <section class="card gh-head">
 <div class="gh-top"><div class="gh-txt"><h1>${L("Zásobníky plynu v Česku", "Gas storage in Czechia")}</h1>
 <p class="lead">${L(
-    `${fmtDay(sum.lastDay, lang)} byly podzemní zásobníky na území ČR plné na <strong>${fmtPct(sum.lastFull, lang)}</strong>${diffLy != null ? `, o ${pp(diffLy)} proti stejnému dni loni` : ""}. V topné sezóně se plyn těží, v létě se zásobníky znovu plní.`,
-    `On ${fmtDay(sum.lastDay, lang)} underground storage in Czechia was <strong>${fmtPct(sum.lastFull, lang)}</strong> full${diffLy != null ? `, ${pp(diffLy)} versus the same day last year` : ""}. Gas is withdrawn in the heating season and refilled in summer.`,
+    `${fmtDay(sum.lastDay, lang)} byly podzemní zásobníky na území ČR plné na <strong>${fmtPct(sum.lastFull, lang)}</strong>${diffLy != null && Math.abs(diffLy) >= 0.05 ? `, o ${num1(Math.abs(diffLy), lang)} p. b. ${diffLy < 0 ? "méně" : "více"} než ve stejný den loni` : ""}. V topné sezóně se plyn těží, v létě se zásobníky znovu plní.`,
+    `On ${fmtDay(sum.lastDay, lang)} underground storage in Czechia was <strong>${fmtPct(sum.lastFull, lang)}</strong> full${diffLy != null && Math.abs(diffLy) >= 0.05 ? `, ${num1(Math.abs(diffLy), lang)} pp ${diffLy < 0 ? "lower" : "higher"} than on the same day last year` : ""}. Gas is withdrawn in the heating season and refilled in summer.`,
   )}</p></div>
 <div class="gh-tank">${gasTankSvg(sum.lastFull, { id: "gh-now", label: `${L("Teď", "Now")}: ${fmtPct(sum.lastFull, lang)}` })}</div></div>
 <dl class="gh-kpi">

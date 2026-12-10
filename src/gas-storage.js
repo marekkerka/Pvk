@@ -34,7 +34,8 @@ export async function refreshGasStorage(env, now = new Date(), fetcher = fetchJs
   const opts = { timeoutMs: 20000, headers: { "x-key": env.AGSI_API_KEY } };
   const recent = await fetcher(`${AGSI_URL}?country=cz&size=8`, opts);
   const last = recent?.data?.[0]?.gasDayStart;
-  const lastYear = last ? await fetcher(`${AGSI_URL}?country=cz&date=${dayShift(last, -364)}`, opts).catch(() => null) : null;
+  // stejné kalendářní datum loni (jako podstránka historie)
+  const lastYear = last ? await fetcher(`${AGSI_URL}?country=cz&date=${Number(last.slice(0, 4)) - 1}${last.slice(4)}`, opts).catch(() => null) : null;
   const s = summarizeAgsi(recent, lastYear);
   if (!s) return { error: recent?.message || "prázdná odpověď" };
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('gasStorage', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")

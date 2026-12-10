@@ -7,7 +7,7 @@ const day = (d, full, extra = {}) => ({ gasDayStart: d, full: String(full), tren
 test("zásobníky plynu (GIE AGSI+): souhrn, uložení do meta a sekce ve Statistikách", async (t) => {
   const { summarizeAgsi, refreshGasStorage, loadGasStorage, heatingSeason } = await import("../src/gas-storage.js");
   const recent = { data: ["08", "07", "06", "05", "04", "03", "02", "01"].map((d, i) => day(`2026-12-${d}`, 57.35 + i * 0.9)) };
-  const s = summarizeAgsi(recent, { data: [day("2025-12-09", 74.6)] });
+  const s = summarizeAgsi(recent, { data: [day("2025-12-08", 74.6)] });
   assert.equal(s.date, "2026-12-08");
   assert.equal(s.full, 57.35);
   assert.equal(Math.round(s.weekAgoFull * 100) / 100, 63.65); // 1. 12.
@@ -21,10 +21,10 @@ test("zásobníky plynu (GIE AGSI+): souhrn, uložení do meta a sekce ve Statis
   if (!db) return t.skip("node:sqlite není k dispozici");
   await db.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
   const urls = [];
-  const fetcher = async (u, o) => (urls.push([u, o.headers["x-key"]]), u.includes("date=") ? { data: [day("2025-12-09", 74.6)] } : recent);
+  const fetcher = async (u, o) => (urls.push([u, o.headers["x-key"]]), u.includes("date=") ? { data: [day("2025-12-08", 74.6)] } : recent);
   assert.deepEqual(await refreshGasStorage({ DB: db, AGSI_API_KEY: "k" }, new Date("2026-12-10T19:03:00Z"), fetcher), { date: "2026-12-08", full: 57.35 });
   assert.equal(urls.length, 2);
-  assert.match(urls[1][0], /date=2025-12-09/);
+  assert.match(urls[1][0], /date=2025-12-08/); // stejné kalendářní datum loni
   assert.ok(urls.every(([, k]) => k === "k"));
   const g = await loadGasStorage(db);
   assert.equal(g.full, 57.35);
@@ -57,7 +57,7 @@ test("historie zásobníků: doplnění 3 roky zpět po stránkách, pak jen nov
   for (let d = Date.parse("2026-12-08T00:00:00Z"); d >= Date.parse("2024-01-01T00:00:00Z"); d -= 864e5) {
     const iso = new Date(d).toISOString().slice(0, 10);
     const doy = (d - Date.parse(`${iso.slice(0, 4)}-01-01T00:00:00Z`)) / 864e5;
-    all.push({ gasDayStart: iso, full: String((50 + 40 * Math.sin(((doy - 120) / 365) * 2 * Math.PI)).toFixed(2)) });
+    all.push({ gasDayStart: iso, full: String((50 + 40 * Math.sin(((doy - 120) / 365) * 2 * Math.PI) - (Number(iso.slice(0, 4)) - 2024) * 4).toFixed(2)) });
   }
   const urls = [];
   const fetcher = async (u) => {
@@ -88,6 +88,7 @@ test("historie zásobníků: doplnění 3 roky zpět po stránkách, pak jen nov
   assert.match(html, /Zásobníky plynu v Česku/);
   assert.equal((html.match(/<polyline /g) || []).length, 3);
   assert.match(html, /cíl EU 90 %/);
+  assert.match(html, /p\. b\. (méně|více) než ve stejný den loni/);
   assert.match(html, /GIE AGSI\+/);
   assert.equal(gasPath("en"), "/en/statistics/gas-storage");
   const empty = await gasHistoryPage({ origin: "https://vypadlo.cz", lang: "cs", history: null }).text();
