@@ -395,6 +395,21 @@ dalšího nepřineslo – Turnov a okolí zásobuje SčVK (máme), web VaK Jič�
 Navíc: `timesFromText` čte „od 7:30 do cca 11:00“ (dřív „cca“ rozbilo konec na 23:59) a seznam dotčených adres TIS u obcí
 bez ulic („Pečice, Pečice, E1“) už nedělá z evidenčního čísla ulici.
 
+### Průzkum 10. 12. 2026 – živé statistiky (voda, plyn, teplo, elektřina)
+
+Cíl: jednoduchá, snadno pochopitelná čísla, která doplní výpadky a nepřekryjí je. Ověřeno vlastním požadavkem.
+
+| Zdroj | Co | Aktualizace | Přístup | Smíme převzít? | Zájem lidí |
+|---|---|---|---|---|---|
+| **Naše data** (D1 `vypadky`) | „Právě teď: 37 výpadků vody, 12 obcí bez proudu, 4 bez tepla“, trend za 7 dní | 2 min | máme | ano | **nejvyšší** – přímo k věci |
+| **OTE – denní trh elektřiny** (`ote-cr.cz/pw-data/chart-data/01?report_date=…&time_resolution=PT60M`) | hodinové ceny elektřiny na zítřek (EUR/MWh), BASE/PEAK | 1× denně (~13:00 na další den) | JSON bez klíče, robots povoluje | s uvedením zdroje (zásady OTE – ověřit znění) | vysoký pro spotové tarify („kdy zítra prát“), jinak střední |
+| **ČHMÚ hydrologie** (`opendata.chmi.cz/hydrology/now/`) | vodní stav a průtok ~500 stanic, prahy sucha (DRYH/DRYQ) a SPA 1–3 | 10 min | JSON bez klíče | podmínky ČHMÚ pro volně dostupné údaje (uvést zdroj) | střední: „X stanic hlásí sucho / povodňový stupeň“ |
+| **ČHMÚ výstrahy** (`…/meteorology/weather/alerts/cap/`) | vítr, náledí, bouřky po ORP | průběžně | CAP XML bez klíče | dtto | střední – „riziko výpadků“ |
+| **ČHMÚ teploty** (`…/meteorology/climate/now/data/`) | 10min měření stanic | 10 min | JSON | dtto | nízký–střední (teplo: mráz = víc havárií) |
+| GIE AGSI+ (zásobníky plynu ČR) | naplnění zásobníků v % | 1× denně | API s **registrovaným klíčem** | ano, s uvedením GIE | střední v zimě („zásobníky plné na 78 %“) – **nový účet → ke schválení** |
+| ENTSO-E Transparency | spotřeba/výroba ČR | 15 min | token (registrace) | ano | nízký – **účet → ke schválení** |
+| ČEPS (`ceps.cz/_layouts/CepsData.asmx`) | zatížení soustavy, výroba podle zdrojů, frekvence | 1–15 min | SOAP/GET | **robots.txt `Disallow: /`** – jen se souhlasem ČEPS (ADR 0002) | nízký–střední |
+
 ## 4. Pravidla
 
 - Jen veřejně dostupná data, žádné obcházení WAF ani captchy; identifikovat se User-Agentem
