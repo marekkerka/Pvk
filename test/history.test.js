@@ -59,6 +59,7 @@ test("výpadek z WFS + doplnění z havárie PVK", async () => {
   assert.equal(o.castObce, "Letňany");
   assert.equal(o.obec, "Praha");
   assert.deepEqual(o.streets, ["Dudkova", "Beranových"]);
+  assert.equal(o.sourceUrl, "https://www.pvk.cz/aktuality/havarie/"); // ne odkaz s hId – ten za hodinu nefunguje
   const [p] = fromVeoliaEvents([{ ...ev, id: "2", hlasenka: null, zdroj: "SCV", kind: "planovana", addresses: [{ adresa: "Lešetice, 41" }] }]);
   assert.equal(p.uid, "veolia:id2");
   assert.equal(p.provider, "veolia-scv");

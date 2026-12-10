@@ -13,6 +13,7 @@ import { eventPlace, splitAddress } from "./seo.js";
 import { streetOf } from "./history.js";
 import { zdrojUrl, ZDROJE, veoliaKey, pragueNow } from "./wfs.js";
 
+const PVK_HAVARIE_URL = "https://www.pvk.cz/aktuality/havarie/";
 const REFRESH_MS = 6 * 60 * 60 * 1000; // last_seen beze změny obnovujeme nejvýš po 6 h (jen informativní; limit zápisů D1)
 
 export const KIND_OF = { probiha: "porucha", planovana: "planovana", zakal: "kvalita", nepitna: "kvalita" };
@@ -97,7 +98,8 @@ export function fromVeoliaEvents(events, havarie = []) {
         if (h.cisterny?.length) {
           o.relief = { nahradniZasobovani: true, cisterny: h.cisterny.map((c) => ({ adresa: String(c.adresa).replace(/^P\d+,\s*/, ""), typ: c.typ, naMiste: !!c.instalovano })) };
         }
-        if (h.impactsUrl) o.sourceUrl = h.impactsUrl;
+        // ne h.impactsUrl: hId v odkazu se mění při každém obnovení přehledu PVK a starý vrací „Stránka nenalezena“
+        o.sourceUrl = PVK_HAVARIE_URL;
       }
     }
     return o;
