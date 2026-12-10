@@ -1363,3 +1363,35 @@ test("VaK Přerov (10. 12.): obecný titulek „Oznámení odběratelům – Př
   const [o] = parsePrerov(html, "2026-12-10T08:00");
   assert.deepEqual([o.place, o.obec, o.start, o.endEst], ["Hranice", "Hranice", "2026-12-10T12:00", "2026-12-10T18:00"]);
 });
+
+test("poloha: ulice ve 2. pádě („Horské, Trutnov“) → 1. pád z RÚIAN, oprava ulice a místa; bez zálohy kvůli limitu se nedává „bez polohy“", async () => {
+  const { locateByQuery, nominativeStreet } = await import("../src/sources.js");
+  assert.equal(nominativeStreet("Horské"), "Horská");
+  assert.equal(nominativeStreet("Svatojanského náměstí"), "Svatojanské náměstí");
+  assert.equal(nominativeStreet("Masarykovo náměstí"), null);
+  assert.equal(nominativeStreet("Sladovní"), null);
+  const orig = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (u) => {
+    const q = new URL(String(u)).searchParams.get("SingleLine") || "";
+    asked.push(q);
+    const hit = q === "Horská, Trutnov" ? [{ score: 100, address: q, location: { x: 15.8948, y: 50.577 }, attributes: { Type: "StreetName" } }] : [];
+    return new Response(JSON.stringify({ candidates: hit, features: [] }), { headers: { "content-type": "application/json" } });
+  };
+  try {
+    const mk = () => [{ uid: "vaktu:1", src: "vaktu", obec: "Trutnov", streets: ["Horské"], place: "Horské · Trutnov", geoQuery: "Horské, Trutnov", geoNear: [50.56, 15.91] }];
+    const [o] = await locateByQuery(mk(), [], 5);
+    assert.deepEqual([o.lat, o.streets, o.place, Boolean(o.geoMiss)], [50.577, ["Horská"], "Horská · Trutnov", false]);
+    const n = asked.length;
+    const [o2] = await locateByQuery(mk(), [o], 5); // další běh: poloha i opravená ulice z minulého stavu, bez dotazu
+    assert.deepEqual([o2.lat, o2.streets, o2.place, asked.length], [50.577, ["Horská"], "Horská · Trutnov", n]);
+    // limit dotazů: záloha přes obec se nezkusila → žádné trvalé „bez polohy“
+    const [o3] = await locateByQuery([{ uid: "x:1", src: "vaktu", obec: "Mladé Buky", streets: ["Lipová"], geoQuery: "Lipová, Mladé Buky", geoNear: [50.56, 15.91] }], [], 1);
+    assert.deepEqual([o3.lat, Boolean(o3.geoMiss)], [undefined, false]);
+    // stará „bez polohy“ (bez verze) se zkusí znovu
+    const [o4] = await locateByQuery(mk(), [{ uid: "vaktu:1", geoMiss: true, geoQuery: "Horské, Trutnov", geoV: o.geoV }], 5);
+    assert.equal(o4.lat, 50.577);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});

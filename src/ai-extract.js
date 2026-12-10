@@ -3,7 +3,7 @@
 // na sadě test/fixtures/ai-extract-eval.json (docs/ai-vyhodnoceni.md). Každá ulice musí být doslova
 // ve zdrojovém textu; výsledek jen doplňuje pravidla, nic nepřepisuje.
 
-import { hashKey } from "./sources.js";
+import { hashKey, nominativeStreet } from "./sources.js";
 
 export const EXTRACT_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 /** Zdroje, jejichž popisy čteme (obec + volný text, ulice často jen v popisu). */
@@ -165,8 +165,10 @@ export async function applyAiExtract(db, outages) {
     const key = (x) => fold(x).replace(/[^a-z0-9]/g, "");
     const known = new Set(own.map(key));
     const added = [];
-    for (const u of r.ulice) {
-      if (!looksLikeStreet(u) || known.has(key(u))) continue; // i výsledky uložené před zpřísněním kontroly
+    for (const raw of r.ulice) {
+      // model občas vrátí tvar z věty („Svatojanského náměstí“) – do 1. pádu, ať sedí s RÚIAN a odběry
+      const u = nominativeStreet(raw) || raw;
+      if (!looksLikeStreet(u) || known.has(key(u)) || known.has(key(raw))) continue; // i výsledky uložené před zpřísněním kontroly
       known.add(key(u));
       added.push(u);
     }

@@ -801,17 +801,36 @@ export async function fixPartsAsTowns(outages, prevList, geo = null, budget = 3)
 // verze geokódování: polohy z dřívější verze se spočítají znovu (4 = jen kandidáti v okruhu oblasti, 3. 12.)
 const GEO_V = 4;
 const GEO_WIDE = new Set(["cezt", "desky", "cez", "egd"]);
+/**
+ * Ulice ve 2./3. pádě z textu oznámení → 1. pád (Trutnov 10. 12.: „ul. Horské“ = Horská, „Svatojanského náměstí“ =
+ * Svatojanské náměstí). Jen jednoslovný přívlastek (-ské/-cké/-ní se nemění) a „-ského/-ckého náměstí“; jinak null.
+ */
+const GEO_MISS_V = 2;
+export function nominativeStreet(s) {
+  const t = String(s || "").trim();
+  let m = /^(\p{Lu}\p{Ll}+)(s|c)ké$/u.exec(t);
+  if (m) return `${m[1]}${m[2]}ká`;
+  m = /^(\p{Lu}\p{Ll}+)(s|c)kého\s+(náměstí|nábřeží)$/u.exec(t);
+  if (m) return `${m[1]}${m[2]}ké ${m[3]}`;
+  return null;
+}
+
 export async function locateByQuery(outages, prevList, budget = 12, geo = null) {
   await fixPartsAsTowns(outages, prevList, geo);
-  const known = new Map((prevList || []).filter((o) => (typeof o.lat === "number" || o.geoMiss) && o.geoV === GEO_V).map((o) => [o.uid, o]));
+  // „bez polohy“ platí jen z verze hledání GEO_MISS_V – po vylepšení hledání (1. pád ulice, záloha přes obec) se staré
+  // neúspěchy zkusí jednou znovu, ostatní polohy zůstávají
+  const known = new Map((prevList || []).filter((o) => (typeof o.lat === "number" || (o.geoMiss && o.geoMissV === GEO_MISS_V)) && o.geoV === GEO_V).map((o) => [o.uid, o]));
   // poloha ze starší verze geokódování: drží se, dokud na přepočet nezbude rozpočet (jinak výpadek po zvýšení
   // GEO_V na hodiny zmizí z mapy – 3. 12. 34 odstávek ČEZ); geoV zůstává starý, takže se později přepočítá
   const older = new Map((prevList || []).filter((o) => typeof o.lat === "number" && o.geoV !== GEO_V).map((o) => [o.uid, o]));
   for (const o of outages) {
     const k = known.get(o.uid);
     if (k && k.geoQuery === o.geoQuery) {
-      if (k.geoMiss) o.geoMiss = true;
-      else [o.lat, o.lon, o.geoCoarse] = [k.lat, k.lon, k.geoCoarse];
+      if (k.geoMiss) [o.geoMiss, o.geoMissV] = [true, GEO_MISS_V];
+      else {
+        [o.lat, o.lon, o.geoCoarse] = [k.lat, k.lon, k.geoCoarse];
+        if (k.streets && k.geoFixed) [o.streets, o.place] = [k.streets, k.place]; // ulice opravená do 1. pádu při hledání
+      }
       o.geoV = GEO_V;
       continue;
     }
@@ -827,14 +846,28 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
       let g = await geocodeNear(o.geoQuery, o.geoNear || [49.8, 15.5], maxKm);
       // poloha jen obce / části obce (ne ulice) = hrubá – párování podle ulice pak počítá s větším okruhem
       let coarse = !(o.streets || []).length || !o.geoQuery.includes(o.streets[0]);
+      // ulice ve 2. pádě („Horské, Trutnov“) – RÚIAN zná jen 1. pád; když ho najde, opraví se i ulice a místo
+      const st = (o.streets || [])[0];
+      const nom = !g && st && o.geoQuery.includes(st) ? nominativeStreet(st) : null;
+      if (nom && budget-- > 0 && takeGeo(geo)) {
+        g = await geocodeNear(o.geoQuery.replace(st, nom), o.geoNear || [49.8, 15.5], maxKm);
+        if (g) {
+          o.streets = o.streets.map((x) => (x === st ? nom : x));
+          if (o.place) o.place = o.place.replace(st, nom);
+          o.geoFixed = true;
+        }
+      }
       // „Mošnov PZ 2“ (průmyslová zóna) apod. -> zkusit samotnou obec
       const simpler = String(o.obec || "").replace(/\s+[A-ZÚŽ]{1,3}\s*\d*$/, "");
-      if (!g && simpler && simpler !== o.geoQuery && budget-- > 0 && takeGeo(geo)) {
-        g = await geocodeNear(simpler, o.geoNear || [49.8, 15.5], maxKm);
-        coarse = true;
+      let gaveUp = false;
+      if (!g && simpler && simpler !== o.geoQuery) {
+        if (budget-- > 0 && takeGeo(geo)) {
+          g = await geocodeNear(simpler, o.geoNear || [49.8, 15.5], maxKm);
+          coarse = true;
+        } else gaveUp = true; // záloha přes obec se nezkusila (limit dotazů) – příště znovu, ne „bez polohy“ natrvalo
       }
       if (g) [o.lat, o.lon, o.geoCoarse] = [g.lat, g.lon, coarse || undefined];
-      else o.geoMiss = true;
+      else if (!gaveUp) [o.geoMiss, o.geoMissV] = [true, GEO_MISS_V];
       o.geoV = GEO_V;
     } catch (err) {
       // příště; do logu cronu (SmVaK 3. 12. bez polohy u všech 29 výpadků, chyba se dřív ztrácela)
