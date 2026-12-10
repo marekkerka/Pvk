@@ -30,6 +30,8 @@ test("ceny elektřiny OTE: parsování grafu, uložení, výběr dne a karta ve 
   assert.match(html, /nejlevněji 3–4 h<\/strong> \(160 €\/MWh\)/);
   assert.match(html, /nejdráž 6–7 h<\/strong> \(295 €\/MWh\)/);
   assert.match(html, /OTE, a\.s\./);
-  assert.equal((html.match(/<i /g) || []).length, 24);
+  assert.equal((html.match(/<i class="(?:lo|hi|)" style="height/g) || []).length, 24);
+  assert.match(html, /<span style="bottom:100%">295 €<\/span>/); // osa y: nejvyšší cena nahoře
+  assert.match(html, /<span style="bottom:54\.2%">160 €<\/span>/); // a nejnižší ve své výšce
   assert.equal(otePricesSection(null), "");
 });

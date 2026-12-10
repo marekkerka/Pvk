@@ -32,6 +32,8 @@ test("zásobníky plynu (GIE AGSI+): souhrn, uložení do meta a sekce ve Statis
   const { gasSection } = await import("../src/stats-page.js");
   const html = gasSection(g, "cs");
   assert.match(html, /57,4 %/);
+  assert.match(html, /Teď<\/span><strong>57,4 %<\/strong>/);
+  assert.match(html, /Loni<\/span><strong>74,6 %<\/strong><span class="gas-sub">stejný den/);
   assert.match(html, /za týden −6,3 p\. b\./);
   assert.match(html, /proti loňsku −17,2 p\. b\./);
   assert.match(html, /GIE AGSI\+/); // podmínka GIE: uvést zdroj

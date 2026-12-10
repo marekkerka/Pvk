@@ -40,24 +40,42 @@ const hrow = (r, series, max) => `<div class="hrow" tabindex="0" data-tip="${esc
   <span class="ht"><span class="hb ${series}" style="width:${((r.value / max) * 100).toFixed(1)}%"></span></span>
   <span class="hv">${nf(r.value)}</span></div>`;
 
-/** Ilustrace zásobníku: nádrž naplněná do `full` %, čárka cíle EU 90 %. Inline SVG (barvy z proměnných stránky). */
-function gasTank(full, label, targetLabel) {
+/**
+ * Ilustrace: kulový plynojem na nosnících (jak vypadají zásobníky u kompresních stanic), naplněný do `full` % výšky koule,
+ * čárkovaná čára cíle EU 90 %. `muted` = loňský stav (šedší). Inline SVG s barvami z proměnných stránky.
+ */
+function gasSphere(full, { id, muted = false, label = "" }) {
   const f = Math.max(0, Math.min(100, Number(full) || 0));
-  const top = 14;
-  const h = 132; // vnitřní výška nádrže (y 14–146)
-  const level = top + h * (1 - f / 100);
-  const target = top + h * 0.1;
-  return `<svg class="gas-tank" viewBox="0 0 120 170" width="120" height="170" role="img" aria-label="${esc(label)}">
-<defs><clipPath id="gas-clip"><rect x="14" y="${top}" width="92" height="${h}" rx="30"/></clipPath></defs>
-<rect x="14" y="${top}" width="92" height="${h}" rx="30" style="fill:var(--surface-2)"/>
-<g clip-path="url(#gas-clip)"><rect x="14" y="${level.toFixed(1)}" width="92" height="${(top + h - level).toFixed(1)}" style="fill:var(--accent)" opacity=".85"/>
-<path d="M14 ${level.toFixed(1)} q 11.5 -5 23 0 t 23 0 t 23 0 t 23 0" fill="none" style="stroke:var(--surface)" stroke-opacity=".6" stroke-width="2"/></g>
-<rect x="14" y="${top}" width="92" height="${h}" rx="30" fill="none" style="stroke:var(--ink)" stroke-opacity=".55" stroke-width="3"/>
-<line x1="8" x2="112" y1="${target.toFixed(1)}" y2="${target.toFixed(1)}" style="stroke:var(--ink)" stroke-width="2" stroke-dasharray="5 4"><title>${esc(targetLabel)}</title></line>
-<text x="60" y="${(target - 3).toFixed(1)}" text-anchor="middle" font-size="9" style="fill:var(--muted)">90 %</text>
-<rect x="30" y="146" width="12" height="16" style="fill:var(--ink)" opacity=".5"/><rect x="78" y="146" width="12" height="16" style="fill:var(--ink)" opacity=".5"/>
-<rect x="20" y="160" width="80" height="4" rx="2" style="fill:var(--ink)" opacity=".5"/>
+  const cx = 70;
+  const cy = 66;
+  const r = 50;
+  const level = cy + r - 2 * r * (f / 100);
+  const target = cy + r - 2 * r * 0.9;
+  const fill = muted ? "var(--muted)" : "var(--accent)";
+  const legs = [26, 48, 92, 114].map((x) => `<rect x="${x - 3}" y="92" width="6" height="66" rx="1" style="fill:var(--ink)" opacity=".45"/>`).join("");
+  return `<svg class="gas-tank" viewBox="0 0 140 170" width="140" height="170" role="img" aria-label="${esc(label)}">
+<defs><clipPath id="${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>
+<radialGradient id="${id}-g" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+${legs}
+<path d="M26 112 L48 138 M48 112 L26 138 M92 112 L114 138 M114 112 L92 138" style="stroke:var(--ink)" stroke-opacity=".35" stroke-width="2"/>
+<rect x="14" y="156" width="112" height="5" rx="2.5" style="fill:var(--ink)" opacity=".4"/>
+<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:var(--surface-2)"/>
+<g clip-path="url(#${id})"><rect x="${cx - r}" y="${level.toFixed(1)}" width="${2 * r}" height="${(cy + r - level).toFixed(1)}" style="fill:${fill}" opacity="${muted ? ".45" : ".85"}"/></g>
+<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}-g)"/>
+<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="7" fill="none" style="stroke:var(--ink)" stroke-opacity=".25" stroke-width="1.5"/>
+<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" style="stroke:var(--ink)" stroke-opacity=".6" stroke-width="3"/>
+<rect x="${cx - 7}" y="${cy - r - 8}" width="14" height="9" rx="2" style="fill:var(--ink)" opacity=".5"/>
+<line x1="8" x2="132" y1="${target.toFixed(1)}" y2="${target.toFixed(1)}" style="stroke:var(--ink)" stroke-width="1.5" stroke-dasharray="5 4"/>
 </svg>`;
+}
+
+/** Dva zásobníky vedle sebe: teď a loni ve stejný den, každý s popiskem nad hodnotou. */
+function gasTanks(gas, pct, Lg) {
+  const one = (full, { id, muted, title, sub }) =>
+    `<figure class="gas-fig${muted ? " gas-ly" : ""}">${gasSphere(full, { id, muted, label: `${title}: ${pct(full)}` })}<figcaption><span class="gas-cap">${esc(title)}</span><strong>${esc(pct(full))}</strong><span class="gas-sub">${esc(sub)}</span></figcaption></figure>`;
+  return `<div class="gas-pair">${one(gas.full, { id: "gas-now", title: Lg("Teď", "Now"), sub: gas.dayTxt })}${
+    gas.lastYearFull != null ? one(gas.lastYearFull, { id: "gas-ly", muted: true, title: Lg("Loni", "Last year"), sub: Lg("stejný den", "same day") }) : ""
+  }</div><p class="gas-legend"><svg width="26" height="6" aria-hidden="true"><line x1="0" x2="26" y1="3" y2="3" style="stroke:var(--ink)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>${Lg("cíl EU: 90 % na začátku zimy", "EU target: 90% at the start of winter")}</p>`;
 }
 
 /** Zásobníky plynu v ČR (GIE AGSI+) – jen v topné sezóně; ukazatel s čárkou cíle EU 90 %. */
@@ -78,9 +96,8 @@ export function gasSection(gas, lang = LG) {
   return `<section class="card sec" aria-labelledby="h-gas">
 <header class="sec-h"><h2 id="h-gas">${Lg("Zásobníky plynu v Česku", "Gas storage in Czechia")}</h2>
 <p class="meta">${Lg("Kolik plynu je v podzemních zásobnících na území ČR. V topné sezóně plyn ubývá, v létě se doplňuje. Údaj za plynárenský den, obnovuje se jednou denně.", "How much gas is held in underground storage in Czechia. It falls during the heating season and is refilled in summer. Figure per gas day, updated daily.")}</p></header>
-<div class="gas">${gasTank(gas.full, Lg(`Zásobník naplněný na ${pct(gas.full)}, cíl EU 90 % na začátku zimy`, `Storage filled to ${pct(gas.full)}, EU target 90% at the start of winter`), Lg("cíl EU 90 %", "EU target 90%"))}
-<div class="gas-t"><div class="gas-v"><strong>${esc(pct(gas.full))}</strong><span>${Lg("naplnění", "full")} · ${esc(day)}</span></div>
-<p class="meta">${esc(notes.join(" · "))}</p></div></div>
+<div class="gas">${gasTanks({ ...gas, dayTxt: day }, pct, Lg)}
+<p class="meta">${esc(notes.join(" · "))}</p></div>
 <p class="meta">${Lg("Zdroj", "Source")}: <a href="https://agsi.gie.eu/" rel="noopener">GIE AGSI+</a> (Gas Infrastructure Europe).</p>
 </section>`;
 }
@@ -109,7 +126,9 @@ export function otePricesSection(pick, lang = LG) {
 <header class="sec-h"><h2 id="h-ote">${pick.tomorrow ? Lo("Elektřina zítra: kdy je nejlevnější", "Electricity tomorrow: cheapest hours") : Lo("Elektřina dnes: ceny po hodinách", "Electricity today: hourly prices")}</h2>
 <p class="meta">${Lo("Velkoobchodní cena z denního trhu (bez distribuce, poplatků a DPH) – užitečné hlavně pro spotový tarif. Zítřejší ceny se zveřejňují kolem 13. hodiny.", "Wholesale day-ahead price (without distribution, fees and VAT) – useful mainly for spot tariffs. Tomorrow's prices are published around 1 pm.")}</p></header>
 <p class="ote-sum">${esc(dayTxt)}: <strong class="ote-lo">${Lo("nejlevněji", "cheapest")} ${lo}–${lo + 1} h</strong> (${n(p[lo])} €/MWh) · <strong class="ote-hi">${Lo("nejdráž", "most expensive")} ${hi}–${hi + 1} h</strong> (${n(p[hi])} €/MWh)</p>
-<div class="ote-bars" role="img" aria-label="${esc(Lo(`Ceny po hodinách od ${n(sorted[0])} do ${n(max)} eur za MWh`, `Hourly prices from ${n(sorted[0])} to ${n(max)} euros per MWh`))}">${bars}</div>
+<div class="ote-chart"><div class="ote-y" aria-hidden="true"><span style="bottom:100%">${n(max)} €</span><span style="bottom:${((sorted[0] / max) * 100).toFixed(1)}%">${n(sorted[0])} €</span><span class="ote-unit">€/MWh</span></div>
+<div class="ote-plot"><i class="ote-g" style="bottom:100%"></i><i class="ote-g" style="bottom:${((sorted[0] / max) * 100).toFixed(1)}%"></i>
+<div class="ote-bars" role="img" aria-label="${esc(Lo(`Ceny po hodinách od ${n(sorted[0])} do ${n(max)} eur za MWh`, `Hourly prices from ${n(sorted[0])} to ${n(max)} euros per MWh`))}">${bars}</div></div></div>
 <div class="ote-axis" aria-hidden="true"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>
 <p class="meta">${Lo("Zelené = nejlevnější čtvrtina hodin. Zdroj", "Green = cheapest quarter of hours. Source")}: <a href="https://www.ote-cr.cz/cs/kratkodobe-trhy/elektrina/denni-trh" rel="noopener">OTE, a.s.</a></p>
 </section>`;
@@ -285,9 +304,11 @@ ${columns(all.dny.map((v, i) => ({ label: LG === "en" ? DAYS_EN[i] : DAYS_CS[i],
 .sec h3{font-size:var(--fs-m);font-weight:700;margin:0 0 14px}
 .sep{border-top:1px solid var(--line);padding-top:28px}
 .ote-sum{margin-top:12px}.ote-lo{color:var(--ok)}.ote-hi{color:var(--out)}
-.ote-bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:140px;margin-top:12px;border-bottom:1px solid var(--line)}.ote-bars i{display:block;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 35%,var(--surface-2))}.ote-bars i.lo{background:var(--ok)}.ote-bars i.hi{background:var(--out)}
-.ote-axis{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);margin-top:4px}
-.gas{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin-top:12px}.gas-tank{flex:none}.gas-t{flex:1 1 240px;display:flex;flex-direction:column;gap:8px}.gas-v{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.gas-v strong{font-size:2rem;line-height:1}.gas-v span{color:var(--muted);font-size:var(--fs-s)}
+.ote-chart{display:grid;grid-template-columns:52px 1fr;margin-top:18px}.ote-y{position:relative;height:140px;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}.ote-y span{position:absolute;right:6px;transform:translateY(50%);white-space:nowrap}.ote-y .ote-unit{bottom:-22px;transform:none}
+.ote-plot{position:relative}.ote-g{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--line);z-index:1;pointer-events:none}
+.ote-bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:140px;border-bottom:1px solid var(--line)}.ote-bars i{display:block;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 35%,var(--surface-2))}.ote-bars i.lo{background:var(--ok)}.ote-bars i.hi{background:var(--out)}
+.ote-axis{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);margin:4px 0 0 52px}
+.gas{display:flex;flex-direction:column;gap:10px;margin-top:12px}.gas-pair{display:flex;flex-wrap:wrap;gap:8px 32px}.gas-fig{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px}.gas-fig figcaption{display:flex;flex-direction:column;align-items:center;line-height:1.2}.gas-cap{font-size:var(--fs-xs);font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}.gas-ly .gas-cap{color:var(--muted)}.gas-fig strong{font-size:1.6rem}.gas-ly strong{color:var(--muted)}.gas-sub{font-size:var(--fs-xs);color:var(--muted)}.gas-legend{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs);color:var(--muted)}
 .kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
 @media (min-width:900px){.kg-4{grid-template-columns:repeat(4,1fr)}.kg-6{grid-template-columns:repeat(6,1fr)}.kg-6 .kpi-l{min-height:3em;align-items:flex-start}}
 .kpi{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px 16px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-m);color:inherit;text-decoration:none}
