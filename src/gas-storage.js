@@ -40,6 +40,12 @@ export async function refreshGasStorage(env, now = new Date(), fetcher = fetchJs
   const lastYear = lyDate ? await fetcher(`${AGSI_URL}?country=cz&from=${dayShift(lyDate, -1)}&to=${dayShift(lyDate, 1)}`, opts).catch(() => null) : null;
   const s = summarizeAgsi(recent, lastYear, lyDate);
   if (!s) return { error: recent?.message || "prázdná odpověď" };
+  // loňský den z uložené historie (stejná data GIE) – dotaz from/to na jeden den vrátil 10. 12. prázdno a stránka přišla o „loni“
+  if (s.lastYearFull == null && lyDate) {
+    const hist = await loadGasHistory(env.DB);
+    const hit = (hist?.days || []).find(([d]) => d === lyDate);
+    if (hit) s.lastYearFull = hit[1];
+  }
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('gasStorage', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
     .bind(JSON.stringify({ ...s, fetchedAt: now.toISOString() }))
     .run();

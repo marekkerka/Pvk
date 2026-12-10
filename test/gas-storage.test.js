@@ -28,6 +28,11 @@ test("zásobníky plynu (GIE AGSI+): souhrn, uložení do meta a sekce ve Statis
   assert.ok(urls.every(([, k]) => k === "k"));
   const g = await loadGasStorage(db);
   assert.equal(g.full, 57.35);
+  // API bez loňského dne: vezme se z uložené historie
+  await db.prepare("INSERT INTO meta (k, v) VALUES ('gasHistory', ?)").bind(JSON.stringify({ days: [["2025-12-08", 80.62]] })).run();
+  await refreshGasStorage({ DB: db, AGSI_API_KEY: "k" }, new Date("2026-12-10T19:03:00Z"), async (u) => (u.includes("from=") ? { data: [] } : recent));
+  assert.equal((await loadGasStorage(db)).lastYearFull, 80.62);
+  await refreshGasStorage({ DB: db, AGSI_API_KEY: "k" }, new Date("2026-12-10T19:03:00Z"), fetcher); // zpět na data z API pro další kontroly
 
   const { gasSection } = await import("../src/stats-page.js");
   const html = gasSection(g, "cs");
