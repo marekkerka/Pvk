@@ -97,6 +97,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 10. 12. Statistiky: ceny elektřiny na zítřek z OTE ([ADR 0037](adr/0037-ceny-elektriny-ote.md))
 - [x] 10. 12. Výstrahy ČHMÚ u adresy a na stránce obce podle kraje ([ADR 0036](adr/0036-vystrahy-chmu.md))
 - [x] 10. 12. Statistiky: zásobníky plynu v ČR z GIE AGSI+ (naplnění, týden, loňsko, cíl EU 90 %) jen v topné sezóně ([ADR 0035](adr/0035-zasobniky-plynu-gie-agsi.md)); návrh dalších statistik (Právě teď, výstrahy ČHMÚ, sucho, ceny OTE) v artefaktu a docs/zdroje.md
 - [x] 10. 12. Mapa Veolie: víceleté události (začátek i konec víc než 90 dní od dneška, Příbram Čs. armády 2025–2028) se nezobrazují – rozhodnutí vlastníka ([ADR 0034](adr/0034-viceleta-udalost-neni-vypadek.md))

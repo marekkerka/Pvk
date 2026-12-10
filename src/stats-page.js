@@ -65,6 +65,36 @@ export function gasSection(gas, lang = LG) {
 </section>`;
 }
 
+/** Ceny elektřiny na zítřek z denního trhu OTE (ADR 0037): sloupce po hodinách, nejlevnější a nejdražší hodina. */
+export function otePricesSection(pick, lang = LG) {
+  if (!pick?.prices?.length) return "";
+  const Lo = (cs, en) => (lang === "en" ? en : cs);
+  const p = pick.prices;
+  const max = Math.max(...p);
+  const sorted = [...p].sort((a, b) => a - b);
+  const cheapLimit = sorted[Math.floor(p.length / 4) - 1];
+  let lo = 0;
+  let hi = 0;
+  p.forEach((v, i) => {
+    if (v < p[lo]) lo = i;
+    if (v > p[hi]) hi = i;
+  });
+  const n = (v) => (lang === "en" ? String(Math.round(v)) : String(Math.round(v)));
+  const [y, m, d] = pick.day.split("-");
+  const dayTxt = lang === "en" ? `${Number(d)}/${Number(m)}/${y}` : `${Number(d)}. ${Number(m)}. ${y}`;
+  const bars = p
+    .map((v, i) => `<i class="${i === hi ? "hi" : v <= cheapLimit ? "lo" : ""}" style="height:${Math.max(3, Math.round((v / max) * 100))}%" title="${i}–${i + 1} h: ${n(v)} €/MWh"></i>`)
+    .join("");
+  return `<section class="card sec" aria-labelledby="h-ote">
+<header class="sec-h"><h2 id="h-ote">${pick.tomorrow ? Lo("Elektřina zítra: kdy je nejlevnější", "Electricity tomorrow: cheapest hours") : Lo("Elektřina dnes: ceny po hodinách", "Electricity today: hourly prices")}</h2>
+<p class="meta">${Lo("Velkoobchodní cena z denního trhu (bez distribuce, poplatků a DPH) – užitečné hlavně pro spotový tarif. Zítřejší ceny se zveřejňují kolem 13. hodiny.", "Wholesale day-ahead price (without distribution, fees and VAT) – useful mainly for spot tariffs. Tomorrow's prices are published around 1 pm.")}</p></header>
+<p class="ote-sum">${esc(dayTxt)}: <strong class="ote-lo">${Lo("nejlevněji", "cheapest")} ${lo}–${lo + 1} h</strong> (${n(p[lo])} €/MWh) · <strong class="ote-hi">${Lo("nejdráž", "most expensive")} ${hi}–${hi + 1} h</strong> (${n(p[hi])} €/MWh)</p>
+<div class="ote-bars" role="img" aria-label="${esc(Lo(`Ceny po hodinách od ${n(sorted[0])} do ${n(max)} eur za MWh`, `Hourly prices from ${n(sorted[0])} to ${n(max)} euros per MWh`))}">${bars}</div>
+<div class="ote-axis" aria-hidden="true"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>
+<p class="meta">${Lo("Zelené = nejlevnější čtvrtina hodin. Zdroj", "Green = cheapest quarter of hours. Source")}: <a href="https://www.ote-cr.cz/cs/kratkodobe-trhy/elektrina/denni-trh" rel="noopener">OTE, a.s.</a></p>
+</section>`;
+}
+
 /** Vodorovné pruhy (jedna řada); prvních `limit` řádků, zbytek pod „Další“. rows: [{nazev, value, tip}] */
 function hbars(rows, { series = "hav", empty = L("Zatím žádná data.", "No data yet."), limit = 10 } = {}) {
   if (!rows.length) return `<p class="muted">${esc(empty)}</p>`;
@@ -125,7 +155,7 @@ function table(head, rows) {
     .join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
 }
 
-export function statsPage({ origin, stats, gas = null, lang = "cs" }) {
+export function statsPage({ origin, stats, gas = null, ote = null, lang = "cs" }) {
   LG = lang;
   const base = lang === "en" ? "/en/statistics" : "/statistiky";
   const s = stats.souhrn;
@@ -234,6 +264,9 @@ ${columns(all.dny.map((v, i) => ({ label: LG === "en" ? DAYS_EN[i] : DAYS_CS[i],
 .sec-h h2{line-height:1.25}.sec-h .meta{margin-top:6px;max-width:75ch}
 .sec h3{font-size:var(--fs-m);font-weight:700;margin:0 0 14px}
 .sep{border-top:1px solid var(--line);padding-top:28px}
+.ote-sum{margin-top:12px}.ote-lo{color:var(--ok)}.ote-hi{color:var(--out)}
+.ote-bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:140px;margin-top:12px;border-bottom:1px solid var(--line)}.ote-bars i{display:block;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 35%,var(--surface-2))}.ote-bars i.lo{background:var(--ok)}.ote-bars i.hi{background:var(--out)}
+.ote-axis{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);margin-top:4px}
 .gas{display:flex;flex-direction:column;gap:10px;margin-top:12px}.gas-v{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.gas-v strong{font-size:2rem;line-height:1}.gas-v span{color:var(--muted);font-size:var(--fs-s)}
 .gas-bar{position:relative;height:14px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line)}.gas-bar i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--accent)}.gas-bar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
 .kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
@@ -297,6 +330,7 @@ a.kpi:hover{border-color:var(--accent)}
 ${notice}
 </header>
 ${allSection}
+${otePricesSection(ote, lang)}
 ${gasSection(gas, lang)}
 <section class="card sec" aria-labelledby="h-pv">
 <header class="sec-h"><h2 id="h-pv">${L("Praha a vodárny skupiny Veolia", "Prague and Veolia water companies")}</h2>

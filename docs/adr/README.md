@@ -62,3 +62,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0034](0034-viceleta-udalost-neni-vypadek.md) | Událost mapy Veolie se začátkem i koncem víc než 90 dní od dneška (Příbram 2025–2028) se nezobrazuje – není to výpadek | Přijato |
 | [0035](0035-zasobniky-plynu-gie-agsi.md) | Naplnění zásobníků plynu v ČR z GIE AGSI+ (klíč `AGSI_API_KEY`) jako karta ve Statistikách jen v topné sezóně, vždy se zdrojem | Přijato |
 | [0036](0036-vystrahy-chmu.md) | Výstrahy ČHMÚ (CAP) v kartě adresy a na stránce obce, když platí pro jejich kraj; stahování v AI cronu jen nového souboru | Přijato |
+| [0037](0037-ceny-elektriny-ote.md) | Hodinové ceny elektřiny z denního trhu OTE jako karta „Kdy zítra nejlevněji“ ve Statistikách, se zdrojem | Přijato |
