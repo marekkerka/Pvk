@@ -172,7 +172,7 @@ test("týdenní přehled: ISO týdny, souhrn a text ze šablony", async () => {
   assert.match(lead, /evidovali 3 výpadky \(\+50 % proti minulému týdnu\): voda 1, elektřina 1, teplo 1\./);
   assert.match(lead, /Nejvíc jich bylo v obcích Ostrava \(2\), Plzeň \(1\), z krajů nejvíc v Moravskoslezském kraji\./);
   const html = await digestPage({ origin: "https://vypadlo.cz", year: 2026, week: 48, rows, prevRows: [], now: new Date("2026-12-01T10:00:00Z") }).text();
-  assert.match(html, /<h1>Výpadky vody, proudu a tepla: 23\. 11\. 2026 – 29\. 11\. 2026<\/h1>/);
+  assert.match(html, /<h1>Výpadky vody, proudu a tepla: 23\.&nbsp;11\.&nbsp;2026 – 29\.&nbsp;11\.&nbsp;2026<\/h1>/); // datum se v nadpisu nezalomí
   assert.match(html, /href="\/kraj\/moravskoslezsky-kraj"/);
   assert.doesNotMatch(html, /Týden ještě probíhá/);
 });

@@ -149,7 +149,8 @@ const krajName = (lang, slug, form = "name") => {
   return form === "loc" ? (lang === "en" ? k.locEn : k.loc) : lang === "en" ? k.en : k.cs;
 };
 
-const rowLink = (lang, r) => `<a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang))}</a>`;
+// titulek bez „(30. 11. 2026) – obnoveno“: datum a délka jsou v řádku pod ním
+const rowLink = (lang, r) => `<a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang).replace(/\s*\([^()]*\d{4}\)(?:\s*[–-].*)?$/, ""))}</a>`;
 
 /** /prehled/2026-t48 */
 export function digestPage({ origin, lang = "cs", year, week, rows, prevRows = [], now = new Date(), aiText = null }) {
@@ -172,7 +173,7 @@ export function digestPage({ origin, lang = "cs", year, week, rows, prevRows = [
     .join("");
   const crumbs = `<nav class="crumbs" aria-label="${L("Drobečková navigace", "Breadcrumb")}"><a href="${lang === "en" ? "/en/" : "/"}">${L("Mapa", "Map")}</a> › <a href="${digestsUrl(lang)}">${L("Přehledy", "Summaries")}</a> › <span aria-current="page">${esc(dr)}</span></nav>`;
   const body = `${crumbs}
-<section class="card"><h1>${esc(L(`Výpadky vody, proudu a tepla: ${dr}`, `Water, power and heating outages: ${dr}`))}</h1>
+<section class="card"><h1>${esc(L(`Výpadky vody, proudu a tepla: ${dr}`, `Water, power and heating outages: ${dr}`)).replace(/(\d{1,2}\.) (?=\d)/g, "$1&nbsp;")}</h1>
 ${ongoing ? `<p class="meta">${L("Týden ještě probíhá – přehled se průběžně doplňuje.", "The week is still in progress – the summary is updated continuously.")}</p>` : ""}
 ${lang === "cs" && aiText ? `<p>${esc(aiText)}</p><p class="meta">${esc(lead.replace(/^.*?\.\s(?=\p{Lu})/u, ""))}</p><p class="meta">Úvodní odstavec připravila automaticky jazyková AI jen z čísel výše; každé číslo kontrolujeme proti datům.</p>` : `<p>${esc(lead)}</p>`}
 <p class="links"><a href="${digestUrl(p.year, p.week, lang)}">← ${L("předchozí týden", "previous week")}</a>${ongoing ? "" : ` · <a href="${digestUrl(n.year, n.week, lang)}">${L("další týden", "next week")} →</a>`} · <a href="${digestsUrl(lang)}">${L("všechny přehledy", "all summaries")}</a></p></section>
