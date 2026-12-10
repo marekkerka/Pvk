@@ -300,6 +300,24 @@ ${(data.planovane || []).length ? `<section class="card"><h2>${L("Plánované v�
   });
 }
 
+/**
+ * Další havárie v okolí: probíhající zvlášť a vyřešené jako „Dřívější havárie (vyřešené)“ – jinak seznam starých
+ * havárií vypadal, jako by v půlce Prahy 13 neteklo (kontrola 10. 12.).
+ */
+export function relatedSection(lang, row, related, data, mcSlug) {
+  if (!related.length) return "";
+  const L = mkL(lang);
+  const area = esc(row.cast_obce || placeName(lang, row.mestska_cast) || L("okolí", "nearby"));
+  const live = related.filter((r) => isLive(r, data));
+  const past = related.filter((r) => !isLive(r, data));
+  const list = (rows) => `<ul class="hist">${rows.map((r) => historyItem(lang, r, data)).join("")}</ul>`;
+  return `<section class="card"><h2>${L("Další probíhající havárie", "Other ongoing incidents")} – ${area}</h2>${
+    live.length ? list(live) : `<p>${L("Jiná havárie tu právě neprobíhá.", "No other incident is ongoing here right now.")}</p>`
+  }${past.length ? `<h3 style="margin-top:16px">${L("Dřívější havárie (vyřešené)", "Earlier incidents (resolved)")}</h3>${list(past)}` : ""}${
+    row.mestska_cast ? `<p style="margin-top:12px"><a href="${esc(hubUrl(mcSlug, lang))}">${L("Vše pro", "All for")} ${esc(placeName(lang, row.mestska_cast))} →</a></p>` : ""
+  }</section>`;
+}
+
 /** /udalost/<id>-<slug> – trvalá stránka jedné havárie */
 export function eventPage({ origin, row, log, data, related, links, lang = "cs" }) {
   const L = mkL(lang);
@@ -351,15 +369,15 @@ export function eventPage({ origin, row, log, data, related, links, lang = "cs" 
 <p class="verdict" style="margin-top:4px"><strong>${esc(status)}</strong></p></div></div>
 <p class="meta">${L("Poprvé v přehledu PVK", "First listed by PVK")} ${esc(fmtDateTime(lang, row.first_seen))}${live ? "" : ` · ${L("trvala asi", "lasted about")} ${esc(fmtDuration(lang, hours))}`}${row.upresneni ? ` · ${esc(row.upresneni)}` : ""}</p>
 ${current?.impactsUrl ? `<p><a href="${esc(current.impactsUrl)}" rel="noopener">${L("Dotčené adresy na pvk.cz", "Affected addresses on pvk.cz (Czech)")}</a></p>` : ""}
-${live ? `<p><a class="btn" href="${HOME(lang)}?q=${encodeURIComponent(street.replace(/\s+\d.*$/, ""))}">${L("Zkontrolovat moji adresu a zapnout upozornění", "Check my address and get alerts")}</a></p>` : ""}
-${shareButton(lang, `${street}: ${status}`)}
+<div class="actions-row">${live ? `<a class="btn" href="${HOME(lang)}?q=${encodeURIComponent(street.replace(/\s+\d.*$/, ""))}">${L("Zkontrolovat moji adresu a zapnout upozornění", "Check my address and get alerts")}</a>` : ""}
+${shareButton(lang, `${street}: ${status}`)}</div>
 </section>
 ${tankers.length ? `<section class="card"><h2>${L("Cisterny s pitnou vodou", "Drinking-water tankers")}</h2><ul>${tankers.map((t) => `<li>${esc(String(t.adresa).replace(/^P\d+,\s*/, ""))} – ${t.instalovano ? L("na místě", "on site") : L("na cestě", "on the way")}${typeof t.lat === "number" ? ` · <a href="${navLink(t)}" rel="noopener">${L("navigovat", "directions")}</a>` : ""}</li>`).join("")}</ul><p class="meta">${L("Vezměte si čisté nádoby. Cisterna typu „Rozvoz“ objíždí okolí, adresa je orientační.", "Bring clean containers. A “Rozvoz” tanker drives around the area; the address is approximate.")}</p></section>` : ""}
 <section class="card"><h2>${L("Průběh", "Timeline")}</h2><ol class="timeline">${timeline.map((t) => `<li><time datetime="${esc(t.at)}">${esc(fmtDateTime(lang, t.at))}</time> ${esc(t.text)}</li>`).join("")}</ol>
 <p class="meta">${L("Časy jsou podle toho, kdy se změna objevila v přehledu PVK (obnovuje se zhruba každých 30–60 minut).", "Times reflect when the change appeared in the PVK list (updated roughly every 30–60 minutes).")}</p></section>
 ${live ? `<section class="card"><h2>${L("Co dělat teď", "What to do now")}</h2><ul><li>${L("Natočte si zásobu vody, jakmile začne znovu téct.", "Store some water as soon as it flows again.")}</li><li>${L("Pitnou vodu berte z cisterny, vlastní čisté nádoby s sebou.", "Get drinking water from a tanker; bring clean containers.")}</li><li>${L("Po obnovení nechte vodu chvíli odtéct, může být zakalená.", "After restoration, let the water run for a while – it may be cloudy.")}</li><li>${L("Dovoz vody pro nemocné či nepohyblivé: PVK", "Water delivery for sick or immobile people: PVK")} ${PVK_TEL}.</li></ul></section>` : ""}
 ${row.lat ? `<p><a href="${HOME(lang)}?q=${encodeURIComponent(street)}">${L("Zobrazit na mapě", "Show on the map")}</a></p>` : ""}
-${related.length ? `<section class="card"><h2>${L("Další havárie", "Other incidents")} – ${esc(row.cast_obce || placeName(lang, row.mestska_cast) || L("okolí", "nearby"))}</h2><ul class="hist">${related.map((r) => historyItem(lang, r, data)).join("")}</ul>${row.mestska_cast ? `<p><a href="${esc(hubUrl(mcSlug, lang))}">${L("Vše pro", "All for")} ${esc(placeName(lang, row.mestska_cast))} →</a></p>` : ""}</section>` : ""}`;
+${relatedSection(lang, row, related, data, mcSlug)}`;
 
   return pageShell({
     lang,
