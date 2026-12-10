@@ -413,4 +413,6 @@ test("detail výpadku: štítek stavu, fakta, výzva k upozornění a souvislost
   assert.match(html, /<dt>Náhradní voda<\/dt><dd>neuvedena/);
   assert.match(html, /Kotlářská · Brno<\/a><span class="meta">[^<]*vyřešeno/);
   assert.doesNotMatch(html, /Kotlářská · Brno \(/);
+  const same = await articlePage({ origin: "https://vypadlo.cz", row: { ...row, description: "Brno" }, logs: [], ctx: { stats: {} }, lang: "cs" }).text();
+  assert.doesNotMatch(same, /Upřesnění zdroje/); // poznámka jen s názvem obce nic neříká
 });

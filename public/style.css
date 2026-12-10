@@ -354,7 +354,11 @@ footer nav a { display: inline-block; padding-block: 4px; min-height: 24px; }
   .src-table tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
   .src-table td { border: 0; padding: 2px 0; }
   .src-table td:first-child { font-weight: 650; }
-  .src-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
+  /* jeden řádek pod názvem: „Voda · před 1 min · hlásí 17 · v pořádku“ */
+  .src-table td[data-label] { display: inline; font-size: var(--fs-s); color: var(--muted); }
+  .src-table td[data-label] + td[data-label]::before { content: " · "; }
+  .src-table td[data-label] + td[data-label]:nth-child(4)::before { content: " · " attr(data-label) " "; text-transform: lowercase; }
+  .src-table td.ok { color: var(--ok); }
 }
 .src-table td.bad { color: var(--out, #c4352b); font-weight: 650; }
 /* plánované odstávky po dnech na stránkách služeb, krajů a obcí */
@@ -508,3 +512,5 @@ main:not(.home) .links a:hover { text-decoration: underline; }
 main:not(.home) .crumbs a { text-decoration: none; }
 main:not(.home) .crumbs a:hover { text-decoration: underline; }
 main:not(.home) h1 + p.meta { font-size: 1.05rem; line-height: 1.5; max-width: 70ch; }
+main:not(.home) .src-table td:first-child a { text-decoration: none; }
+main:not(.home) .src-table td:first-child a:hover { text-decoration: underline; }

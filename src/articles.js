@@ -276,6 +276,14 @@ function logText(l, lang, row = {}) {
 /**
  * Stránka článku. ctx: {stats: {inObec, inStreet, street, avgHoursObec}, related: [rows], sbiraniOd}
  */
+/** Poznámka zdroje má smysl, jen když neopakuje obec nebo místo („Čebín“ u výpadku v Čebíně). */
+function noteWorthy(row) {
+  const d = String(row.description || "").trim().toLowerCase();
+  if (!d) return false;
+  const known = [row.obec, row.place, row.cast_obce].filter(Boolean).map((x) => String(x).toLowerCase());
+  return !known.some((k) => k === d || k.includes(d));
+}
+
 export function articlePage({ origin, row, logs, ctx, lang }) {
   const path = articleUrl(row, lang);
   const altPath = articleUrl(row, lang === "cs" ? "en" : "cs");
@@ -370,7 +378,7 @@ ${streets.length ? `<section class="pg-sec"><h2>${L("Dotčené ulice", "Affected
 ${timeline.length ? `<section class="pg-sec"><h2>${L("Průběh", "Timeline")}</h2><ol class="timeline">${timeline.map((l) => `<li><time datetime="${esc(l.at)}">${esc(fmtIso(lang, l.at))}</time> ${esc(logText(l, lang, row))}</li>`).join("")}</ol></section>` : ""}
 
 ${tankers.length ? `<section class="pg-sec"><h2>${L("Cisterny", "Water tankers")}</h2><ul class="rows">${tankers.map((c) => `<li class="row tank"><span class="badge-ic">${icon("truck")}</span><div class="row-main"><div class="row-kind">${c.naMiste ? L("Na místě", "On site") : L("Na cestě", "On the way")}</div><div class="row-title">${esc(c.adresa)}</div></div></li>`).join("")}</ul></section>` : ""}
-${row.description ? `<section class="pg-sec"><h2>${L("Upřesnění zdroje", "Source note")}</h2><p>${esc(row.description)}</p></section>` : ""}
+${noteWorthy(row) ? `<section class="pg-sec"><h2>${L("Upřesnění zdroje", "Source note")}</h2><p>${esc(row.description)}</p></section>` : ""}
 
 <section class="pg-box"><h2>${active ? L("Co dělat teď", "What to do now") : L("Po obnovení dodávky", "After the supply is restored")}</h2><ul class="checklist">
 ${tips}
