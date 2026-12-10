@@ -57,3 +57,49 @@ export const heatingSeason = (now = new Date()) => {
   const m = now.getUTCMonth() + 1;
   return m >= 10 || m <= 4;
 };
+
+// ---------- historie naplnění (podstránka /statistiky/zasobniky-plynu) ----------
+// meta `gasHistory` = {updatedAt, days: [["YYYY-MM-DD", full %], …]} vzestupně. Poprvé se doplní 3 roky zpět (stránky po 300
+// dnech, nejvýš 6 požadavků), potom jen posledních pár dní (opravy GIE) při každém denním stažení.
+const HISTORY_YEARS = 3;
+const HISTORY_PAGES = 6;
+
+export function mergeHistory(old, rows) {
+  const map = new Map((old || []).map(([d, f]) => [d, f]));
+  for (const r of rows || []) {
+    const f = num(r.full);
+    if (r.gasDayStart && f != null) map.set(r.gasDayStart, f);
+  }
+  return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+export async function refreshGasHistory(env, now = new Date(), fetcher = fetchJson) {
+  if (!env.AGSI_API_KEY || !env.DB) return { skipped: "bez klíče" };
+  const old = await loadGasHistory(env.DB);
+  const today = now.toISOString().slice(0, 10);
+  const last = old?.days?.length ? old.days[old.days.length - 1][0] : null;
+  const from = last ? dayShift(last, -7) : `${now.getUTCFullYear() - HISTORY_YEARS}-01-01`;
+  const opts = { timeoutMs: 20000, headers: { "x-key": env.AGSI_API_KEY } };
+  let rows = [];
+  let page = 1;
+  for (; page <= HISTORY_PAGES; page++) {
+    const r = await fetcher(`${AGSI_URL}?country=cz&from=${from}&to=${today}&size=300&page=${page}`, opts);
+    if (r?.error) return { error: String(r.message || r.error).slice(0, 80) };
+    rows = rows.concat(r?.data || []);
+    if (!r?.last_page || page >= r.last_page) break;
+  }
+  const days = mergeHistory(old?.days, rows);
+  await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('gasHistory', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
+    .bind(JSON.stringify({ updatedAt: now.toISOString(), days }))
+    .run();
+  return { days: days.length, from, pages: Math.min(page, HISTORY_PAGES) };
+}
+
+export async function loadGasHistory(db) {
+  const row = await db.prepare("SELECT v FROM meta WHERE k = 'gasHistory'").first().catch(() => null);
+  try {
+    return row ? JSON.parse(row.v) : null;
+  } catch {
+    return null;
+  }
+}

@@ -17,6 +17,10 @@ Gas Infrastructure Europe; API vyžaduje bezplatný registrovaný klíč. Vlastn
   EU 90 %) **jen v topné sezóně** (říjen–duben). Na úvodní stránku ani k výpadkům nepatří – nesouvisí s adresou.
 - U karty je vždy zdroj „GIE AGSI+“ (podmínka GIE, jinak může klíč zablokovat).
 
+- Podstránka `/statistiky/zasobniky-plynu` (EN `/en/statistics/gas-storage`, 10. 12.): historie naplnění z `meta`
+  `gasHistory` (poprvé 3 roky zpět po stránkách 300 dní, pak jen poslední týden při denním stažení) – graf po dnech v roce
+  letos proti dvěma předchozím rokům, souhrn a tabulka k 1. dni měsíce. Odkaz z karty ve Statistikách.
+
 ## Důsledky
 
 - Další externí účet (GIE, „All platforms“: AGSI, ALSI, IIP); používáme jen AGSI.

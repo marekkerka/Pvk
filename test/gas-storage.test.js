@@ -44,3 +44,52 @@ test("zásobníky plynu (GIE AGSI+): souhrn, uložení do meta a sekce ve Statis
   assert.match(svg, /<rect x="20" y="90\.3" width="100" height="67\.7"/);
   assert.match(svg, /y1="51\.8" y2="51\.8"/);
 });
+
+test("historie zásobníků: doplnění 3 roky zpět po stránkách, pak jen nové dny; souhrn a podstránka", async (t) => {
+  const { refreshGasHistory, loadGasHistory, mergeHistory } = await import("../src/gas-storage.js");
+  const { gasHistorySummary, gasHistoryPage, gasPath } = await import("../src/gas-page.js");
+  assert.deepEqual(mergeHistory([["2026-01-02", 50]], [{ gasDayStart: "2026-01-01", full: "51.5" }, { gasDayStart: "2026-01-02", full: "49.9" }]), [["2026-01-01", 51.5], ["2026-01-02", 49.9]]); // oprava GIE přepíše
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  await db.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
+  // umělá data: 2024-01-01 … 2026-12-08, sestupně jako GIE, po 300 na stránku
+  const all = [];
+  for (let d = Date.parse("2026-12-08T00:00:00Z"); d >= Date.parse("2024-01-01T00:00:00Z"); d -= 864e5) {
+    const iso = new Date(d).toISOString().slice(0, 10);
+    const doy = (d - Date.parse(`${iso.slice(0, 4)}-01-01T00:00:00Z`)) / 864e5;
+    all.push({ gasDayStart: iso, full: String((50 + 40 * Math.sin(((doy - 120) / 365) * 2 * Math.PI)).toFixed(2)) });
+  }
+  const urls = [];
+  const fetcher = async (u) => {
+    urls.push(u);
+    const q = new URL(u).searchParams;
+    const rows = all.filter((r) => r.gasDayStart >= q.get("from") && r.gasDayStart <= q.get("to"));
+    const page = Number(q.get("page"));
+    return { last_page: Math.ceil(rows.length / 300), total: rows.length, data: rows.slice((page - 1) * 300, page * 300) };
+  };
+  const now = new Date("2026-12-10T19:03:00Z");
+  const r1 = await refreshGasHistory({ DB: db, AGSI_API_KEY: "k" }, now, fetcher);
+  assert.equal(r1.from, "2023-01-01");
+  assert.equal(urls.length, 4); // 1073 dní = 4 stránky
+  const h = await loadGasHistory(db);
+  assert.equal(h.days.length, all.length);
+  assert.equal(h.days[0][0], "2024-01-01");
+  const r2 = await refreshGasHistory({ DB: db, AGSI_API_KEY: "k" }, now, fetcher);
+  assert.equal(r2.from, "2026-12-01"); // jen poslední týden
+  assert.equal(urls.length, 5);
+
+  const s = gasHistorySummary(h.days);
+  assert.equal(s.lastDay, "2026-12-08");
+  assert.deepEqual(s.years, [2026, 2025, 2024]);
+  assert.equal(s.monthly[0].values.length, 12);
+  assert.ok(s.max[1] >= s.lastFull && s.min[1] <= s.lastFull);
+  const res = gasHistoryPage({ origin: "https://vypadlo.cz", lang: "cs", history: h });
+  const html = await res.text();
+  assert.match(html, /Zásobníky plynu v Česku/);
+  assert.equal((html.match(/<polyline /g) || []).length, 3);
+  assert.match(html, /cíl EU 90 %/);
+  assert.match(html, /GIE AGSI\+/);
+  assert.equal(gasPath("en"), "/en/statistics/gas-storage");
+  const empty = await gasHistoryPage({ origin: "https://vypadlo.cz", lang: "cs", history: null }).text();
+  assert.match(empty, /noindex/);
+});

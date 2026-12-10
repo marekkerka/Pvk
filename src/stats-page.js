@@ -97,6 +97,7 @@ export function gasSection(gas, lang = LG) {
 <p class="meta">${Lg("Kolik plynu je v podzemních zásobnících na území ČR. V topné sezóně plyn ubývá, v létě se doplňuje. Údaj za plynárenský den, obnovuje se jednou denně.", "How much gas is held in underground storage in Czechia. It falls during the heating season and is refilled in summer. Figure per gas day, updated daily.")}</p></header>
 <div class="gas">${gasTanks({ ...gas, dayTxt: day }, pct, Lg)}
 <p class="meta">${esc(notes.join(" · "))}</p></div>
+<p class="more-link"><a href="${lang === "en" ? "/en/statistics/gas-storage" : "/statistiky/zasobniky-plynu"}">${Lg("Historie naplnění", "Filling history")} →</a></p>
 <p class="meta">${Lg("Zdroj", "Source")}: <a href="https://agsi.gie.eu/" rel="noopener">GIE AGSI+</a> (Gas Infrastructure Europe).</p>
 </section>`;
 }

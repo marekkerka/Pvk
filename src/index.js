@@ -1,6 +1,7 @@
 import { refreshDesky, loadDeskyOutages } from "./desky.js";
 import { probeDue, runProbe } from "./probes.js";
-import { refreshGasStorage, loadGasStorage, heatingSeason } from "./gas-storage.js";
+import { refreshGasStorage, loadGasStorage, heatingSeason, refreshGasHistory, loadGasHistory } from "./gas-storage.js";
+import { gasHistoryPage } from "./gas-page.js";
 import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
 import { pruneDebugData } from "./privacy.js";
@@ -352,6 +353,11 @@ async function route(request, env, ctx) {
     return json({ kraj: kraj?.cs || null, vystrahy: alertsForKraj(all?.alerts, kraj?.cs), zdroj: "ČHMÚ" }, { maxAge: 120 });
   }
 
+  if ((path === "/statistiky/zasobniky-plynu" || path === "/en/statistics/gas-storage") && env.DB) {
+    const history = (await cached("gasHistory", STATS_TTL, STATS_TTL, () => loadGasHistory(env.DB)).catch(() => null))?.value;
+    return gasHistoryPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", history });
+  }
+
   if (path === "/api/stats" || path === "/statistiky" || path === "/en/statistics") {
     if (!env.DB) return json({ error: "Statistiky nejsou na tomto serveru zapnuté." }, { status: 501, maxAge: 0 });
     const dni = [7, 30, 90, 365, 3650].includes(Number(url.searchParams.get("dni"))) ? Number(url.searchParams.get("dni")) : 90;
@@ -396,10 +402,12 @@ async function route(request, env, ctx) {
       { loc: `${origin}/praha/`, lastmod: today, changefreq: "hourly", priority: "0.9" },
       { loc: `${origin}/netece-voda-co-delat`, changefreq: "weekly", priority: "0.8" },
       { loc: `${origin}/statistiky`, lastmod: today, changefreq: "daily", priority: "0.7" },
+      { loc: `${origin}/statistiky/zasobniky-plynu`, lastmod: today, changefreq: "daily", priority: "0.5" },
       { loc: `${origin}/en/`, lastmod: today, changefreq: "always", priority: "0.8" },
       { loc: `${origin}/en/prague/`, lastmod: today, changefreq: "hourly", priority: "0.6" },
       { loc: `${origin}/en/no-water-what-to-do`, changefreq: "weekly", priority: "0.6" },
       { loc: `${origin}/en/statistics`, lastmod: today, changefreq: "daily", priority: "0.5" },
+      { loc: `${origin}/en/statistics/gas-storage`, lastmod: today, changefreq: "daily", priority: "0.4" },
     ];
     for (const h of index.sorted()) {
       urls.push({ loc: origin + hubUrl(h.slug), lastmod: today, changefreq: "hourly", priority: "0.8" });
@@ -801,6 +809,9 @@ export default {
       if (when.getUTCMinutes() < 10) r.ote = await refreshOtePrices(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // zásobníky plynu v ČR (GIE AGSI+) – dvakrát denně: večer nová data, ráno revize
       if ((when.getUTCHours() === 6 || when.getUTCHours() === 19) && when.getUTCMinutes() < 10) r.gas = await refreshGasStorage(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
+      // historie naplnění: se stejným denním stažením, a hned, když v D1 ještě není (první doplnění 3 roky zpět)
+      const gasHistMissing = env.DB ? !(await env.DB.prepare("SELECT 1 AS x FROM meta WHERE k = 'gasHistory'").first().catch(() => ({ x: 1 }))) : false;
+      if (gasHistMissing || ((when.getUTCHours() === 6 || when.getUTCHours() === 19) && when.getUTCMinutes() < 10)) r.gasHistory = await refreshGasHistory(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       console.log("ai-cron", JSON.stringify(r));
       return;
     }
