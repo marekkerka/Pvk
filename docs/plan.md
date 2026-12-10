@@ -55,6 +55,11 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ ESCO LDS (`cezlds`) zvážit – lokalita jen názvem areálu
 - [ ] Teplo: Teplárna Otrokovice (jen termín a oblast – text má kontakty zaměstnanců); prázdné, ověřit později: Teplárna Liberec, SETEP, TEPO Kladno; voda: VaK Bruntál, VAK Jablonné (průzkum 1. 12. v zdroje.md)
 
+- [ ] **Elektřina v Česku teď** (vlastník 10. 12., čeká na token ENTSO-E → secret `ENTSOE_TOKEN`): samostatná stránka – výroba,
+  spotřeba a saldo (15 min), mapa elektráren nad 100 MW (barva podle zdroje, velikost podle výkonu; souřadnice z JRC open power
+  plants DB, CC BY 4.0), velmi zjednodušená přenosová soustava 400 kV a přeshraniční toky po hranicích (DE 50Hertz/TenneT, AT, SK, PL)
+  se šipkou ven/dovnitř podle salda. Ve Statistikách jen odkaz a jedno číslo. ČEPS jen se souhlasem (robots `Disallow: /`).
+
 ### Web a UX (zbytek z kontroly 30. 11.)
 
 ### SEO

@@ -721,6 +721,11 @@ test("VaK Trutnov: karty hlášených poruch (obec, ulice, čas / „ukončení 
   const l = parseVaktu(readFileSync(new URL("./fixtures/vaktu.html", import.meta.url), "utf8"), "2026-12-04T06:00");
   assert.deepEqual(l.map((o) => [o.obec, o.streets, o.start, o.endEst]), [["Mladé Buky", [], "2026-12-04T00:00", "2026-12-04T15:00"], ["Trutnov", ["Kubelíkova"], "2026-12-04T07:30", "2026-12-04T12:00"]]);
   assert.doesNotMatch(JSON.stringify(l), /737 237|499 848/);
+  // 10. 12.: „ul. Horské (pěší zóna) v Trutnově“ – bez závorky a „v Trutnově“ (1. pád doplní AI, zdroj je v AI_SOURCES)
+  const card = `<li class="a post-card"><span class="fusion-tb-published-date">10. 12. 2026</span><div class="fusion-content-tb fusion-content-tb-1">Vážení zákazníci, z důvodu havárie na vodovodním potrubí je omezena dodávka pitné vody v lokalitě Svatojanského náměstí a ul. Horské (pěší zóna) v Trutnově. Na obnově dodávky pracujeme.</div></li>`;
+  assert.deepEqual(parseVaktu(card, "2026-12-10T08:00").map((o) => [o.obec, o.streets]), [["Trutnov", ["Horské"]]]);
+  const { AI_SOURCES } = await import("../src/ai-extract.js");
+  assert.ok(AI_SOURCES.has("vaktu"));
 });
 
 test("VaK Jesenicka: odkazy na oznámení podle data v adrese, detail s ulicemi", async () => {

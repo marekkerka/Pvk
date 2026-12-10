@@ -2847,7 +2847,8 @@ export function parseVaktu(html, nowLocal) {
     if (endEst <= nowLocal) continue;
     const obec = (/\bobec\s+(\p{Lu}[\p{L}]+(?:\s+(?:nad|pod|u)\s+\p{Lu}[\p{L}]+|\s+\p{Lu}[\p{L}]+)?)/u.exec(text) || [, "Trutnov"])[1];
     const ul = /\bul\.\s*([^,.]+?)(?:,|\s+obec|\.)/i.exec(text);
-    const streets = ul ? ul[1].split(/\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
+    // „ul. Horské (pěší zóna) v Trutnově“ – bez poznámky v závorce a bez „v <obci>“; tvar v 1. pádě doplní AI (ai-extract)
+    const streets = ul ? ul[1].replace(/\s*\([^)]*\)/g, "").replace(/\s+v\s+\p{Lu}[\p{L}]*\s*$/u, "").split(/\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
     out.push(
       smallWater({
         uid: `vaktu:${hashKey(`${day}|${text.slice(0, 120)}`)}`,
