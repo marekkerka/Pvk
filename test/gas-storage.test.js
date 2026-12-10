@@ -21,10 +21,10 @@ test("zásobníky plynu (GIE AGSI+): souhrn, uložení do meta a sekce ve Statis
   if (!db) return t.skip("node:sqlite není k dispozici");
   await db.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
   const urls = [];
-  const fetcher = async (u, o) => (urls.push([u, o.headers["x-key"]]), u.includes("date=") ? { data: [day("2025-12-08", 74.6)] } : recent);
+  const fetcher = async (u, o) => (urls.push([u, o.headers["x-key"]]), u.includes("from=") ? { data: [day("2025-12-09", 73.9), day("2025-12-08", 74.6), day("2025-12-07", 75.1)] } : recent);
   assert.deepEqual(await refreshGasStorage({ DB: db, AGSI_API_KEY: "k" }, new Date("2026-12-10T19:03:00Z"), fetcher), { date: "2026-12-08", full: 57.35 });
   assert.equal(urls.length, 2);
-  assert.match(urls[1][0], /date=2025-12-08/); // stejné kalendářní datum loni
+  assert.match(urls[1][0], /from=2025-12-07&to=2025-12-09/); // okolí stejného kalendářního data loni, bere se přesně 8. 12.
   assert.ok(urls.every(([, k]) => k === "k"));
   const g = await loadGasStorage(db);
   assert.equal(g.full, 57.35);

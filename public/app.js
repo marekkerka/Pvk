@@ -783,7 +783,9 @@ function renderMine() {
   // další výpadky v téže obci (z dalších zdrojů) -> odkaz na stránku obce
   const townName = String(h.plna || h.nazev || "").split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
   if (townName && !isPoint(h)) {
-    const inTownList = state.data.events.filter((e) => e.obec && e.obec.toLowerCase() === townName.toLowerCase() && !exact.includes(e));
+    // havárie PVK nemají obec vyplněnou – jsou vždy v Praze (jinak karta hlásila 3 výpadky a stránka obce 6)
+    const obecOf = (e) => e.obec || (e.zdroj === "PVK" ? "Praha" : "");
+    const inTownList = state.data.events.filter((e) => obecOf(e).toLowerCase() === townName.toLowerCase() && !exact.includes(e));
     const nNow = inTownList.filter((e) => e.kind !== "planovana").length;
     const nPlan = inTownList.length - nNow;
     // stejné počítání jako stránka obce: „teď“ zvlášť, plánované zvlášť

@@ -9,12 +9,13 @@ const num = (x) => (x == null || x === "" || x === "-" ? null : Number(x));
 const dayShift = (iso, days) => new Date(Date.parse(`${iso}T12:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
 
 /** Odpovědi AGSI (posledních 8 dní a stejný den loni) -> {date, full, weekAgoFull, lastYearFull, trend, withdrawal, injection, consumptionFull} */
-export function summarizeAgsi(recent, lastYear) {
+export function summarizeAgsi(recent, lastYear, lyDate = null) {
   const rows = (recent?.data || []).filter((r) => num(r.full) != null).sort((a, b) => b.gasDayStart.localeCompare(a.gasDayStart));
   const d = rows[0];
   if (!d) return null;
   const week = rows.find((r) => r.gasDayStart <= dayShift(d.gasDayStart, -7));
-  const ly = (lastYear?.data || []).find((r) => num(r.full) != null);
+  // jen záznam přesně za loňské datum – dotaz „date=“ vracel o den posunutý údaj (80,4 % místo 80,6 % pro 8. 12. 2025)
+  const ly = (lastYear?.data || []).find((r) => num(r.full) != null && (!lyDate || r.gasDayStart === lyDate));
   return {
     date: d.gasDayStart,
     full: num(d.full),
@@ -35,8 +36,9 @@ export async function refreshGasStorage(env, now = new Date(), fetcher = fetchJs
   const recent = await fetcher(`${AGSI_URL}?country=cz&size=8`, opts);
   const last = recent?.data?.[0]?.gasDayStart;
   // stejné kalendářní datum loni (jako podstránka historie)
-  const lastYear = last ? await fetcher(`${AGSI_URL}?country=cz&date=${Number(last.slice(0, 4)) - 1}${last.slice(4)}`, opts).catch(() => null) : null;
-  const s = summarizeAgsi(recent, lastYear);
+  const lyDate = last ? `${Number(last.slice(0, 4)) - 1}${last.slice(4)}` : null;
+  const lastYear = lyDate ? await fetcher(`${AGSI_URL}?country=cz&from=${dayShift(lyDate, -1)}&to=${dayShift(lyDate, 1)}`, opts).catch(() => null) : null;
+  const s = summarizeAgsi(recent, lastYear, lyDate);
   if (!s) return { error: recent?.message || "prázdná odpověď" };
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('gasStorage', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
     .bind(JSON.stringify({ ...s, fetchedAt: now.toISOString() }))
