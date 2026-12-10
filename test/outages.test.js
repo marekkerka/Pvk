@@ -355,6 +355,12 @@ test("KHP i na mapě Veolie: na webu jednou, stávající záznam se neoznačí 
   const { fromVeoliaEvents } = await import("../src/outages.js");
   const [wo] = fromVeoliaEvents([{ ...hav1, id: "9", hlasenka: "9", addresses: [] }]);
   assert.deepEqual([wo.place, wo.streets], ["Brněnská · Hradec Králové", ["Brněnská"]]);
+  // dvě kopie u jedné události: ulice z té bližší
+  const far = { ...vz, uid: "vzh:far", place: "Příkrá · Zlín", streets: ["Příkrá"], lat: 49.2340, lon: 17.6672 };
+  const hav2 = { ...hav };
+  const two = mergeDuplicates({ outages: [far, vz] }, [hav2]);
+  assert.equal(hav2.place, "Brněnská · Hradec Králové");
+  assert.deepEqual(two.outages.map((o) => o.uid), ["vzh:far"]); // vzdálenější je jiná havárie – zůstane vidět
   const withAddr = { ...hav, addresses: [{ adresa: "Kvítková 1, Zlín" }] };
   mergeDuplicates({ outages: [vz] }, [withAddr]);
   assert.equal(withAddr.place, undefined); // adresy z mapy jsou přesnější

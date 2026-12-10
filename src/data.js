@@ -242,22 +242,31 @@ const near = (a, b, km) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 71) <
  */
 export function mergeDuplicates(extra, events = []) {
   const all = [...(extra.outages || []), ...(extra.merged || [])];
+  const dist = (e, o) => Math.hypot((e.centroid[0] - o.lat) * 111, (e.centroid[1] - o.lon) * 71);
   const twinOf = (o) => {
     const zdroj = DUP_OF_WFS[o.src];
     if (!zdroj || typeof o.lat !== "number" || !o.start) return null;
     // khp.cz u poruchy často uvádí jen den („3.12.2026 … do 17,00“ -> start 00:00), mapa Veolie přesný čas
     const sameStart = (e) => e.start === o.start || (o.start.endsWith("T00:00") && e.start?.slice(0, 10) === o.start.slice(0, 10));
-    if (LOOSE_DUP.has(o.src)) return events.find((e) => e.zdroj === zdroj && e.kind !== "planovana" && e.start?.slice(0, 10) === o.start.slice(0, 10) && e.centroid && near(e.centroid, [o.lat, o.lon], 1.5)) || null;
-    return events.find((e) => e.zdroj === zdroj && sameStart(e) && (e.end || null) === (o.endEst || null) && e.centroid && near(e.centroid, [o.lat, o.lon], 3)) || null;
+    const c = LOOSE_DUP.has(o.src)
+      ? events.filter((e) => e.zdroj === zdroj && e.kind !== "planovana" && e.start?.slice(0, 10) === o.start.slice(0, 10) && e.centroid && near(e.centroid, [o.lat, o.lon], 1.5))
+      : events.filter((e) => e.zdroj === zdroj && sameStart(e) && (e.end || null) === (o.endEst || null) && e.centroid && near(e.centroid, [o.lat, o.lon], 3));
+    return c.sort((a, b) => dist(a, o) - dist(b, o))[0] || null;
   };
-  // kopie si pamatuje hlavní záznam (výpadek z mapy Veolie) – D1 ji označí „sloucena“ a článek přesměruje
-  const merged = all.flatMap((o) => {
+  // jedna událost mapy = jedna kopie z webu (nejbližší): Zlín 10. 12. – ranní havárie Příkrá a polední Ronzovy Paseky
+  // se obě vešly do 1,5 km od polední události; Příkrá se skryla, i když její vlastní událost už z mapy zmizela
+  const best = new Map();
+  for (const o of all) {
     const e = twinOf(o);
-    if (!e) return [];
-    // událost mapy bez adres by se ukázala jen jako „Zlín“ – místo s ulicemi převezme z webu vodárny (Zlín 10. 12.)
+    if (e && (!best.has(e) || dist(e, o) < dist(e, best.get(e)))) best.set(e, o);
+  }
+  // kopie si pamatuje hlavní záznam (výpadek z mapy Veolie) – D1 ji označí „sloucena“ a článek přesměruje
+  const merged = [];
+  for (const [e, o] of best) {
+    // událost mapy bez adres by se ukázala jen jako „Zlín“ – místo s ulicemi převezme z webu vodárny
     if (!(e.addresses || []).length && (o.streets || []).length && o.place) Object.assign(e, { place: o.place, webStreets: o.streets });
-    return [{ ...o, mergedInto: `veolia:${veoliaKey(e)}` }];
-  });
+    merged.push({ ...o, mergedInto: `veolia:${veoliaKey(e)}` });
+  }
   const mergedUids = new Set(merged.map((o) => o.uid));
   if (!merged.length && !extra.merged?.length) return extra;
   return { ...extra, outages: all.filter((o) => !mergedUids.has(o.uid)), merged };
