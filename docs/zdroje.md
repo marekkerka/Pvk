@@ -406,7 +406,7 @@ Cíl: jednoduchá, snadno pochopitelná čísla, která doplní výpadky a nepř
 | **ČHMÚ hydrologie** (`opendata.chmi.cz/hydrology/now/`) | vodní stav a průtok ~500 stanic, prahy sucha (DRYH/DRYQ) a SPA 1–3 | 10 min | JSON bez klíče | podmínky ČHMÚ pro volně dostupné údaje (uvést zdroj) | střední: „X stanic hlásí sucho / povodňový stupeň“ |
 | **ČHMÚ výstrahy** (`…/meteorology/weather/alerts/cap/`) | vítr, náledí, bouřky po ORP | průběžně | CAP XML bez klíče | dtto | střední – „riziko výpadků“ |
 | **ČHMÚ teploty** (`…/meteorology/climate/now/data/`) | 10min měření stanic | 10 min | JSON | dtto | nízký–střední (teplo: mráz = víc havárií) |
-| GIE AGSI+ (zásobníky plynu ČR) | naplnění zásobníků v % | 1× denně | API s **registrovaným klíčem** | ano, s uvedením GIE | střední v zimě („zásobníky plné na 78 %“) – **nový účet → ke schválení** |
+| GIE AGSI+ (zásobníky plynu ČR) | naplnění zásobníků v % | 1× denně | API s registrovaným klíčem (`AGSI_API_KEY`) | ano, s uvedením GIE | ✅ **zapojeno 10. 12.** – karta ve Statistikách v topné sezóně ([ADR 0035](adr/0035-zasobniky-plynu-gie-agsi.md)) |
 | ENTSO-E Transparency | spotřeba/výroba ČR | 15 min | token (registrace) | ano | nízký – **účet → ke schválení** |
 | ČEPS (`ceps.cz/_layouts/CepsData.asmx`) | zatížení soustavy, výroba podle zdrojů, frekvence | 1–15 min | SOAP/GET | **robots.txt `Disallow: /`** – jen se souhlasem ČEPS (ADR 0002) | nízký–střední |
 

@@ -40,6 +40,31 @@ const hrow = (r, series, max) => `<div class="hrow" tabindex="0" data-tip="${esc
   <span class="ht"><span class="hb ${series}" style="width:${((r.value / max) * 100).toFixed(1)}%"></span></span>
   <span class="hv">${nf(r.value)}</span></div>`;
 
+/** Zásobníky plynu v ČR (GIE AGSI+) – jen v topné sezóně; ukazatel s čárkou cíle EU 90 %. */
+export function gasSection(gas, lang = LG) {
+  if (!gas || typeof gas.full !== "number") return "";
+  const Lg = (cs, en) => (lang === "en" ? en : cs);
+  const pct = (n) => (n == null ? "–" : `${(lang === "en" ? n.toFixed(1) : n.toFixed(1).replace(".", ","))} %`);
+  const pp = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${(lang === "en" ? Math.abs(n).toFixed(1) : Math.abs(n).toFixed(1).replace(".", ","))} ${Lg("p. b.", "pp")}`;
+  const [y, m, d] = gas.date.split("-");
+  const day = lang === "en" ? `${Number(d)} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m) - 1]} ${y}` : `${Number(d)}. ${Number(m)}. ${y}`;
+  const week = gas.weekAgoFull != null ? gas.full - gas.weekAgoFull : null;
+  const yoy = gas.lastYearFull != null ? gas.full - gas.lastYearFull : null;
+  const notes = [
+    week != null ? `${Lg("za týden", "in a week")} ${pp(week)}` : null,
+    yoy != null ? `${Lg("proti loňsku", "vs. last year")} ${pp(yoy)}` : null,
+    gas.consumptionFull != null ? Lg(`zásoba na ${pct(gas.consumptionFull)} roční spotřeby ČR`, `stock equals ${pct(gas.consumptionFull)} of annual Czech consumption`) : null,
+  ].filter(Boolean);
+  return `<section class="card sec" aria-labelledby="h-gas">
+<header class="sec-h"><h2 id="h-gas">${Lg("Zásobníky plynu v Česku", "Gas storage in Czechia")}</h2>
+<p class="meta">${Lg("Kolik plynu je v podzemních zásobnících na území ČR. V topné sezóně plyn ubývá, v létě se doplňuje. Údaj za plynárenský den, obnovuje se jednou denně.", "How much gas is held in underground storage in Czechia. It falls during the heating season and is refilled in summer. Figure per gas day, updated daily.")}</p></header>
+<div class="gas"><div class="gas-v"><strong>${esc(pct(gas.full))}</strong><span>${Lg("naplnění", "full")} · ${esc(day)}</span></div>
+<div class="gas-bar" role="img" aria-label="${esc(Lg(`Naplnění ${pct(gas.full)}, cíl EU 90 % na začátku zimy`, `Filled ${pct(gas.full)}, EU target 90% at the start of winter`))}"><i style="width:${Math.max(0, Math.min(100, gas.full)).toFixed(1)}%"></i><b style="left:90%" title="${esc(Lg("cíl EU 90 %", "EU target 90%"))}"></b></div>
+<p class="meta">${esc(notes.join(" · "))}</p></div>
+<p class="meta">${Lg("Zdroj", "Source")}: <a href="https://agsi.gie.eu/" rel="noopener">GIE AGSI+</a> (Gas Infrastructure Europe).</p>
+</section>`;
+}
+
 /** Vodorovné pruhy (jedna řada); prvních `limit` řádků, zbytek pod „Další“. rows: [{nazev, value, tip}] */
 function hbars(rows, { series = "hav", empty = L("Zatím žádná data.", "No data yet."), limit = 10 } = {}) {
   if (!rows.length) return `<p class="muted">${esc(empty)}</p>`;
@@ -100,7 +125,7 @@ function table(head, rows) {
     .join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
 }
 
-export function statsPage({ origin, stats, lang = "cs" }) {
+export function statsPage({ origin, stats, gas = null, lang = "cs" }) {
   LG = lang;
   const base = lang === "en" ? "/en/statistics" : "/statistiky";
   const s = stats.souhrn;
@@ -209,6 +234,8 @@ ${columns(all.dny.map((v, i) => ({ label: LG === "en" ? DAYS_EN[i] : DAYS_CS[i],
 .sec-h h2{line-height:1.25}.sec-h .meta{margin-top:6px;max-width:75ch}
 .sec h3{font-size:var(--fs-m);font-weight:700;margin:0 0 14px}
 .sep{border-top:1px solid var(--line);padding-top:28px}
+.gas{display:flex;flex-direction:column;gap:10px;margin-top:12px}.gas-v{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.gas-v strong{font-size:2rem;line-height:1}.gas-v span{color:var(--muted);font-size:var(--fs-s)}
+.gas-bar{position:relative;height:14px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line)}.gas-bar i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--accent)}.gas-bar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
 .kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
 @media (min-width:900px){.kg-4{grid-template-columns:repeat(4,1fr)}.kg-6{grid-template-columns:repeat(6,1fr)}.kg-6 .kpi-l{min-height:3em;align-items:flex-start}}
 .kpi{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px 16px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-m);color:inherit;text-decoration:none}
@@ -270,6 +297,7 @@ a.kpi:hover{border-color:var(--accent)}
 ${notice}
 </header>
 ${allSection}
+${gasSection(gas, lang)}
 <section class="card sec" aria-labelledby="h-pv">
 <header class="sec-h"><h2 id="h-pv">${L("Praha a vodárny skupiny Veolia", "Prague and Veolia water companies")}</h2>
 <p class="meta">${L("Podrobnější historie: havárie z přehledu PVK v Praze a výluky z mapy Veolie (Praha, střední Čechy, Plzeň, Zlín a další).", "More detailed history: incidents from the PVK list in Prague and outages from the Veolia map (Prague, Central Bohemia, Plzeň, Zlín and more).")}</p></header>

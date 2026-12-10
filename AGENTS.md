@@ -35,7 +35,7 @@ adresy, stránky obcí, články), posílá upozornění (Web Push, ntfy) a nab�
   User-Agent `vypadlo.cz/1.0 (+https://vypadlo.cz; neoficialni prehled vypadku)`, dotazovat se střídmě.
 - **Žádné osobní údaje ze zdrojů** – jména a telefony zhotovitelů, podpisy pracovníků, jména v
   poznámkách se neukládají ani nezobrazují ([ADR 0003](docs/adr/0003-zadne-osobni-udaje.md)).
-- Tajné klíče (`VAPID_PRIVATE_JWK`, `EMAIL_ENC_KEY`, `TURNSTILE_SECRET`…) jsou jen v secretech Workeru, nikdy je nevypisuj
+- Tajné klíče (`VAPID_PRIVATE_JWK`, `EMAIL_ENC_KEY`, `TURNSTILE_SECRET`, `AGSI_API_KEY`…) jsou jen v secretech Workeru, nikdy je nevypisuj
   ani necommituj. `.dev.vars` je v `.gitignore`. Záloha klíčů e-mailových odběrů (`EMAIL_ENC_KEY`, `EMAIL_HASH_KEY`,
   `UNSUB_KEY`) je v 1Passwordu vlastníka: **osobní účet (my.1password.eu), trezor `Private`, položka
   „vypadlo.cz – klíče e-mailových odběrů (Cloudflare Worker pvk)“** – viz [ADR 0027](docs/adr/0027-email-upozorneni.md).

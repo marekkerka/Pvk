@@ -1,5 +1,6 @@
 import { refreshDesky, loadDeskyOutages } from "./desky.js";
 import { probeDue, runProbe } from "./probes.js";
+import { refreshGasStorage, loadGasStorage, heatingSeason } from "./gas-storage.js";
 import { pruneDebugData } from "./privacy.js";
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
@@ -344,7 +345,8 @@ async function route(request, env, ctx) {
     const dni = [7, 30, 90, 365, 3650].includes(Number(url.searchParams.get("dni"))) ? Number(url.searchParams.get("dni")) : 90;
     const r = await cached(`stats:${dni}`, STATS_TTL, STATS_TTL, () => loadStats(env.DB, dni));
     if (path === "/api/stats") return json(r.value, { maxAge: 300 });
-    return statsPage({ origin, stats: r.value, lang: path.startsWith("/en/") ? "en" : "cs" });
+    const gas = await cached("gasStorage", STATS_TTL, STATS_TTL, () => loadGasStorage(env.DB)).catch(() => null);
+    return statsPage({ origin, stats: r.value, gas: heatingSeason() ? gas?.value : null, lang: path.startsWith("/en/") ? "en" : "cs" });
   }
 
   if (path === "/api/config") {
@@ -779,6 +781,8 @@ export default {
       if (when.getUTCMinutes() < 10) r.watchdog = await runWatchdog(env, when.getTime(), { snapshot: snap }).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // roční ověření zájmu o e-mailová upozornění (ADR 0027) – jednou za hodinu
       if (when.getUTCMinutes() < 10) r.reconfirm = await runReconfirm(env, storeFor(env), when.getTime()).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
+      // zásobníky plynu v ČR (GIE AGSI+) – dvakrát denně: večer nová data, ráno revize
+      if ((when.getUTCHours() === 6 || when.getUTCHours() === 19) && when.getUTCMinutes() < 10) r.gas = await refreshGasStorage(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       console.log("ai-cron", JSON.stringify(r));
       return;
     }
