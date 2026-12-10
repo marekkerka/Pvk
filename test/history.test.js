@@ -60,6 +60,12 @@ test("výpadek z WFS + doplnění z havárie PVK", async () => {
   assert.equal(o.obec, "Praha");
   assert.deepEqual(o.streets, ["Dudkova", "Beranových"]);
   assert.equal(o.sourceUrl, "https://www.pvk.cz/aktuality/havarie/"); // ne odkaz s hId – ten za hodinu nefunguje
+  // mapa: konec 29. 11. 22:00, upřesnění PVK bez data -> zůstává; pozdější upřesnění vyhraje nad starším odhadem mapy
+  assert.equal(o.endEst, "2026-11-29T22:00");
+  const [o2] = fromVeoliaEvents([{ ...ev, start: "2026-12-10T11:24", end: "2026-12-10T12:30" }], [{ ...hav[0], upresneni: "předpoklad do 15:00" }]);
+  assert.equal(o2.endEst, "2026-12-10T15:00");
+  const [o3] = fromVeoliaEvents([{ ...ev, start: "2026-12-10T11:24", end: "2026-12-10T18:00" }], [{ ...hav[0], upresneni: "předpoklad do 15:00" }]);
+  assert.equal(o3.endEst, "2026-12-10T18:00");
   const [p] = fromVeoliaEvents([{ ...ev, id: "2", hlasenka: null, zdroj: "SCV", kind: "planovana", addresses: [{ adresa: "Lešetice, 41" }] }]);
   assert.equal(p.uid, "veolia:id2");
   assert.equal(p.provider, "veolia-scv");

@@ -92,7 +92,9 @@ export function fromVeoliaEvents(events, havarie = []) {
         o.mestskaCast = h.mestskaCast || null;
         o.castObce = h.castObce || null;
         o.description = h.upresneni || null;
-        if (!o.endEst) o.endEst = endFromNote(h.upresneni, o.start);
+        // mapa Veolie drží první odhad (Meskářova 10. 12.: 12:30), přehled PVK upřesnění „předpoklad do 15:00“ – platí pozdější
+        const noteEnd = endFromNote(h.upresneni, o.start);
+        if (noteEnd && (!o.endEst || noteEnd > o.endEst)) o.endEst = noteEnd;
         if (h.cisterny?.length) {
           o.relief = { nahradniZasobovani: true, cisterny: h.cisterny.map((c) => ({ adresa: String(c.adresa).replace(/^P\d+,\s*/, ""), typ: c.typ, naMiste: !!c.instalovano })) };
         }
