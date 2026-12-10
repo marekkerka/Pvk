@@ -825,7 +825,8 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
   const older = new Map((prevList || []).filter((o) => typeof o.lat === "number" && o.geoV !== GEO_V).map((o) => [o.uid, o]));
   for (const o of outages) {
     const k = known.get(o.uid);
-    if (k && k.geoQuery === o.geoQuery) {
+    // neúspěch s jiným dosahem hledání (geoMaxKm) se zkusí znovu – po rozšíření území zdroje (VODAKVA, Stříbro)
+    if (k && k.geoQuery === o.geoQuery && !(k.geoMiss && (k.geoMaxKm ?? null) !== (o.geoMaxKm ?? null))) {
       if (k.geoMiss) [o.geoMiss, o.geoMissV] = [true, GEO_MISS_V];
       else {
         [o.lat, o.lon, o.geoCoarse] = [k.lat, k.lon, k.geoCoarse];
@@ -2285,6 +2286,7 @@ export function parseKv(html, nowLocal) {
         sourceUrl: KV_WEB,
         geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
         geoNear: [50.23, 12.87],
+        geoMaxKm: 90, // VODAKVA zásobuje i Tachovsko a Stříbro (~55–70 km od Karlových Varů)
       }),
     );
   }

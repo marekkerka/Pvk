@@ -483,6 +483,7 @@ test("VODAKVA Karlovy Vary: export z dispečinku (windows-1250)", async () => {
   const html = `<body><p> Dne <B>30.11.2026</B> v <B>18:00</B> bude přerušena dodávka pitné vody v lokalitě <B>Verušičky (výpadek čerpací stanice); </B> z důvodu opravy havárie vodovodního potrubí. Předpokládané ukončení <B>30.11.2026</B> v <B>23:00</B>. </p>
     <p> Dne <B>2.12.2026</B> v <B>8:00</B> bude přerušena dodávka pitné vody v lokalitě <B>Karlovy Vary, ul. Pražská; </B> z důvodu plánované opravy. Předpokládané ukončení <B>2.12.2026</B> v <B>14:00</B>. </p></body>`;
   const l = parseKv(html, "2026-11-30T23:30");
+  assert.equal(l[0].geoMaxKm, 90); // VODAKVA zásobuje i Stříbro a Tachovsko
   assert.deepEqual(l.map((o) => [o.obec, o.streets, o.kind, o.start, o.endEst]), [["Verušičky", [], "porucha", "2026-11-30T18:00", "2026-11-30T23:00"], ["Karlovy Vary", ["Pražská"], "planovana", "2026-12-02T08:00", "2026-12-02T14:00"]]);
   assert.match(l[0].description, /výpadek čerpací stanice/);
   assert.equal(parseKv(html, "2026-12-03T00:00").length, 1); // plánovaná po konci zmizí, porucha zůstává, dokud ji hlásí
@@ -559,6 +560,27 @@ test("geokódování: těžiště okresu/ORP se nebere, staré polohy se spočí
     assert.deepEqual([o3.lat, o3.lon, o3.geoV, asked], [50.2, 14.082, undefined, 1]);
     const [o4] = await locateByQuery(mk(), [o3], 5);
     assert.deepEqual([o4.lat, asked], [50.149, 2]);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
+test("geokódování: neúspěch s užším dosahem se po rozšíření (geoMaxKm) zkusí znovu – VODAKVA, Stříbro", async () => {
+  const { locateByQuery } = await import("../src/sources.js");
+  const orig = globalThis.fetch;
+  let asked = 0;
+  globalThis.fetch = async () => (asked++, new Response(JSON.stringify({ candidates: [{ score: 100, address: "Stříbro", attributes: { Type: "Obec" }, location: { x: 13.0, y: 49.753 } }] })));
+  try {
+    const mk = (extra = {}) => [{ uid: "kv:1", src: "kv", obec: "Stříbro", geoQuery: "Stříbro", streets: [], geoNear: [50.23, 12.87], ...extra }];
+    const [miss] = await locateByQuery(mk(), [], 5); // 54 km od Karlových Varů – mimo výchozích 40 km
+    assert.equal(miss.lat, undefined);
+    assert.equal(miss.geoMiss, true);
+    const [again] = await locateByQuery(mk(), [miss], 5);
+    assert.equal(again.geoMiss, true); // stejný dosah: neúspěch se drží, nehledá se znovu
+    const before = asked;
+    const [hit] = await locateByQuery(mk({ geoMaxKm: 90 }), [miss], 5);
+    assert.ok(asked > before);
+    assert.deepEqual([hit.lat, hit.lon], [49.753, 13.0]);
   } finally {
     globalThis.fetch = orig;
   }
