@@ -1742,7 +1742,8 @@ export function parsePrerov(html, nowLocal) {
     if (!tm || tm.end <= nowLocal) continue;
     const rest = title
       .replace(/^aktualizace\s*[-–]\s*/i, "")
-      .replace(/^(oznámení\s*[-–]?\s*)?((odstávka|havárie|porucha|přerušení)( dodávky)?( pitné)?( vody)?)?\s*[-–]?\s*/i, "");
+      // „Oznámení odběratelům – Přerušení dodávky pitné vody“ (10. 12.) – obecný titulek bez místa
+      .replace(/^(oznámení(\s+odběratelům)?\s*[-–]?\s*)?((odstávka|havárie|porucha|přerušení)( dodávky)?( pitné)?( vody)?)?\s*[-–]?\s*/i, "");
     // ulice jen z titulku („ul. 9. května“, „v ulici Na Horecku“, „ulice Pod Bílým Kamenem“, „Sladovní ulice“)
     const streets = [...new Set([
       ...[...title.matchAll(/ul\.\s*([^,–-]+)/gi)].map((x) => x[1].trim()),

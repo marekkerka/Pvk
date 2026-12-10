@@ -1350,3 +1350,11 @@ test("Teplárna Otrokovice (10. 12.): odstávka s termínem, údržba bez omezen
   assert.deepEqual(l.map((o) => [o.uid, o.place, o.start, o.endEst, o.kind]), [["tot:2665", "Otrokovice – střed", "2026-10-21T21:00", "2026-10-22T06:00", "planovana"]]);
   assert.ok(!/dotaz|@/.test(l[0].description));
 });
+
+test("VaK Přerov (10. 12.): obecný titulek „Oznámení odběratelům – Přerušení dodávky pitné vody“ není místo", async () => {
+  const { parsePrerov } = await import("../src/sources.js");
+  const html = `<div class="entry-content"><p>Přerov 09.12.2026</p><p><strong><strong><u>Oznámení odběratelům &#8211; Přerušení dodávky pitné vody</u></strong></strong></p>
+<p>Vážení odběratelé, z důvodu poruchy na hlavním přívodním řadu LT DN 250 v ul. 28.října u č.p. 129 v Hranicích Vám oznamujeme odstávku vodárenského zařízení a dodávku pitné vody. Dodávka vody bude přerušena ve čtvrtek dne <strong><u>10.12.2026 v době od 12:00 &#8211; 18:00 hod.</u></strong></p></article>`;
+  const [o] = parsePrerov(html, "2026-12-10T08:00");
+  assert.deepEqual([o.place, o.obec, o.start, o.endEst], ["Hranice", "Hranice", "2026-12-10T12:00", "2026-12-10T18:00"]);
+});
