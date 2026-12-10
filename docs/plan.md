@@ -61,7 +61,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   se šipkou ven/dovnitř podle salda. Ve Statistikách jen odkaz a jedno číslo. ČEPS jen se souhlasem (robots `Disallow: /`).
 
 - [~] **Nový vzhled „mapa a karta“** ([ADR 0038](adr/0038-vzhled-mapa-a-karta.md), 10. 12.): 1) písmo, paleta a úvodní stránka – hotovo;
-  2) karta adresy podle stavů 1–10 z návrhu (Atkinson, „Napište mi, až poteče“, služby jako seznam); 3) detail výpadku, obec, statistiky
+  2) karta adresy – lidský verdikt, „Napište mi, až poteče“, služby jako seznam se stavem – hotovo; 3) detail výpadku, obec, statistiky
 
 ### Web a UX (zbytek z kontroly 30. 11.)
 

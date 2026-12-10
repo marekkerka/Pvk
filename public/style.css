@@ -196,7 +196,7 @@ a.btn.secondary { color: var(--accent); }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .fact { background: var(--surface-2); border-radius: var(--r-m); padding: 10px 12px; }
 .fact b { display: block; font-size: var(--fs-l); font-variant-numeric: tabular-nums; }
-.fact span { color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+.fact span { color: var(--muted); font-size: var(--fs-s); }
 .tanker-near { display: flex; gap: 12px; align-items: center; background: var(--tank-soft); border-radius: var(--r-m); padding: 12px; }
 .tanker-near .ic { color: var(--tank); width: 26px; height: 26px; }
 .tanker-near div { min-width: 0; flex: 1; }
@@ -414,3 +414,19 @@ main.home { padding: 0; }
   .map-legend { top: 16px; right: 16px; font-size: var(--fs-s); }
   .map-pane .leaflet-bottom { bottom: 0; }
 }
+
+/* karta adresy (ADR 0038): služby jako seznam se stavem, výrazná výzva k upozornění */
+.coverage-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.coverage-list li { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.coverage-list .cov-ic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.coverage-list .cov-ic .ic { width: 16px; height: 16px; }
+.coverage-list .cov-name { font-weight: 700; }
+.coverage-list .cov-who { display: block; font-weight: 400; font-size: var(--fs-xs); color: var(--muted); }
+.coverage-list .cov-st { font-size: var(--fs-s); text-align: right; }
+.coverage-list .cov-yes .cov-st { color: var(--ok); }
+.coverage-list .cov-bad .cov-ic { background: var(--out-soft, #fde8e5); color: var(--out); }
+.coverage-list .cov-bad .cov-st { color: var(--out); font-weight: 700; }
+.coverage-list .cov-plan .cov-ic { background: var(--plan-soft, #fff6dc); color: var(--plan); }
+.coverage-list .cov-plan .cov-st { color: var(--plan); font-weight: 700; }
+.coverage-list .cov-no .cov-st, .coverage-list .cov-part .cov-st { color: var(--muted); }
+.notify-cta { width: 100%; justify-content: center; min-height: 52px; font-size: var(--fs-m, 1.05rem); }

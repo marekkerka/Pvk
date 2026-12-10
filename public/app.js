@@ -51,6 +51,8 @@ const layers = {
   home: L.layerGroup().addTo(map),
 };
 
+// co server umí poslat (push, e-mail, ntfy) – plní se z /api/config
+let config = { push: false, email: false, ntfy: false };
 const ic = (name, cls = "ic") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const tankerIcon = (installed) =>
@@ -615,14 +617,24 @@ function renderTankers() {
 }
 
 /** Řádek „Hlídáme tu: voda (BVK) · elektřina (ČEZ Distribuce) · teplo – v okolí nehlídáme“. */
-function coverageHtml(c) {
-  const item = (u, x) => {
+/** Služby na adrese jako seznam: co je tu teď hlášené, co hlídáme bez hlášení a co nehlídáme. */
+function coverageHtml(c, hits = []) {
+  const row = (u) => {
+    const x = c[u];
     const name = T(UTIL[u].cs, UTIL[u].en);
-    if (!x) return `<span class="cov-no">${name} – ${T("v okolí nehlídáme", "not tracked here")}</span>`;
-    if (x.castecne) return `<span class="cov-part">${name} – ${esc(x.kdo || "")} ${T("jen částečně (oznámení na úředních deskách některých obcí)", "partly only (notices on some municipal boards)")}</span>`;
-    return `<span class="cov-yes">${name}${x.kdo ? ` (${esc(x.kdo)})` : ""}</span>`;
+    const mine = hits.filter((e) => utilOf(e) === u && !e.maybe);
+    const now = mine.find((e) => e.kind !== "planovana");
+    const plan = mine.find((e) => e.kind === "planovana");
+    let cls = "cov-yes";
+    let st = T("nic nehlášeno", "nothing reported");
+    if (now) [cls, st] = ["cov-bad", T("výpadek", "outage")];
+    else if (plan) [cls, st] = ["cov-plan", `${T("odstávka", "shutdown")} ${eventWhen(plan)}`];
+    else if (!x) [cls, st] = ["cov-no", T("v okolí nehlídáme", "not tracked here")];
+    else if (x.castecne) [cls, st] = ["cov-part", T("hlídáme jen částečně", "partly tracked")];
+    const who = x?.kdo ? `<span class="cov-who">${esc(x.kdo)}</span>` : "";
+    return `<li class="${cls}"><span class="cov-ic">${ic(UTIL[u].icon === "drop-off" ? "drop" : UTIL[u].icon)}</span><span class="cov-name">${name}${who}</span><span class="cov-st">${esc(st)}</span></li>`;
   };
-  return `<p class="meta coverage-line">${ic("info")} ${T("Na této adrese hlídáme:", "At this address we track:")} ${["voda", "elektrina", "teplo", "plyn"].filter((u) => u !== "plyn" || c[u]).map((u) => item(u, c[u])).join(" · ")}</p>`;
+  return `<ul class="coverage-list" aria-label="${T("Služby na adrese", "Services at this address")}">${["voda", "elektrina", "teplo", "plyn"].filter((u) => u !== "plyn" || c[u]).map(row).join("")}</ul>`;
 }
 
 function renderHavarie() {
@@ -709,7 +721,7 @@ function renderMine() {
         ? T("Hlášený zákal vody – voda teče, ale může být zakalená", "Cloudy water reported – water flows but may be cloudy")
         : ev.kind === "nepitna"
           ? T("Hlášená nepitná voda – nepijte ji a nevařte z ní", "Non-drinkable water reported – do not drink or cook with it")
-          : T("Přerušená dodávka vody", "Water supply interrupted");
+          : T("Tady teď neteče voda", "No water here right now");
     const passed = ev.end && ev.end < pragueNow();
     parts.push(`<div class="facts">
       <div class="fact"><span>${passed ? T("Odhad konce uplynul", "Estimated end passed") : T("Předpokládaný konec", "Estimated end")}</span><b>${esc(ev.end ? fmtTime(ev.end) : T("neuveden", "not given"))}</b></div>
@@ -731,8 +743,12 @@ function renderMine() {
       o.kind === "planovana"
         ? `${kindLabel(o)} ${eventWhen(o)}`
         : o.subUtility === "tepla-voda"
-          ? T("Přerušená dodávka teplé vody", "Hot water supply interrupted")
-          : T(`Přerušená dodávka ${u.gen[0]}`, `${u.en} supply interrupted`);
+          ? T("Tady teď neteče teplá voda", "No hot water here right now")
+          : utilOf(o) === "elektrina"
+            ? T("Tady teď nejde proud", "No power here right now")
+            : utilOf(o) === "plyn"
+              ? T("Tady teď nejde plyn", "No gas here right now")
+              : T("Tady teď netopí teplo", "No heating here right now");
   } else if (h.pokryti === false) {
     cls = "s-unknown";
     iconName = "info";
@@ -740,7 +756,10 @@ function renderMine() {
     if (!h.sluzby) parts.push(`<p class="meta">${T("V okolí této adresy zatím žádný zdroj nehlídáme. Další zdroje postupně přidáváme – upozornění si můžete zapnout už teď.", "We do not track any source around this address yet. More sources are coming – you can turn on alerts already.")}</p>`);
   }
   // co na adrese hlídáme a co ne (po službách) – ať „nic nehlášeno“ neznamená „nehlídáme“
-  if (h.sluzby) parts.push(coverageHtml(h.sluzby));
+  if (anyRunning && (config.push || config.email || config.ntfy) && !loadSubs()[h.nazev]) {
+    parts.push(`<button class="btn primary notify-cta" type="button" data-goto-subscribe>${ic("bell")}${running.length ? T("Napište mi, až poteče", "Tell me when water is back") : T("Napište mi, až to půjde", "Tell me when it is back")}</button>`);
+  }
+  if (h.sluzby) parts.push(coverageHtml(h.sluzby, exact));
 
   const approxAll = [...running, ...planned, ...otherHits].filter((e) => approxHits.has(e));
   if (approxAll.length && approxAll.every((e) => !(e.streets || []).length)) {
@@ -910,7 +929,6 @@ function watchedHtml() {
     .map(([n, v]) => `<button type="button" class="chip" data-watch="${esc(n)}">${ic("pin")}${esc(homeLabel(v.home))}</button>`)
     .join("")}</div></div>`;
 }
-let config = { push: false, email: false, ntfy: false };
 
 function loadSubs() {
   try {
@@ -1425,6 +1443,13 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-goto-subscribe]")) return;
+  const box = $("#mine .subscribe");
+  box?.scrollIntoView({ behavior: "smooth", block: "center" });
+  box?.querySelector("input, button")?.focus({ preventScroll: true });
+});
+
+document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-share-mine]");
   if (!b) return;
   const url = location.origin + HOME + (state.shareQuery ? `?q=${encodeURIComponent(state.shareQuery)}` : "");
@@ -1439,8 +1464,9 @@ async function searchFromUrl() {
   if (!q) return;
   input.value = q;
   try {
-    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-    const data = await res.json();
+    let data = await (await fetch(`/api/search?q=${encodeURIComponent(q)}`)).json();
+    // „Velichovská 3150/1a, 15500 Praha 13“: RÚIAN vede Prahu 5 – zkusíme jen ulici a číslo
+    if (!(data.results || []).length && q.includes(",")) data = await (await fetch(`/api/search?q=${encodeURIComponent(q.split(",")[0].trim())}`)).json();
     results = data.results || [];
     const norm = (x) => x.toLowerCase().replace(/, praha$/, "").replace(/\s+/g, " ").trim();
     // „Dykova 4, Praha“: první návrh se stejnou ulicí a číslem (č. o. nebo č. p.) bereme jako shodu
