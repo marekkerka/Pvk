@@ -299,7 +299,8 @@ footer nav a { font-weight: 650; }
 .hist { padding-left: 18px; margin: 10px 0; display: grid; gap: 4px; }
 .timeline { list-style: none; padding: 0 0 0 4px; margin: 10px 0 8px; border-left: 2px solid var(--line); }
 .timeline li { position: relative; padding: 0 0 14px 18px; }
-.timeline li::before { content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 3px solid var(--accent); }
+/* střed kolečka (12 px) na středu čáry: 4 px odsazení seznamu + 1 px půlka čáry + 6 px půlka kolečka */
+.timeline li::before { content: ""; position: absolute; left: -11px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 3px solid var(--accent); }
 .timeline time { display: block; font-size: var(--fs-xs); color: var(--muted); font-weight: 650; }
 .places { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
 .places th, .places td { text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--line); }
