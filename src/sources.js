@@ -2361,7 +2361,7 @@ function articleDay(block) {
 export function veoliaPlace(title) {
   const t = String(title || "").replace(/^\([A-Z]+\)\s*/, "").replace(/^obec(?::\s*|\s+)/i, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
   const ul = t.search(/\bul\.\s*/i);
-  const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0].trim();
+  const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0].replace(/\s+(?:č\.\s*p\.|čp\.?)\s*\d.*$/i, "").trim();
   const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
   const [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
