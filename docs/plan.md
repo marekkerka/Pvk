@@ -55,6 +55,9 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ ESCO LDS (`cezlds`) zvážit – lokalita jen názvem areálu
 - [ ] Teplo: Teplárna Otrokovice (jen termín a oblast – text má kontakty zaměstnanců); prázdné, ověřit později: Teplárna Liberec, SETEP, TEPO Kladno; voda: VaK Bruntál, VAK Jablonné (průzkum 1. 12. v zdroje.md)
 
+- [ ] Mapa Veolie drží víceleté „poruchy“ s koncem v budoucnu (Příbram, Čs. armády, hlášenka 825000057: 14. 10. 2025 – 9. 11. 2028,
+  id 1623) – `filterCurrentEvents` je bere jako probíhající. Rozhodnout: skrýt/označit jako dlouhodobé omezení (např. start > 90 dní a konec > 90 dní)?
+
 ### Web a UX (zbytek z kontroly 30. 11.)
 
 ### SEO
