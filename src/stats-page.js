@@ -59,10 +59,9 @@ function gasSphere(full, { id, muted = false, label = "" }) {
 ${legs}
 <path d="M26 112 L48 138 M48 112 L26 138 M92 112 L114 138 M114 112 L92 138" style="stroke:var(--ink)" stroke-opacity=".35" stroke-width="2"/>
 <rect x="14" y="156" width="112" height="5" rx="2.5" style="fill:var(--ink)" opacity=".4"/>
-<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:var(--surface-2)"/>
-<g clip-path="url(#${id})"><rect x="${cx - r}" y="${level.toFixed(1)}" width="${2 * r}" height="${(cy + r - level).toFixed(1)}" style="fill:${fill}" opacity="${muted ? ".45" : ".85"}"/></g>
+<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:var(--surface)"/>
+<g clip-path="url(#${id})"><rect x="${cx - r}" y="${level.toFixed(1)}" width="${2 * r}" height="${(cy + r - level).toFixed(1)}" style="fill:${fill}" opacity="${muted ? ".8" : ".9"}"/><line x1="${cx - r}" x2="${cx + r}" y1="${level.toFixed(1)}" y2="${level.toFixed(1)}" style="stroke:${fill}" stroke-width="2.5"/></g>
 <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}-g)"/>
-<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="7" fill="none" style="stroke:var(--ink)" stroke-opacity=".25" stroke-width="1.5"/>
 <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" style="stroke:var(--ink)" stroke-opacity=".6" stroke-width="3"/>
 <rect x="${cx - 7}" y="${cy - r - 8}" width="14" height="9" rx="2" style="fill:var(--ink)" opacity=".5"/>
 <line x1="8" x2="132" y1="${target.toFixed(1)}" y2="${target.toFixed(1)}" style="stroke:var(--ink)" stroke-width="1.5" stroke-dasharray="5 4"/>
