@@ -40,6 +40,26 @@ const hrow = (r, series, max) => `<div class="hrow" tabindex="0" data-tip="${esc
   <span class="ht"><span class="hb ${series}" style="width:${((r.value / max) * 100).toFixed(1)}%"></span></span>
   <span class="hv">${nf(r.value)}</span></div>`;
 
+/** Ilustrace zásobníku: nádrž naplněná do `full` %, čárka cíle EU 90 %. Inline SVG (barvy z proměnných stránky). */
+function gasTank(full, label, targetLabel) {
+  const f = Math.max(0, Math.min(100, Number(full) || 0));
+  const top = 14;
+  const h = 132; // vnitřní výška nádrže (y 14–146)
+  const level = top + h * (1 - f / 100);
+  const target = top + h * 0.1;
+  return `<svg class="gas-tank" viewBox="0 0 120 170" width="120" height="170" role="img" aria-label="${esc(label)}">
+<defs><clipPath id="gas-clip"><rect x="14" y="${top}" width="92" height="${h}" rx="30"/></clipPath></defs>
+<rect x="14" y="${top}" width="92" height="${h}" rx="30" style="fill:var(--surface-2)"/>
+<g clip-path="url(#gas-clip)"><rect x="14" y="${level.toFixed(1)}" width="92" height="${(top + h - level).toFixed(1)}" style="fill:var(--accent)" opacity=".85"/>
+<path d="M14 ${level.toFixed(1)} q 11.5 -5 23 0 t 23 0 t 23 0 t 23 0" fill="none" style="stroke:var(--surface)" stroke-opacity=".6" stroke-width="2"/></g>
+<rect x="14" y="${top}" width="92" height="${h}" rx="30" fill="none" style="stroke:var(--ink)" stroke-opacity=".55" stroke-width="3"/>
+<line x1="8" x2="112" y1="${target.toFixed(1)}" y2="${target.toFixed(1)}" style="stroke:var(--ink)" stroke-width="2" stroke-dasharray="5 4"><title>${esc(targetLabel)}</title></line>
+<text x="60" y="${(target - 3).toFixed(1)}" text-anchor="middle" font-size="9" style="fill:var(--muted)">90 %</text>
+<rect x="30" y="146" width="12" height="16" style="fill:var(--ink)" opacity=".5"/><rect x="78" y="146" width="12" height="16" style="fill:var(--ink)" opacity=".5"/>
+<rect x="20" y="160" width="80" height="4" rx="2" style="fill:var(--ink)" opacity=".5"/>
+</svg>`;
+}
+
 /** Zásobníky plynu v ČR (GIE AGSI+) – jen v topné sezóně; ukazatel s čárkou cíle EU 90 %. */
 export function gasSection(gas, lang = LG) {
   if (!gas || typeof gas.full !== "number") return "";
@@ -58,9 +78,9 @@ export function gasSection(gas, lang = LG) {
   return `<section class="card sec" aria-labelledby="h-gas">
 <header class="sec-h"><h2 id="h-gas">${Lg("Zásobníky plynu v Česku", "Gas storage in Czechia")}</h2>
 <p class="meta">${Lg("Kolik plynu je v podzemních zásobnících na území ČR. V topné sezóně plyn ubývá, v létě se doplňuje. Údaj za plynárenský den, obnovuje se jednou denně.", "How much gas is held in underground storage in Czechia. It falls during the heating season and is refilled in summer. Figure per gas day, updated daily.")}</p></header>
-<div class="gas"><div class="gas-v"><strong>${esc(pct(gas.full))}</strong><span>${Lg("naplnění", "full")} · ${esc(day)}</span></div>
-<div class="gas-bar" role="img" aria-label="${esc(Lg(`Naplnění ${pct(gas.full)}, cíl EU 90 % na začátku zimy`, `Filled ${pct(gas.full)}, EU target 90% at the start of winter`))}"><i style="width:${Math.max(0, Math.min(100, gas.full)).toFixed(1)}%"></i><b style="left:90%" title="${esc(Lg("cíl EU 90 %", "EU target 90%"))}"></b></div>
-<p class="meta">${esc(notes.join(" · "))}</p></div>
+<div class="gas">${gasTank(gas.full, Lg(`Zásobník naplněný na ${pct(gas.full)}, cíl EU 90 % na začátku zimy`, `Storage filled to ${pct(gas.full)}, EU target 90% at the start of winter`), Lg("cíl EU 90 %", "EU target 90%"))}
+<div class="gas-t"><div class="gas-v"><strong>${esc(pct(gas.full))}</strong><span>${Lg("naplnění", "full")} · ${esc(day)}</span></div>
+<p class="meta">${esc(notes.join(" · "))}</p></div></div>
 <p class="meta">${Lg("Zdroj", "Source")}: <a href="https://agsi.gie.eu/" rel="noopener">GIE AGSI+</a> (Gas Infrastructure Europe).</p>
 </section>`;
 }
@@ -267,8 +287,7 @@ ${columns(all.dny.map((v, i) => ({ label: LG === "en" ? DAYS_EN[i] : DAYS_CS[i],
 .ote-sum{margin-top:12px}.ote-lo{color:var(--ok)}.ote-hi{color:var(--out)}
 .ote-bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:140px;margin-top:12px;border-bottom:1px solid var(--line)}.ote-bars i{display:block;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 35%,var(--surface-2))}.ote-bars i.lo{background:var(--ok)}.ote-bars i.hi{background:var(--out)}
 .ote-axis{display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--muted);margin-top:4px}
-.gas{display:flex;flex-direction:column;gap:10px;margin-top:12px}.gas-v{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.gas-v strong{font-size:2rem;line-height:1}.gas-v span{color:var(--muted);font-size:var(--fs-s)}
-.gas-bar{position:relative;height:14px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line)}.gas-bar i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--accent)}.gas-bar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.gas{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin-top:12px}.gas-tank{flex:none}.gas-t{flex:1 1 240px;display:flex;flex-direction:column;gap:8px}.gas-v{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.gas-v strong{font-size:2rem;line-height:1}.gas-v span{color:var(--muted);font-size:var(--fs-s)}
 .kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
 @media (min-width:900px){.kg-4{grid-template-columns:repeat(4,1fr)}.kg-6{grid-template-columns:repeat(6,1fr)}.kg-6 .kpi-l{min-height:3em;align-items:flex-start}}
 .kpi{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px 16px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-m);color:inherit;text-decoration:none}
