@@ -2307,6 +2307,9 @@ export function parseSvasHavarie(html) {
 /** Ulice z detailu „Oblast s omezením …“ („Jeneč, Jeneč, Příčná“ -> „Příčná“). */
 export const svasStreets = (lines) => [...new Set((lines || []).map((l) => l.split(/\s*,\s*/).pop()).filter((x) => x && /^\p{Lu}/u.test(x)))];
 
+// území Středočeských vodáren sahá od Kladna po Mělnicko a Mladoboleslavsko – Nebužely jsou 44 km od středu (10. 12. bez polohy)
+export const SVAS_GEO = { near: [50.15, 14.1], maxKm: 80 };
+
 export async function loadSvasHavarie(ctx = {}) {
   const nowLocal = pragueLocalNow();
   const prev = new Map((ctx.prev?.svash || []).map((o) => [o.uid, o]));
@@ -2342,7 +2345,8 @@ export async function loadSvasHavarie(ctx = {}) {
         company: "Středočeské vodárny",
         sourceUrl: SVAS_HAV_URL,
         geoQuery: streets[0] ? `${streets[0]}, ${h.obec}` : h.obec,
-        geoNear: [50.15, 14.1],
+        geoNear: SVAS_GEO.near,
+        geoMaxKm: SVAS_GEO.maxKm,
       }),
     );
   }

@@ -602,6 +602,16 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   assert.deepEqual(rows.map((r) => [r.hid, r.obec, r.cast, r.adresa, r.until, r.at]), [["10735878", "Jeneč", null, "Májová 192", "14:00", "2026-12-08T10:30"], [rows[1].hid, "Řepín", null, "", "13:00", "2026-12-08T10:30"]]);
   assert.equal(rows[0].impactsUrl, "https://www.svas.cz/aktuality/aktualni-havarie-vody/?action=detail&hId=10735878&show=impacts");
   assert.deepEqual(svasStreets(["Jeneč, Jeneč, Příčná", "Jeneč, Jeneč, Májová"]), ["Příčná", "Májová"]);
+  // Nebužely (Mělnicko) jsou 44 km od středu území – obecný limit 40 km je zahazoval
+  const { geocodeNear, SVAS_GEO } = await import("../src/sources.js");
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ score: 100, address: "Nebužely", location: { x: 14.5908, y: 50.3903 }, attributes: { Type: "Obec" } }] }), { headers: { "content-type": "application/json" } });
+  try {
+    assert.deepEqual(await geocodeNear("Nebužely", SVAS_GEO.near, SVAS_GEO.maxKm), { lat: 50.3903, lon: 14.5908 });
+    assert.equal(await geocodeNear("Nebužely", SVAS_GEO.near, 40), null);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
   const vz = `<div class="row list-page"><div class="col-xs-12 item"><div class="inside"><time datetime="2026-12-08">8. prosince 2026</time><h3 class="title"><a href="/aktuality/havarie-vody/otrokovice-cast/" title="x">Otrokovice, část ul. Svobodova, Družstevní, Jiráskova</a></h3><div class="text"><p>Přibližně v 9:15 hod. došlo k přerušení dodávky vody z důvodu havárie. Náhradní zásobování z důvodu mrazů nezajišťujeme. Předpokládané obnovení dodávky vody dnes, cca do 14:00 hod.</p></div></div></div>
     <div class="col-xs-12 item"><div class="inside"><time datetime="2026-12-08">8. prosince 2026</time><h3 class="title"><a href="/aktuality/havarie-vody/louky/">Zlín- Louky ,ul. Záhumení I. - IV. , část ul. Hasičská</a></h3><div class="text"><p>Přibližně v 8:45 hod. došlo k přerušení dodávky vody z důvodu havárie. Předpokládané obnovení dodávky vody dnes, cca do 13:00 hod. Dodávka vody obnovena v 10:30 hod.</p></div></div></div>
     <div class="col-xs-12 item"><div class="inside"><time datetime="2026-12-04">4. prosince 2026</time><h3 class="title"><a href="/aktuality/havarie-vody/nad-pramenem/">Zlín, Nad Pramenem 338</a></h3><div class="text"><p>Přibližně v 18:30 hod. došlo k přerušení dodávky vody z důvodu havárie. Předpokládané obnovení dodávky vody 7-9.12.2026</p></div></div></div>
