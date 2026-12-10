@@ -396,6 +396,13 @@ ${relatedSection(lang, row, related, data, mcSlug)}`;
 }
 
 /** /netece-voda-co-delat – návod */
+/** „Lovosická (Prosek)“ – ulice bez čísla domu a část obce. */
+function pvkPlace(h, lang) {
+  const street = String(h.adresa || "").split(/[,/]/)[0].replace(/\s+\d.*$/, "").trim();
+  const part = h.castObce || placeName(lang, h.mestskaCast);
+  return street && part ? `${street} (${part})` : street || part;
+}
+
 export function guidePage({ origin, data, links, lang = "cs" }) {
   const L = mkL(lang);
   const affecting = (data.havarie || []).filter((h) => h.impactsUrl || h.supplyUrl);
@@ -406,7 +413,8 @@ export function guidePage({ origin, data, links, lang = "cs" }) {
   const now = affecting.length
     ? `${L("Právě teď v Praze PVK hlásí", "Right now PVK reports")} <strong>${L(`${havAcc(lang, affecting.length)} s omezením dodávky vody`, `${havAcc(lang, affecting.length)} affecting the water supply in Prague`)}</strong>: ${affecting
         .slice(0, 4)
-        .map((h) => `<a href="${esc(links.get(h.id) || hubUrl(slugify(h.mestskaCast || ""), lang))}">${esc(h.castObce || placeName(lang, h.mestskaCast))}</a>`)
+        // ulice a část obce – dvě havárie ve stejné části („Prosek, Prosek“) jinak nejdou rozlišit
+        .map((h) => `<a href="${esc(links.get(h.id) || hubUrl(slugify(h.mestskaCast || ""), lang))}">${esc(pvkPlace(h, lang))}</a>`)
         .join(", ")}.`
     : L("Právě teď v Praze PVK nehlásí žádnou havárii s omezením dodávky vody.", "Right now PVK reports no incident affecting the water supply in Prague.");
   const body = `${crumbs.html}

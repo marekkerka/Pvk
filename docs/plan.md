@@ -60,8 +60,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   plants DB, CC BY 4.0), velmi zjednodušená přenosová soustava 400 kV a přeshraniční toky po hranicích (DE 50Hertz/TenneT, AT, SK, PL)
   se šipkou ven/dovnitř podle salda. Ve Statistikách jen odkaz a jedno číslo. ČEPS jen se souhlasem (robots `Disallow: /`).
 
-- [~] **Nový vzhled „mapa a karta“** ([ADR 0038](adr/0038-vzhled-mapa-a-karta.md), 10. 12.): 1) písmo, paleta a úvodní stránka – hotovo;
-  2) karta adresy – lidský verdikt, „Napište mi, až poteče“, služby jako seznam se stavem – hotovo; 3) detail výpadku, obec, statistiky
+- [x] **Nový vzhled „mapa a karta“** ([ADR 0038](adr/0038-vzhled-mapa-a-karta.md), 10. 12.): písmo, paleta, úvodní stránka, karta adresy, serverové stránky (detail výpadku, obec, statistiky, přehledy, návody) jako bílý list bez krabiček
 
 ### Web a UX (zbytek z kontroly 30. 11.)
 

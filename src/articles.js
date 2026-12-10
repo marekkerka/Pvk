@@ -319,51 +319,68 @@ export function articlePage({ origin, row, logs, ctx, lang }) {
         : L("V této lokalitě zatím jiný výpadek neevidujeme.", "We have not recorded any other outage in this area yet."),
     );
 
-  const body = `<nav class="crumbs"><a href="${home}">${L("Mapa", "Map")}</a> › ${esc(row.obec || L("Výpadek", "Outage"))}</nav>
-<article class="stack">
-<section class="card place-status ${statusCls}">
-<div class="status-line"><span class="badge-ic">${icon(statusIcon)}</span><div>
-<p class="row-kind" style="color:var(--muted)">${esc(statusText)} · ${esc(providerName(row.provider, lang))}</p>
-<h1>${esc(title)}</h1></div></div>
-<p style="margin-top:12px;font-size:var(--fs-l)">${esc(lead)}</p>
-<p class="meta" style="margin-top:8px">${L("Aktualizováno", "Updated")} <time datetime="${esc(row.updated_at)}">${esc(fmtIso(lang, row.updated_at))}</time> · ${L("Text vzniká automaticky z dat zdroje a průběžně se aktualizuje.", "This article is generated from the source data and updated automatically.")}</p>
-<div class="actions-row" style="margin-top:12px">
-${active ? `<a class="btn" href="${home}?q=${mapQ}">${icon("bell")}${L("Zkontrolovat moji adresu a zapnout upozornění", "Check my address and get alerts")}</a>` : ""}
-<button class="btn secondary" type="button" data-share="${esc(title)}" data-copied="${L("Odkaz zkopírován", "Link copied")}">${icon("share")}<span>${t(lang, "share")}</span></button></div>
-</section>
+  const isWater = (row.utility || "voda") === "voda";
+  const ctaText = !active
+    ? ""
+    : row.status === "planovana"
+      ? L("Upozornit mě před odstávkou", "Remind me before the shutdown")
+      : isWater
+        ? L("Napište mi, až poteče", "Tell me when water is back")
+        : L("Napište mi, až to půjde", "Tell me when it is back");
+  const endLabel = row.status === "ukoncena" ? L("Zmizelo z přehledu", "Disappeared from the data") : L("Předpoklad konce", "Estimated end");
+  const endVal = row.status === "ukoncena" ? fmtIso(lang, row.ended_at) : fmtLocal(lang, row.end_est) || L("neuveden", "not given");
+  const tankers = relief?.cisterny || [];
+  const tips = tipsFor(row, active)[lang === "en" ? 1 : 0];
+  const guide = {
+    voda: [lang === "en" ? "/en/no-water-what-to-do" : "/netece-voda-co-delat", L("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")],
+    elektrina: [lang === "en" ? "/en/power-outage-what-to-do" : "/nejde-proud-co-delat", L("Celý postup, co dělat, když nejde proud", "Full guide: what to do in a power outage")],
+    teplo: [lang === "en" ? "/en/no-heating-what-to-do" : "/netopi-teplo-co-delat", L("Celý postup, co dělat, když netopí topení", "Full guide: what to do without heating")],
+  }[row.utility];
+  const utilList = { voda: L("/odstavky-vody", "/en/water-outages"), elektrina: L("/vypadky-proudu", "/en/power-outages"), teplo: L("/vypadky-tepla", "/en/heating-outages") }[row.utility] || (lang === "en" ? "/en/statistics" : "/statistiky");
+  const relWhen = (r) => fmtLocal(lang, r.start) || fmtIso(lang, r.first_seen);
+  const relState = (r) => ({ probiha: L("probíhá", "ongoing"), planovana: L("plánováno", "planned"), ukoncena: L("vyřešeno", "resolved"), zrusena: L("zrušeno", "cancelled") })[r.status] || "";
 
-<section class="card"><h2>${L("Kde", "Where")}</h2>
-<p>${esc(where(row, lang))}${row.addresses_count ? ` · ${esc(plural(lang, row.addresses_count, ["adresa", "adresy", "adres"], ["address", "addresses"]))}` : ""}</p>
-${streets.length ? `<div class="chips">${streets.slice(0, 40).map((x) => `<a href="${home}?q=${encodeURIComponent([x, row.obec].filter(Boolean).join(", "))}">${esc(x)}</a>`).join("")}</div>` : ""}
-${row.lat ? `<p style="margin-top:10px"><a href="${home}?q=${mapQ}">${icon("map")} ${L("Zobrazit na mapě", "Show on the map")}</a></p>` : ""}
-</section>
+  const body = `<nav class="crumbs"><a href="${home}">${L("Mapa", "Map")}</a> › ${row.obec ? `<a href="${lang === "en" ? "/en/town/" : "/obec/"}${esc(slugify(row.obec))}">${esc(row.obec)}</a>` : esc(L("Výpadek", "Outage"))}</nav>
+<article class="pg">
+<header class="pg-head">
+<p class="status-pill ${statusCls}">${esc(statusText)}</p>
+<h1>${esc(title)}</h1>
+<p class="lead">${esc(lead)}</p>
+<p class="meta">${esc(providerName(row.provider, lang))} · ${L("aktualizováno", "updated")} <time datetime="${esc(row.updated_at)}">${esc(fmtIso(lang, row.updated_at))}</time></p>
+</header>
 
-<section class="card"><h2>${L("Kdy", "When")}</h2>
-<div class="facts">
-<div class="fact"><span>${row.kind === "planovana" ? L("Plánovaný začátek", "Planned start") : L("Začátek", "Start")}</span><b>${esc(fmtLocal(lang, row.start) || fmtIso(lang, row.first_seen))}</b></div>
-<div class="fact"><span>${row.status === "ukoncena" ? L("Zmizelo z přehledu", "Disappeared from the data") : L("Předpokládaný konec", "Estimated end")}</span><b>${esc(row.status === "ukoncena" ? fmtIso(lang, row.ended_at) : fmtLocal(lang, row.end_est) || L("neuveden", "not given"))}</b></div>
-</div>
-${timeline.length ? `<h3 style="margin-top:16px">${L("Průběh", "Timeline")}</h3><ol class="timeline">${timeline.map((l) => `<li><time datetime="${esc(l.at)}">${esc(fmtIso(lang, l.at))}</time> ${esc(logText(l, lang, row))}</li>`).join("")}</ol>` : ""}
-</section>
+<dl class="pg-facts">
+<div><dt>${row.kind === "planovana" ? L("Plánovaný začátek", "Planned start") : L("Začátek", "Start")}</dt><dd>${esc(fmtLocal(lang, row.start) || fmtIso(lang, row.first_seen))}</dd></div>
+<div class="key ${statusCls}"><dt>${endLabel}</dt><dd>${esc(endVal)}</dd></div>
+<div><dt>${L("Kde", "Where")}</dt><dd>${esc(where(row, lang))}${row.addresses_count ? `<span class="sub">${esc(plural(lang, row.addresses_count, ["adresa", "adresy", "adres"], ["address", "addresses"]))}</span>` : ""}</dd></div>
+${isWater ? `<div><dt>${L("Náhradní voda", "Alternative supply")}</dt><dd>${tankers.length ? esc(plural(lang, tankers.length, ["cisterna", "cisterny", "cisteren"], ["tanker", "tankers"])) : relief ? L("zajištěna", "provided") : L("neuvedena", "not stated")}</dd></div>` : ""}
+</dl>
 
-${relief ? `<section class="card"><h2>${L("Náhradní zásobování", "Alternative supply")}</h2>${relief.cisterny?.length ? `<ul class="rows">${relief.cisterny.map((c) => `<li class="row tank"><span class="badge-ic">${icon("truck")}</span><div class="row-main"><div class="row-kind">${c.naMiste ? L("Na místě", "On site") : L("Na cestě", "On the way")}</div><div class="row-title">${esc(c.adresa)}</div></div></li>`).join("")}</ul>` : `<p>${L("Vodárna uvádí, že náhradní zásobování je zajištěno.", "The water company says alternative supply is provided.")}</p>`}
-${row.description ? `<p class="meta" style="margin-top:8px">${L("Upřesnění zdroje", "Source note")}: ${esc(row.description)}</p>` : ""}</section>` : row.description ? `<section class="card"><h2>${L("Upřesnění zdroje", "Source note")}</h2><p>${esc(row.description)}</p></section>` : ""}
+<div class="pg-actions">
+${ctaText ? `<a class="btn cta" href="${home}?q=${mapQ}">${icon("bell")}${ctaText}</a>` : ""}
+<div class="pg-actions-2">
+${row.lat ? `<a class="btn soft" href="${home}?q=${mapQ}">${icon("map")}${L("Na mapě", "On the map")}</a>` : ""}
+<button class="btn soft" type="button" data-share="${esc(title)}" data-copied="${L("Odkaz zkopírován", "Link copied")}">${icon("share")}<span>${t(lang, "share")}</span></button>
+</div></div>
 
-<section class="card"><h2>${active ? L("Co dělat", "What to do") : L("Po obnovení dodávky", "After the supply is restored")}</h2><ul class="checklist">
-${tipsFor(row, active)[lang === "en" ? 1 : 0]}
-</ul>${
-  {
-    voda: `<p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/no-water-what-to-do" : "/netece-voda-co-delat"}">${L("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")}</a></p>`,
-    elektrina: `<p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/power-outage-what-to-do" : "/nejde-proud-co-delat"}">${L("Celý postup, co dělat, když nejde proud", "Full guide: what to do in a power outage")}</a></p>`,
-    teplo: `<p class="meta" style="margin-top:8px"><a href="${lang === "en" ? "/en/no-heating-what-to-do" : "/netopi-teplo-co-delat"}">${L("Celý postup, co dělat, když netopí topení", "Full guide: what to do without heating")}</a></p>`,
-  }[row.utility] || ""
-}</section>
+${streets.length ? `<section class="pg-sec"><h2>${L("Dotčené ulice", "Affected streets")}</h2>
+<div class="chips">${streets.slice(0, 40).map((x) => `<a href="${home}?q=${encodeURIComponent([x, row.obec].filter(Boolean).join(", "))}">${esc(x)}</a>`).join("")}</div>
+<p class="meta">${L("Klepněte na ulici a zadejte číslo domu – ukážeme, jestli se výpadek týká přímo vás.", "Tap a street and add your house number – we will show whether the outage affects you.")}</p></section>` : ""}
 
-<section class="card"><h2>${L("V souvislostech", "In context")}</h2><p>${esc(context.join(" "))}</p>
-${ctx.related?.length ? `<h3 style="margin-top:14px">${L("Další výpadky v okolí", "Other outages nearby")}</h3><ul class="hist">${ctx.related.map((r) => `<li><a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang))}</a></li>`).join("")}</ul>` : ""}
-<p class="meta" style="margin-top:10px">${row.obec ? `<a href="${lang === "en" ? "/en/town/" : "/obec/"}${esc(slugify(row.obec))}">${L(`Všechny výpadky – ${row.obec}`, `All outages – ${row.obec}`)}</a> · ` : ""}<a href="${{ voda: L("/odstavky-vody", "/en/water-outages"), elektrina: L("/vypadky-proudu", "/en/power-outages"), teplo: L("/vypadky-tepla", "/en/heating-outages") }[row.utility] || (lang === "en" ? "/en/statistics" : "/statistiky")}">${L(`Výpadky ${(UTILITY[row.utility] || UTILITY.jine).cs[0]} v Česku`, `${cap((UTILITY[row.utility] || UTILITY.jine).en[0])} outages in Czechia`)}</a> · <a href="${lang === "en" ? "/en/statistics" : "/statistiky"}">${L("Statistiky výpadků", "Outage statistics")}</a></p></section>
+${timeline.length ? `<section class="pg-sec"><h2>${L("Průběh", "Timeline")}</h2><ol class="timeline">${timeline.map((l) => `<li><time datetime="${esc(l.at)}">${esc(fmtIso(lang, l.at))}</time> ${esc(logText(l, lang, row))}</li>`).join("")}</ol></section>` : ""}
 
-<section class="card"><h2>${L("Zdroj", "Source")}</h2><p>${L("Data", "Data")}: <a href="${esc(row.source_url || "#")}" rel="noopener">${esc(providerName(row.provider, lang))}</a>. ${L("Neoficiální služba – závazné jsou informace provozovatele.", "Unofficial service – the operator's information is authoritative.")}</p></section>
+${tankers.length ? `<section class="pg-sec"><h2>${L("Cisterny", "Water tankers")}</h2><ul class="rows">${tankers.map((c) => `<li class="row tank"><span class="badge-ic">${icon("truck")}</span><div class="row-main"><div class="row-kind">${c.naMiste ? L("Na místě", "On site") : L("Na cestě", "On the way")}</div><div class="row-title">${esc(c.adresa)}</div></div></li>`).join("")}</ul></section>` : ""}
+${row.description ? `<section class="pg-sec"><h2>${L("Upřesnění zdroje", "Source note")}</h2><p>${esc(row.description)}</p></section>` : ""}
+
+<section class="pg-box"><h2>${active ? L("Co dělat teď", "What to do now") : L("Po obnovení dodávky", "After the supply is restored")}</h2><ul class="checklist">
+${tips}
+</ul>${guide ? `<p><a href="${guide[0]}">${guide[1]}</a></p>` : ""}</section>
+
+<section class="pg-sec"><h2>${L("V souvislostech", "In context")}</h2><p>${esc(context.join(" "))}</p>
+${ctx.related?.length ? `<h3>${L("Další výpadky v okolí", "Other outages nearby")}</h3><ul class="rel">${ctx.related.map((r) => `<li><a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang).replace(/\s*\([^()]*\d{4}\)(?:\s*[–-].*)?$/, ""))}</a><span class="meta">${esc(relWhen(r))} · ${esc(relState(r))}</span></li>`).join("")}</ul>` : ""}
+<p class="links">${row.obec ? `<a href="${lang === "en" ? "/en/town/" : "/obec/"}${esc(slugify(row.obec))}">${L(`Všechny výpadky – ${row.obec}`, `All outages – ${row.obec}`)}</a>` : ""}<a href="${utilList}">${L(`Výpadky ${(UTILITY[row.utility] || UTILITY.jine).cs[0]} v Česku`, `${cap((UTILITY[row.utility] || UTILITY.jine).en[0])} outages in Czechia`)}</a><a href="${lang === "en" ? "/en/statistics" : "/statistiky"}">${L("Statistiky výpadků", "Outage statistics")}</a></p></section>
+
+<p class="pg-source">${L("Zdroj", "Source")}: <a href="${esc(row.source_url || "#")}" rel="noopener">${esc(providerName(row.provider, lang))}</a>. ${L("Text vzniká automaticky z dat zdroje a průběžně se aktualizuje. Neoficiální služba – závazné jsou informace provozovatele.", "This article is generated from the source data and updated automatically. Unofficial service – the operator's information is authoritative.")}</p>
 </article>`;
 
   const ld = [

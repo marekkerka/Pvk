@@ -43,6 +43,10 @@ test("stránky obcí a služeb se vykreslí z evidence výpadků", async (t) => 
     const html = await res.text();
     assert.match(html, lang === "cs" ? /Brno: právě teď 1 výpadek/ : /Brno: 1 outage right now/);
     assert.match(html, /Pohankova/);
+    // nový vzhled (ADR 0038): štítek stavu, věta po službách, v seznamu titulek bez obce a data
+    assert.match(html, /class="status-pill bad"/);
+    assert.match(html, lang === "cs" ? /Teď je hlášený výpadek: voda \(1\)/ : /Outages reported now: water \(1\)/);
+    assert.doesNotMatch(html, /row-title"><a [^>]*>[^<]*· Brno/);
     const up = await utilityPage({ origin: "https://vypadlo.cz", lang, utility: "elektrina", rows: await utilityRows(db, "elektrina", now) }).text();
     assert.match(up, /Chorvatská/);
     assert.match(await townsPage({ origin: "https://vypadlo.cz", lang, towns }).text(), /href="\/(en\/town|obec)\/praha"/);
@@ -397,4 +401,16 @@ test("sloučená kopie KHP: stav „sloucena“ s odkazem na hlavní záznam, p�
   // událost z mapy zmizela -> kopie se vrátí a zase platí
   await recordOutages(db, mergeDuplicates(extra, []).outages, { providers: ["khp"], now: new Date("2026-12-03T10:00:00Z") });
   assert.equal((await db.prepare("SELECT status FROM vypadky WHERE uid = 'khp:x'").first()).status, "planovana");
+});
+
+test("detail výpadku: štítek stavu, fakta, výzva k upozornění a souvislosti bez data v titulku", async () => {
+  const { articlePage } = await import("../src/articles.js");
+  const row = { id: 7, uid: "bvk:1", provider: "bvk", utility: "voda", kind: "porucha", status: "probiha", obec: "Brno", place: "Pohankova · Brno", streets: '["Pohankova"]', start: "2026-11-30T08:00", end_est: "2026-11-30T16:00", first_seen: "2026-11-30T07:00:00Z", updated_at: "2026-11-30T07:00:00Z", addresses_count: 4, lat: 49.2, lon: 16.6, source_url: "https://www.bvk.cz/" };
+  const rel = { ...row, id: 6, status: "ukoncena", place: "Kotlářská · Brno", start: "2026-11-29T08:00", ended_at: "2026-11-29T12:00:00Z" };
+  const html = await articlePage({ origin: "https://vypadlo.cz", row, logs: [], ctx: { stats: {}, related: [rel], sbiraniOd: "2026-11-29" }, lang: "cs" }).text();
+  assert.match(html, /class="status-pill bad">Probíhá/);
+  assert.match(html, /Napište mi, až poteče/);
+  assert.match(html, /<dt>Náhradní voda<\/dt><dd>neuvedena/);
+  assert.match(html, /Kotlářská · Brno<\/a><span class="meta">[^<]*vyřešeno/);
+  assert.doesNotMatch(html, /Kotlářská · Brno \(/);
 });

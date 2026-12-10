@@ -18,8 +18,12 @@ jsou v artefaktu „vypadlo.cz – návrhy (mobil a desktop)“.
 - Úvodní stránka: mobil = mapa nahoře (46 % výšky), pod ní panel jako vysouvací karta; počítač = panel vlevo
   (max. 460 px), mapa vpravo přes výšku okna (sticky). Odpověď pro adresu je velký barevný nadpis bez rámečku;
   po zadání adresy se úvodní text skryje. Atribuce OSM zůstává vždy viditelná.
-- Nadpis H1 a texty pro SEO zůstávají; mění se vzhled, ne obsah. Serverové stránky (detail, obec, statistiky) se
-  převádějí v dalších krocích.
+- Nadpis H1 a texty pro SEO zůstávají; mění se vzhled, ne obsah.
+- Serverové stránky (detail výpadku, obec, přehledy, statistiky, návody): bílý list místo šedé plochy s kartami, sekce
+  oddělené tenkou linkou. Detail výpadku: štítek stavu, nadpis, věta, čtyři fakta (začátek, předpoklad konce, kde,
+  náhradní voda), hlavní tlačítko „Napište mi, až poteče“, ulice, průběh, šedý box „Co dělat teď“, souvislosti.
+  Obec: štítek stavu, věta po službách z dat, skončené jen posledních 6 (zbytek rozbalovací).
+- Žádné popisky verzálkami; titulky v seznamech bez opakování obce a data (jsou v řádku pod nimi).
 
 ## Důsledky
 
