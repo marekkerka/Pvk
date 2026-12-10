@@ -22,11 +22,12 @@ export const PROBES = [
   // stránka Odstávky načítá seznam skriptem (AjaxLoadMore): GET `data-ajax` s hodnotou pole `region` a `page` z `data-ajax-data-page`
   // (vzorek 8. 12. 06:03). Prázdný region = zatím jen zjišťujeme, co komponenta vrací (výběr krajů/obcí?)
   { key: "gasnetf", name: "GasNet (plyn) – komponenta odstávek", url: "https://www.gasnet.cz/componentsajax/OutagesFilter?region=&page=%7B7EB93B08-9578-4247-AE8E-E85F1D29FA4E%7D", empty: /$^/, headers: true },
+  // Teplo Hranice (průzkum 8. a 10. 12.): rámeček stavu na úvodní stránce „Dodávka tepla je v pořádku – V současné době neevidujeme žádné odstávky ani poruchy“
+  { key: "thranice", name: "Teplo Hranice", url: "https://www.teplohranice.cz/", empty: /neevidujeme žádné odstávky ani poruchy/i },
   { key: "setep", name: "SETEP Most a Litvínov", url: "https://setep.cz/odstavky-a-poruchy", empty: /neevidujeme žádné odstávky/i },
   // výstrahy už čte zdroj `etas` (parseEtas); hlídáme strukturovaný seznam `list-outages`, jehož formát zatím neznáme
   { key: "etas", name: "Energetika Třinec – seznam odstávek", url: "https://etas.trz.cz/odstavky/", empty: /^\s*$/, pick: (html) => (/<div class="row list-outages">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>\s*<\/main>/.exec(String(html || "")) || [, `nečekaný tvar stránky: ${String(html || "").split("list-outages")[1]?.slice(0, 3000) || "bez list-outages"}`])[1].trim() },
   { key: "tstrak", name: "Teplárna Strakonice", url: "https://www.teplarnastrakonice.cz/poruchy", empty: /bez hlášených poruch/i },
-  { key: "vakjno", name: "VAK Jablonné nad Orlicí", url: "https://www.vak.cz/havarie-a-odstavky", empty: /počet nahlášených[^0-9]{0,120}:\s*0(?!\d)/i },
   { key: "vakvs", name: "VaK Vsetín", url: "https://www.vakvs.cz/poruchy-a-odstavky?ajax=1", empty: /"list":\[\],"feed":\[\]/, accept: "application/json", headers: true },
   // ČEZ: souhrn poruch za celé území? `cezd/api/outages` na api.bezstavy.cz odpovídá 200 a `[]`, widget ho
   // nevolá (poruchy u adresy jsou za reCAPTCHA). Čekáme na první neprázdnou odpověď (ADR 0025).
@@ -38,8 +39,7 @@ export const PROBES = [
   { key: "svak", name: "Šumavské vodovody a kanalizace", url: "https://www.svak.cz/", empty: /není hlášena žádná odstávka/i },
   // Teplárna Písek: ručně psaný text, 3. 12. „Aktuálně neprobíhá žádná odstávka.“ (starší položky jsou v HTML zakomentované)
   { key: "tpi", name: "Teplárna Písek", url: "https://www.tpi.cz/odstavky.php", empty: /neprobíhá žádná odstávka/i },
-  // Teplárna Otrokovice: WordPress REST, odstávky ~2× ročně; text má kontakty zaměstnanců – jen titulky a data
-  { key: "tot", name: "Teplárna Otrokovice", url: "https://www.tot.cz/wp-json/wp/v2/posts?per_page=10&_fields=date,title,link", accept: "application/json", empty: /$^/, pick: (x) => { try { return JSON.parse(x).filter((p) => /odstáv|přeruš|omezen/i.test(p.title?.rendered || "")).map((p) => `${p.date} | ${p.title.rendered} | ${p.link}`).join("\n"); } catch { return `nečekaná odpověď: ${String(x).slice(0, 500)}`; } } },
+  // Teplárna Otrokovice, VAK Jablonné a 1. SčV jsou od 10. 12. zdroje (tot, vakjno, scv1)
   // Z průzkumu 7. 12. (docs/zdroje.md): PPD, VS Chrudim, CHEVAK, VaK Nymburk a Jihlavské kotelny jsou zapojené jako zdroje
   // TERMO Děčín (teplo): z Workeru 7. 12. jen výzva Anubis (proof-of-work proti botům) – neobcházíme (ADR 0002), sonda zrušena
   // PPD (plyn, Praha): zdroj `loadPpd` je hotový, ale z Workeru požadavky visí (7. 12.) – až sonda uloží vzorek, zapnout zdroj
@@ -50,10 +50,8 @@ export const PROBES = [
   { key: "ctz", name: "CTZ Uherské Hradiště (teplo)", url: "https://ctz.enetiqa.cz/", empty: /Žádné odstávky ani havárie nejsou hlášeny/i, pick: (x) => { const t = probeText(x); const i = t.search(/BEZ ODSTÁVKY|ODSTÁVK|HAVÁRI/); return i >= 0 ? t.slice(i, i + 3000) : `nečekaný tvar stránky (${t.length} znaků): ${t.slice(0, 1500)}`; } },
   // Teplo Zlín: tabulka Adresa · Od · Do · Odstávka · Důvod; tři trvalé obecné řádky („Všichni odběratelé…“, bez data) vynecháme
   { key: "teplozlin", name: "Teplo Zlín – odstávky", url: "https://www.teplozlin.cz/odstavky", empty: /^\s*$/, pick: (x) => [...String(x || "").matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) => probeText(r[1])).filter((r) => /\d{1,2}\.\s*\d{1,2}\./.test(r) && !/^Všichni odběratelé|^Aktuální informace/.test(r)).join("\n") },
-  // 1.SčV (Příbramsko, Benešovsko; skupina Veolia): havárie jen na webu, ve WFS chybějí (průzkum 8. 12.); dnes „nejsou hlášeny žádné havárie“
-  { key: "scv1", name: "1.SčV – havárie vody", url: "https://www.1scv.cz/aktuality/havarie-vody/", empty: /nejsou hlášeny žádné havárie/i, pick: (x) => { const t = probeText(x); const i = t.indexOf("Havárie vody Havárie vody"); return (i >= 0 ? t.slice(i, i + 4000) : t.slice(0, 4000)); } },
   // Průzkum 8. 12. – nové zdroje s daty: sondy ověří dostupnost z Workeru (Cloudflare) a sbírají vzorky pro parsery (docs/zdroje.md);
-  // havárie SVAS, SMV a Vodárny Zlín jsou od 8. 12. zdroje (svash, smvh, vzh)
+  // havárie SVAS, SMV a Vodárny Zlín jsou od 8. 12. zdroje (svash, smvh, vzh), 1. SčV od 10. 12. (scv1)
   { key: "cezd", name: "ČEZ poruchy – souhrn (api.bezstavy.cz)", url: "https://api.bezstavy.cz/cezd/api/outages", empty: /^\s*(\[\s*\]|null)?\s*$/, accept: "application/json" },
 ];
 

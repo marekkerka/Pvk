@@ -229,9 +229,9 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
 }
 
 /** Zdroje, které vodárna zveřejňuje i na mapě Veolie (zdroj WFS) – tam jsou přesné adresy, kopie se skryje. */
-const DUP_OF_WFS = { khp: "KHP", svash: "SVAS", vzh: "VZ", smvh: "MOVO" };
+const DUP_OF_WFS = { khp: "KHP", svash: "SVAS", scv1: "SCV", vzh: "VZ", smvh: "MOVO" };
 /** Havárie z webů vodáren Veolia (8. 12.): čas začátku se s mapou neshoduje (web „v 18:30“, mapa 11:52) – stačí stejný den a blízko. */
-const LOOSE_DUP = new Set(["svash", "vzh", "smvh"]);
+const LOOSE_DUP = new Set(["svash", "scv1", "vzh", "smvh"]);
 const near = (a, b, km) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 71) <= km;
 
 /**

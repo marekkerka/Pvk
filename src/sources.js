@@ -1433,8 +1433,9 @@ export function timesFromText(text) {
   if (!dm) return null;
   const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
   const hm = (h, m) => `${String(h).padStart(2, "0")}:${m || "00"}`;
-  const range = /od\s*(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:-|–|do)\s*(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
-  const to = range ? null : /do\s*(\d{1,2})[:.,](\d{2})/.exec(t) || /do\s*(\d{1,2})()\s*(?:hod|h\b)/.exec(t);
+  // „od 7:30 do cca 11:00“ (VAK Jablonné 10. 12.) – „cca“ mezi „do“ a časem
+  const range = /od\s*(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:-|–|do)\s*(?:cca\.?\s*)?(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
+  const to = range ? null : /do\s*(?:cca\.?\s*)?(\d{1,2})[:.,](\d{2})/.exec(t) || /do\s*(?:cca\.?\s*)?(\d{1,2})()\s*(?:hod|h\b)/.exec(t);
   const from = range ? null : /od\s*(\d{1,2})[:.,](\d{2})/.exec(t);
   // „… od 19:00 do 24:00 hod. a 10.12.2026 od 0:00 do 16:00 hod.“ (VaK Pardubice 9. 12.) – pokračuje přes půlnoc
   const next = range && /^\s*(?:hod\.?|hodin)?\s*a\s+(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\s+od\s*0?0[:.,]00\s*(?:hod\.?)?\s*(?:-|–|do)\s*(\d{1,2})(?:[:.,](\d{2}))?/.exec(t.slice(range.index + range[0].length));
@@ -2283,7 +2284,7 @@ const CZ_MONTHS = { ledna: 1, leden: 1, února: 2, únor: 2, března: 3, březen
 const pad2 = (n) => String(n).padStart(2, "0");
 
 /** Tabulka havárií SVAS -> [{hid, obec, cast, adresa, impactsUrl, until, day}] */
-export function parseSvasHavarie(html) {
+export function parseSvasHavarie(html, base = SVAS_HAV_URL) {
   const h = String(html || "");
   const snap = /Přehled řešených havárií k\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4}),?\s*(\d{1,2}):(\d{2})/.exec(cellText(h));
   const day = snap ? `${snap[3]}-${pad2(snap[2])}-${pad2(snap[1])}` : null;
@@ -2299,25 +2300,39 @@ export function parseSvasHavarie(html) {
     const link = (/href="([^"]*action=detail[^"]*show=impacts[^"]*)"/.exec(cols[3]) || [])[1];
     const hid = (/hId=(\d+)/.exec(link || "") || [])[1];
     const until = (/do\s+(\d{1,2}):(\d{2})/.exec(txt(cols[5] || "")) || []).slice(1);
-    out.push({ hid: hid || hashKey(`${obec}|${cast}|${adresa}`), obec, cast: cast && cast !== obec ? cast : null, adresa, impactsUrl: link ? new URL(decode(link), SVAS_HAV_URL).toString() : null, until: until.length ? `${pad2(until[0])}:${until[1]}` : null, day, at });
+    out.push({ hid: hid || hashKey(`${obec}|${cast}|${adresa}`), obec, cast: cast && cast !== obec ? cast : null, adresa, impactsUrl: link ? new URL(decode(link), base).toString() : null, until: until.length ? `${pad2(until[0])}:${until[1]}` : null, day, at });
   }
   return out;
 }
 
 /** Ulice z detailu „Oblast s omezením …“ („Jeneč, Jeneč, Příčná“ -> „Příčná“). */
-export const svasStreets = (lines) => [...new Set((lines || []).map((l) => l.split(/\s*,\s*/).pop()).filter((x) => x && /^\p{Lu}/u.test(x)))];
+// obec bez ulic: „Pečice, Pečice, E1“ = evidenční číslo, ne ulice
+export const svasStreets = (lines) => [...new Set((lines || []).map((l) => l.split(/\s*,\s*/).pop()).filter((x) => x && /^\p{Lu}/u.test(x) && !/^E\s?\d+$/.test(x)))];
 
 // území Středočeských vodáren sahá od Kladna po Mělnicko a Mladoboleslavsko – Nebužely jsou 44 km od středu (10. 12. bez polohy)
 export const SVAS_GEO = { near: [50.15, 14.1], maxKm: 80 };
 
-export async function loadSvasHavarie(ctx = {}) {
+/**
+ * Vodárny Veolia s tabulkou havárií z TIS (stejná šablona jako PVK): Středočeské vodárny a 1. SčV (Benešovsko,
+ * Říčansko, Příbramsko, Kutnohorsko – průzkum 10. 12.: mapa Veolie u SCV nese jen plánované výluky, havárie jen web).
+ */
+export const TIS_HAVARIE = {
+  svash: { provider: "veolia-svas", company: "Středočeské vodárny", url: SVAS_HAV_URL, near: SVAS_GEO.near, maxKm: SVAS_GEO.maxKm },
+  scv1: { provider: "veolia-scv", company: "1. SčV", url: "https://www.1scv.cz/aktuality/havarie-vody/", near: [49.85, 14.6], maxKm: 80 },
+};
+
+export const loadSvasHavarie = (ctx = {}) => loadTisHavarie("svash", ctx);
+export const loadScv1Havarie = (ctx = {}) => loadTisHavarie("scv1", ctx);
+
+export async function loadTisHavarie(key, ctx = {}) {
+  const cfg = TIS_HAVARIE[key];
   const nowLocal = pragueLocalNow();
-  const prev = new Map((ctx.prev?.svash || []).map((o) => [o.uid, o]));
+  const prev = new Map((ctx.prev?.[key] || []).map((o) => [o.uid, o]));
   const out = [];
   let fetched = 0;
-  for (const h of parseSvasHavarie(await fetchText(SVAS_HAV_URL, { timeoutMs: 15000 }))) {
+  for (const h of parseSvasHavarie(await fetchText(cfg.url, { timeoutMs: 15000 }), cfg.url)) {
     // hId z TIS se mění při každém obnovení stránky (8. 12.: 10735878 → 10736014 → …) – uid z místa, jako u PVK
-    const uid = `svash:${hashKey(`${h.obec}|${h.cast || ""}|${h.adresa}`)}`;
+    const uid = `${key}:${hashKey(`${h.obec}|${h.cast || ""}|${h.adresa}`)}`;
     const old = prev.get(uid);
     let streets = old?.streets || [];
     if (!old && h.impactsUrl && fetched < 3) {
@@ -2331,8 +2346,8 @@ export async function loadSvasHavarie(ctx = {}) {
     out.push(
       smallWater({
         uid,
-        provider: "veolia-svas",
-        src: "svash",
+        provider: cfg.provider,
+        src: key,
         kind: "porucha",
         place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), [h.obec, h.cast].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
         obec: h.obec,
@@ -2342,15 +2357,15 @@ export async function loadSvasHavarie(ctx = {}) {
         // „Předpoklad do 10:00“ u havárie, kterou poprvé vidíme v 10:45 – odhad už neplatí, konec neznámý
         endEst: h.until && `${day}T${h.until}` > start ? `${day}T${h.until}` : null,
         description: [h.adresa ? `Havárie: ${h.adresa}` : null, h.until ? `předpoklad do ${h.until}` : null].filter(Boolean).join(", ") || null,
-        company: "Středočeské vodárny",
-        sourceUrl: SVAS_HAV_URL,
+        company: cfg.company,
+        sourceUrl: cfg.url,
         geoQuery: streets[0] ? `${streets[0]}, ${h.obec}` : h.obec,
-        geoNear: SVAS_GEO.near,
-        geoMaxKm: SVAS_GEO.maxKm,
+        geoNear: cfg.near,
+        geoMaxKm: cfg.maxKm,
       }),
     );
   }
-  return locateByQuery(out, ctx.prev?.svash, 4, ctx.geo);
+  return locateByQuery(out, ctx.prev?.[key], 4, ctx.geo);
 }
 
 /** Datum článku: <time datetime="2026-12-08"> nebo „7. prosinec 2026“. */
@@ -3589,6 +3604,330 @@ export async function loadCez(ctx = {}) {
   return locateByQuery(await loadCezTowns({ prev, extra: ctx.cezExtra || [] }), prev, 4, ctx.geo);
 }
 
+// ---------- voda: VAK Jablonné nad Orlicí (Orlickoústecko; sonda od 3. 12., první položka 10. 12.) ----------
+// Rozbalovací položky: titulek „LETOHRAD - ČERVENÁ - JANKOVICE, 10.12.2026“ (obec – části, datum), text „dne 10.12.2026 od 7:30
+// do cca 11:00 hodin nepoteče pitná voda z důvodu opravy havárie vodovodu v Letohradě - Červené a v části Jankovic.“
+export const VAKJNO_URL = "https://www.vak.cz/havarie-a-odstavky";
+const townCase = (x) => x.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/\b(Nad|Pod|U|V|Ve)\b/g, (w) => w.toLowerCase());
+export function parseVakJno(html, nowLocal) {
+  const out = [];
+  for (const m of String(html || "").matchAll(/class="collapsible-item-title-link"[^>]*>([\s\S]*?)<\/a>[\s\S]*?class="panel-body collapsible-item-body">([\s\S]*?)<\/div>/g)) {
+    const title = cellText(m[1]).replace(/\s+/g, " ").trim();
+    const text = cellText(m[2]).replace(/\s+/g, " ").trim();
+    const tm = timesFromText(text) || timesFromText(title);
+    if (!tm || tm.end <= nowLocal) continue;
+    const parts = title.replace(/,?\s*\d{1,2}\.\s?\d{1,2}\.\s?\d{4}.*$/, "").split(/\s+[-–]\s+/).map((x) => townCase(x.trim())).filter(Boolean);
+    if (!parts.length) continue;
+    const [obec, ...casti] = parts;
+    out.push({
+      uid: `vakjno:${hashKey(`${title}|${tm.start}`)}`,
+      provider: "vakjno",
+      src: "vakjno",
+      utility: "voda",
+      kind: /havári|poruch/i.test(text) ? "porucha" : "planovana",
+      status: tm.start <= nowLocal ? "probiha" : "planovana",
+      place: casti.length ? `${obec} – ${casti.join(", ")}` : obec,
+      obec,
+      castObce: casti[0] || null,
+      mestskaCast: null,
+      streets: [],
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start: tm.start,
+      endEst: tm.end,
+      relief: null,
+      description: text.replace(/^Vážení odběratelé,?\s*/i, "").slice(0, 400),
+      company: "VAK Jablonné nad Orlicí",
+      sourceUrl: VAKJNO_URL,
+      geoQuery: casti[0] ? `${casti[0]}, ${obec}` : obec,
+      geoNear: [50.05, 16.55],
+    });
+  }
+  return out;
+}
+export async function loadVakJno(ctx = {}) {
+  return locateByQuery(parseVakJno(await fetchText(VAKJNO_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.vakjno, 3, ctx.geo);
+}
+
+// ---------- voda: TSDB (Dolní Břežany, Vestec, Zvole, Vrané n. Vlt., Psáry… jižně od Prahy; průzkum 8. a 10. 12.) ----------
+// Jeden článek, ručně psané bloky oddělené „___“: „Obec Dolní Břežany- Zálepy, Obec Ohrobec- Károv“ / „27.10.2026  9:00-12:00
+// Možný pokles tlaku, možná krátkodobá odstávka vody- …“ / „Lokalita: Zálepy- ul. Polní, Ke Lhotě, Spojovací a související ulice“.
+// Jen „pokles tlaku“ bez odstávky není výpadek (stejně jako u VaK Rychnov).
+export const TSDB_URL = "https://www.tsdb.cz/odstavky-vodovody-a-kanalizace/";
+export function parseTsdb(html, nowLocal) {
+  const h = String(html || "");
+  const i = h.indexOf('class="entry-inner"');
+  const body = (i >= 0 ? h.slice(i) : h).split(/<div class="(?:sharrre|post-tags|clear)|<\/article>/)[0].replace(/<\/strong>\s*<strong>/g, "");
+  const lines = [...body.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((m) => cellText(m[1]).replace(/\s+/g, " ").trim());
+  const blocks = [];
+  let cur = [];
+  for (const l of lines) {
+    if (/^_{2,}$/.test(l)) (cur.length && blocks.push(cur), (cur = []));
+    else if (l) cur.push(l);
+  }
+  if (cur.length) blocks.push(cur);
+  const out = [];
+  for (const b of blocks) {
+    const head = b.find((l) => /^Obec\b/i.test(l));
+    const when = b.find((l) => /^\d{1,2}\.\s?\d{1,2}\.\s?\d{4}/.test(l));
+    if (!head || !when) continue;
+    const what = when.replace(/^[\d.\s:–-]+/, "").replace(/^[–-]\s*/, "").trim();
+    if (!/odstáv|přeruš|bez vody/i.test(what)) continue;
+    const tm = timesFromText(when.replace(/(\d{4})\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/, "$1 od $2 do $3"));
+    if (!tm || tm.end <= nowLocal) continue;
+    const towns = head.split(/,\s*(?=Obec\b)|,\s*/i).map((x) => x.replace(/^Obec\s+/i, "").trim()).filter(Boolean);
+    const [obec, cast] = towns[0].split(/\s*-\s*/).map((x) => x.trim());
+    const lok = (b.find((l) => /^Lokalita:/i.test(l)) || "").replace(/^Lokalita:\s*/i, "").trim();
+    const streets = [...new Set([...lok.matchAll(/ul\.\s*([^,]+)/g)].flatMap((m) => [m[1], ...lok.slice(m.index + m[0].length).split(/\s*,\s*/).slice(1)]).map((x) => x.replace(/\s+a\s+(?:souvisej|všechny|navazuj).*$/i, "").replace(/^ul\.\s*/, "").trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 30 && !/^(VDJ|MŠ)\b/.test(x)))];
+    out.push({
+      uid: `tsdb:${hashKey(`${head}|${tm.start}`)}`,
+      provider: "tsdb",
+      src: "tsdb",
+      utility: "voda",
+      kind: /poruch|havári/i.test(what) ? "porucha" : "planovana",
+      status: tm.start <= nowLocal ? "probiha" : "planovana",
+      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), towns.join(", ").replace(/\s*-\s*/g, " – ")].filter(Boolean).join(" · "),
+      obec,
+      castObce: cast || null,
+      mestskaCast: null,
+      streets,
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start: tm.start,
+      endEst: tm.end,
+      relief: null,
+      description: [what, lok ? `Lokalita: ${lok}` : null].filter(Boolean).join(" – ").slice(0, 400),
+      company: "TSDB",
+      sourceUrl: TSDB_URL,
+      geoQuery: streets[0] ? `${streets[0]}, ${obec}` : cast ? `${cast}, ${obec}` : obec,
+      geoNear: [49.95, 14.45],
+    });
+  }
+  return out;
+}
+export async function loadTsdb(ctx = {}) {
+  return locateByQuery(parseTsdb(await fetchText(TSDB_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.tsdb, 3, ctx.geo);
+}
+
+// ---------- teplo: TEPLO Kopřivnice (průzkum 8. a 10. 12.) ----------
+// WP REST; přerušení dodávky tepla pro celé město: „Havárie přívodního potrubí pro město Kopřivnice“ – „dnes ve čtvrtek 12.11.2026
+// od 7:45 hod. přerušena dodávka tepla. Předpokládané obnovení … okolo 12:00 hod.“, letní odstávka „od čtvrtka dne 23.7.2026 …
+// Obnovení … v neděli dne 26.7.2026“. Text končí podpisem technika – do popisu jen věty před „Tímto se Vám omlouváme“ (ADR 0003).
+export const TKOPR_URL = "https://www.teplokoprivnice.cz/wp-json/wp/v2/posts?per_page=10&_fields=id,date,link,title,content";
+export function parseTeploKoprivnice(posts, nowLocal) {
+  const out = [];
+  for (const p of Array.isArray(posts) ? posts : []) {
+    const title = decode(p.title?.rendered || "").replace(/\s+/g, " ").trim();
+    if (!/havári|přerušení dodávky|odstávk/i.test(title)) continue;
+    const text = cellText(p.content?.rendered || "").replace(/\s+/g, " ").replace(/\s*(?:Tímto se Vám omlouváme|S pozdravem)[\s\S]*$/i, "").replace(/^Dobrý den,?\s*/i, "").trim();
+    const dates = [...text.matchAll(/(\d{1,2})\.\s?(\d{1,2})\.\s?(20\d\d)/g)].map((m) => `${m[3]}-${pad2(m[2])}-${pad2(m[1])}`);
+    if (!dates.length) continue;
+    const from = /\bod\s+(\d{1,2})[:.](\d{2})/.exec(text);
+    const to = /obnoven[\s\S]*?(?:okolo|do|cca|v)\s+(\d{1,2})[:.](\d{2})/i.exec(text);
+    const start = `${dates[0]}T${from ? `${pad2(from[1])}:${from[2]}` : "00:00"}`;
+    const endDay = dates[dates.length - 1];
+    let endEst = `${endDay}T${to ? `${pad2(to[1])}:${to[2]}` : "23:59"}`;
+    if (endEst <= start) endEst = `${endDay}T23:59`;
+    if (endEst <= nowLocal) continue;
+    out.push({
+      uid: `tkopr:${p.id}`,
+      provider: "tkopr",
+      src: "tkopr",
+      utility: "teplo",
+      subUtility: "teplo",
+      kind: /havári|poruch/i.test(title + text) ? "porucha" : "planovana",
+      status: start <= nowLocal ? "probiha" : "planovana",
+      place: "celé město (soustava CZT) · Kopřivnice",
+      obec: "Kopřivnice",
+      castObce: null,
+      mestskaCast: null,
+      streets: [],
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start,
+      endEst,
+      relief: null,
+      description: text.slice(0, 400),
+      company: "TEPLO Kopřivnice",
+      sourceUrl: p.link || "https://www.teplokoprivnice.cz/",
+      geoQuery: "Kopřivnice",
+    });
+  }
+  return out;
+}
+export async function loadTeploKoprivnice(ctx = {}) {
+  return locateByQuery(parseTeploKoprivnice(await fetchJson(TKOPR_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.tkopr, 1, ctx.geo);
+}
+
+// ---------- teplo: Městský bytový podnik Kralupy n. Vlt. (sídliště U Cukrovaru a Lobeček; průzkum 8. a 10. 12.) ----------
+// Aktuality `<li id="aktNNN"><span>10.06.2026 Přerušení dodávek TUV</span><div>…</div>`; text „bude dnes 10.6.2026 do 15 hodin
+// na celém sídlišti U Cukrovaru přerušena dodávka teplé vody“, „ve středu 24. 9. 2025 v čase od 8 -12 hod.“. Ceny tepla přeskočíme.
+export const MBPK_URL = "https://www.mbpkralupy.cz/home/aktuality.aspx";
+export function parseMbpKralupy(html, nowLocal) {
+  const out = [];
+  for (const m of String(html || "").matchAll(/<li id="akt(\d+)"><span[^>]*>\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s+([\s\S]*?)<\/span>\s*<div>([\s\S]*?)<\/div>/g)) {
+    const [, id, d, mo, y, rawTitle, rawText] = m;
+    const title = decode(cellText(rawTitle)).replace(/\s+/g, " ").trim();
+    if (!/přeruš|odstáv|havári/i.test(title) || /cena|informace k|vodovod/i.test(title)) continue;
+    const text = decode(cellText(rawText)).replace(/\s+/g, " ").replace(/\s*(?:Za vznikl|Děkujeme)[\s\S]*$/i, "").trim();
+    const posted = `${y}-${pad2(mo)}-${pad2(d)}`;
+    // „24. 9. 2025“ -> „24.9.2025“, „od 8 -12 hod.“ -> „od 8 do 12 hod.“, „od 8.00 hod. - 17.00“ -> „od 8:00 do 17:00“
+    const norm = text.replace(/(\d{1,2})\.\s+(\d{1,2})\.\s+(\d{4})/g, "$1.$2.$3").replace(/(\d{1,2})\.(\d{2})\s*hod\.?/g, "$1:$2").replace(/od\s+(\d{1,2}(?::\d{2})?)\s*(?:hod\.?)?\s*-\s*(\d{1,2})/g, "od $1 do $2");
+    let tm = timesFromText(norm) || { start: `${posted}T00:00`, end: `${posted}T23:59` };
+    // „K obnovení dodávky dojde nejdříve ve středu 14. 5. 2025“ – datum v textu je konec, začátek = den oznámení
+    const firstDate = norm.search(/\d{1,2}\.\d{1,2}\.\d{4}/);
+    if (firstDate > 0 && /obnoven/i.test(norm.slice(0, firstDate))) tm = { start: `${posted}T00:00`, end: tm.end };
+    const end = tm.end;
+    if (end <= nowLocal) continue;
+    const where = /Lobeč/i.test(title + text) ? "Lobeček" : /Cukrovar/i.test(title + text) ? "sídliště U Cukrovaru" : null;
+    out.push({
+      uid: `mbpk:${id}`,
+      provider: "mbpk",
+      src: "mbpk",
+      utility: "teplo",
+      subUtility: /TUV|teplé vody/i.test(title + text) && !/vytápění|tepelné energie/i.test(text) ? "tepla-voda" : "teplo",
+      kind: /havári|poruch/i.test(title + text) ? "porucha" : "planovana",
+      status: tm.start <= nowLocal ? "probiha" : "planovana",
+      place: [where, "Kralupy nad Vltavou"].filter(Boolean).join(" · "),
+      obec: "Kralupy nad Vltavou",
+      castObce: where === "Lobeček" ? "Lobeček" : null,
+      mestskaCast: null,
+      streets: [],
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start: tm.start,
+      endEst: end,
+      relief: null,
+      description: [title, text].join(" – ").slice(0, 400),
+      company: "Městský bytový podnik Kralupy",
+      sourceUrl: MBPK_URL,
+      geoQuery: where === "Lobeček" ? "Lobeček, Kralupy nad Vltavou" : "Kralupy nad Vltavou",
+    });
+  }
+  return out;
+}
+export async function loadMbpKralupy(ctx = {}) {
+  return locateByQuery(parseMbpKralupy(await fetchText(MBPK_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.mbpk, 1, ctx.geo);
+}
+
+// ---------- teplo: C-Energy Planá (Tábor, Sezimovo Ústí, Planá n. L.; průzkum 8. a 10. 12.) ----------
+// Blok „Odstávky“ na stránce Teplo: <h4>Plánovaná odstávka dodávek tepla a teplé vody</h4><p>19. 7. (od 20.00 hod.) - 22. 7. 2026
+// (do 14. 00 hod.)</p> a popis „… v lokalitách - Tábor, Sezimovo Ústí a Planá nad Lužnicí“. Jeden výpadek na každé město.
+export const CENERGY_URL = "https://www.c-energy.cz/teplo";
+export function parseCEnergy(html, nowLocal) {
+  const h = String(html || "");
+  const i = h.indexOf("<h2>Odstávky</h2>");
+  if (i < 0) return [];
+  const block = h.slice(i, h.indexOf("<h2>", i + 10) > 0 ? h.indexOf("<h2>", i + 10) : i + 6000);
+  const out = [];
+  for (const m of block.matchAll(/<h4>([\s\S]*?)<\/h4>\s*<p>([\s\S]*?)<\/p>/g)) {
+    const title = cellText(m[1]).replace(/\s+/g, " ").trim();
+    const when = cellText(m[2]).replace(/\s+/g, " ").replace(/(\d{1,2})\.\s+(\d{2})\s*hod/g, "$1.$2 hod").trim();
+    // „19. 7. (od 20.00 hod.) - 22. 7. 2026 (do 14.00 hod.)“
+    const r = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})?\s*(?:\(od\s*(\d{1,2})[.:](\d{2})\s*hod\.?\))?\s*[-–]\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*(?:\(do\s*(\d{1,2})[.:](\d{2})\s*hod\.?\))?/.exec(when);
+    if (!r) continue;
+    const y2 = r[8];
+    const y1 = r[3] || y2;
+    const start = `${y1}-${pad2(r[2])}-${pad2(r[1])}T${r[4] ? `${pad2(r[4])}:${r[5]}` : "00:00"}`;
+    const endEst = `${y2}-${pad2(r[7])}-${pad2(r[6])}T${r[9] ? `${pad2(r[9])}:${r[10]}` : "23:59"}`;
+    if (endEst <= nowLocal) continue;
+    const desc = cellText((/<p class="cFiles__desc">([\s\S]*?)<\/p>/.exec(block.slice(m.index)) || [])[1] || "").replace(/\s+/g, " ").trim();
+    const lok = (/lokalit\S*\s*[-–:]?\s*(.+?)\.?$/.exec(desc) || [])[1] || "Tábor";
+    const towns = lok.split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x));
+    for (const obec of towns) {
+      out.push({
+        uid: `cenergy:${start.slice(0, 10)}:${hashKey(obec)}`,
+        provider: "cenergy",
+        src: "cenergy",
+        utility: "teplo",
+        subUtility: "teplo",
+        kind: /havári|poruch/i.test(title) ? "porucha" : "planovana",
+        status: start <= nowLocal ? "probiha" : "planovana",
+        place: `celá soustava CZT · ${obec}`,
+        obec,
+        castObce: null,
+        mestskaCast: null,
+        streets: [],
+        addressesCount: 0,
+        addresses: [],
+        lat: null,
+        lon: null,
+        start,
+        endEst,
+        relief: null,
+        description: [title, when, desc].filter(Boolean).join(" – ").slice(0, 400),
+        company: "C-Energy Planá",
+        sourceUrl: CENERGY_URL,
+        geoQuery: obec,
+        geoNear: [49.38, 14.68],
+      });
+    }
+  }
+  return out;
+}
+export async function loadCEnergy(ctx = {}) {
+  return locateByQuery(parseCEnergy(await fetchText(CENERGY_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.cenergy, 3, ctx.geo);
+}
+
+// ---------- teplo: Teplárna Otrokovice (Otrokovice, Zlín-Malenovice, Napajedla; průzkum 8. a 10. 12.) ----------
+// WP REST, hlavně novinky; oznámení „Odstávka dodávky tepla v Otrokovicích – střed“: „Odstávka proběhne od středy 21.10.2026,
+// 21:00 hodin, do čtvrtka 22.10.2026, 6:00 hodin.“ Seznam odběrných míst je jen v příloze. Text od „V případě Vašich dotazů“
+// obsahuje kontakty zaměstnanců – neukládáme (ADR 0003). Zprávy o údržbě, kdy „dodávky … zůstanou zachovány“, nejsou výpadek.
+export const TOT_URL = "https://www.tot.cz/wp-json/wp/v2/posts?per_page=10&_fields=id,date,link,title,content";
+export function parseTot(posts, nowLocal) {
+  const out = [];
+  for (const p of Array.isArray(posts) ? posts : []) {
+    const title = decode(p.title?.rendered || "").replace(/\s+/g, " ").trim();
+    if (!/odstávk|přerušení dodáv|havári/i.test(title)) continue;
+    const text = cellText(p.content?.rendered || "").replace(/\s+/g, " ").replace(/\s*V případě Vašich dotazů[\s\S]*$/i, "").trim();
+    if (/zůstanou zachovány|nepocítí/i.test(text)) continue;
+    const a = /\bod\s+(?:\p{L}+\s+)?(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}),?\s*(?:od\s*)?(\d{1,2})[:.](\d{2})/u.exec(text);
+    const b = /\bdo\s+(?:\p{L}+\s+)?(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}),?\s*(?:do\s*)?(\d{1,2})[:.](\d{2})/u.exec(text);
+    if (!a || !b) continue;
+    const start = `${a[3]}-${pad2(a[2])}-${pad2(a[1])}T${pad2(a[4])}:${a[5]}`;
+    const endEst = `${b[3]}-${pad2(b[2])}-${pad2(b[1])}T${pad2(b[4])}:${b[5]}`;
+    if (endEst <= nowLocal || endEst <= start) continue;
+    const part = (/v\s+Otrokovicích\s*[–-]\s*(.+)$/i.exec(title) || [])[1];
+    out.push({
+      uid: `tot:${p.id}`,
+      provider: "tot",
+      src: "tot",
+      utility: "teplo",
+      subUtility: /teplé vody/i.test(title) && !/tepla\b/i.test(title) ? "tepla-voda" : "teplo",
+      kind: /havári|poruch/i.test(title) ? "porucha" : "planovana",
+      status: start <= nowLocal ? "probiha" : "planovana",
+      place: part ? `Otrokovice – ${part}` : "Otrokovice",
+      obec: "Otrokovice",
+      castObce: null,
+      mestskaCast: null,
+      streets: [],
+      addressesCount: 0,
+      addresses: [],
+      lat: null,
+      lon: null,
+      start,
+      endEst,
+      relief: null,
+      description: text.replace(/^Vážení zákazníci,?\s*/i, "").slice(0, 400),
+      company: "Teplárna Otrokovice",
+      sourceUrl: p.link || "https://www.tot.cz/aktuality/",
+      geoQuery: "Otrokovice",
+    });
+  }
+  return out;
+}
+export async function loadTot(ctx = {}) {
+  return locateByQuery(parseTot(await fetchJson(TOT_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.tot, 1, ctx.geo);
+}
+
 // ---------- registr zdrojů ----------
 
 /**
@@ -3633,6 +3972,13 @@ export const SOURCES = [
   { key: "vhos", name: "VHOS Moravská Třebová", nameEn: "VHOS Moravská Třebová water company", utility: "voda", providers: ["vhos"], every: 30, offset: 0, load: ramjetLoader("vhos"), url: "https://www.vhos.cz/" },
   // havárie vodáren Veolia mimo PVK – ve WFS nejsou (průzkum 8. 12.); plánované výluky dál z WFS
   { key: "svash", name: "Středočeské vodárny – havárie", nameEn: "Středočeské vodárny – water main failures", utility: "voda", providers: ["veolia-svas"], every: 10, offset: 0, load: loadSvasHavarie, url: SVAS_HAV_URL },
+  { key: "vakjno", name: "VAK Jablonné nad Orlicí", nameEn: "VAK Jablonné nad Orlicí (water)", utility: "voda", providers: ["vakjno"], every: 20, offset: 4, load: loadVakJno, url: VAKJNO_URL },
+  { key: "tsdb", name: "TSDB (vodovody jižně od Prahy)", nameEn: "TSDB (water, south of Prague)", utility: "voda", providers: ["tsdb"], every: 60, offset: 6, load: loadTsdb, url: TSDB_URL },
+  { key: "tkopr", name: "TEPLO Kopřivnice", nameEn: "TEPLO Kopřivnice (heating)", utility: "teplo", providers: ["tkopr"], every: 60, offset: 48, load: loadTeploKoprivnice, url: "https://www.teplokoprivnice.cz/" },
+  { key: "mbpk", name: "MěBP Kralupy n. Vlt. (teplo)", nameEn: "MěBP Kralupy nad Vltavou (heating)", utility: "teplo", providers: ["mbpk"], every: 60, offset: 54, load: loadMbpKralupy, url: MBPK_URL },
+  { key: "cenergy", name: "C-Energy Planá (teplo Tábor)", nameEn: "C-Energy Planá (heating, Tábor)", utility: "teplo", providers: ["cenergy"], every: 60, offset: 28, load: loadCEnergy, url: CENERGY_URL },
+  { key: "tot", name: "Teplárna Otrokovice", nameEn: "Teplárna Otrokovice (heating)", utility: "teplo", providers: ["tot"], every: 60, offset: 34, load: loadTot, url: "https://www.tot.cz/aktuality/" },
+  { key: "scv1", name: "1. SčV – havárie", nameEn: "1. SčV – water main failures", utility: "voda", providers: ["veolia-scv"], every: 20, offset: 2, load: loadScv1Havarie, url: TIS_HAVARIE.scv1.url },
   { key: "vzh", name: "Vodárna Zlín – havárie", nameEn: "Vodárna Zlín – water main failures", utility: "voda", providers: ["veolia-vz"], every: 10, offset: 8, load: veoliaWebLoader("vzh"), url: VEOLIA_WEB.vzh.url },
   { key: "smvh", name: "Středomoravská vodárenská – havárie", nameEn: "Středomoravská vodárenská – water main failures", utility: "voda", providers: ["veolia-movo"], every: 10, offset: 2, load: veoliaWebLoader("smvh"), url: VEOLIA_WEB.smvh.url },
   { key: "tprerov", name: "Teplo Přerov", nameEn: "Teplo Přerov (heating)", utility: "teplo", providers: ["tprerov"], every: 30, offset: 6, load: loadTprerov, url: "https://www.teploprerov.cz/poruchy-a-odstavky" },

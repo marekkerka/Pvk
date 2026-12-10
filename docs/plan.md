@@ -100,6 +100,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 10. 12. Zdroje: srovnáno 15 kandidátů (docs/zdroje.md, Průzkum 10. 12.), zapojeno 7 – havárie 1. SčV, VAK Jablonné n. O., TSDB (voda); TEPLO Kopřivnice, Teplárna Otrokovice, C-Energy Tábor, MěBP Kralupy (teplo); sonda Teplo Hranice
 - [x] 7. 12. Články: 30 rad a vysvětlení (CZ + EN, připravenost, voda, elektřina, teplo a plyn, pojmy) v sekci Články, vycházejí postupně do 13. 3. 2027 podle `SCHEDULE` v `src/rady.js` (ADR 0033); odkaz Články v horním menu; poruchová linka PREdistribuce opravena na 800 823 823 (224 915 151 na pre.cz není)
 - [x] 5. 12. Kontrola produkce: Náchod – titulek bez pomlčky za datem dával obec „Přerušení Dodávky Vody“; Hodonín – „Sudoměřice - ul. Dolní konec a Zámostí“ celé jako obec (bez polohy); úřední desky ČEZ – zalomený řádek čísel domů se lepil k další ulici („776Chelčického“) a čísla se ztrácela (parser + 3 záznamy v D1 opraveny); Slovácké VaK – ulice bez opakovaného názvu obce
 - [x] 4. 12. AI doplňuje ulice i tam, kde je regexy našly jen zčásti (ADR 0030; SmVaK Opava „Dostojevského 1646/7 a část ul. Tolstého“)

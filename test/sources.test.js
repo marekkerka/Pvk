@@ -602,6 +602,13 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   assert.deepEqual(rows.map((r) => [r.hid, r.obec, r.cast, r.adresa, r.until, r.at]), [["10735878", "Jeneč", null, "Májová 192", "14:00", "2026-12-08T10:30"], [rows[1].hid, "Řepín", null, "", "13:00", "2026-12-08T10:30"]]);
   assert.equal(rows[0].impactsUrl, "https://www.svas.cz/aktuality/aktualni-havarie-vody/?action=detail&hId=10735878&show=impacts");
   assert.deepEqual(svasStreets(["Jeneč, Jeneč, Příčná", "Jeneč, Jeneč, Májová"]), ["Příčná", "Májová"]);
+  assert.deepEqual(svasStreets(["Pečice, Pečice, E1", "Pečice, Pečice, 99"]), []);
+  // 1. SčV (10. 12.): stejná tabulka TIS, odkaz na dotčené adresy musí vést na 1scv.cz, ne na svas.cz
+  const { TIS_HAVARIE } = await import("../src/sources.js");
+  const scv = parseSvasHavarie(svas.replace("Jeneč", "Pečice").replace("/aktuality/aktualni-havarie-vody/", "/aktuality/havarie-vody/"), TIS_HAVARIE.scv1.url);
+  assert.equal(scv[0].obec, "Pečice");
+  assert.equal(scv[0].impactsUrl, "https://www.1scv.cz/aktuality/havarie-vody/?action=detail&hId=10735878&show=impacts");
+  assert.equal(TIS_HAVARIE.scv1.provider, "veolia-scv");
   // Nebužely (Mělnicko) jsou 44 km od středu území – obecný limit 40 km je zahazoval
   const { geocodeNear, SVAS_GEO } = await import("../src/sources.js");
   const origFetch = globalThis.fetch;
@@ -859,8 +866,6 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   const ctz = PROBES.find((p) => p.key === "ctz");
   assert.ok(ctz.empty.test(ctz.pick("<h3>BEZ ODSTÁVKY A HAVÁRIÍ</h3><p>Žádné odstávky ani havárie nejsou hlášeny.</p>")));
   assert.ok(!ctz.empty.test(ctz.pick("<h3>ODSTÁVKA TEPLA</h3><p>2. 12. 2026 7:30–14:30 Mařatice</p>")));
-  const scv1 = PROBES.find((p) => p.key === "scv1");
-  assert.ok(scv1.empty.test(scv1.pick("<h1>Havárie vody</h1><h2>Havárie vody</h2><p>V tuto chvíli nejsou hlášeny žádné havárie.</p>")));
   const gasnet = PROBES.find((p) => p.key === "gasnet");
   assert.equal(gasnet.pick("<nav>menu menu</nav><div id=\"main\"><h2>Odstávka plynu Brno</h2></div>"), "<div id=\"main\"><h2>Odstávka plynu Brno</h2></div>");
   assert.match(gasnet.pick("<nav>menu</nav>"), /^bez id=main, konec stránky: <nav>menu/);
@@ -892,9 +897,8 @@ test("hlídání prázdných zdrojů: každý jednou za 6 h, vzorek při změně
   const hist = (await db.prepare("SELECT k, v FROM meta WHERE k LIKE 'probe:setep:v:%'").all()).results;
   assert.equal(hist.length, 1);
   assert.match(JSON.parse(hist[0].v).sample, /Jana Palacha/);
-  // zdroje do zásoby: „empty“ nikdy, výběr jen podstatné části
-  const tot = PROBES.find((p) => p.key === "tot");
-  assert.equal(tot.pick('[{"date":"2026-10-19T12:13:53","title":{"rendered":"Odstávka dodávky tepla"},"link":"https://www.tot.cz/a/"},{"date":"2026-10-06","title":{"rendered":"Topná sezona začíná"},"link":"x"}]'), "2026-10-19T12:13:53 | Odstávka dodávky tepla | https://www.tot.cz/a/");
+  const thr = PROBES.find((p) => p.key === "thranice");
+  assert.ok(thr.empty.test("Dodávka tepla je v pořádku V současné době neevidujeme žádné odstávky ani poruchy."));
 });
 
 test("část obce uvedená jako obec („Staměřice“) -> obec Dolní Újezd, část Staměřice", async () => {
@@ -1270,4 +1274,77 @@ test("zdroje z průzkumu 7. 12.: CHEVAK, VaK Nymburk, Jihlavské kotelny, PPD (p
   assert.equal(gas.geoQuery, "Bedrnova, Praha 5");
   assert.equal(S.parsePpdDetail(detail("<p>=&gt; 23:13 obnovení dodávek plynu zajištěno</p>"), cards[1], "2026-12-07T10:00"), null, "obnoveno");
   assert.equal(S.parsePpdDetail('<section class="detail-text"><p>Z důvodu havarijní opravy plynovodu je omezen provoz v ul. Slezská.</p></section>', cards[2], "2026-12-07T10:00"), null, "jen doprava");
+});
+
+test("VAK Jablonné nad Orlicí (10. 12.): rozbalovací položky, „od 7:30 do cca 11:00“", async () => {
+  const { parseVakJno, timesFromText } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("./fixtures/vakjno.html", import.meta.url), "utf8");
+  const [o, ...rest] = parseVakJno(html, "2026-12-10T08:00");
+  assert.equal(rest.length, 0);
+  assert.deepEqual([o.obec, o.castObce, o.place, o.kind, o.status, o.start, o.endEst], ["Letohrad", "Červená", "Letohrad – Červená, Jankovice", "porucha", "probiha", "2026-12-10T07:30", "2026-12-10T11:00"]);
+  assert.equal(parseVakJno(html, "2026-12-10T11:30").length, 0); // po konci už ne
+  assert.equal(timesFromText("dne 10.12.2026 od 7:30 do cca 11:00 hodin").end, "2026-12-10T11:00");
+});
+
+test("TSDB (10. 12.): bloky „Obec … / datum čas / Lokalita“ oddělené ___", async () => {
+  const { parseTsdb } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const l = parseTsdb(readFileSync(new URL("./fixtures/tsdb.html", import.meta.url), "utf8"), "2026-10-01T00:00");
+  assert.deepEqual(l.map((o) => [o.obec, o.castObce, o.streets, o.start, o.endEst]), [
+    ["Dolní Břežany", "Zálepy", [], "2026-10-27T09:00", "2026-10-27T12:00"], // „12:0“ + „0“ ve dvou <strong>
+    ["Vrané nad Vltavou", null, ["Příčná", "U Elektrárny", "Skochovice"], "2026-11-10T09:00", "2026-11-10T11:00"],
+    ["Dolní Břežany", null, ["Mezi Křižovatkami"], "2026-10-21T12:30", "2026-10-21T13:30"],
+    ["Dolní Břežany", null, ["Polní", "Ke Lhotě", "Spojovací"], "2026-10-21T09:30", "2026-10-21T12:00"],
+  ]); // „Možný pokles tlaku“ bez odstávky (Zvole) není výpadek
+  assert.equal(l[0].place, "Dolní Břežany – Zálepy, Ohrobec – Károv");
+  assert.equal(parseTsdb(readFileSync(new URL("./fixtures/tsdb.html", import.meta.url), "utf8"), "2026-12-01T00:00").length, 0);
+});
+
+test("TEPLO Kopřivnice (10. 12.): havárie i letní odstávka pro celé město, bez podpisu technika", async () => {
+  const { parseTeploKoprivnice } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const posts = JSON.parse(readFileSync(new URL("./fixtures/teplokoprivnice.json", import.meta.url), "utf8"));
+  const l = parseTeploKoprivnice(posts, "2026-01-01T00:00");
+  assert.deepEqual(l.map((o) => [o.uid, o.kind, o.start, o.endEst]), [
+    ["tkopr:886", "porucha", "2026-11-12T07:45", "2026-11-12T12:00"],
+    ["tkopr:876", "planovana", "2026-07-23T00:00", "2026-07-26T23:59"],
+  ]); // „Cena tepla“ a staré odstávky ne
+  assert.equal(l[0].obec, "Kopřivnice");
+  assert.ok(l.every((o) => !/pozdravem|technik/i.test(o.description)));
+});
+
+test("MěBP Kralupy (10. 12.): aktuality o teplé vodě, ceny a vodovod ne", async () => {
+  const { parseMbpKralupy } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("./fixtures/mbpk.html", import.meta.url), "utf8");
+  const l = parseMbpKralupy(html, "2025-05-01T00:00");
+  const by = Object.fromEntries(l.map((o) => [o.uid, o]));
+  assert.deepEqual([by["mbpk:164"].start, by["mbpk:164"].endEst, by["mbpk:164"].place], ["2026-06-10T00:00", "2026-06-10T15:00", "sídliště U Cukrovaru · Kralupy nad Vltavou"]);
+  assert.deepEqual([by["mbpk:155"].kind, by["mbpk:155"].start, by["mbpk:155"].endEst], ["porucha", "2025-09-24T08:00", "2025-09-24T12:00"]); // „od 8 -12 hod.“
+  assert.deepEqual([by["mbpk:143"].start, by["mbpk:143"].endEst], ["2025-05-12T00:00", "2025-05-14T23:59"]); // „obnovení nejdříve 14. 5.“
+  assert.ok(!by["mbpk:141"] && !by["mbpk:165"]); // havárie vodovodu (jiný provozovatel), změna sídla
+  assert.equal(parseMbpKralupy(html, "2026-07-01T00:00").length, 0);
+});
+
+test("C-Energy Tábor (10. 12.): blok Odstávky – jeden výpadek na každé město", async () => {
+  const { parseCEnergy } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("./fixtures/cenergy.html", import.meta.url), "utf8");
+  const l = parseCEnergy(html, "2026-07-01T00:00");
+  assert.deepEqual(l.map((o) => [o.obec, o.start, o.endEst, o.kind]), [
+    ["Tábor", "2026-07-19T20:00", "2026-07-22T14:00", "planovana"],
+    ["Sezimovo Ústí", "2026-07-19T20:00", "2026-07-22T14:00", "planovana"],
+    ["Planá nad Lužnicí", "2026-07-19T20:00", "2026-07-22T14:00", "planovana"],
+  ]); // „(do 14. 00 hod.)“ s mezerou
+  assert.equal(parseCEnergy(html, "2026-12-10T00:00").length, 0);
+});
+
+test("Teplárna Otrokovice (10. 12.): odstávka s termínem, údržba bez omezení ne, bez kontaktů", async () => {
+  const { parseTot } = await import("../src/sources.js");
+  const { readFileSync } = await import("node:fs");
+  const posts = JSON.parse(readFileSync(new URL("./fixtures/tot.json", import.meta.url), "utf8"));
+  const l = parseTot(posts, "2026-01-01T00:00");
+  assert.deepEqual(l.map((o) => [o.uid, o.place, o.start, o.endEst, o.kind]), [["tot:2665", "Otrokovice – střed", "2026-10-21T21:00", "2026-10-22T06:00", "planovana"]]);
+  assert.ok(!/dotaz|@/.test(l[0].description));
 });

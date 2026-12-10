@@ -367,6 +367,34 @@ odpovídají webům (věta „nic tu není“ tam stále je). **Doporučení:** 
 | Teplárna Zlín (Sev.en) | výrobce, k odběratelům dodává Teplo Zlín (sonda `teplozlin`); vlastní web s odstávkami nemá (`7.cz`) |
 | Teplo Opava, Kroměříž, Prostějov, Karlovy Vary, Jablonec, Teplice | v licencích ERÚ (`tez-sk-32`) nemají samostatnou soustavu s ≥ 15 předávacími stanicemi; Veolia Energie (licence 320100548) má Ostravu, Prahu, Olomouc, Nový Jičín, Krnov… – tyto města ne. Zřejmě malé kotelny nebo stanice nevykazované; bez veřejných odstávek |
 
+### Průzkum 10. 12. 2026 – srovnání 15 kandidátů a zapojení
+
+Ověřeno s naším User-Agentem, robots.txt a živým načtením parserem (výsledek z Workeru se potvrdí po nasazení na `/api/health`).
+Vycházeli jsme z kandidátů průzkumů 3., 7. a 8. 12., kteří zůstali nezapojení, a z dat sond (`src/probes.js`), které mezitím
+zachytily první položky. Nové vyhledávání provozovatelů (Turnov, Jičín, Rakovník, Žatec, teplárny Klatovy/Znojmo/Kyjov…) nic
+dalšího nepřineslo – Turnov a okolí zásobuje SčVK (máme), web VaK Jičín se nedá přeložit v DNS.
+
+| # | Kandidát | Území | Data | Strojově | Hodnocení |
+|---|---|---|---|---|---|
+| 1 | **1. SčV – havárie** (`scv1`) | Benešovsko, Říčansko, Příbramsko (Pečice), Kutnohorsko | tabulka TIS jako SVAS (+ dotčené adresy z detailu) | ✅ regex (parser SVAS, jen jiná adresa) | ✅ **zapojeno** – mapa Veolie nese u SCV jen plánované výluky, havárie byly jen na webu; sloučení s mapou jako `svash` |
+| 2 | **VAK Jablonné n. O.** (`vakjno`) | Orlickoústecko (Letohrad, Žamberk, Jablonné) | rozbalovací položky „LETOHRAD - ČERVENÁ - JANKOVICE, 10.12.2026“ + věta s časem | ✅ regex | ✅ **zapojeno** (sonda od 3. 12., první položka 10. 12.) |
+| 3 | **TSDB** (`tsdb`) | Dolní Břežany, Vestec, Zvole, Psáry, Vrané n. Vlt. | bloky „Obec … / datum čas – popis / Lokalita: ul. …“ oddělené `___` | ✅ regex | ✅ **zapojeno**; „jen možný pokles tlaku“ se nebere |
+| 4 | **TEPLO Kopřivnice** (`tkopr`) | Kopřivnice (celé CZT) | WP REST, věta „od 7:45 hod. přerušena … obnovení okolo 12:00“ | ✅ regex | ✅ **zapojeno**; podpis technika se neukládá (ADR 0003) |
+| 5 | **Teplárna Otrokovice** (`tot`) | Otrokovice | WP REST, „Odstávka proběhne od středy 21.10.2026, 21:00 hodin, do …“ | ✅ regex | ✅ **zapojeno** (dřív jen sonda); kontakty od „V případě Vašich dotazů“ se neukládají |
+| 6 | **C-Energy Planá** (`cenergy`) | Tábor, Sezimovo Ústí, Planá n. L. | blok „Odstávky“ (titulek, termín, popis s městy) | ✅ regex | ✅ **zapojeno** – hlavně roční letní odstávka, jeden výpadek na město |
+| 7 | **MěBP Kralupy** (`mbpk`) | Kralupy n. Vlt. (U Cukrovaru, Lobeček) | aktuality `li#aktNNN` s datem a volným textem | ⚠️ regex na volný text (data a časy v několika tvarech) | ✅ **zapojeno**; ceny a havárie vodovodu (jiný provozovatel) se přeskočí |
+| 8 | Teplo Hranice | Hranice | jen rámeček stavu „neevidujeme žádné odstávky ani poruchy“ | ❓ tvar položky neznáme | ⏳ **sonda** `thranice` |
+| 9 | Šumavské VaK – archiv (`svak.cz/planovane-odstavky/`) | Klatovsko | archiv provozních aktualit po měsících (pevná šablona) | ✅ regex | ❌ archiv končí zářím 2026, přehled „- 0“ – průběžně se nedoplňuje; dál sonda `svak` |
+| 10 | VHS Benešov (RSS oznámení) | Benešov | obecná upozornění bez míst a časů | ❌ (jen AI, nízká přesnost) | ❌ nízký užitek |
+| 11 | VaK Jičín (`vakjc.cz`) | Jičínsko | – | – | ❌ doména se nepřeloží (dřív 429) – zkusit později |
+| 12 | VST / VHS Turnov | Turnovsko | `vst.cz` je jiná firma; vodovody provozuje SčVK | – | ❌ už pokryto SčVK |
+| 13 | Teplárna České Budějovice | ČB | odstávky jen jako PDF vývěsky | ⚠️ PDF | ⏳ sonda `tcb` (prázdné) |
+| 14 | GasNet (plyn) | většina ČR | komponenta seznamu vrací „Nastala chyba systému“ | ❌ zatím | ⏳ sondy `gasnet`, `gasnetf` |
+| 15 | CHEVAK Cheb | Chebsko | stránka 9. 12. krátce vracela cizí (japonský) obsah – web napadený | – | ⏸ dál jen sonda, zdroj až po souhlasu vlastníka |
+
+Navíc: `timesFromText` čte „od 7:30 do cca 11:00“ (dřív „cca“ rozbilo konec na 23:59) a seznam dotčených adres TIS u obcí
+bez ulic („Pečice, Pečice, E1“) už nedělá z evidenčního čísla ulici.
+
 ## 4. Pravidla
 
 - Jen veřejně dostupná data, žádné obcházení WAF ani captchy; identifikovat se User-Agentem
