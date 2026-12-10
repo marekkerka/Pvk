@@ -404,7 +404,7 @@ Cíl: jednoduchá, snadno pochopitelná čísla, která doplní výpadky a nepř
 | **Naše data** (D1 `vypadky`) | „Právě teď: 37 výpadků vody, 12 obcí bez proudu, 4 bez tepla“, trend za 7 dní | 2 min | máme | ano | **nejvyšší** – přímo k věci |
 | **OTE – denní trh elektřiny** (`ote-cr.cz/pw-data/chart-data/01?report_date=…&time_resolution=PT60M`) | hodinové ceny elektřiny na zítřek (EUR/MWh), BASE/PEAK | 1× denně (~13:00 na další den) | JSON bez klíče, robots povoluje | s uvedením zdroje (zásady OTE – ověřit znění) | vysoký pro spotové tarify („kdy zítra prát“), jinak střední |
 | **ČHMÚ hydrologie** (`opendata.chmi.cz/hydrology/now/`) | vodní stav a průtok ~500 stanic, prahy sucha (DRYH/DRYQ) a SPA 1–3 | 10 min | JSON bez klíče | podmínky ČHMÚ pro volně dostupné údaje (uvést zdroj) | střední: „X stanic hlásí sucho / povodňový stupeň“ |
-| **ČHMÚ výstrahy** (`…/meteorology/weather/alerts/cap/`) | vítr, náledí, bouřky po ORP | průběžně | CAP XML bez klíče | dtto | střední – „riziko výpadků“ |
+| **ČHMÚ výstrahy** (`…/meteorology/weather/alerts/cap/`) | vítr, náledí, bouřky po ORP | průběžně | CAP XML bez klíče | dtto | ✅ **zapojeno 10. 12.** – karta adresy a stránka obce ([ADR 0036](adr/0036-vystrahy-chmu.md)) |
 | **ČHMÚ teploty** (`…/meteorology/climate/now/data/`) | 10min měření stanic | 10 min | JSON | dtto | nízký–střední (teplo: mráz = víc havárií) |
 | GIE AGSI+ (zásobníky plynu ČR) | naplnění zásobníků v % | 1× denně | API s registrovaným klíčem (`AGSI_API_KEY`) | ano, s uvedením GIE | ✅ **zapojeno 10. 12.** – karta ve Statistikách v topné sezóně ([ADR 0035](adr/0035-zasobniky-plynu-gie-agsi.md)) |
 | ENTSO-E Transparency | spotřeba/výroba ČR | 15 min | token (registrace) | ano | nízký – **účet → ke schválení** |

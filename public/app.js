@@ -344,9 +344,41 @@ function clearHomeExtra() {
   state.homeExtraAt = 0;
   if (state.data) state.data.events = state.data.events.filter((e) => !e._homeExtra);
 }
+/** Výstrahy ČHMÚ pro kraj adresy – nejvýš jednou za 10 minut (ADR 0036). */
+async function loadHomeAlerts(h) {
+  if (!h || (state.homeAlerts?.for === h && Date.now() - state.homeAlerts.at < 10 * 60 * 1000)) return;
+  state.homeAlerts = { for: h, at: Date.now(), list: state.homeAlerts?.for === h ? state.homeAlerts.list : [], kraj: null };
+  try {
+    const obec = String(h.plna || h.nazev || "").split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s+/, "").replace(/\s+\d+$/, "").trim();
+    const r = await fetch(`/api/vystrahy?lat=${h.lat.toFixed(4)}&lon=${h.lon.toFixed(4)}&obec=${encodeURIComponent(obec)}`);
+    const j = await r.json();
+    if (state.home !== h) return;
+    state.homeAlerts = { for: h, at: Date.now(), list: j.vystrahy || [], kraj: j.kraj };
+    renderMine();
+  } catch {
+    /* výstrahy nejsou nutné */
+  }
+}
+const ALERT_LVL = { zluta: T("žlutá", "yellow"), oranzova: T("oranžová", "orange"), cervena: T("červená", "red") };
+function alertsBox(h) {
+  const a = state.homeAlerts;
+  if (!a || a.for !== h || !a.list.length) return "";
+  const t = (iso) => (iso ? fmtTime(iso.slice(0, 16)) : ""); // „2026-12-11T01:00:00+01:00“ – čas už je pražský
+  const items = a.list
+    .map((x) => {
+      const from = x.onset && Date.parse(x.onset) > Date.now() ? `${T("od", "from")} ${t(x.onset)} ` : "";
+      const until = x.expires ? `${T("do", "until")} ${t(x.expires)}` : T("do odvolání", "until further notice");
+      const where = x.orp ? `${T("platí pro", "applies to")} ${x.orp.join(", ")}` : T("celý kraj", "whole region");
+      return `<li class="chmu-${esc(x.level)}"><strong>${esc(x.event)}</strong> <span class="chmu-lvl">${esc(ALERT_LVL[x.level] || "")}</span> · ${esc(from + until)} · ${esc(where)}</li>`;
+    })
+    .join("");
+  return `<div class="chmu chmu-mini" role="note"><p class="chmu-h">${ic("alert")}${T("Výstraha ČHMÚ", "CHMI weather warning")}${a.kraj ? ` – ${esc(a.kraj)}` : ""}</p><ul class="chmu-list">${items}</ul><p class="meta">${T("Počasí může způsobit výpadky proudu nebo poruchy vodovodu.", "Weather may cause power or water outages.")} <a href="https://vystrahy-cr.chmi.cz/" rel="noopener">ČHMÚ</a></p></div>`;
+}
+
 async function loadHomeExtra(h) {
   if (state.homeExtraFor !== h) clearHomeExtra();
   state.homeExtraFor = h;
+  loadHomeAlerts(h);
   if (!h || inPrague(h)) return;
   state.homeExtraAt = Date.now();
   try {
@@ -785,6 +817,8 @@ function renderMine() {
   head.innerHTML = resultHead(iconName, homeLabel(h), verdict);
   // obnova dat každou minutu nesmí zavřít rozbalené „Co dělat teď“
   const open = [...more.querySelectorAll("details[open] summary")].map((x) => x.textContent);
+  const alerts = alertsBox(h);
+  if (alerts) parts.unshift(alerts);
   body.innerHTML = parts.join("");
   body.hidden = !parts.length;
   more.innerHTML = extra.join("");

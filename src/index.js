@@ -1,6 +1,7 @@
 import { refreshDesky, loadDeskyOutages } from "./desky.js";
 import { probeDue, runProbe } from "./probes.js";
 import { refreshGasStorage, loadGasStorage, heatingSeason } from "./gas-storage.js";
+import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { pruneDebugData } from "./privacy.js";
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
@@ -340,6 +341,16 @@ async function route(request, env, ctx) {
     );
   }
 
+  if (path === "/api/vystrahy") {
+    // výstrahy ČHMÚ pro kraj adresy (karta adresy) – kraj podle obce, případně polohy
+    const lat = Number(url.searchParams.get("lat"));
+    const lon = Number(url.searchParams.get("lon"));
+    const obec = String(url.searchParams.get("obec") || "").slice(0, 80);
+    const kraj = krajOf({ obec, lat: Number.isFinite(lat) ? lat : null, lon: Number.isFinite(lon) ? lon : null });
+    const all = env.DB ? (await cached("chmuAlerts", 60 * 1000, 10 * 60 * 1000, () => loadChmuAlerts(env.DB)).catch(() => null))?.value : null;
+    return json({ kraj: kraj?.cs || null, vystrahy: alertsForKraj(all?.alerts, kraj?.cs), zdroj: "ČHMÚ" }, { maxAge: 120 });
+  }
+
   if (path === "/api/stats" || path === "/statistiky" || path === "/en/statistics") {
     if (!env.DB) return json({ error: "Statistiky nejsou na tomto serveru zapnuté." }, { status: 501, maxAge: 0 });
     const dni = [7, 30, 90, 365, 3650].includes(Number(url.searchParams.get("dni"))) ? Number(url.searchParams.get("dni")) : 90;
@@ -541,7 +552,8 @@ async function route(request, env, ctx) {
     }
     if (!town) return notFound(env, url);
     if (path.endsWith("/")) return Response.redirect(origin + townUrl(town.slug, lang), 301);
-    return townPage({ origin, lang, town, rows: await townRows(env.DB, town.obec), towns });
+    const chmu = (await cached("chmuAlerts", 60 * 1000, 10 * 60 * 1000, () => loadChmuAlerts(env.DB)).catch(() => null))?.value;
+    return townPage({ origin, lang, town, rows: await townRows(env.DB, town.obec), towns, chmu: chmu?.alerts || null });
   }
   // widget pro weby obcí: /widget/obec/<slug>
   const widgetM = /^\/widget\/obec\/([a-z0-9-]{1,80})$/.exec(path);
@@ -781,6 +793,8 @@ export default {
       if (when.getUTCMinutes() < 10) r.watchdog = await runWatchdog(env, when.getTime(), { snapshot: snap }).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // roční ověření zájmu o e-mailová upozornění (ADR 0027) – jednou za hodinu
       if (when.getUTCMinutes() < 10) r.reconfirm = await runReconfirm(env, storeFor(env), when.getTime()).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
+      // výstrahy ČHMÚ (CAP) – každých 30 minut, stahuje se jen nový soubor (ADR 0036)
+      if (when.getUTCMinutes() % 30 < 10) r.chmu = await refreshChmuAlerts(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // zásobníky plynu v ČR (GIE AGSI+) – dvakrát denně: večer nová data, ráno revize
       if ((when.getUTCHours() === 6 || when.getUTCHours() === 19) && when.getUTCMinutes() < 10) r.gas = await refreshGasStorage(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       console.log("ai-cron", JSON.stringify(r));

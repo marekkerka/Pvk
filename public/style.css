@@ -348,3 +348,14 @@ h3.dayhead::first-letter { text-transform: uppercase; }
 .coverage-line .cov-yes { color: var(--ink); font-weight: 600; }
 .coverage-line .cov-part { color: var(--plan); }
 .coverage-line .cov-no { color: var(--muted); }
+
+/* výstrahy ČHMÚ (karta adresy, stránka obce) – ADR 0036 */
+.chmu { background: var(--plan-soft); border: 1px solid color-mix(in srgb, var(--plan) 35%, transparent); }
+.chmu-mini { border-radius: var(--r-m); padding: 12px 14px; display: grid; gap: 6px; }
+.chmu-h { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--plan); }
+.chmu-h .ic { width: 18px; height: 18px; }
+.chmu-list { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: var(--fs-s); }
+.chmu-list .chmu-lvl { font-size: var(--fs-xs); font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #f6d64a; color: #3d3200; }
+.chmu-list .chmu-oranzova .chmu-lvl { background: #f08c2c; color: #2b1500; }
+.chmu-list .chmu-cervena .chmu-lvl { background: #c4352b; color: #fff; }
+section.chmu > * + * { margin-top: 10px; }

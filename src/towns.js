@@ -10,6 +10,7 @@ import { fmtIso, fmtLocal, nf, plural } from "./i18n.js";
 import { articleUrl, articleTitle } from "./articles.js";
 import { pragueLocal } from "./outages.js";
 import { KRAJE, krajOf, krajUrl, krajeUrl } from "./kraje.js";
+import { alertsForKraj, alertsHtml } from "./chmu-alerts.js";
 
 export const UTIL_PAGES = {
   voda: { cs: "/odstavky-vody", en: "/en/water-outages", icon: "drop-off", name: ["Voda", "Water"], gen: ["vody", "water"] },
@@ -127,7 +128,7 @@ function utilLinks(lang) {
 }
 
 /** /obec/<slug> */
-export function townPage({ origin, lang = "cs", town, rows, towns = [] }) {
+export function townPage({ origin, lang = "cs", town, rows, towns = [], chmu = null }) {
   const L = mkL(lang);
   const other = lang === "en" ? "cs" : "en";
   const { running, planned, ended } = split(rows);
@@ -168,6 +169,7 @@ export function townPage({ origin, lang = "cs", town, rows, towns = [] }) {
 ${searchForm(lang)}
 ${prague}
 </section>
+${alertsHtml(alertsForKraj(chmu, town.obec === "Praha" ? "Praha" : kraj?.cs), lang, kraj ? (lang === "en" ? kraj.en : kraj.cs) : "")}
 <section class="card"><h2>${L("Probíhá teď", "Ongoing now")} – ${esc(name)}</h2>${list(lang, running, L("Teď tu žádný výpadek hlášený není.", "No outage is reported here right now."))}</section>
 <section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")} – ${esc(name)}</h2>${listByDay(lang, planned, L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."))}</section>
 <section class="card"><h2>${L("Nedávno skončené", "Recently ended")} – ${esc(name)}</h2>${list(lang, ended.slice(0, 40), L("Zatím tu nemáme zaznamenaný žádný skončený výpadek.", "No ended outage recorded here yet."))}
