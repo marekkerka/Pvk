@@ -394,7 +394,9 @@ main.home { padding: 0; }
 .intro .live strong { color: var(--ink); }
 .intro .pill-live { background: var(--out-soft); color: var(--out); }
 /* po zadání adresy patří místo odpovědi, úvodní text se zkrátí */
-.panel:has(#mine:not([hidden])) .intro .lead, .panel:has(#mine:not([hidden])) .intro h1 { display: none; }
+.panel:has(#mine:not([hidden])) .intro .lead, .panel:has(#mine:not([hidden])) .intro h1,
+.panel:has(#mine:not([hidden])) .intro .finder-row, .panel:has(#mine:not([hidden])) .intro .live { display: none; }
+.panel:has(#mine:not([hidden])) .intro .finder { margin-top: 0; }
 .panel .card { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 18px 0 0; background: none; }
 .panel > .stack, .panel .lists { gap: 22px; }
 /* odpověď pro adresu: velký barevný verdikt bez rámečku */
