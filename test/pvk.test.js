@@ -91,6 +91,13 @@ test("pražský čas a filtr starých událostí", () => {
     { id: "d", end: null },
   ];
   assert.deepEqual(filterCurrentEvents(evs, now).map((e) => e.id), ["b", "c", "d"]);
+  // víceletá „porucha“ (Příbram 2025–2028) ne; dlouhá, ale nedávno začatá nebo brzy končící ano
+  const long = [
+    { id: "pribram", start: "2025-10-14T09:00", end: "2028-11-09T00:00" },
+    { id: "nova", start: "2026-11-01T08:00", end: "2027-06-30T00:00" },
+    { id: "konci", start: "2025-10-14T09:00", end: "2027-01-31T00:00" },
+  ];
+  assert.deepEqual(filterCurrentEvents(long, now).map((e) => e.id), ["nova", "konci"]);
 });
 
 test("plánované výluky ze seznamu PVK", async () => {

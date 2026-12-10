@@ -210,7 +210,11 @@ export function filterCurrentEvents(events, now = new Date(), graceHours = 3) {
   const limit = pragueNow(new Date(now.getTime() - graceHours * 3600 * 1000));
   // bez konce: jen do 21 dní od začátku (mapa Veolie drží i roky staré záznamy bez data ukončení)
   const staleNoEnd = pragueNow(new Date(now.getTime() - 21 * 86400 * 1000));
-  return events.filter((ev) => (ev.end ? ev.end >= limit : !ev.start || ev.start >= staleNoEnd));
+  // víceletý záznam (Příbram, Čs. armády: 14. 10. 2025 – 9. 11. 2028) není výpadek, spíš dlouhodobé omezení nebo neuzavřená
+  // událost – začátek i konec víc než 90 dní od dneška = skrýt (ADR 0034)
+  const longAgo = pragueNow(new Date(now.getTime() - 90 * 86400 * 1000));
+  const farAhead = pragueNow(new Date(now.getTime() + 90 * 86400 * 1000));
+  return events.filter((ev) => (ev.end ? ev.end >= limit && !(ev.start && ev.start < longAgo && ev.end > farAhead) : !ev.start || ev.start >= staleNoEnd));
 }
 
 const PRAHA = like("nazev", "*, Praha");

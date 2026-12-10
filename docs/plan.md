@@ -55,9 +55,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] ČEZ ESCO LDS (`cezlds`) zvážit – lokalita jen názvem areálu
 - [ ] Teplo: Teplárna Otrokovice (jen termín a oblast – text má kontakty zaměstnanců); prázdné, ověřit později: Teplárna Liberec, SETEP, TEPO Kladno; voda: VaK Bruntál, VAK Jablonné (průzkum 1. 12. v zdroje.md)
 
-- [ ] Mapa Veolie drží víceleté „poruchy“ s koncem v budoucnu (Příbram, Čs. armády, hlášenka 825000057: 14. 10. 2025 – 9. 11. 2028,
-  id 1623) – `filterCurrentEvents` je bere jako probíhající. Rozhodnout: skrýt/označit jako dlouhodobé omezení (např. start > 90 dní a konec > 90 dní)?
-
 ### Web a UX (zbytek z kontroly 30. 11.)
 
 ### SEO
@@ -100,6 +97,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 10. 12. Mapa Veolie: víceleté události (začátek i konec víc než 90 dní od dneška, Příbram Čs. armády 2025–2028) se nezobrazují – rozhodnutí vlastníka ([ADR 0034](adr/0034-viceleta-udalost-neni-vypadek.md))
 - [x] 10. 12. Zdroje: srovnáno 15 kandidátů (docs/zdroje.md, Průzkum 10. 12.), zapojeno 7 – havárie 1. SčV, VAK Jablonné n. O., TSDB (voda); TEPLO Kopřivnice, Teplárna Otrokovice, C-Energy Tábor, MěBP Kralupy (teplo); sonda Teplo Hranice
 - [x] 7. 12. Články: 30 rad a vysvětlení (CZ + EN, připravenost, voda, elektřina, teplo a plyn, pojmy) v sekci Články, vycházejí postupně do 13. 3. 2027 podle `SCHEDULE` v `src/rady.js` (ADR 0033); odkaz Články v horním menu; poruchová linka PREdistribuce opravena na 800 823 823 (224 915 151 na pre.cz není)
 - [x] 5. 12. Kontrola produkce: Náchod – titulek bez pomlčky za datem dával obec „Přerušení Dodávky Vody“; Hodonín – „Sudoměřice - ul. Dolní konec a Zámostí“ celé jako obec (bez polohy); úřední desky ČEZ – zalomený řádek čísel domů se lepil k další ulici („776Chelčického“) a čísla se ztrácela (parser + 3 záznamy v D1 opraveny); Slovácké VaK – ulice bez opakovaného názvu obce
