@@ -359,7 +359,8 @@ async function loadHomeAlerts(h) {
     /* výstrahy nejsou nutné */
   }
 }
-const ALERT_LVL = { zluta: T("žlutá", "yellow"), oranzova: T("oranžová", "orange"), cervena: T("červená", "red") };
+// stupeň nebezpečí jako na webu ČHMÚ (žlutá = nízký, oranžová = vysoký, červená = extrémní)
+const ALERT_LVL = { zluta: T("nízké nebezpečí", "low danger"), oranzova: T("vysoké nebezpečí", "high danger"), cervena: T("extrémní nebezpečí", "extreme danger") };
 function alertsBox(h) {
   const a = state.homeAlerts;
   if (!a || a.for !== h || !a.list.length) return "";

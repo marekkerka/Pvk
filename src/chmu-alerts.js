@@ -112,7 +112,8 @@ export async function loadChmuAlerts(db) {
   }
 }
 
-const LEVEL_TXT = { zluta: ["žlutá", "yellow"], oranzova: ["oranžová", "orange"], cervena: ["červená", "red"] };
+// ČHMÚ barvy vysvětluje stupněm nebezpečí: žlutá = nízký, oranžová = vysoký, červená = extrémní
+const LEVEL_TXT = { zluta: ["nízké nebezpečí", "low danger"], oranzova: ["vysoké nebezpečí", "high danger"], cervena: ["extrémní nebezpečí", "extreme danger"] };
 const fmt = (iso, lang) => {
   if (!iso) return "";
   const d = new Date(iso);
