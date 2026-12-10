@@ -909,6 +909,9 @@ export const czLooseDateTime = (s) => {
  * (Plzeňská teplárenská, Teplárny Brno: „Lábkova 16“ = Lábkova 921/16) – jinak by se párovalo s č. p.
  */
 export function expandHouse(text, { orient = false } = {}) {
+  // 10. 12.: „Francouzská 70a“ – písmeno za číslem patří k číslu (dřív celé „Francouzská 70a“ jako ulice)
+  const lt = /^(.*?)\s+(\d+)([a-z])$/.exec(String(text || "").trim());
+  if (lt) return [{ t: `${lt[1]} ${lt[2]}${lt[3]}`, s: lt[1], cp: orient ? null : lt[2] + lt[3], co: orient ? lt[2] + lt[3] : null }];
   const m = /^(.*?)\s+(\d+)(?:\s*-\s*(\d+))?(?:\/(\d+\w?))?$/.exec(String(text || "").trim());
   if (!m) return [{ t: text, s: text, cp: null, co: null }];
   const from = Number(m[2]);
@@ -1195,7 +1198,8 @@ export function parseTbList(html) {
     // 9. 12.: „Havarijní odstávka horkovodu DN 350 Líšeň (ul. Zikova, Synkova, Horníkova, Elplova)“ – část Brna a výčet ulic
     const area = /^(?:(?:horkovodu|teplovodu|parovodu|potrubí)\s+)?(?:DN\s*\d+\s+)?([^()]*?)\s*\(ul\.\s*([^)]+)\)\s*$/i.exec(addr);
     const areaStreets = area ? area[2].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
-    const houses = addr && !areaStreets.length ? expandHouse(addr, { orient: true }) : [];
+    // 10. 12.: „Francouzská 70a - Dvorní trakt“ – poznámka za pomlčkou není součást adresy
+    const houses = addr && !areaStreets.length ? expandHouse(addr.replace(/\s+[-–]\s+(?!\d).*$/, ""), { orient: true }) : [];
     const h = houses[0] || {};
     const cast = areaStreets.length && /^\p{Lu}/u.test(area[1]) ? area[1] : null;
     out.push({
@@ -1233,7 +1237,8 @@ export function applyTbDetail(o, html) {
   const body = (i >= 0 ? text.slice(i) : "").split(/Zákaznická\s+linka/)[0].replace(/^Vážení[^,]*,\s*/, "").trim();
   if (!body) return o;
   o.description = (body.charAt(0).toUpperCase() + body.slice(1)).slice(0, 400);
-  const st = /od\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*(?:od\s*)?(\d{1,2}):(\d{2})/.exec(body);
+  // 10. 12.: i „ode dne 10.12.2026 od 20:00 hod.“
+  const st = /(?:\bod|\bdne)\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*(?:od\s*)?(\d{1,2}):(\d{2})/.exec(body);
   if (st) o.start = `${st[3]}-${st[2].padStart(2, "0")}-${st[1].padStart(2, "0")}T${st[4].padStart(2, "0")}:${st[5]}`;
   if (tbHotWaterOnly(body)) o.subUtility = "tepla-voda";
   // 8. 12.: „Odběrná místa: B. Němcové 8,10,12,14 Bulharská 102“ – úplný seznam domů (titulek nese jen ulice)

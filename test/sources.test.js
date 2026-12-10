@@ -835,6 +835,16 @@ test("Teplárny Brno: adresy z „Odběrná místa“ v detailu oznámení", asy
   assert.deepEqual(o.addresses.map((a) => [a.s, a.co]), [["B. Němcové", "8"], ["B. Němcové", "10"], ["B. Němcové", "12"], ["B. Němcové", "14"], ["Bulharská", "102"]]);
 });
 
+test("Teplárny Brno: „ode dne … od 20:00“ a adresa „Francouzská 70a - Dvorní trakt“", async () => {
+  const { applyTbDetail, parseTbList } = await import("../src/sources.js");
+  const html = '<a href="/cs/havarijni-odstavka-francouzska-70a-dvorni-trakt" class="news__item"><div class="news__date">10. pro 2026 - 12. pro 2026</div><div class="news__category">Odstávky</div><h3>havarijní odstávka Francouzská 70a - Dvorní trakt</h3></a>';
+  const [o] = parseTbList(html);
+  assert.deepEqual(o.streets, ["Francouzská"]);
+  assert.deepEqual(o.addresses.map((a) => [a.s, a.co]), [["Francouzská", "70a"]]);
+  applyTbDetail(o, "<p>Vážení občané,</p><p>dovolujeme si Vás informovat o havarijní odstávce ve Vašem domě. V souladu s § 76 čl. 4 dle zákona 458/2000 je od ode dne 10.12.2026 od 20:00 hod. přerušena dodávka ÚT a TUV z důvodu havárie ve výměníku.</p><p>Zákaznická linka</p>");
+  assert.equal(o.start, "2026-12-10T20:00");
+});
+
 test("DISTEP: šablona od 12/2026 – „na ulicích:“ s řádky čísel a adresa ve větě; titulek „o odstávce“", async () => {
   const { parseDistep } = await import("../src/sources.js");
   const posts = [
