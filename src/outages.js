@@ -9,7 +9,7 @@
 // status: probiha / planovana (ukoncena / zrusena nastavuje zapisovač, když výpadek ze zdroje zmizí).
 
 import { SOURCES } from "./sources.js";
-import { eventPlace, splitAddress } from "./seo.js";
+import { eventPlace, splitAddress, ROMAN_PART, townLabel } from "./seo.js";
 import { streetOf } from "./history.js";
 import { zdrojUrl, ZDROJE, veoliaKey, pragueNow } from "./wfs.js";
 
@@ -29,13 +29,6 @@ export const providerOf = (zdroj) =>
  * když se shoduje ulice havárie s ulicí ve výpadku.
  */
 /** Stejný popisek jako eventPlace, ale z už spočítaných ulic a obcí (bez druhého průchodu adresami). */
-// Adresy Veolie uvádějí místo obce i část s římským číslem: „Děčín XXV-Chmelnice“ → obec Děčín, část Chmelnice
-const ROMAN_PART = /^(.+?)\s+[IVXLC]+-(\p{Lu}.*)$/u;
-// „Děčín XXXIV-Chlum“ → „Děčín – Chlum“ (římské číslo části obce čtenáři nic neřekne)
-const townLabel = (t) => {
-  const m = ROMAN_PART.exec(t);
-  return m ? `${m[1]} – ${m[2]}` : t;
-};
 const placeOf = (streets, towns) =>
   [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), towns.slice(0, 2).map(townLabel).join(", ") + (towns.length > 2 ? " a další" : "")].filter(Boolean).join(" · ") || "Místo neuvedeno";
 

@@ -65,6 +65,14 @@ export function splitAddress(a) {
 }
 
 /** Popisek místa výluky: „Dudkova, Bechyňská a další · Praha“. */
+// Adresy Veolie uvádějí místo obce i část s římským číslem: „Děčín XXV-Chmelnice“ → obec Děčín, část Chmelnice
+export const ROMAN_PART = /^(.+?)\s+[IVXLC]+-(\p{Lu}.*)$/u;
+// „Děčín XXXIV-Chlum“ → „Děčín – Chlum“ (římské číslo části obce čtenáři nic neřekne)
+export const townLabel = (t) => {
+  const m = ROMAN_PART.exec(t);
+  return m ? `${m[1]} – ${m[2]}` : t;
+};
+
 export function eventPlace(ev, lang = "cs") {
   if (ev.place) return lang === "en" ? ev.place.replace(/ a další\b/g, " and more") : ev.place;
   const streets = [];
@@ -76,7 +84,7 @@ export function eventPlace(ev, lang = "cs") {
   }
   const more = lang === "en" ? " and more" : " a další";
   const s = streets.slice(0, 3).join(", ") + (streets.length > 3 ? more : "");
-  const t = towns.slice(0, 2).join(", ") + (towns.length > 2 ? more : "");
+  const t = towns.slice(0, 2).map(townLabel).join(", ") + (towns.length > 2 ? more : "");
   return [s, t].filter(Boolean).join(" · ") || (lang === "en" ? "Location not given" : "Místo neuvedeno");
 }
 
