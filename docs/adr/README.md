@@ -63,3 +63,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0035](0035-zasobniky-plynu-gie-agsi.md) | Naplnění zásobníků plynu v ČR z GIE AGSI+ (klíč `AGSI_API_KEY`) jako karta ve Statistikách jen v topné sezóně, vždy se zdrojem | Přijato |
 | [0036](0036-vystrahy-chmu.md) | Výstrahy ČHMÚ (CAP) v kartě adresy a na stránce obce, když platí pro jejich kraj; stahování v AI cronu jen nového souboru | Přijato |
 | [0037](0037-ceny-elektriny-ote.md) | Hodinové ceny elektřiny z denního trhu OTE jako karta „Kdy zítra nejlevněji“ ve Statistikách, se zdrojem | Přijato |
+| [0038](0038-vzhled-mapa-a-karta.md) | Nový vzhled „mapa a karta“: Atkinson Hyperlegible, paleta podle mapy, úvodní stránka mapa + vysouvací karta / panel vlevo | Přijato |

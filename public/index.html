@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="apple-mobile-web-app-title" content="vypadlo.cz" />
-  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/atkinson-hyperlegible-400-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/style.css" />
@@ -18,8 +18,18 @@
 <body>
   <div id="hdr"></div>
 
-  <section class="hero">
-    <div class="wrap">
+  <main class="home">
+    <section class="map-pane" aria-label="Mapa" data-en-aria="Map">
+          <div id="map" aria-label="Mapa výpadků vody a cisteren" data-en-aria="Map of water outages and tankers"></div>
+          <div class="legend map-legend">
+            <span><i class="dot out"></i><span id="legendRun" data-en="Ongoing">Probíhá</span></span>
+            <span><i class="dot plan"></i><span id="legendPlan" data-en="Planned">Plánovaná</span></span>
+            <span><i class="dot tank"></i><span data-en="Tanker">Cisterna</span></span>
+            <label class="toggle"><input type="checkbox" id="showPlanned" /> <span data-en="planned on map">plánované na mapě</span></label>
+          </div>
+    </section>
+    <div class="panel">
+      <section class="intro">
       <h1 data-en="No water or power? Check your address.">Neteče voda nebo nejde proud? Zjistěte to podle adresy.</h1>
       <p class="lead" data-en="Water, power and heating outages, planned shutdowns and drinking-water tankers in one place. We alert you when something happens at your address.">Havárie a plánované odstávky vody, elektřiny a tepla i cisterny s pitnou vodou na jednom místě. Upozorníme vás, až se na vaší adrese něco stane.</p>
       <div class="finder">
@@ -39,23 +49,8 @@
         <span id="liveCounts" data-en="Loading the current status…">Načítám aktuální stav…</span>
         <span id="status" class="status"></span>
       </div>
-    </div>
-  </section>
-
-  <main>
-    <div class="wrap layout">
+      </section>
       <section id="mine" class="card result" hidden></section>
-      <aside class="side stack" aria-label="Mapa" data-en-aria="Map">
-        <section class="card map-card">
-          <div id="map" aria-label="Mapa výpadků vody a cisteren" data-en-aria="Map of water outages and tankers"></div>
-          <div class="legend">
-            <span><i class="dot out"></i><span id="legendRun" data-en="Ongoing">Probíhá</span></span>
-            <span><i class="dot plan"></i><span id="legendPlan" data-en="Planned">Plánovaná</span></span>
-            <span><i class="dot tank"></i><span data-en="Tanker">Cisterna</span></span>
-            <label class="toggle"><input type="checkbox" id="showPlanned" /> <span data-en="planned on map">plánované na mapě</span></label>
-          </div>
-        </section>
-      </aside>
       <div class="stack lists">
 
         <section class="card" aria-labelledby="hOut">
@@ -77,9 +72,6 @@
 
       </div>
 
-    </div>
-
-    <div class="wrap stack" style="margin-top: 20px">
       <section class="card">
         <h2 data-en="Where we track outages">Kde výpadky hlídáme</h2>
         <ul class="coverage">
