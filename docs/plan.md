@@ -73,6 +73,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] DMARC: ~17. 12. zkontrolovat hlášení (Email → DMARC Management) a přepnout `_dmarc` na `p=quarantine`, pak `p=reject` (ADR 0027 „Stav DNS“)
 
 ### Provoz
+- [ ] **VaK Mladá Boleslav (`mb`) občas timeout z Workeru** (10. 12.: výpadky ~16:00–16:20 a 18:00–18:22 UTC, „The operation was aborted“ po 15 s; odsud stránka odpovídá za <1 s, pak se sama vzpamatuje). Zjistit, jestli jde o pomalou odpověď pro IP Cloudflare – zvážit delší timeout nebo jeden opakovaný pokus; watchdog hlásí až po 2 h.
 - [ ] Měsíční kontrola limitů D1/KV/CPU (GraphQL analytics)
 
 ## Čeká na rozhodnutí vlastníka
