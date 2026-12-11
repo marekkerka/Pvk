@@ -130,9 +130,11 @@ test("Elektrárny: bloky ENTSO-E -> elektrárny s polohou, duplicitní řádky A
   const data = { ...buildEntsoe({ from, n: 1, load: one(9000), gen: [{ psr: "B02", inDomain: "CZ", values: new Map([[from, 9500]]) }], flows: {} }), units: live };
   const html = await electricityPage({ origin: "https://vypadlo.cz", lang: "cs", data, units: { units } }).text();
   assert.match(html, /<h2>Velké elektrárny<\/h2>/);
-  assert.match(html, /Počerady<\/th><td>uhlí, plyn<\/td><td>1\s855 MW<\/td><td>700 MW<\/td>/);
+  assert.match(html, /Počerady<\/th><td class="el-kind">uhlí, plyn<\/td><td>1\s855 MW<\/td><td>700 MW<\/td>/);
   assert.match(html, /EPRJ <small class="meta">\(bez polohy\)<\/small>/);
-  assert.match(html, /class="el-map-grid"/);
+  assert.match(html, /class="el-pm-grid" clip-path/);
+  assert.match(html, /class="el-city-t">Praha</);
+  assert.match(html, /el-pl el-pl-off/, "Dalešice bez výkonu teď = jen obrys");
   assert.match(html, /OpenStreetMap/);
   // bez seznamu bloků sekce není
   assert.doesNotMatch(await electricityPage({ origin: "https://vypadlo.cz", lang: "cs", data }).text(), /Velké elektrárny/);

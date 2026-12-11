@@ -122,32 +122,68 @@ ${land}<path d="${PATHS.bayern}" class="el-map-ta"/><path d="${PATHS.cz}" class=
 ${arrows.join("")}${labels.join("")}</svg>`;
 }
 
-/** Mapa elektráren nad 100 MW: obrys = instalovaný výkon, plný kruh = výkon teď (je-li), barva podle zdroje; vedení 400 kV. */
+/** Krajská a velká města pro orientaci na mapě elektráren. */
+const CITIES = [
+  ["Praha", 14.42, 50.08], ["Brno", 16.61, 49.195], ["Ostrava", 18.29, 49.835], ["Plzeň", 13.378, 49.747], ["Liberec", 15.056, 50.767],
+  ["Olomouc", 17.251, 49.594], ["České Budějovice", 14.474, 48.975], ["Hradec Králové", 15.833, 50.209], ["Ústí n. L.", 14.03, 50.66],
+  ["Pardubice", 15.78, 50.038], ["Zlín", 17.667, 49.226], ["Jihlava", 15.59, 49.396], ["Karlovy Vary", 12.871, 50.231],
+];
+
+/**
+ * Mapa velkých elektráren ve stylu novinových map (Carbon Brief): výřez na Česko, města pro orientaci, jeden průhledný
+ * kruh na elektrárnu – plocha podle instalovaného výkonu, barva podle zdroje; plný = teď vyrábí, jen obrys = stojí
+ * (když známe výkon teď). Vedení 400 kV jen jako jemný podklad. Popisky u největších, ostatní při najetí a v tabulce.
+ */
 export function plantsMap(plants, lang = "cs") {
   const L = (cs, en) => (lang === "en" ? en : cs);
   const f1 = (v) => v.toFixed(1);
-  const R = (mwv) => Math.sqrt(Math.max(0, mwv)) * 0.4;
+  const R = (mwv) => Math.max(2.5, Math.sqrt(Math.max(0, mwv)) * 0.33);
+  const hasLive = plants.some((p) => p.now != null);
   const onMap = plants.filter((p) => p.lat != null).sort((a, b) => b.cap - a.cap);
   const dots = onMap
     .map((p) => {
       const [x, y] = proj(p.lon, p.lat);
       const g = groupOf(p.psr);
+      const off = hasLive && !(p.now > 0);
       const tip = `${lang === "en" ? p.en : p.cs}: ${L("instalováno", "installed")} ${mw(p.cap, lang)}${p.now != null ? `, ${L("teď", "now")} ${mw(p.now, lang)}` : ""}`;
-      return `<g><title>${esc(tip)}</title><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(R(p.cap))}" style="fill:var(--el-${g});fill-opacity:.22;stroke:var(--el-${g})" stroke-width="1.5"/>${p.now != null && p.now > 0 ? `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(Math.min(R(p.cap), R(p.now)))}" style="fill:var(--el-${g})"/>` : ""}</g>`;
+      return `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(R(p.cap))}" class="el-pl${off ? " el-pl-off" : ""}" style="--c:var(--el-${g})"><title>${esc(tip)}</title></circle>`;
     })
     .join("");
   const labels = onMap
     .filter((p) => p.label)
     .map((p) => {
       const [x, y] = proj(p.lon, p.lat);
-      const r = R(p.cap) + 4;
-      const [lx, ly, anchor] = { r: [x + r, y + 5, "start"], l: [x - r, y + 5, "end"], t: [x, y - r - 2, "middle"], b: [x, y + r + 13, "middle"] }[p.label];
-      return `<text x="${f1(lx)}" y="${f1(ly)}" text-anchor="${anchor}" class="el-map-t el-pl-t">${esc(lang === "en" ? p.en : p.cs)}</text>`;
+      const r = R(p.cap) + 2.5;
+      const [lx, ly, anchor] = { r: [x + r, y + 3.5, "start"], l: [x - r, y + 3.5, "end"], t: [x, y - r - 1, "middle"], b: [x, y + r + 8.5, "middle"] }[p.label];
+      return `<text x="${f1(lx)}" y="${f1(ly)}" text-anchor="${anchor}" class="el-pl-t">${esc(lang === "en" ? p.en : p.cs)}</text>`;
     })
     .join("");
-  const land = ["de", "pl", "sk", "at", "hu"].filter((k) => PATHS[k]).map((k) => `<path d="${PATHS[k]}" class="el-map-land"/>`).join("");
-  return `<svg class="el-flows" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${esc(L("Mapa velkých elektráren v Česku a vedení 400 kV", "Map of large power plants in Czechia and 400 kV lines"))}">
-${land}<path d="${PATHS.cz}" class="el-map-cz"/><path d="${LINES_400}" class="el-map-grid"/>${dots}${labels}</svg>`;
+  const cities = CITIES.map(([n, lon, lat]) => {
+    const [x, y] = proj(lon, lat);
+    return `<circle cx="${f1(x)}" cy="${f1(y)}" r="1.3" class="el-city"/><text x="${f1(x + 2.5)}" y="${f1(y - 2)}" class="el-city-t">${esc(lang === "en" && n === "Ústí n. L." ? "Ústí" : n)}</text>`;
+  }).join("");
+  // výřez na Česko (souřadnice mapy toků, jen jiný viewBox)
+  const [x0, y0] = proj(11.95, 51.15);
+  const [x1, y1] = proj(19.0, 48.5);
+  return `<svg class="el-plants" viewBox="${f1(x0)} ${f1(y0)} ${f1(x1 - x0)} ${f1(y1 - y0)}" role="img" aria-label="${esc(L("Mapa velkých elektráren v Česku", "Map of large power plants in Czechia"))}">
+<defs><clipPath id="el-czclip"><path d="${PATHS.cz}"/></clipPath></defs><path d="${PATHS.cz}" class="el-pm-cz"/><path d="${LINES_400}" class="el-pm-grid" clip-path="url(#el-czclip)"/>${cities}${dots}${labels}</svg>`;
+}
+
+/** Legenda mapy elektráren: barvy zdrojů na mapě, tři velikosti kruhu, plný × prázdný. */
+function plantsLegend(plants, lang) {
+  const L = (cs, en) => (lang === "en" ? en : cs);
+  const present = GROUPS.filter((g) => plants.some((p) => p.lat != null && groupOf(p.psr) === g.key));
+  const colors = present.map((g) => `<span class="el-leg"><i style="background:var(--el-${g.key})"></i>${esc(lang === "en" ? g.en : g.cs)}</span>`).join("");
+  const sizes = [2000, 1000, 300]
+    .map((v) => {
+      const r = Math.sqrt(v) * 0.33 * 1.55;
+      return `<span class="el-leg"><svg width="${Math.ceil(r * 2 + 2)}" height="${Math.ceil(r * 2 + 2)}" aria-hidden="true"><circle cx="${r + 1}" cy="${r + 1}" r="${r}" fill="none" style="stroke:var(--muted)"/></svg>${mw(v, lang)}</span>`;
+    })
+    .join("");
+  const live = plants.some((p) => p.now != null)
+    ? `<span class="el-leg"><i class="el-dot"></i>${L("teď vyrábí", "running now")}</span><span class="el-leg"><i class="el-dot el-dot-off"></i>${L("stojí", "not running")}</span>`
+    : "";
+  return `<div class="el-legend el-pm-legend">${colors}</div><div class="el-legend el-pm-legend">${sizes}${live}</div>`;
 }
 
 export function electricityPage({ origin, lang = "cs", data, units = null }) {
@@ -193,14 +229,15 @@ export function electricityPage({ origin, lang = "cs", data, units = null }) {
   const plantRows = plants
     .map((p) => {
       const kinds = [...new Set(p.units.map((u) => groupOf(u.psr)))].map((k) => (lang === "en" ? GROUPS.find((g) => g.key === k).en : GROUPS.find((g) => g.key === k).cs).toLowerCase()).join(", ");
-      return `<tr><th scope="row"><span class="el-sw" style="background:var(--el-${groupOf(p.psr)})"></span>${esc(lang === "en" ? p.en : p.cs)}${p.lat == null ? ` <small class="meta">(${L("bez polohy", "no location")})</small>` : ""}</th><td>${esc(kinds)}</td><td>${mw(p.cap, lang)}</td>${hasLive ? `<td>${p.now == null ? "–" : mw(p.now, lang)}</td>` : ""}</tr>`;
+      return `<tr><th scope="row"><span class="el-sw" style="background:var(--el-${groupOf(p.psr)})"></span>${esc(lang === "en" ? p.en : p.cs)}${p.lat == null ? ` <small class="meta">(${L("bez polohy", "no location")})</small>` : ""}</th><td class="el-kind">${esc(kinds)}</td><td>${mw(p.cap, lang)}</td>${hasLive ? `<td>${p.now == null ? "–" : mw(p.now, lang)}</td>` : ""}</tr>`;
     })
     .join("");
   const plantsSection = plants.length
     ? `<section class="card"><h2>${L("Velké elektrárny", "Large power plants")}</h2>
-<p class="meta">${hasLive ? L("Obrys kruhu je instalovaný výkon, plný kruh výkon teď.", "The circle outline is installed capacity, the filled circle current output.") : L("Velikost kruhu podle instalovaného výkonu.", "Circle size shows installed capacity.")} ${L("Šedé čáry jsou vedení 400 kV.", "Grey lines are 400 kV lines.")} ${L("Bloky nad 100 MW podle ENTSO-E.", "Units over 100 MW according to ENTSO-E.")}</p>
+<p class="meta">${L("Elektrárny s bloky nad 100 MW podle ENTSO-E. Velikost kruhu odpovídá instalovanému výkonu, slabé čáry jsou vedení 400 kV. Po najetí na kruh uvidíte výkon.", "Power plants with units over 100 MW according to ENTSO-E. Circle size shows installed capacity; faint lines are 400 kV lines. Hover a circle for its output.")}</p>
+${plantsLegend(plants, lang)}
 ${plantsMap(plants, lang)}
-<div class="el-scroll"><table class="el-table"><thead><tr><th scope="col">${L("Elektrárna", "Power plant")}</th><th scope="col">${L("Zdroj", "Source")}</th><th scope="col">${L("Instalováno", "Installed")}</th>${hasLive ? `<th scope="col">${L("Teď", "Now")}</th>` : ""}</tr></thead><tbody>${plantRows}</tbody></table></div></section>`
+<div class="el-scroll"><table class="el-table"><thead><tr><th scope="col">${L("Elektrárna", "Power plant")}</th><th scope="col" class="el-kind">${L("Zdroj", "Source")}</th><th scope="col">${L("Instalováno", "Installed")}</th>${hasLive ? `<th scope="col">${L("Teď", "Now")}</th>` : ""}</tr></thead><tbody>${plantRows}</tbody></table></div></section>`
     : "";
   const flowsAt = now.borders.length ? Math.min(...now.borders.map((b) => b.at)) : null;
   const body = `<section class="card el-head">
@@ -246,7 +283,13 @@ main{${vars(0)}}
 .el-chart-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.el-chart{min-width:560px;display:block}
 .el-flows-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.el-scroll{overflow-x:auto}.el-flows{display:block;width:100%;max-width:640px;height:auto;margin:0 auto}
 .el-map-land{fill:var(--surface-2);stroke:var(--muted);stroke-width:.8;stroke-linejoin:round}.el-map-ta{fill:none;stroke:var(--muted);stroke-width:.8;stroke-dasharray:4 3}.el-map-cz{fill:var(--surface);stroke:var(--accent);stroke-width:1.6;stroke-linejoin:round}
-.el-map-grid{fill:none;stroke:var(--muted);stroke-width:.9;stroke-opacity:.55;stroke-linecap:round;stroke-linejoin:round}.el-pl-t{font-size:12px;font-weight:700}
+.el-plants{display:block;width:100%;max-width:820px;height:auto;margin:8px auto 4px}
+.el-pm-cz{fill:var(--surface-2);stroke:var(--muted);stroke-width:.7;stroke-linejoin:round}.el-pm-grid{fill:none;stroke:var(--muted);stroke-width:.45;stroke-opacity:.35;stroke-linecap:round;stroke-linejoin:round}
+.el-city{fill:var(--muted)}.el-city-t{font-size:7.5px;fill:var(--muted);paint-order:stroke;stroke:var(--surface-2);stroke-width:2px;stroke-linejoin:round}
+.el-pl{fill:var(--c);fill-opacity:.72;stroke:var(--c);stroke-width:1}.el-pl-off{fill-opacity:.08;stroke-width:1.3}.el-pl:hover{fill-opacity:.95}
+.el-pl-t{font-size:8.5px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--surface-2);stroke-width:2.4px;stroke-linejoin:round}
+.el-pm-legend{margin:6px 0}.el-pm-legend svg{display:inline-block}.el-leg i.el-dot{width:12px;height:12px;border-radius:50%;background:var(--muted);opacity:.75}.el-leg i.el-dot-off{background:transparent;border:1.5px solid var(--muted);opacity:1}
+@media (max-width:560px){.el-city-t{font-size:10px}.el-pl-t{font-size:11px}.el-kind{display:none}}
 .el-map-t{font-size:14px;fill:var(--ink);paint-order:stroke;stroke:var(--surface-2);stroke-width:4px;stroke-linejoin:round}.el-map-sub{font-size:12px;fill:var(--muted)}
 @media (max-width:560px){.el-map-t{font-size:17px}.el-map-sub{font-size:14px}}
 </style>`;
