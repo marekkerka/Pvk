@@ -626,7 +626,8 @@ export function streetFromLocation(text, names = []) {
   if (ul > 0) parts.unshift(parts.splice(ul, 1)[0]);
   for (let part of parts) {
     part = part
-      .replace(/^ul\.\s*/i, "")
+      // 11. 12.: „u ulice Čs. legii“ – „u ulice“ je upřesnění místa, ne součást názvu
+      .replace(/^(?:(?:u|v)\s+)?(?:ul\.|ulic[ei])\s*/i, "")
       .replace(/\s+(u\s+)?(č\.\s?p\.|čp\.|č\.)\s*\d.*$/i, "")
       .replace(/\s+\d+(\/\d+\w?)?\w?$/, "")
       .trim();
@@ -2439,12 +2440,13 @@ function articleDay(block) {
 /** Titulek „Zlín - Kostelec, ul. Jetelová, Pomněnková“ / „(OL) obec: Olomouc, ul. Želivského“ -> {obec, cast, streets}. */
 export function veoliaPlace(title) {
   const t = String(title || "").replace(/^\([A-Z]+\)\s*/, "").replace(/^obec(?::\s*|\s+)/i, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
-  const ul = t.search(/\bul\.\s*/i);
+  // 11. 12.: „(ZL) obec Zlín ulice Mostní a okolí.“ – „ulice“ bez čárky i bez zkratky
+  const ul = t.search(/\bul(?:\.|ice\b)\s*/i);
   const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0].replace(/\s+(?:č\.\s*p\.|čp\.?)\s*\d.*$/i, "").trim();
   const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
   const [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
-    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").trim())
+    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").trim())
     .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/^(levá|pravá|strana)/i.test(x)))];
   return { obec: obec || head, cast: cast || null, streets };
 }
