@@ -1,0 +1,87 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { memoryD1 } from "./d1.js";
+
+// vzorky ve tvaru odpovědí ENTSO-E Transparency Platform (GL_MarketDocument, Publication_MarketDocument)
+const period = (start, end, res, pts) =>
+  `<Period><timeInterval><start>${start}</start><end>${end}</end></timeInterval><resolution>${res}</resolution>${pts.map(([p, q]) => `<Point><position>${p}</position><quantity>${q}</quantity></Point>`).join("")}</Period>`;
+const LOAD = `<GL_MarketDocument xmlns="urn:iec62325.351:tc57wg16:451-6:generationloaddocument:3:0"><TimeSeries><mRID>1</mRID><businessType>A04</businessType><outBiddingZone_Domain.mRID codingScheme="A01">10YCZ-CEPS-----N</outBiddingZone_Domain.mRID><curveType>A01</curveType>
+${period("2026-12-11T08:00Z", "2026-12-11T09:00Z", "PT15M", [[1, 7000], [2, 7100], [3, 7200], [4, 7300]])}</TimeSeries></GL_MarketDocument>`;
+const gen = (psr, pts, { consumption = false, curve = "A01" } = {}) =>
+  `<TimeSeries><mRID>${psr}</mRID>${consumption ? `<outBiddingZone_Domain.mRID codingScheme="A01">10YCZ-CEPS-----N</outBiddingZone_Domain.mRID>` : `<inBiddingZone_Domain.mRID codingScheme="A01">10YCZ-CEPS-----N</inBiddingZone_Domain.mRID>`}<curveType>${curve}</curveType><MktPSRType><psrType>${psr}</psrType></MktPSRType>${period("2026-12-11T08:00Z", "2026-12-11T09:00Z", "PT15M", pts)}</TimeSeries>`;
+const GEN = `<GL_MarketDocument>${[
+  gen("B14", [[1, 4000], [2, 4000], [3, 4000], [4, 4000]]),
+  gen("B02", [[1, 2500], [2, 2600], [3, 2600], [4, 2700]]),
+  gen("B05", [[1, 300], [2, 300], [3, 300], [4, 300]]),
+  gen("B16", [[1, 100]], { curve: "A03" }), // A03: opakovaná hodnota se vynechává
+  gen("B10", [[1, 200], [2, 200], [3, 200], [4, 200]]),
+  gen("B10", [[1, 500], [2, 500], [3, 500], [4, 500]], { consumption: true }), // čerpání – není výroba
+  gen("B20", [[1, 150], [2, 150], [3, 150]]), // poslední čtvrthodina ještě chybí
+].join("")}</GL_MarketDocument>`;
+const flow = (q) => `<Publication_MarketDocument><TimeSeries><in_Domain.mRID>A</in_Domain.mRID><out_Domain.mRID>B</out_Domain.mRID><curveType>A01</curveType>${period("2026-12-11T08:00Z", "2026-12-11T09:00Z", "PT60M", [[1, q]])}</TimeSeries></Publication_MarketDocument>`;
+const ACK = `<Acknowledgement_MarketDocument><Reason><code>999</code><text>No matching data found for Data item ACTUAL_GENERATION_PER_PRODUCTION_TYPE</text></Reason></Acknowledgement_MarketDocument>`;
+
+test("ENTSO-E: parsování – čtvrthodiny, hodinové toky na 4 čtvrthodiny, křivka A03 doplní opakované hodnoty", async () => {
+  const { parseEntsoe } = await import("../src/entsoe.js");
+  const [s] = parseEntsoe(LOAD);
+  assert.equal(s.values.size, 4);
+  assert.equal(s.values.get(Date.parse("2026-12-11T08:45Z")), 7300);
+  const solar = parseEntsoe(GEN).find((x) => x.psr === "B16");
+  assert.deepEqual([...solar.values.values()], [100, 100, 100, 100]);
+  const [f] = parseEntsoe(flow(800));
+  assert.equal(f.values.size, 4);
+  assert.equal(f.values.get(Date.parse("2026-12-11T08:30Z")), 800);
+  assert.deepEqual(parseEntsoe(ACK), []);
+});
+
+test("ENTSO-E: obnova v AI cronu – skupiny zdrojů, čerpání mimo výrobu, poslední úplná čtvrthodina, saldo po hranicích; token nikdy v chybě", async (t) => {
+  const { refreshEntsoe, loadEntsoe, latest, NEIGHBOURS } = await import("../src/entsoe.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  await db.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
+  const urls = [];
+  const fetcher = async (u) => {
+    urls.push(u);
+    const q = new URL(u).searchParams;
+    if (q.get("documentType") === "A65") return LOAD;
+    if (q.get("documentType") === "A75") return GEN;
+    if (q.get("in_Domain") === NEIGHBOURS[3].eic && q.get("out_Domain") === "10YCZ-CEPS-----N") throw new Error(`HTTP 503 pro ${u}`); // dovoz ze SK selže
+    return flow(q.get("out_Domain") === "10YCZ-CEPS-----N" ? 900 : 300);
+  };
+  const now = new Date("2026-12-11T08:50:00Z");
+  const r = await refreshEntsoe({ DB: db, ENTSOE_TOKEN: "tajny-token-123" }, now, fetcher);
+  assert.equal(urls.length, 12); // spotřeba, výroba, 5 hranic × 2 směry
+  assert.ok(urls.every((u) => u.includes("periodStart=202612100800") && u.includes("periodEnd=202612110900")), "25 h od celé hodiny");
+  assert.ok(!JSON.stringify(r).includes("tajny-token-123"), "token se nesmí objevit ve výsledku ani chybě");
+  assert.match(r.errors[0], /ENTSO-E A11: HTTP 503/);
+  const d = await loadEntsoe(db);
+  assert.equal(d.n, 100);
+  assert.deepEqual(d.gen.uhli.slice(96), [2800, 2900, 2900, 3000]); // hnědé + černé uhlí
+  assert.deepEqual(d.gen.voda.slice(96), [200, 200, 200, 200]); // bez čerpání
+  assert.equal(d.gen.ostatni[99], null);
+  const cur = latest(d);
+  assert.equal(new Date(cur.at).toISOString(), "2026-12-11T08:45:00.000Z");
+  assert.deepEqual([cur.load, cur.gen, cur.balance], [7300, 7300, 0]);
+  assert.equal(Math.round(cur.cleanShare * 100), 59); // jádro + voda + slunce = 4300 z 7300
+  assert.deepEqual(cur.borders.map((b) => [b.key, b.net]), [["DE50", 600], ["DETT", 600], ["PL", 600], ["AT", 600]]); // SK bez dovozu vynechán
+  assert.equal(cur.netFlows, null, "bez všech hranic se saldo z toků nepočítá");
+
+  // stránka: čísla, tabulka zdrojů, schéma toků, žádný token; bez dat noindex
+  const { electricityPage } = await import("../src/electricity-page.js");
+  const html = await electricityPage({ origin: "https://vypadlo.cz", lang: "cs", data: d }).text();
+  assert.match(html, /<h1>Elektřina v Česku teď<\/h1>/);
+  assert.match(html, /spotřebovává <strong>7\s300 MW<\/strong>/);
+  assert.match(html, /Uhlí<\/th><td>3\s000 MW<\/td><td>41 %<\/td>/);
+  assert.match(html, /vývoz 600 MW/);
+  assert.match(html, /<title>[^<]*9:00|<title>/);
+  assert.ok(!html.includes("tajny-token"));
+  const en = await electricityPage({ origin: "https://vypadlo.cz", lang: "en", data: d }).text();
+  assert.match(en, /Czechia now uses <strong>7,300 MW<\/strong>/);
+  const empty = await electricityPage({ origin: "https://vypadlo.cz", lang: "cs", data: null }).text();
+  assert.match(empty, /noindex/);
+});
+
+test("ENTSO-E: bez tokenu se nic nestahuje", async () => {
+  const { refreshEntsoe } = await import("../src/entsoe.js");
+  assert.deepEqual(await refreshEntsoe({ DB: {} }, new Date(), () => assert.fail("nemá se volat")), { skipped: "bez tokenu" });
+});

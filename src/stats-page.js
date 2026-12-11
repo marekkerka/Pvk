@@ -194,7 +194,20 @@ function table(head, rows) {
     .join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
 }
 
-export function statsPage({ origin, stats, gas = null, ote = null, lang = "cs" }) {
+/** Odkaz na stránku Elektřina v Česku teď s jedním číslem (ADR 0039). */
+export function electricityTeaser(now, lang = LG) {
+  if (!now) return "";
+  const Le = (cs, en) => (lang === "en" ? en : cs);
+  const f = (v) => `${new Intl.NumberFormat(lang === "en" ? "en-GB" : "cs-CZ").format(Math.round(Math.abs(v)))} MW`;
+  const bal = now.netFlows ?? now.balance;
+  return `<section class="card sec" aria-labelledby="h-el">
+<header class="sec-h"><h2 id="h-el">${Le("Elektřina v Česku teď", "Electricity in Czechia now")}</h2></header>
+<p class="ote-sum">${Le("Spotřeba", "Load")} <strong>${f(now.load)}</strong> · ${bal >= 0 ? Le("vývoz", "exports") : Le("dovoz", "imports")} <strong>${f(bal)}</strong></p>
+<p class="more-link"><a href="${lang === "en" ? "/en/electricity" : "/elektrina"}">${Le("Výroba podle zdrojů a toky přes hranice", "Generation by source and cross-border flows")} →</a></p>
+</section>`;
+}
+
+export function statsPage({ origin, stats, gas = null, ote = null, el = null, lang = "cs" }) {
   LG = lang;
   const base = lang === "en" ? "/en/statistics" : "/statistiky";
   const s = stats.souhrn;
@@ -371,6 +384,7 @@ ${notice}
 </header>
 ${allSection}
 ${otePricesSection(ote, lang)}
+${electricityTeaser(el, lang)}
 ${gasSection(gas, lang)}
 <section class="card sec" aria-labelledby="h-pv">
 <header class="sec-h"><h2 id="h-pv">${L("Praha a vodárny skupiny Veolia", "Prague and Veolia water companies")}</h2>

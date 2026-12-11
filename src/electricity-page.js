@@ -1,0 +1,209 @@
+// Stránka /elektrina (EN /en/electricity): elektřina v Česku teď – spotřeba, výroba podle zdrojů, posledních 24 hodin
+// a toky přes hranice z ENTSO-E (meta `entsoe`, ADR 0039). Vykresluje se na serveru (inline SVG), bez skriptů.
+
+import { pageShell, esc } from "./shell.js";
+import { GROUPS, NEIGHBOURS, STEP_MIN, latest } from "./entsoe.js";
+import { MAP_W, MAP_H, PATHS, proj } from "./cz-map.js";
+
+export const elPath = (lang) => (lang === "en" ? "/en/electricity" : "/elektrina");
+
+const nf = (lang) => new Intl.NumberFormat(lang === "en" ? "en-GB" : "cs-CZ", { maximumFractionDigits: 0 });
+const mw = (v, lang) => `${nf(lang).format(Math.round(v))} MW`;
+const pct = (v, lang) => `${Math.round(v * 100)} %`.replace(" %", lang === "en" ? "%" : " %");
+const hm = (ms) => new Intl.DateTimeFormat("cs-CZ", { timeZone: "Europe/Prague", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+const dayTxt = (ms, lang) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "cs-CZ", { timeZone: "Europe/Prague", day: "numeric", month: lang === "en" ? "short" : "numeric" }).format(new Date(ms));
+const STEP_MS = STEP_MIN * 60e3;
+
+/** Barvy skupin (pořadí vrstev ověřené na rozlišitelnost i pro barvoslepé, světlý i tmavý režim). */
+const COLORS = {
+  jadro: ["#6a4ce2", "#9887ef"],
+  uhli: ["#ec4647", "#eb6263"],
+  voda: ["#257de0", "#338ced"],
+  plyn: ["#f47230", "#e76624"],
+  vitr: ["#00b894", "#00a888"],
+  slunce: ["#f2a600", "#d28e05"],
+  ostatni: ["#ee7fac", "#e24d8b"],
+  bio: ["#008a17", "#0aac23"],
+};
+const vars = (i) => Object.entries(COLORS).map(([k, c]) => `--el-${k}:${c[i]}`).join(";");
+
+/** Skládaný plošný graf výroby po zdrojích + čára spotřeby, posledních 24 h do poslední úplné čtvrthodiny. */
+export function electricityChart(d, now, lang = "cs") {
+  const L = (cs, en) => (lang === "en" ? en : cs);
+  const end = now.index;
+  const start = Math.max(0, end - 95);
+  const idx = Array.from({ length: end - start + 1 }, (_, k) => start + k);
+  const t0 = Date.parse(d.from);
+  const stacks = idx.map((i) => {
+    let acc = 0;
+    return GROUPS.map((g) => {
+      const v = d.gen?.[g.key]?.[i] ?? 0;
+      const lo = acc;
+      acc += v;
+      return [lo, acc];
+    });
+  });
+  const maxV = Math.max(...stacks.map((s) => s[s.length - 1][1]), ...idx.map((i) => d.load[i] ?? 0));
+  const top = Math.ceil(maxV / 2000) * 2000 || 2000;
+  const W = 720;
+  const H = 300;
+  const pad = { l: 56, r: 12, t: 24, b: 30 };
+  const x = (k) => pad.l + (k / Math.max(1, idx.length - 1)) * (W - pad.l - pad.r);
+  const y = (v) => pad.t + (1 - v / top) * (H - pad.t - pad.b);
+  const areas = GROUPS.map((g, gi) => {
+    if (!d.gen?.[g.key]) return "";
+    const upper = stacks.map((s, k) => `${x(k).toFixed(1)},${y(s[gi][1]).toFixed(1)}`);
+    const lower = stacks.map((s, k) => `${x(k).toFixed(1)},${y(s[gi][0]).toFixed(1)}`).reverse();
+    return `<polygon points="${upper.concat(lower).join(" ")}" style="fill:var(--el-${g.key});stroke:var(--surface)" stroke-width="1"/>`;
+  }).join("");
+  const loadPts = idx.map((i, k) => (d.load[i] == null ? null : `${x(k).toFixed(1)},${y(d.load[i]).toFixed(1)}`)).filter(Boolean);
+  const loadLine = `<polyline points="${loadPts.join(" ")}" fill="none" style="stroke:var(--ink)" stroke-width="2" stroke-linejoin="round"/>`;
+  const grid = Array.from({ length: top / 2000 + 1 }, (_, k) => k * 2000)
+    .map((v) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)" stroke-width="1"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" style="fill:var(--muted)">${nf(lang).format(v)}</text>`)
+    .join("");
+  // popisky času každé 3 hodiny a neviditelné pruhy po hodinách s textem při najetí
+  const ticks = [];
+  const hits = [];
+  idx.forEach((i, k) => {
+    const t = t0 + i * STEP_MS;
+    const local = hm(t);
+    if (local.endsWith(":00")) {
+      if (Number(local.slice(0, 2)) % 3 === 0) ticks.push(`<text x="${x(k).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" style="fill:var(--muted)">${local.replace(/^0/, "")}</text>`);
+      const g = GROUPS.reduce((s, gr) => s + (d.gen?.[gr.key]?.[i] ?? 0), 0);
+      const w = ((W - pad.l - pad.r) / Math.max(1, idx.length - 1)) * 4;
+      hits.push(`<rect x="${(x(k) - w / 2).toFixed(1)}" y="${pad.t}" width="${w.toFixed(1)}" height="${H - pad.t - pad.b}" fill="transparent"><title>${esc(`${local}: ${L("spotřeba", "load")} ${d.load[i] == null ? "–" : mw(d.load[i], lang)}, ${L("výroba", "generation")} ${mw(g, lang)}`)}</title></rect>`);
+    }
+  });
+  const unit = `<text x="${pad.l}" y="11" text-anchor="start" font-size="11" style="fill:var(--muted)">MW</text>`;
+  return `<div class="el-chart-wrap"><svg class="el-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L("Výroba elektřiny v Česku po zdrojích a spotřeba za posledních 24 hodin", "Electricity generation in Czechia by source and load over the last 24 hours"))}" style="width:100%;height:auto">${grid}${unit}${areas}${loadLine}${ticks.join("")}${hits.join("")}</svg></div>`;
+}
+
+/** Mapa toků přes hranice: skutečný obrys Česka a částí sousedů, šipka přes hraniční úsek (ven = vývoz, dovnitř = dovoz). */
+export function flowsSchema(now, lang = "cs") {
+  const L = (cs, en) => (lang === "en" ? en : cs);
+  // šipka [uvnitř ČR, za hranicí] a místo popisku souseda, vše ve stupních (50Hertz přes Sasko, TenneT přes Bavorsko)
+  const GEO = {
+    DE50: { a: [13.6, 50.4], z: [13.1, 50.86], label: [12.35, 51.22] },
+    DETT: { a: [13.4, 49.62], z: [12.5, 49.42], label: [12.3, 49.08] },
+    PL: { a: [16.05, 50.38], z: [16.5, 50.92], label: [17.25, 51.2] },
+    SK: { a: [17.95, 49.24], z: [18.75, 48.98], label: [18.25, 48.5] },
+    AT: { a: [15.3, 49.02], z: [15.3, 48.42], label: [14.55, 48.1] },
+  };
+  const max = Math.max(500, ...now.borders.map((b) => Math.abs(b.net)));
+  const f1 = (v) => v.toFixed(1);
+  const arrows = [];
+  const labels = [];
+  for (const b of now.borders) {
+    const g = GEO[b.key];
+    const nb = NEIGHBOURS.find((n) => n.key === b.key);
+    const out = b.net >= 0;
+    const [from, to] = out ? [proj(...g.a), proj(...g.z)] : [proj(...g.z), proj(...g.a)];
+    const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const [ux, uy] = [(to[0] - from[0]) / len, (to[1] - from[1]) / len];
+    const w = 3 + (Math.abs(b.net) / max) * 7;
+    const head = 9 + w;
+    const [hx, hy] = [to[0] - ux * head, to[1] - uy * head];
+    const tri = [to, [hx - uy * head * 0.62, hy + ux * head * 0.62], [hx + uy * head * 0.62, hy - ux * head * 0.62]].map((q) => q.map(f1).join(",")).join(" ");
+    const color = out ? "var(--accent)" : "var(--ink)";
+    arrows.push(`<line x1="${f1(from[0])}" y1="${f1(from[1])}" x2="${f1(hx)}" y2="${f1(hy)}" style="stroke:${color}" stroke-width="${f1(w)}"/><polygon points="${tri}" style="fill:${color}"/>`);
+    const full = lang === "en" ? nb.en : nb.cs;
+    const name = full.replace(/ \(.*\)/, "");
+    const sub = (/\((.*)\)/.exec(full) || [])[1];
+    const [lx, ly] = proj(...g.label);
+    const flowTxt = `${out ? L("vývoz", "export") : L("dovoz", "import")} ${mw(Math.abs(b.net), lang)}`;
+    labels.push(`<text x="${f1(lx)}" y="${f1(ly)}" text-anchor="middle" class="el-map-t"><tspan font-weight="700">${esc(name)}</tspan>${sub ? `<tspan x="${f1(lx)}" dy="15" class="el-map-sub">${esc(sub)}</tspan>` : ""}<tspan x="${f1(lx)}" dy="17" font-weight="700">${esc(flowTxt)}</tspan></text>`);
+  }
+  const [cx, cy] = proj(15.45, 49.82);
+  const land = ["de", "pl", "sk", "at", "hu"].filter((k) => PATHS[k]).map((k) => `<path d="${PATHS[k]}" class="el-map-land"/>`).join("");
+  return `<svg class="el-flows" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${esc(L("Mapa toků elektřiny přes hranice Česka", "Map of electricity flows across Czech borders"))}">
+${land}<path d="${PATHS.bayern}" class="el-map-ta"/><path d="${PATHS.cz}" class="el-map-cz"/>
+<text x="${f1(cx)}" y="${f1(cy)}" text-anchor="middle" class="el-map-t" font-size="18" font-weight="700">${L("Česko", "Czechia")}</text>
+${arrows.join("")}${labels.join("")}</svg>`;
+}
+
+export function electricityPage({ origin, lang = "cs", data }) {
+  const L = (cs, en) => (lang === "en" ? en : cs);
+  const path = elPath(lang);
+  const altPath = elPath(lang === "en" ? "cs" : "en");
+  const now = latest(data);
+  const title = L("Elektřina v Česku teď – spotřeba, výroba a vývoz | vypadlo.cz", "Electricity in Czechia now – load, generation and exports | vypadlo.cz");
+  const h1 = L("Elektřina v Česku teď", "Electricity in Czechia now");
+  if (!now) {
+    return pageShell({ lang, origin, path, altPath, title, desc: L("Spotřeba a výroba elektřiny v Česku.", "Electricity load and generation in Czechia."), nav: "statistiky", robots: "noindex, follow", body: `<section class="card"><h1>${h1}</h1><p>${L("Data právě načítáme, zkuste to prosím později.", "The data is loading, please try again later.")}</p></section>` });
+  }
+  const span = `${hm(now.at)}–${hm(now.at + STEP_MS)}`;
+  const bal = now.netFlows ?? now.balance;
+  const balTxt = bal >= 0 ? L(`vyváží ${mw(bal, lang)}`, `exports ${mw(bal, lang)}`) : L(`dováží ${mw(-bal, lang)}`, `imports ${mw(-bal, lang)}`);
+  const desc = L(
+    `Česko teď spotřebovává ${mw(now.load, lang)}, vyrábí ${mw(now.gen, lang)} a ${balTxt}. Výroba podle zdrojů, posledních 24 hodin a toky přes hranice.`,
+    `Czechia now uses ${mw(now.load, lang)}, generates ${mw(now.gen, lang)} and ${balTxt}. Generation by source, the last 24 hours and cross-border flows.`,
+  );
+  const mixSorted = [...now.mix].sort((a, b) => b.mw - a.mw);
+  const name = (k) => {
+    const g = GROUPS.find((x) => x.key === k);
+    return lang === "en" ? g.en : g.cs;
+  };
+  const bar = now.mix
+    .filter((m) => m.mw > 0)
+    .map((m) => `<i style="flex:${m.mw} 1 0;background:var(--el-${m.key})" title="${esc(`${name(m.key)}: ${mw(m.mw, lang)}`)}"></i>`)
+    .join("");
+  const mixRows = mixSorted
+    .map((m) => `<tr><th scope="row"><span class="el-sw" style="background:var(--el-${m.key})"></span>${esc(name(m.key))}</th><td>${mw(m.mw, lang)}</td><td>${pct(m.mw / now.gen, lang)}</td></tr>`)
+    .join("");
+  const legend = GROUPS.filter((g) => data.gen?.[g.key])
+    .map((g) => `<span class="el-leg"><i style="background:var(--el-${g.key})"></i>${esc(lang === "en" ? g.en : g.cs)}</span>`)
+    .join("");
+  const flowRows = now.borders
+    .map((b) => {
+      const nb = NEIGHBOURS.find((n) => n.key === b.key);
+      return `<tr><th scope="row">${esc(lang === "en" ? nb.en : nb.cs)}</th><td>${mw(b.exp, lang)}</td><td>${mw(b.imp, lang)}</td><td>${b.net >= 0 ? "+" : "−"}${mw(Math.abs(b.net), lang)}</td></tr>`;
+    })
+    .join("");
+  const flowsAt = now.borders.length ? Math.min(...now.borders.map((b) => b.at)) : null;
+  const body = `<section class="card el-head">
+<h1>${h1}</h1>
+<p class="lead">${L(
+    `Česko teď spotřebovává <strong>${mw(now.load, lang)}</strong> a elektrárny vyrábějí <strong>${mw(now.gen, lang)}</strong>. ${bal >= 0 ? `Přebytek <strong>${mw(bal, lang)}</strong> teče do sousedních zemí.` : `Chybějících <strong>${mw(-bal, lang)}</strong> se dováží ze sousedních zemí.`}`,
+    `Czechia now uses <strong>${mw(now.load, lang)}</strong> and power plants generate <strong>${mw(now.gen, lang)}</strong>. ${bal >= 0 ? `The surplus of <strong>${mw(bal, lang)}</strong> flows to neighbouring countries.` : `The missing <strong>${mw(-bal, lang)}</strong> is imported from neighbouring countries.`}`,
+  )}</p>
+<p class="meta">${L("Údaj za čtvrthodinu", "Quarter-hour")} ${esc(dayTxt(now.at, lang))} ${esc(span)}. ${L("Provozovatelé ho zveřejňují se zpožděním zhruba hodinu.", "Operators publish it with a delay of about an hour.")}</p>
+<dl class="el-kpi">
+<div><dt>${L("Spotřeba", "Load")}</dt><dd>${mw(now.load, lang)}</dd></div>
+<div><dt>${L("Výroba", "Generation")}</dt><dd>${mw(now.gen, lang)}</dd></div>
+<div><dt>${bal >= 0 ? L("Vývoz", "Exports") : L("Dovoz", "Imports")}</dt><dd>${mw(Math.abs(bal), lang)}</dd></div>
+<div><dt>${L("Z jádra a obnovitelných zdrojů", "From nuclear and renewables")}</dt><dd>${now.cleanShare == null ? "–" : pct(now.cleanShare, lang)}</dd></div>
+</dl></section>
+<section class="card"><h2>${L("Z čeho se teď vyrábí", "What generates the power now")}</h2>
+<div class="el-bar" aria-hidden="true">${bar}</div>
+<div class="el-scroll"><table class="el-table"><thead><tr><th scope="col">${L("Zdroj", "Source")}</th><th scope="col">${L("Výkon", "Output")}</th><th scope="col">${L("Podíl", "Share")}</th></tr></thead><tbody>${mixRows}</tbody></table></div></section>
+<section class="card"><h2>${L("Posledních 24 hodin", "The last 24 hours")}</h2>
+<p class="el-legend">${legend}<span class="el-leg"><i class="el-line"></i>${L("Spotřeba", "Load")}</span></p>
+${electricityChart(data, now, lang)}
+<p class="meta">${L("Barevné plochy jsou výroba podle zdrojů, čára je spotřeba. Kde je plocha nad čárou, Česko vyváží.", "Coloured areas are generation by source, the line is load. Where the areas rise above the line, Czechia exports.")}</p></section>
+${
+  now.borders.length
+    ? `<section class="card"><h2>${L("Přes hranice", "Across the borders")}</h2>
+<p class="meta">${L("Fyzické toky po vedeních do sousedních soustav", "Physical flows on lines to neighbouring systems")}${flowsAt ? `, ${esc(dayTxt(flowsAt, lang))} ${esc(hm(flowsAt))}` : ""}. ${L("Šipka ven z Česka je vývoz, dovnitř dovoz, tloušťka podle výkonu.", "An arrow pointing out of Czechia is an export, pointing in an import; width shows the power.")}</p>
+<div class="el-flows-wrap">${flowsSchema(now, lang)}
+<div class="el-scroll"><table class="el-table"><thead><tr><th scope="col">${L("Soused", "Neighbour")}</th><th scope="col">${L("Vývoz", "Export")}</th><th scope="col">${L("Dovoz", "Import")}</th><th scope="col">${L("Saldo", "Net")}</th></tr></thead><tbody>${flowRows}</tbody></table></div></div></section>`
+    : ""
+}
+<p class="meta">${L("Zdroj", "Source")}: <a href="https://transparency.entsoe.eu/" rel="noopener">ENTSO-E Transparency Platform</a> (${L("data ČEPS a sousedních provozovatelů přenosových soustav", "data from ČEPS and neighbouring transmission system operators")}). ${L("Obnovuje se každých 30 minut.", "Updated every 30 minutes.")} <a href="${lang === "en" ? "/en/statistics" : "/statistiky"}">${L("Další statistiky", "More statistics")}</a></p>`;
+  const head = `<style>
+main{${vars(0)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) main{${vars(1)}}}
+:root[data-theme="dark"] main{${vars(1)}}
+.el-head .lead{margin-top:8px;max-width:62ch}
+.el-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0 0}.el-kpi div{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-m);padding:12px 14px}.el-kpi dt{font-size:var(--fs-s);color:var(--muted)}.el-kpi dd{margin:4px 0 0;font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+.el-bar{display:flex;gap:2px;height:22px;margin:12px 0 14px}.el-bar i{display:block;min-width:2px}.el-bar i:first-child{border-radius:4px 0 0 4px}.el-bar i:last-child{border-radius:0 4px 4px 0}
+.el-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.el-table th,.el-table td{white-space:nowrap;padding:7px 10px;border-bottom:1px solid var(--line);text-align:right}.el-table th[scope=row],.el-table thead th:first-child{text-align:left;white-space:normal}@media (max-width:560px){.el-table th,.el-table td{padding:7px 6px}}
+.el-sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.el-legend{display:flex;gap:8px 16px;flex-wrap:wrap;margin:10px 0}.el-leg{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-s)}.el-leg i{display:inline-block;width:14px;height:14px;border-radius:3px}.el-leg i.el-line{height:2px;width:22px;border-radius:0;background:var(--ink)}
+.el-chart-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.el-chart{min-width:560px;display:block}
+.el-flows-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.el-scroll{overflow-x:auto}.el-flows{display:block;width:100%;max-width:640px;height:auto;margin:0 auto}
+.el-map-land{fill:var(--surface-2);stroke:var(--muted);stroke-width:.8;stroke-linejoin:round}.el-map-ta{fill:none;stroke:var(--muted);stroke-width:.8;stroke-dasharray:4 3}.el-map-cz{fill:var(--surface);stroke:var(--accent);stroke-width:1.6;stroke-linejoin:round}
+.el-map-t{font-size:14px;fill:var(--ink);paint-order:stroke;stroke:var(--surface-2);stroke-width:4px;stroke-linejoin:round}.el-map-sub{font-size:12px;fill:var(--muted)}
+@media (max-width:560px){.el-map-t{font-size:17px}.el-map-sub{font-size:14px}}
+</style>`;
+  return pageShell({ lang, origin, path, altPath, title, desc, body, nav: "statistiky", head, modified: data.fetchedAt || null });
+}

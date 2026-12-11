@@ -4,6 +4,8 @@ import { refreshGasStorage, loadGasStorage, heatingSeason, refreshGasHistory, lo
 import { gasHistoryPage } from "./gas-page.js";
 import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
+import { refreshEntsoe, loadEntsoe, latest } from "./entsoe.js";
+import { electricityPage } from "./electricity-page.js";
 import { pruneDebugData } from "./privacy.js";
 import { cached, drainBackground } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
@@ -353,6 +355,11 @@ async function route(request, env, ctx) {
     return json({ kraj: kraj?.cs || null, vystrahy: alertsForKraj(all?.alerts, kraj?.cs), zdroj: "ČHMÚ" }, { maxAge: 120 });
   }
 
+  if ((path === "/elektrina" || path === "/en/electricity") && env.DB) {
+    const data = (await cached("entsoe", STATS_TTL, STATS_TTL, () => loadEntsoe(env.DB)).catch(() => null))?.value;
+    return electricityPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", data });
+  }
+
   if ((path === "/statistiky/zasobniky-plynu" || path === "/en/statistics/gas-storage") && env.DB) {
     const history = (await cached("gasHistory", STATS_TTL, STATS_TTL, () => loadGasHistory(env.DB)).catch(() => null))?.value;
     return gasHistoryPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", history });
@@ -365,7 +372,8 @@ async function route(request, env, ctx) {
     if (path === "/api/stats") return json(r.value, { maxAge: 300 });
     const gas = await cached("gasStorage", STATS_TTL, STATS_TTL, () => loadGasStorage(env.DB)).catch(() => null);
     const ote = await cached("otePrices", STATS_TTL, STATS_TTL, () => loadOtePrices(env.DB)).catch(() => null);
-    return statsPage({ origin, stats: r.value, gas: heatingSeason() ? gas?.value : null, ote: pickDay(ote?.value), lang: path.startsWith("/en/") ? "en" : "cs" });
+    const el = await cached("entsoe", STATS_TTL, STATS_TTL, () => loadEntsoe(env.DB)).catch(() => null);
+    return statsPage({ origin, stats: r.value, gas: heatingSeason() ? gas?.value : null, ote: pickDay(ote?.value), el: latest(el?.value), lang: path.startsWith("/en/") ? "en" : "cs" });
   }
 
   if (path === "/api/config") {
@@ -403,11 +411,13 @@ async function route(request, env, ctx) {
       { loc: `${origin}/netece-voda-co-delat`, changefreq: "weekly", priority: "0.8" },
       { loc: `${origin}/statistiky`, lastmod: today, changefreq: "daily", priority: "0.7" },
       { loc: `${origin}/statistiky/zasobniky-plynu`, lastmod: today, changefreq: "daily", priority: "0.5" },
+      { loc: `${origin}/elektrina`, lastmod: today, changefreq: "hourly", priority: "0.6" },
       { loc: `${origin}/en/`, lastmod: today, changefreq: "always", priority: "0.8" },
       { loc: `${origin}/en/prague/`, lastmod: today, changefreq: "hourly", priority: "0.6" },
       { loc: `${origin}/en/no-water-what-to-do`, changefreq: "weekly", priority: "0.6" },
       { loc: `${origin}/en/statistics`, lastmod: today, changefreq: "daily", priority: "0.5" },
       { loc: `${origin}/en/statistics/gas-storage`, lastmod: today, changefreq: "daily", priority: "0.4" },
+      { loc: `${origin}/en/electricity`, lastmod: today, changefreq: "hourly", priority: "0.4" },
     ];
     for (const h of index.sorted()) {
       urls.push({ loc: origin + hubUrl(h.slug), lastmod: today, changefreq: "hourly", priority: "0.8" });
@@ -807,6 +817,8 @@ export default {
       if (when.getUTCMinutes() % 30 < 10) r.chmu = await refreshChmuAlerts(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // ceny elektřiny z denního trhu OTE – každou hodinu, dokud nejsou zítřejší (zveřejnění ~13:00), pak nic (ADR 0037)
       if (when.getUTCMinutes() < 10) r.ote = await refreshOtePrices(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
+      // elektřina v Česku teď (ENTSO-E): spotřeba, výroba podle zdrojů, toky přes hranice – každých 30 minut (ADR 0039)
+      if (when.getUTCMinutes() % 30 >= 10 && when.getUTCMinutes() % 30 < 20) r.entsoe = await refreshEntsoe(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // zásobníky plynu v ČR (GIE AGSI+) – dvakrát denně: večer nová data, ráno revize
       if ((when.getUTCHours() === 6 || when.getUTCHours() === 19) && when.getUTCMinutes() < 10) r.gas = await refreshGasStorage(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // historie naplnění: se stejným denním stažením, a hned, když v D1 ještě není (první doplnění 3 roky zpět)

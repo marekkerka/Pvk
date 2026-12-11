@@ -407,7 +407,7 @@ Cíl: jednoduchá, snadno pochopitelná čísla, která doplní výpadky a nepř
 | **ČHMÚ výstrahy** (`…/meteorology/weather/alerts/cap/`) | vítr, náledí, bouřky po ORP | průběžně | CAP XML bez klíče | dtto | ✅ **zapojeno 10. 12.** – karta adresy a stránka obce ([ADR 0036](adr/0036-vystrahy-chmu.md)) |
 | **ČHMÚ teploty** (`…/meteorology/climate/now/data/`) | 10min měření stanic | 10 min | JSON | dtto | nízký–střední (teplo: mráz = víc havárií) |
 | GIE AGSI+ (zásobníky plynu ČR) | naplnění zásobníků v % | 1× denně | API s registrovaným klíčem (`AGSI_API_KEY`) | ano, s uvedením GIE | ✅ **zapojeno 10. 12.** – karta ve Statistikách v topné sezóně ([ADR 0035](adr/0035-zasobniky-plynu-gie-agsi.md)) |
-| ENTSO-E Transparency | spotřeba/výroba ČR | 15 min | token (registrace) | ano | nízký – **účet → ke schválení** |
+| ENTSO-E Transparency (`web-api.tp.entsoe.eu`) | spotřeba, výroba podle zdrojů, fyzické toky přes hranice | 15 min | token (`ENTSOE_TOKEN`) | ano, s uvedením zdroje | ✅ **zapojeno 11. 12.** – stránka `/elektrina` ([ADR 0039](adr/0039-elektrina-v-cesku-entsoe.md)) |
 | ČEPS (`ceps.cz/_layouts/CepsData.asmx`) | zatížení soustavy, výroba podle zdrojů, frekvence | 1–15 min | SOAP/GET | **robots.txt `Disallow: /`** – jen se souhlasem ČEPS (ADR 0002) | nízký–střední |
 
 ## 4. Pravidla

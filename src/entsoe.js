@@ -1,0 +1,178 @@
+// Elektřina v Česku teď: spotřeba, výroba podle zdrojů a fyzické toky přes hranice z ENTSO-E Transparency Platform
+// (ADR 0039). REST API s tokenem (secret `ENTSOE_TOKEN`), XML IEC 62325; AI cron stahuje jednou za 30 minut posledních ~25 h
+// v mřížce po 15 minutách a ukládá do D1 meta `entsoe`. Token je v URL dotazu – do logů a chyb se nesmí dostat.
+
+import { fetchText } from "./http.js";
+
+const API = "https://web-api.tp.entsoe.eu/api";
+export const CZ = "10YCZ-CEPS-----N";
+/** Sousední soustavy na hranicích ČR (fyzické toky se vykazují po regulačních oblastech). */
+export const NEIGHBOURS = [
+  { key: "DE50", eic: "10YDE-VE-------2", cs: "Německo (50Hertz)", en: "Germany (50Hertz)" },
+  { key: "DETT", eic: "10YDE-EON------1", cs: "Německo (TenneT)", en: "Germany (TenneT)" },
+  { key: "PL", eic: "10YPL-AREA-----S", cs: "Polsko", en: "Poland" },
+  { key: "SK", eic: "10YSK-SEPS-----K", cs: "Slovensko", en: "Slovakia" },
+  { key: "AT", eic: "10YAT-APG------L", cs: "Rakousko", en: "Austria" },
+];
+
+/** Skupiny zdrojů (kódy psrType ENTSO-E) v pořadí vrstev grafu – pořadí drží barvy rozlišitelné (ADR 0039). */
+export const GROUPS = [
+  { key: "jadro", cs: "Jádro", en: "Nuclear", psr: ["B14"], clean: true },
+  { key: "uhli", cs: "Uhlí", en: "Coal", psr: ["B02", "B03", "B05"] },
+  { key: "voda", cs: "Voda", en: "Hydro", psr: ["B10", "B11", "B12"], clean: true },
+  { key: "plyn", cs: "Plyn", en: "Gas", psr: ["B04"] },
+  { key: "vitr", cs: "Vítr", en: "Wind", psr: ["B18", "B19"], clean: true },
+  { key: "slunce", cs: "Slunce", en: "Solar", psr: ["B16"], clean: true },
+  { key: "ostatni", cs: "Ostatní", en: "Other", psr: [] },
+  { key: "bio", cs: "Biomasa a bioplyn", en: "Biomass and biogas", psr: ["B01", "B15"], clean: true },
+];
+const groupOf = (psr) => (GROUPS.find((g) => g.psr.includes(psr)) || GROUPS.find((g) => g.key === "ostatni")).key;
+
+export const STEP_MIN = 15;
+const STEP_MS = STEP_MIN * 60e3;
+const tag = (s, name) => (new RegExp(`<${name}[^>]*>([^<]*)</${name}>`).exec(s) || [])[1] ?? null;
+const ymdhm = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, "").slice(0, 12);
+
+/**
+ * XML dokumentu ENTSO-E -> [{psr, inDomain, outDomain, values: Map(časMs -> MW)}] v mřížce 15 minut.
+ * Hodinové body se rozloží do čtyř čtvrthodin; křivka A03 vynechává opakované hodnoty – chybějící pozice dostanou
+ * předchozí hodnotu. Dokument „Acknowledgement“ (žádná data) = [].
+ */
+export function parseEntsoe(xml) {
+  const out = [];
+  for (const ts of String(xml || "").match(/<TimeSeries>[\s\S]*?<\/TimeSeries>/g) || []) {
+    const values = new Map();
+    for (const per of ts.match(/<Period>[\s\S]*?<\/Period>/g) || []) {
+      const start = Date.parse(tag(per, "start"));
+      const end = Date.parse(tag(per, "end"));
+      const res = /PT(\d+)M/.exec(tag(per, "resolution") || "");
+      if (!Number.isFinite(start) || !Number.isFinite(end) || !res) continue;
+      const stepMs = Number(res[1]) * 60e3;
+      const n = Math.round((end - start) / stepMs);
+      const pts = new Map();
+      for (const p of per.match(/<Point>[\s\S]*?<\/Point>/g) || []) {
+        const pos = Number(tag(p, "position"));
+        const q = Number(tag(p, "quantity"));
+        if (Number.isFinite(pos) && Number.isFinite(q)) pts.set(pos, q);
+      }
+      const a03 = /A03/.test(tag(ts, "curveType") || "");
+      let last = null;
+      for (let pos = 1; pos <= n; pos++) {
+        let q = pts.get(pos);
+        if (q == null && a03) q = last;
+        if (q == null) continue;
+        last = q;
+        const t0 = start + (pos - 1) * stepMs;
+        for (let t = t0; t < t0 + stepMs; t += STEP_MS) values.set(t, (values.get(t) || 0) + q);
+      }
+    }
+    out.push({ psr: tag(ts, "psrType"), inDomain: tag(ts, "inBiddingZone_Domain.mRID") || tag(ts, "in_Domain.mRID"), outDomain: tag(ts, "outBiddingZone_Domain.mRID") || tag(ts, "out_Domain.mRID"), values });
+  }
+  return out;
+}
+
+/** Řada v mřížce [from, from + n·15 min) z mapy časů; chybějící = null, MW na celá čísla. */
+const onGrid = (map, from, n) => Array.from({ length: n }, (_, i) => (map.has(from + i * STEP_MS) ? Math.round(map.get(from + i * STEP_MS)) : null));
+const sumMaps = (maps) => {
+  const m = new Map();
+  for (const x of maps) for (const [t, v] of x) m.set(t, (m.get(t) || 0) + v);
+  return m;
+};
+
+/** Výsledky dotazů -> uložený tvar {from, step, n, load, gen: {skupina: [...]}, flows: {soused: {exp, imp}}}. */
+export function buildEntsoe({ from, n, load, gen, flows }) {
+  const genBy = {};
+  for (const s of gen || []) {
+    // řady spotřeby (přečerpávací elektrárny při čerpání) mají jen outBiddingZone – do výroby nepatří
+    if (s.outDomain && !s.inDomain) continue;
+    const g = groupOf(s.psr);
+    (genBy[g] ||= []).push(s.values);
+  }
+  const out = { from: new Date(from).toISOString(), step: STEP_MIN, n, load: onGrid(sumMaps((load || []).map((s) => s.values)), from, n), gen: {}, flows: {} };
+  for (const g of GROUPS) if (genBy[g.key]) out.gen[g.key] = onGrid(sumMaps(genBy[g.key]), from, n);
+  for (const nb of NEIGHBOURS) {
+    const f = flows?.[nb.key];
+    if (!f) continue;
+    out.flows[nb.key] = { exp: onGrid(sumMaps((f.exp || []).map((s) => s.values)), from, n), imp: onGrid(sumMaps((f.imp || []).map((s) => s.values)), from, n) };
+  }
+  return out;
+}
+
+/** Poslední čtvrthodina, kde je spotřeba i výroba (výroba chodí se zpožděním), a poslední hodnota toků po hranicích. */
+export function latest(d) {
+  if (!d?.n) return null;
+  const genTotal = (i) => {
+    let s = 0;
+    let any = false;
+    for (const v of Object.values(d.gen || {})) if (v[i] != null) [s, any] = [s + v[i], true];
+    return any ? s : null;
+  };
+  let i = d.n - 1;
+  while (i >= 0 && (d.load?.[i] == null || genTotal(i) == null)) i--;
+  if (i < 0) return null;
+  const mix = GROUPS.filter((g) => d.gen?.[g.key]?.[i] != null).map((g) => ({ key: g.key, mw: d.gen[g.key][i] }));
+  const gen = genTotal(i);
+  const clean = mix.filter((m) => GROUPS.find((g) => g.key === m.key).clean).reduce((s, m) => s + m.mw, 0);
+  const borders = [];
+  for (const nb of NEIGHBOURS) {
+    const f = d.flows?.[nb.key];
+    if (!f) continue;
+    let j = d.n - 1;
+    while (j >= 0 && (f.exp[j] == null || f.imp[j] == null)) j--;
+    if (j >= 0) borders.push({ key: nb.key, at: Date.parse(d.from) + j * STEP_MS, exp: f.exp[j], imp: f.imp[j], net: f.exp[j] - f.imp[j] });
+  }
+  return { at: Date.parse(d.from) + i * STEP_MS, index: i, load: d.load[i], gen, balance: gen - d.load[i], mix, cleanShare: gen ? clean / gen : null, borders, netFlows: borders.length === NEIGHBOURS.length ? borders.reduce((s, b) => s + b.net, 0) : null };
+}
+
+/** Jeden dotaz na API; chyba bez URL (token) – jen typ dokumentu a důvod. */
+async function query(env, params, fetcher) {
+  const qs = new URLSearchParams({ securityToken: env.ENTSOE_TOKEN, ...params });
+  try {
+    const xml = await fetcher(`${API}?${qs}`, { timeoutMs: 20000, accept: "application/xml,text/xml" });
+    if (/Acknowledgement_MarketDocument/.test(xml)) return [];
+    return parseEntsoe(xml);
+  } catch (err) {
+    throw new Error(`ENTSO-E ${params.documentType}: ${String(err.message || err).split(env.ENTSOE_TOKEN).join("***").replace(/https?:\/\/\S+/g, "").trim().slice(0, 80)}`);
+  }
+}
+
+/** AI cron: posledních 25 h (od celé hodiny) po 15 minutách – spotřeba, výroba podle zdrojů, toky na 5 hranicích. */
+export async function refreshEntsoe(env, now = new Date(), fetcher = fetchText) {
+  if (!env.DB) return { skipped: "bez DB" };
+  if (!env.ENTSOE_TOKEN) return { skipped: "bez tokenu" };
+  const end = Math.floor(now.getTime() / 3600e3) * 3600e3 + 3600e3;
+  const from = end - 25 * 3600e3;
+  const n = (end - from) / STEP_MS;
+  const period = { periodStart: ymdhm(from), periodEnd: ymdhm(end) };
+  const errors = [];
+  const safe = (p) => query(env, { ...p, ...period }, fetcher).catch((err) => (errors.push(err.message), null));
+  const [load, gen] = await Promise.all([
+    safe({ documentType: "A65", processType: "A16", outBiddingZone_Domain: CZ }),
+    safe({ documentType: "A75", processType: "A16", in_Domain: CZ }),
+  ]);
+  const flows = {};
+  await Promise.all(
+    NEIGHBOURS.map(async (nb) => {
+      const [exp, imp] = await Promise.all([safe({ documentType: "A11", in_Domain: nb.eic, out_Domain: CZ }), safe({ documentType: "A11", in_Domain: CZ, out_Domain: nb.eic })]);
+      if (exp && imp) flows[nb.key] = { exp, imp };
+    }),
+  );
+  if (!load?.length && !gen?.length) return { error: errors[0] || "ENTSO-E bez dat" };
+  const data = buildEntsoe({ from, n, load, gen, flows });
+  // stará data se nepřepíšou horšími: když dnes spotřeba nebo výroba chybí, necháme poslední úplný stav
+  const fresh = latest(data);
+  if (!fresh) return { error: errors[0] || "ENTSO-E bez úplné čtvrthodiny" };
+  await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('entsoe', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
+    .bind(JSON.stringify({ fetchedAt: now.toISOString(), ...data }))
+    .run();
+  return { at: new Date(fresh.at).toISOString(), load: fresh.load, gen: fresh.gen, borders: fresh.borders.length, errors: errors.length ? errors.slice(0, 2) : undefined };
+}
+
+export async function loadEntsoe(db) {
+  const row = await db.prepare("SELECT v FROM meta WHERE k = 'entsoe'").first().catch(() => null);
+  try {
+    return row ? JSON.parse(row.v) : null;
+  } catch {
+    return null;
+  }
+}
