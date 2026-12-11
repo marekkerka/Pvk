@@ -46,7 +46,13 @@ export function parseEntsoe(xml) {
       const start = Date.parse(tag(per, "start"));
       const end = Date.parse(tag(per, "end"));
       const res = /PT(\d+)M/.exec(tag(per, "resolution") || "");
-      if (!Number.isFinite(start) || !Number.isFinite(end) || !res) continue;
+      if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+      if (!res) {
+        // P1Y / P1D (instalovaný výkon A71): jedna hodnota za celé období, nerozkládá se
+        const q = Number(tag(per.match(/<Point>[\s\S]*?<\/Point>/)?.[0] || "", "quantity"));
+        if (Number.isFinite(q)) values.set(start, q);
+        continue;
+      }
       const stepMs = Number(res[1]) * 60e3;
       const n = Math.round((end - start) / stepMs);
       const pts = new Map();
@@ -66,7 +72,9 @@ export function parseEntsoe(xml) {
         for (let t = t0; t < t0 + stepMs; t += STEP_MS) values.set(t, (values.get(t) || 0) + q);
       }
     }
-    out.push({ psr: tag(ts, "psrType"), inDomain: tag(ts, "inBiddingZone_Domain.mRID") || tag(ts, "in_Domain.mRID"), outDomain: tag(ts, "outBiddingZone_Domain.mRID") || tag(ts, "out_Domain.mRID"), values });
+    const psrRes = /<PowerSystemResources>([\s\S]*?)<\/PowerSystemResources>/.exec(ts)?.[1] || "";
+    const unitId = tag(psrRes, "mRID") || tag(ts, "registeredResource.mRID");
+    out.push({ psr: tag(ts, "psrType"), unit: unitId ? { id: unitId, name: tag(psrRes, "name") || tag(ts, "registeredResource.name") || null } : null, inDomain: tag(ts, "inBiddingZone_Domain.mRID") || tag(ts, "in_Domain.mRID"), outDomain: tag(ts, "outBiddingZone_Domain.mRID") || tag(ts, "out_Domain.mRID"), values });
   }
   return out;
 }
@@ -124,6 +132,44 @@ export function latest(d) {
   return { at: Date.parse(d.from) + i * STEP_MS, index: i, load: d.load[i], gen, balance: gen - d.load[i], mix, cleanShare: gen ? clean / gen : null, borders, netFlows: borders.length === NEIGHBOURS.length ? borders.reduce((s, b) => s + b.net, 0) : null };
 }
 
+/** Řady A73 -> {idBloku: {name, psr, mw, at}} s poslední hodnotou každého bloku. */
+export function lastByUnit(series) {
+  const out = {};
+  for (const s of series || []) {
+    if (!s.unit?.id || !s.values.size) continue;
+    const t = Math.max(...s.values.keys());
+    const prev = out[s.unit.id];
+    if (!prev || Date.parse(prev.at) <= t) out[s.unit.id] = { name: s.unit.name, psr: s.psr, mw: Math.round(s.values.get(t)), at: new Date(t).toISOString() };
+  }
+  return out;
+}
+
+/**
+ * Seznam výrobních bloků nad 100 MW s instalovaným výkonem (A71, ročně) – jednou za týden do meta `entsoeUnits`.
+ * Ze seznamu se skládá mapa elektráren (polohy v src/power-plants.js).
+ */
+export async function refreshEntsoeUnits(env, now = new Date(), fetcher = fetchText) {
+  if (!env.DB || !env.ENTSOE_TOKEN) return { skipped: "bez DB nebo tokenu" };
+  const old = await env.DB.prepare("SELECT v FROM meta WHERE k = 'entsoeUnits'").first().catch(() => null);
+  const prev = old ? JSON.parse(old.v) : null;
+  if (prev && now.getTime() - Date.parse(prev.fetchedAt) < 7 * 864e5) return { unchanged: prev.units.length };
+  const y = now.getUTCFullYear();
+  const series = await query(env, { documentType: "A71", processType: "A33", in_Domain: CZ, periodStart: `${y - 1}12312300`, periodEnd: `${y}12312300` }, fetcher);
+  const units = series.filter((s) => s.unit?.id).map((s) => ({ id: s.unit.id, name: s.unit.name, psr: s.psr, mw: Math.round(Math.max(...s.values.values(), 0)) }));
+  if (!units.length) return { error: "A71 bez bloků" };
+  await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('entsoeUnits', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify({ fetchedAt: now.toISOString(), year: y, units })).run();
+  return { units: units.length };
+}
+
+export async function loadEntsoeUnits(db) {
+  const row = await db.prepare("SELECT v FROM meta WHERE k = 'entsoeUnits'").first().catch(() => null);
+  try {
+    return row ? JSON.parse(row.v) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Jeden dotaz na API; chyba bez URL (token) – jen typ dokumentu a důvod. */
 async function query(env, params, fetcher) {
   const qs = new URLSearchParams({ securityToken: env.ENTSOE_TOKEN, ...params });
@@ -145,11 +191,13 @@ export async function refreshEntsoe(env, now = new Date(), fetcher = fetchText) 
   const n = (end - from) / STEP_MS;
   const period = { periodStart: ymdhm(from), periodEnd: ymdhm(end) };
   const errors = [];
-  const safe = (p) => query(env, { ...p, ...period }, fetcher).catch((err) => (errors.push(err.message), null));
+  const safe = (p) => query(env, { ...period, ...p }, fetcher).catch((err) => (errors.push(err.message), null));
   const [load, gen] = await Promise.all([
     safe({ documentType: "A65", processType: "A16", outBiddingZone_Domain: CZ }),
     safe({ documentType: "A75", processType: "A16", in_Domain: CZ }),
   ]);
+  // výkon jednotlivých bloků nad 100 MW (A73) – stačí poslední 3 hodiny, z nich poslední hodnota
+  const unitsLive = safe({ documentType: "A73", processType: "A16", in_Domain: CZ, periodStart: ymdhm(end - 3 * 3600e3), periodEnd: ymdhm(end) });
   const flows = {};
   await Promise.all(
     NEIGHBOURS.map(async (nb) => {
@@ -159,13 +207,14 @@ export async function refreshEntsoe(env, now = new Date(), fetcher = fetchText) 
   );
   if (!load?.length && !gen?.length) return { error: errors[0] || "ENTSO-E bez dat" };
   const data = buildEntsoe({ from, n, load, gen, flows });
+  data.units = lastByUnit(await unitsLive);
   // stará data se nepřepíšou horšími: když dnes spotřeba nebo výroba chybí, necháme poslední úplný stav
   const fresh = latest(data);
   if (!fresh) return { error: errors[0] || "ENTSO-E bez úplné čtvrthodiny" };
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('entsoe', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
     .bind(JSON.stringify({ fetchedAt: now.toISOString(), ...data }))
     .run();
-  return { at: new Date(fresh.at).toISOString(), load: fresh.load, gen: fresh.gen, borders: fresh.borders.length, errors: errors.length ? errors.slice(0, 2) : undefined };
+  return { at: new Date(fresh.at).toISOString(), load: fresh.load, gen: fresh.gen, borders: fresh.borders.length, units: Object.keys(data.units).length, errors: errors.length ? errors.slice(0, 2) : undefined };
 }
 
 export async function loadEntsoe(db) {

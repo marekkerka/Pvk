@@ -4,7 +4,7 @@ import { refreshGasStorage, loadGasStorage, heatingSeason, refreshGasHistory, lo
 import { gasHistoryPage } from "./gas-page.js";
 import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
-import { refreshEntsoe, loadEntsoe, latest } from "./entsoe.js";
+import { refreshEntsoe, refreshEntsoeUnits, loadEntsoe, latest } from "./entsoe.js";
 import { electricityPage } from "./electricity-page.js";
 import { pruneDebugData } from "./privacy.js";
 import { cached, drainBackground } from "./cache.js";
@@ -819,6 +819,8 @@ export default {
       if (when.getUTCMinutes() < 10) r.ote = await refreshOtePrices(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // elektřina v Česku teď (ENTSO-E): spotřeba, výroba podle zdrojů, toky přes hranice – každých 30 minut (ADR 0039)
       if (when.getUTCMinutes() % 30 >= 10 && when.getUTCMinutes() % 30 < 20) r.entsoe = await refreshEntsoe(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
+      // seznam bloků nad 100 MW s instalovaným výkonem (pro mapu elektráren) – jednou za týden, v běhu :13
+      if (when.getUTCMinutes() >= 10 && when.getUTCMinutes() < 20) r.entsoeUnits = await refreshEntsoeUnits(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // zásobníky plynu v ČR (GIE AGSI+) – dvakrát denně: večer nová data, ráno revize
       if ((when.getUTCHours() === 6 || when.getUTCHours() === 19) && when.getUTCMinutes() < 10) r.gas = await refreshGasStorage(env, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // historie naplnění: se stejným denním stažením, a hned, když v D1 ještě není (první doplnění 3 roky zpět)

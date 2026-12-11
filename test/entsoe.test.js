@@ -19,6 +19,8 @@ const GEN = `<GL_MarketDocument>${[
   gen("B20", [[1, 150], [2, 150], [3, 150]]), // poslední čtvrthodina ještě chybí
 ].join("")}</GL_MarketDocument>`;
 const flow = (q) => `<Publication_MarketDocument><TimeSeries><in_Domain.mRID>A</in_Domain.mRID><out_Domain.mRID>B</out_Domain.mRID><curveType>A01</curveType>${period("2026-12-11T08:00Z", "2026-12-11T09:00Z", "PT60M", [[1, q]])}</TimeSeries></Publication_MarketDocument>`;
+const unit = (id, name, psr, pts) => `<TimeSeries><mRID>${id}</mRID><inBiddingZone_Domain.mRID>10YCZ-CEPS-----N</inBiddingZone_Domain.mRID><curveType>A01</curveType><MktPSRType><psrType>${psr}</psrType><PowerSystemResources><mRID codingScheme="A01">${id}</mRID><name>${name}</name></PowerSystemResources></MktPSRType>${period("2026-12-11T08:00Z", "2026-12-11T09:00Z", "PT15M", pts)}</TimeSeries>`;
+const UNITS = `<GL_MarketDocument>${unit("27W-ETE-B1", "ETE B1", "B14", [[1, 1050], [2, 1055], [3, 1056], [4, 1058]])}${unit("27W-DSE-G1", "DLS G1", "B10", [[1, 0], [2, 320]])}</GL_MarketDocument>`;
 const ACK = `<Acknowledgement_MarketDocument><Reason><code>999</code><text>No matching data found for Data item ACTUAL_GENERATION_PER_PRODUCTION_TYPE</text></Reason></Acknowledgement_MarketDocument>`;
 
 test("ENTSO-E: parsování – čtvrthodiny, hodinové toky na 4 čtvrthodiny, křivka A03 doplní opakované hodnoty", async () => {
@@ -45,13 +47,15 @@ test("ENTSO-E: obnova v AI cronu – skupiny zdrojů, čerpání mimo výrobu, p
     const q = new URL(u).searchParams;
     if (q.get("documentType") === "A65") return LOAD;
     if (q.get("documentType") === "A75") return GEN;
+    if (q.get("documentType") === "A73") return UNITS;
     if (q.get("in_Domain") === NEIGHBOURS[3].eic && q.get("out_Domain") === "10YCZ-CEPS-----N") throw new Error(`HTTP 503 pro ${u}`); // dovoz ze SK selže
     return flow(q.get("out_Domain") === "10YCZ-CEPS-----N" ? 900 : 300);
   };
   const now = new Date("2026-12-11T08:50:00Z");
   const r = await refreshEntsoe({ DB: db, ENTSOE_TOKEN: "tajny-token-123" }, now, fetcher);
-  assert.equal(urls.length, 12); // spotřeba, výroba, 5 hranic × 2 směry
-  assert.ok(urls.every((u) => u.includes("periodStart=202612100800") && u.includes("periodEnd=202612110900")), "25 h od celé hodiny");
+  assert.equal(urls.length, 13); // spotřeba, výroba, bloky, 5 hranic × 2 směry
+  assert.ok(urls.filter((u) => !u.includes("A73")).every((u) => u.includes("periodStart=202612100800") && u.includes("periodEnd=202612110900")), "25 h od celé hodiny");
+  assert.ok(urls.find((u) => u.includes("A73")).includes("periodStart=202612110600"), "bloky jen za poslední 3 h");
   assert.ok(!JSON.stringify(r).includes("tajny-token-123"), "token se nesmí objevit ve výsledku ani chybě");
   assert.match(r.errors[0], /ENTSO-E A11: HTTP 503/);
   const d = await loadEntsoe(db);
@@ -59,6 +63,8 @@ test("ENTSO-E: obnova v AI cronu – skupiny zdrojů, čerpání mimo výrobu, p
   assert.deepEqual(d.gen.uhli.slice(96), [2800, 2900, 2900, 3000]); // hnědé + černé uhlí
   assert.deepEqual(d.gen.voda.slice(96), [200, 200, 200, 200]); // bez čerpání
   assert.equal(d.gen.ostatni[99], null);
+  assert.deepEqual(d.units["27W-ETE-B1"], { name: "ETE B1", psr: "B14", mw: 1058, at: "2026-12-11T08:45:00.000Z" });
+  assert.equal(d.units["27W-DSE-G1"].mw, 320, "poslední hodnota bloku, i když další čtvrthodiny ještě nejsou");
   const cur = latest(d);
   assert.equal(new Date(cur.at).toISOString(), "2026-12-11T08:45:00.000Z");
   assert.deepEqual([cur.load, cur.gen, cur.balance], [7300, 7300, 0]);
@@ -84,4 +90,19 @@ test("ENTSO-E: obnova v AI cronu – skupiny zdrojů, čerpání mimo výrobu, p
 test("ENTSO-E: bez tokenu se nic nestahuje", async () => {
   const { refreshEntsoe } = await import("../src/entsoe.js");
   assert.deepEqual(await refreshEntsoe({ DB: {} }, new Date(), () => assert.fail("nemá se volat")), { skipped: "bez tokenu" });
+});
+
+test("ENTSO-E: seznam bloků (A71) jednou za týden", async (t) => {
+  const { refreshEntsoeUnits, loadEntsoeUnits } = await import("../src/entsoe.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  await db.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
+  const cap = `<GL_MarketDocument>${unit("27W-ETE-B1", "ETE B1", "B14", [[1, 1086]]).replace(/2026-12-11T08:00Z/, "2025-12-31T23:00Z").replace(/2026-12-11T09:00Z/, "2026-12-31T23:00Z").replace("PT15M", "P1Y")}</GL_MarketDocument>`;
+  let calls = 0;
+  const fetcher = async (u) => (calls++, assert.match(u, /documentType=A71/), cap);
+  const env = { DB: db, ENTSOE_TOKEN: "x" };
+  assert.deepEqual(await refreshEntsoeUnits(env, new Date("2026-12-11T09:13:00Z"), fetcher), { units: 1 });
+  assert.deepEqual((await loadEntsoeUnits(db)).units, [{ id: "27W-ETE-B1", name: "ETE B1", psr: "B14", mw: 1086 }]);
+  assert.deepEqual(await refreshEntsoeUnits(env, new Date("2026-12-12T09:13:00Z"), fetcher), { unchanged: 1 });
+  assert.equal(calls, 1);
 });
