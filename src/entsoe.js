@@ -196,8 +196,9 @@ export async function refreshEntsoe(env, now = new Date(), fetcher = fetchText) 
     safe({ documentType: "A65", processType: "A16", outBiddingZone_Domain: CZ }),
     safe({ documentType: "A75", processType: "A16", in_Domain: CZ }),
   ]);
-  // výkon jednotlivých bloků nad 100 MW (A73) – stačí poslední 3 hodiny, z nich poslední hodnota
-  const unitsLive = safe({ documentType: "A73", processType: "A16", in_Domain: CZ, periodStart: ymdhm(end - 3 * 3600e3), periodEnd: ymdhm(end) });
+  // výkon jednotlivých bloků nad 100 MW (A73) – stejné okno 25 h, z každého bloku poslední hodnota
+  // (11. 12.: za poslední 3 h ENTSO-E pro ČR nevrátilo nic – bloky se zveřejňují se zpožděním)
+  const unitsLive = safe({ documentType: "A73", processType: "A16", in_Domain: CZ });
   const flows = {};
   await Promise.all(
     NEIGHBOURS.map(async (nb) => {
@@ -214,7 +215,7 @@ export async function refreshEntsoe(env, now = new Date(), fetcher = fetchText) 
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('entsoe', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
     .bind(JSON.stringify({ fetchedAt: now.toISOString(), ...data }))
     .run();
-  return { at: new Date(fresh.at).toISOString(), load: fresh.load, gen: fresh.gen, borders: fresh.borders.length, units: Object.keys(data.units).length, errors: errors.length ? errors.slice(0, 2) : undefined };
+  return { at: new Date(fresh.at).toISOString(), load: fresh.load, gen: fresh.gen, borders: fresh.borders.length, units: Object.keys(data.units).length, unitsAt: Object.values(data.units).map((u) => u.at).sort().pop(), errors: errors.length ? errors.slice(0, 2) : undefined };
 }
 
 export async function loadEntsoe(db) {
