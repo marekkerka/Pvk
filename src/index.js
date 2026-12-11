@@ -4,7 +4,7 @@ import { refreshGasStorage, loadGasStorage, heatingSeason, refreshGasHistory, lo
 import { gasHistoryPage } from "./gas-page.js";
 import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
-import { refreshEntsoe, refreshEntsoeUnits, loadEntsoe, latest } from "./entsoe.js";
+import { refreshEntsoe, refreshEntsoeUnits, loadEntsoe, loadEntsoeUnits, latest } from "./entsoe.js";
 import { electricityPage } from "./electricity-page.js";
 import { pruneDebugData } from "./privacy.js";
 import { cached, drainBackground } from "./cache.js";
@@ -357,7 +357,8 @@ async function route(request, env, ctx) {
 
   if ((path === "/elektrina" || path === "/en/electricity") && env.DB) {
     const data = (await cached("entsoe", STATS_TTL, STATS_TTL, () => loadEntsoe(env.DB)).catch(() => null))?.value;
-    return electricityPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", data });
+    const units = (await cached("entsoeUnits", STATS_TTL, STATS_TTL, () => loadEntsoeUnits(env.DB)).catch(() => null))?.value;
+    return electricityPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", data, units });
   }
 
   if ((path === "/statistiky/zasobniky-plynu" || path === "/en/statistics/gas-storage") && env.DB) {

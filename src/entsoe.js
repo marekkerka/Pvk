@@ -26,7 +26,7 @@ export const GROUPS = [
   { key: "ostatni", cs: "Ostatní", en: "Other", psr: [] },
   { key: "bio", cs: "Biomasa a bioplyn", en: "Biomass and biogas", psr: ["B01", "B15"], clean: true },
 ];
-const groupOf = (psr) => (GROUPS.find((g) => g.psr.includes(psr)) || GROUPS.find((g) => g.key === "ostatni")).key;
+export const groupOf = (psr) => (GROUPS.find((g) => g.psr.includes(psr)) || GROUPS.find((g) => g.key === "ostatni")).key;
 
 export const STEP_MIN = 15;
 const STEP_MS = STEP_MIN * 60e3;

@@ -106,3 +106,34 @@ test("ENTSO-E: seznam bloků (A71) jednou za týden", async (t) => {
   assert.deepEqual(await refreshEntsoeUnits(env, new Date("2026-12-12T09:13:00Z"), fetcher), { unchanged: 1 });
   assert.equal(calls, 1);
 });
+
+test("Elektrárny: bloky ENTSO-E -> elektrárny s polohou, duplicitní řádky A71 jednou, neznámý blok bez polohy; mapa a tabulka", async () => {
+  const { plantsFrom } = await import("../src/power-plants.js");
+  const units = [
+    { id: "27W-PU-EPC1----Y", name: "EPC1_______", psr: "B02", mw: 1010 },
+    { id: "27W-PU-EPC2----S", name: "EPC2_______", psr: "B04", mw: 845 },
+    { id: "27W-PU-EDAL----O", name: "EDAL_______", psr: "B10", mw: 475 },
+    { id: "27W-PU-EDAL----O", name: "EDAL_______", psr: "B10", mw: 475 },
+    { id: "27X-UCED-UEP---2", name: "EPRJ", psr: "B04", mw: 108 },
+  ];
+  const live = { "27W-PU-EPC1----Y": { mw: 700 }, "27W-PU-EPC2----S": { mw: 0 } };
+  const p = plantsFrom(units, live);
+  assert.deepEqual(p.map((x) => [x.key, x.cap, x.now, x.psr, x.lat != null]), [
+    ["pocerady", 1855, 700, "B02", true],
+    ["dalesice", 475, null, "B10", true],
+    ["unit:EPRJ", 108, null, "B04", false],
+  ]);
+  const { electricityPage } = await import("../src/electricity-page.js");
+  const { buildEntsoe } = await import("../src/entsoe.js");
+  const from = Date.parse("2026-12-11T08:00Z");
+  const one = (v) => [{ values: new Map([[from, v]]) }];
+  const data = { ...buildEntsoe({ from, n: 1, load: one(9000), gen: [{ psr: "B02", inDomain: "CZ", values: new Map([[from, 9500]]) }], flows: {} }), units: live };
+  const html = await electricityPage({ origin: "https://vypadlo.cz", lang: "cs", data, units: { units } }).text();
+  assert.match(html, /<h2>Velké elektrárny<\/h2>/);
+  assert.match(html, /Počerady<\/th><td>uhlí, plyn<\/td><td>1\s855 MW<\/td><td>700 MW<\/td>/);
+  assert.match(html, /EPRJ <small class="meta">\(bez polohy\)<\/small>/);
+  assert.match(html, /class="el-map-grid"/);
+  assert.match(html, /OpenStreetMap/);
+  // bez seznamu bloků sekce není
+  assert.doesNotMatch(await electricityPage({ origin: "https://vypadlo.cz", lang: "cs", data }).text(), /Velké elektrárny/);
+});

@@ -27,5 +27,8 @@ soustav, REST API s osobním tokenem. Vlastník si účet založil a 11. 12. ulo
 ## Důsledky
 
 - ENTSO-E zveřejňuje s ~1 h zpožděním; stránka ukazuje čtvrthodinu, ke které čísla jsou.
-- Mapa elektráren nad 100 MW a schéma vedení 400 kV zatím nejsou (podklady JRC jsou z roku 2019 – nejdřív ověřit
-  aktuálnost), viz docs/plan.md.
+- Mapa velkých elektráren (11. 12.): seznam bloků nad 100 MW s instalovaným výkonem z ENTSO-E (A71, jednou týdně,
+  meta `entsoeUnits`) – aktuální a oficiální, místo podkladů JRC z roku 2019; výkon bloků teď z A73. Poloha elektrárny
+  podle kódu bloku je v `src/power-plants.js` (ověřeno proti OpenStreetMap); bloky bez ověřené polohy (EPLE, EPRJ)
+  jen v tabulce. Podklad: vedení 400 kV z OpenStreetMap (ODbL, s uvedením „© přispěvatelé OpenStreetMap“), statický
+  výřez v `src/cz-map.js`. Nový blok v A71 bez záznamu v `power-plants.js` se ukáže v tabulce „bez polohy“.

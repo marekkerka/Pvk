@@ -2,8 +2,9 @@
 // a toky přes hranice z ENTSO-E (meta `entsoe`, ADR 0039). Vykresluje se na serveru (inline SVG), bez skriptů.
 
 import { pageShell, esc } from "./shell.js";
-import { GROUPS, NEIGHBOURS, STEP_MIN, latest } from "./entsoe.js";
-import { MAP_W, MAP_H, PATHS, proj } from "./cz-map.js";
+import { GROUPS, NEIGHBOURS, STEP_MIN, latest, groupOf } from "./entsoe.js";
+import { MAP_W, MAP_H, PATHS, LINES_400, proj } from "./cz-map.js";
+import { plantsFrom } from "./power-plants.js";
 
 export const elPath = (lang) => (lang === "en" ? "/en/electricity" : "/elektrina");
 
@@ -121,7 +122,35 @@ ${land}<path d="${PATHS.bayern}" class="el-map-ta"/><path d="${PATHS.cz}" class=
 ${arrows.join("")}${labels.join("")}</svg>`;
 }
 
-export function electricityPage({ origin, lang = "cs", data }) {
+/** Mapa elektráren nad 100 MW: obrys = instalovaný výkon, plný kruh = výkon teď (je-li), barva podle zdroje; vedení 400 kV. */
+export function plantsMap(plants, lang = "cs") {
+  const L = (cs, en) => (lang === "en" ? en : cs);
+  const f1 = (v) => v.toFixed(1);
+  const R = (mwv) => Math.sqrt(Math.max(0, mwv)) * 0.4;
+  const onMap = plants.filter((p) => p.lat != null).sort((a, b) => b.cap - a.cap);
+  const dots = onMap
+    .map((p) => {
+      const [x, y] = proj(p.lon, p.lat);
+      const g = groupOf(p.psr);
+      const tip = `${lang === "en" ? p.en : p.cs}: ${L("instalováno", "installed")} ${mw(p.cap, lang)}${p.now != null ? `, ${L("teď", "now")} ${mw(p.now, lang)}` : ""}`;
+      return `<g><title>${esc(tip)}</title><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(R(p.cap))}" style="fill:var(--el-${g});fill-opacity:.22;stroke:var(--el-${g})" stroke-width="1.5"/>${p.now != null && p.now > 0 ? `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(Math.min(R(p.cap), R(p.now)))}" style="fill:var(--el-${g})"/>` : ""}</g>`;
+    })
+    .join("");
+  const labels = onMap
+    .filter((p) => p.label)
+    .map((p) => {
+      const [x, y] = proj(p.lon, p.lat);
+      const r = R(p.cap) + 4;
+      const [lx, ly, anchor] = { r: [x + r, y + 5, "start"], l: [x - r, y + 5, "end"], t: [x, y - r - 2, "middle"], b: [x, y + r + 13, "middle"] }[p.label];
+      return `<text x="${f1(lx)}" y="${f1(ly)}" text-anchor="${anchor}" class="el-map-t el-pl-t">${esc(lang === "en" ? p.en : p.cs)}</text>`;
+    })
+    .join("");
+  const land = ["de", "pl", "sk", "at", "hu"].filter((k) => PATHS[k]).map((k) => `<path d="${PATHS[k]}" class="el-map-land"/>`).join("");
+  return `<svg class="el-flows" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${esc(L("Mapa velkých elektráren v Česku a vedení 400 kV", "Map of large power plants in Czechia and 400 kV lines"))}">
+${land}<path d="${PATHS.cz}" class="el-map-cz"/><path d="${LINES_400}" class="el-map-grid"/>${dots}${labels}</svg>`;
+}
+
+export function electricityPage({ origin, lang = "cs", data, units = null }) {
   const L = (cs, en) => (lang === "en" ? en : cs);
   const path = elPath(lang);
   const altPath = elPath(lang === "en" ? "cs" : "en");
@@ -159,6 +188,20 @@ export function electricityPage({ origin, lang = "cs", data }) {
       return `<tr><th scope="row">${esc(lang === "en" ? nb.en : nb.cs)}</th><td>${mw(b.exp, lang)}</td><td>${mw(b.imp, lang)}</td><td>${b.net >= 0 ? "+" : "−"}${mw(Math.abs(b.net), lang)}</td></tr>`;
     })
     .join("");
+  const plants = units?.units?.length ? plantsFrom(units.units, data.units) : [];
+  const hasLive = plants.some((p) => p.now != null);
+  const plantRows = plants
+    .map((p) => {
+      const kinds = [...new Set(p.units.map((u) => groupOf(u.psr)))].map((k) => (lang === "en" ? GROUPS.find((g) => g.key === k).en : GROUPS.find((g) => g.key === k).cs).toLowerCase()).join(", ");
+      return `<tr><th scope="row"><span class="el-sw" style="background:var(--el-${groupOf(p.psr)})"></span>${esc(lang === "en" ? p.en : p.cs)}${p.lat == null ? ` <small class="meta">(${L("bez polohy", "no location")})</small>` : ""}</th><td>${esc(kinds)}</td><td>${mw(p.cap, lang)}</td>${hasLive ? `<td>${p.now == null ? "–" : mw(p.now, lang)}</td>` : ""}</tr>`;
+    })
+    .join("");
+  const plantsSection = plants.length
+    ? `<section class="card"><h2>${L("Velké elektrárny", "Large power plants")}</h2>
+<p class="meta">${hasLive ? L("Obrys kruhu je instalovaný výkon, plný kruh výkon teď.", "The circle outline is installed capacity, the filled circle current output.") : L("Velikost kruhu podle instalovaného výkonu.", "Circle size shows installed capacity.")} ${L("Šedé čáry jsou vedení 400 kV.", "Grey lines are 400 kV lines.")} ${L("Bloky nad 100 MW podle ENTSO-E.", "Units over 100 MW according to ENTSO-E.")}</p>
+${plantsMap(plants, lang)}
+<div class="el-scroll"><table class="el-table"><thead><tr><th scope="col">${L("Elektrárna", "Power plant")}</th><th scope="col">${L("Zdroj", "Source")}</th><th scope="col">${L("Instalováno", "Installed")}</th>${hasLive ? `<th scope="col">${L("Teď", "Now")}</th>` : ""}</tr></thead><tbody>${plantRows}</tbody></table></div></section>`
+    : "";
   const flowsAt = now.borders.length ? Math.min(...now.borders.map((b) => b.at)) : null;
   const body = `<section class="card el-head">
 <h1>${h1}</h1>
@@ -176,6 +219,7 @@ export function electricityPage({ origin, lang = "cs", data }) {
 <section class="card"><h2>${L("Z čeho se teď vyrábí", "What generates the power now")}</h2>
 <div class="el-bar" aria-hidden="true">${bar}</div>
 <div class="el-scroll"><table class="el-table"><thead><tr><th scope="col">${L("Zdroj", "Source")}</th><th scope="col">${L("Výkon", "Output")}</th><th scope="col">${L("Podíl", "Share")}</th></tr></thead><tbody>${mixRows}</tbody></table></div></section>
+${plantsSection}
 <section class="card"><h2>${L("Posledních 24 hodin", "The last 24 hours")}</h2>
 <p class="el-legend">${legend}<span class="el-leg"><i class="el-line"></i>${L("Spotřeba", "Load")}</span></p>
 ${electricityChart(data, now, lang)}
@@ -188,7 +232,7 @@ ${
 <div class="el-scroll"><table class="el-table"><thead><tr><th scope="col">${L("Soused", "Neighbour")}</th><th scope="col">${L("Vývoz", "Export")}</th><th scope="col">${L("Dovoz", "Import")}</th><th scope="col">${L("Saldo", "Net")}</th></tr></thead><tbody>${flowRows}</tbody></table></div></div></section>`
     : ""
 }
-<p class="meta">${L("Zdroj", "Source")}: <a href="https://transparency.entsoe.eu/" rel="noopener">ENTSO-E Transparency Platform</a> (${L("data ČEPS a sousedních provozovatelů přenosových soustav", "data from ČEPS and neighbouring transmission system operators")}). ${L("Obnovuje se každých 30 minut.", "Updated every 30 minutes.")} <a href="${lang === "en" ? "/en/statistics" : "/statistiky"}">${L("Další statistiky", "More statistics")}</a></p>`;
+<p class="meta">${L("Zdroj", "Source")}: <a href="https://transparency.entsoe.eu/" rel="noopener">ENTSO-E Transparency Platform</a> (${L("data ČEPS a sousedních provozovatelů přenosových soustav", "data from ČEPS and neighbouring transmission system operators")}). ${L("Mapa", "Map")}: Natural Earth, ${L("vedení 400 kV a polohy elektráren", "400 kV lines and plant locations")} © <a href="https://www.openstreetmap.org/copyright" rel="noopener">${L("přispěvatelé OpenStreetMap", "OpenStreetMap contributors")}</a>. ${L("Obnovuje se každých 30 minut.", "Updated every 30 minutes.")} <a href="${lang === "en" ? "/en/statistics" : "/statistiky"}">${L("Další statistiky", "More statistics")}</a></p>`;
   const head = `<style>
 main{${vars(0)}}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) main{${vars(1)}}}
@@ -202,6 +246,7 @@ main{${vars(0)}}
 .el-chart-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.el-chart{min-width:560px;display:block}
 .el-flows-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.el-scroll{overflow-x:auto}.el-flows{display:block;width:100%;max-width:640px;height:auto;margin:0 auto}
 .el-map-land{fill:var(--surface-2);stroke:var(--muted);stroke-width:.8;stroke-linejoin:round}.el-map-ta{fill:none;stroke:var(--muted);stroke-width:.8;stroke-dasharray:4 3}.el-map-cz{fill:var(--surface);stroke:var(--accent);stroke-width:1.6;stroke-linejoin:round}
+.el-map-grid{fill:none;stroke:var(--muted);stroke-width:.9;stroke-opacity:.55;stroke-linecap:round;stroke-linejoin:round}.el-pl-t{font-size:12px;font-weight:700}
 .el-map-t{font-size:14px;fill:var(--ink);paint-order:stroke;stroke:var(--surface-2);stroke-width:4px;stroke-linejoin:round}.el-map-sub{font-size:12px;fill:var(--muted)}
 @media (max-width:560px){.el-map-t{font-size:17px}.el-map-sub{font-size:14px}}
 </style>`;
