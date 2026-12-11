@@ -196,9 +196,9 @@ export async function refreshEntsoe(env, now = new Date(), fetcher = fetchText) 
     safe({ documentType: "A65", processType: "A16", outBiddingZone_Domain: CZ }),
     safe({ documentType: "A75", processType: "A16", in_Domain: CZ }),
   ]);
-  // výkon jednotlivých bloků nad 100 MW (A73) – stejné okno 25 h, z každého bloku poslední hodnota
-  // (11. 12.: za poslední 3 h ENTSO-E pro ČR nevrátilo nic – bloky se zveřejňují se zpožděním)
-  const unitsLive = safe({ documentType: "A73", processType: "A16", in_Domain: CZ });
+  // výkon jednotlivých bloků nad 100 MW (A73) – posledních 24 h (víc než den API odmítne s HTTP 400), z každého bloku
+  // poslední hodnota (11. 12.: za poslední 3 h ENTSO-E pro ČR nevrátilo nic – bloky se zveřejňují se zpožděním)
+  const unitsLive = safe({ documentType: "A73", processType: "A16", in_Domain: CZ, periodStart: ymdhm(end - 24 * 3600e3), periodEnd: ymdhm(end) });
   const flows = {};
   await Promise.all(
     NEIGHBOURS.map(async (nb) => {

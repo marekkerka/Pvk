@@ -54,7 +54,8 @@ test("ENTSO-E: obnova v AI cronu – skupiny zdrojů, čerpání mimo výrobu, p
   const now = new Date("2026-12-11T08:50:00Z");
   const r = await refreshEntsoe({ DB: db, ENTSOE_TOKEN: "tajny-token-123" }, now, fetcher);
   assert.equal(urls.length, 13); // spotřeba, výroba, bloky, 5 hranic × 2 směry
-  assert.ok(urls.every((u) => u.includes("periodStart=202612100800") && u.includes("periodEnd=202612110900")), "25 h od celé hodiny");
+  assert.ok(urls.filter((u) => !u.includes("A73")).every((u) => u.includes("periodStart=202612100800") && u.includes("periodEnd=202612110900")), "25 h od celé hodiny");
+  assert.ok(urls.find((u) => u.includes("A73")).includes("periodStart=202612100900"), "bloky nejvýš 24 h (limit API)");
   assert.ok(!JSON.stringify(r).includes("tajny-token-123"), "token se nesmí objevit ve výsledku ani chybě");
   assert.match(r.errors[0], /ENTSO-E A11: HTTP 503/);
   const d = await loadEntsoe(db);
