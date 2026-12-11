@@ -671,7 +671,13 @@ export const splitStreets = (text) =>
 export function smvakAreaStreets(area) {
   const head = String(area || "").split(/;|dle\s+(?:přiloženého\s+)?map|viz\s+map|\s-\s|nižší tlak/i)[0];
   const m = /\b(?:části\s+ulic|ulice|ulic|ul\.)\s*:?\s*/i.exec(head);
-  if (!m) return [];
+  if (!m) {
+    // 11. 12.: „Nákladní 400, Pekařská 408, 387, 401, 167, 41“ – oblast je jen výčet adres (ulice s čísly, pak samotná čísla)
+    const parts = head.split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
+    const addr = /^(\p{Lu}[\p{L}.]*(?:\s+\p{L}[\p{L}.]*)*?)\s+\d+(?:\/\d+)?[a-z]?$/u;
+    if (!parts.length || !addr.test(parts[0]) || !parts.every((x) => addr.test(x) || /^\d+(?:\/\d+)?[a-z]?$/.test(x))) return [];
+    return [...new Set(parts.map((x) => addr.exec(x)?.[1]).filter(Boolean))];
+  }
   // ulice s číslem domu před „ul.“: „Dostojevského 1646/7 a část ul. Tolstého“ (kontrola 4. 12.)
   const before = head
     .slice(0, m.index)

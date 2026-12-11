@@ -399,6 +399,10 @@ test("SmVaK: ulice z dotčené oblasti", async () => {
   assert.deepEqual(smvakAreaStreets("celá obec a ul. Hlavní"), ["Hlavní"], "text bez čísla domu před „ul.“ není ulice");
   assert.deepEqual(smvakAreaStreets("část ulice Suvorovova u TS, dle mapového podkladu"), ["Suvorovova"], "„u TS“ upřesňuje místo");
   assert.deepEqual(smvakAreaStreets("ul. Dlouhá u č.p. 12, Krátká"), ["Dlouhá", "Krátká"]);
+  assert.deepEqual(smvakAreaStreets("Nákladní 400, Pekařská 408, 387, 401, 167, 41 - viz mapka"), ["Nákladní", "Pekařská"], "výčet adres bez „ul.“");
+  assert.deepEqual(smvakAreaStreets("ZŠ a MŠ F. Hrubína - viz. mapka"), []);
+  assert.deepEqual(smvakAreaStreets("Výměník HTS PS 105 = teplá voda"), []);
+  assert.deepEqual(smvakAreaStreets("zahrádky"), []);
   assert.deepEqual(smvakAreaStreets("ulice náměstí Sigmunda Freuda, Karla Čapka, Ostravská, dle mapového podkladu"), ["náměstí Sigmunda Freuda", "Karla Čapka", "Ostravská"]);
   assert.deepEqual(smvakAreaStreets("části ulic: Ke Koryčce a Javorová"), ["Ke Koryčce", "Javorová"]);
   assert.deepEqual(smvakAreaStreets("bez vody zčásti ul. 17. listopadu, Božkova, rest. Skleník; nižší tlak na ul. Za Splavem"), ["17. listopadu", "Božkova"]);
