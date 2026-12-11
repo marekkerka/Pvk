@@ -123,12 +123,12 @@ const fmt = (iso, lang) => {
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /** HTML proužek výstrah (stránka obce); prázdný řetězec, když žádná neplatí. */
-export function alertsHtml(list, lang = "cs", krajName = "") {
+export function alertsHtml(list, lang = "cs", krajName = "", now = new Date()) {
   if (!list?.length) return "";
   const L = (cs, en) => (lang === "en" ? en : cs);
   const items = list
     .map((a) => {
-      const when = a.onset && Date.parse(a.onset) > Date.now() ? `${L("od", "from")} ${fmt(a.onset, lang)} ` : "";
+      const when = a.onset && Date.parse(a.onset) > now.getTime() ? `${L("od", "from")} ${fmt(a.onset, lang)} ` : "";
       const until = a.expires ? `${L("do", "until")} ${fmt(a.expires, lang)}` : L("do odvolání", "until further notice");
       const where = a.orp ? `${L("platí pro", "applies to")} ${a.orp.join(", ")}` : `${L("celý kraj", "whole region")}${krajName ? ` (${krajName})` : ""}`;
       return `<li class="chmu-${a.level}"><strong>${esc(a.event)}</strong> <span class="chmu-lvl">${esc(LEVEL_TXT[a.level]?.[lang === "en" ? 1 : 0] || "")}</span> · ${esc(when + until)} · ${esc(where)}${a.desc ? `<br><span class="meta">${esc(a.desc)}</span>` : ""}</li>`;

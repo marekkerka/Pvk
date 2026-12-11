@@ -37,7 +37,7 @@ test("výstrahy ČHMÚ: nejnovější soubor, parsování CAP, párování podle
   assert.deepEqual(alertsForKraj(all, "Plzeňský kraj", NOW).map((a) => a.event), ["Kluzké povrchy"]);
   assert.deepEqual(alertsForKraj(all, "Zlínský kraj", NOW), []);
   assert.deepEqual(alertsForKraj(all, "Plzeňský kraj", new Date("2026-12-11T12:00:00Z")), []); // po konci
-  const html = alertsHtml(alertsForKraj(all, "Jihočeský kraj", NOW), "cs", "Jihočeský kraj");
+  const html = alertsHtml(alertsForKraj(all, "Jihočeský kraj", NOW), "cs", "Jihočeský kraj", NOW);
   assert.match(html, /Silný vítr.*nízké nebezpečí.*od 11\. 12\. 06:00 do 11\. 12\. 14:00.*platí pro Dačice, Jindřichův Hradec/s);
   assert.match(html, /ČHMÚ/);
   assert.equal(alertsHtml([], "cs"), "");
