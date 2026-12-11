@@ -678,7 +678,8 @@ export function smvakAreaStreets(area) {
     .split(/\s*,\s*|\s+a\s+/)
     .filter((x) => /^\p{Lu}[\p{L}.\s]*?\s+\d+(?:\/\d+[a-z]?)?$/u.test(x.trim()));
   return [...before, ...head.slice(m.index + m[0].length).split(/\s*,\s*|\s+a\s+/)]
-    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/\s+(?:č\.\s*p\.|čp\.|č\.)?\s*\d[\d\s,/a-z]*$/i, "").trim())
+    // 11. 12.: „část ulice Suvorovova u TS“ – „u TS“ (trafostanice), „u č.p. 5“ upřesňují místo, nejsou součást názvu ulice
+    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/\s+u\s+(?:\p{Lu}{2,5}\b|č\.\s*p\.|čp\.).*$/u, "").replace(/\s+(?:č\.\s*p\.|čp\.|č\.)?\s*\d[\d\s,/a-z]*$/i, "").trim())
     .filter((x) => x && x.length < 40 && /^(\d+\.\s+\p{L}|[A-ZĚŠČŘŽÝÁÍÉÚŮ]|náměstí\s|nám\.\s|třída\s)/u.test(x) && !/^\d+$/.test(x) && !/\b(TESCO|Lidl|Lídl|Albert|Nemocnice)\b/.test(x));
 }
 

@@ -397,6 +397,8 @@ test("SmVaK: ulice z dotčené oblasti", async () => {
   // ulice s číslem domu před „ul.“ (Opava, kontrola 4. 12.)
   assert.deepEqual(smvakAreaStreets("Dostojevského 1646/7 a část ul. Tolstého"), ["Dostojevského", "Tolstého"]);
   assert.deepEqual(smvakAreaStreets("celá obec a ul. Hlavní"), ["Hlavní"], "text bez čísla domu před „ul.“ není ulice");
+  assert.deepEqual(smvakAreaStreets("část ulice Suvorovova u TS, dle mapového podkladu"), ["Suvorovova"], "„u TS“ upřesňuje místo");
+  assert.deepEqual(smvakAreaStreets("ul. Dlouhá u č.p. 12, Krátká"), ["Dlouhá", "Krátká"]);
   assert.deepEqual(smvakAreaStreets("ulice náměstí Sigmunda Freuda, Karla Čapka, Ostravská, dle mapového podkladu"), ["náměstí Sigmunda Freuda", "Karla Čapka", "Ostravská"]);
   assert.deepEqual(smvakAreaStreets("části ulic: Ke Koryčce a Javorová"), ["Ke Koryčce", "Javorová"]);
   assert.deepEqual(smvakAreaStreets("bez vody zčásti ul. 17. listopadu, Božkova, rest. Skleník; nižší tlak na ul. Za Splavem"), ["17. listopadu", "Božkova"]);
