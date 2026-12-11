@@ -586,6 +586,18 @@ test("geokódování: neúspěch s užším dosahem se po rozšíření (geoMaxK
   }
 });
 
+test("geokódování: chybová odpověď geokodéru je chyba, ne „nenalezeno“", async () => {
+  const { geocodeNear, placeCandidates } = await import("../src/sources.js");
+  assert.deepEqual(placeCandidates({ candidates: [] }), []);
+  const orig = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 500, message: "Unable to complete operation." } }));
+  try {
+    await assert.rejects(geocodeNear("Myslivecká, Staňkovice", [49.8, 15.5]), /geokodér bez kandidátů/);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
 test("geokódování: přesná shoda názvu před blízkostí ke středu oblasti", async () => {
   const { geocodeNear } = await import("../src/sources.js");
   const orig = globalThis.fetch;

@@ -263,7 +263,12 @@ const GEOCODE = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Vyhledavaci_sluz
  * těžiště okresu, ORP a POÚ (u Kladna 6 km od obce, u menších obcí až desítky km) – ty nechceme.
  */
 const ADMIN_AREA = /^(Okres|ObecSRozsirenouPusobnosti|ObecSPoverenymObecnimUradem|Vusc|Kraj|Region|RegionSoudrznosti|Stat)$/;
-export const placeCandidates = (r) => (r?.candidates || []).filter((x) => x.score >= 90 && !ADMIN_AREA.test(x.attributes?.Type || ""));
+// 11. 12.: geokodér při výpadku vrací HTTP 200 s {"error": …} – to není „adresa neexistuje“ (dřív uložené jako trvalý
+// neúspěch a výpadek ve Staňkovicích zmizel z mapy), ale chyba, po které se dotaz zkusí příště znovu
+export const placeCandidates = (r) => {
+  if (!Array.isArray(r?.candidates)) throw new Error(`geokodér bez kandidátů: ${JSON.stringify(r?.error || r).slice(0, 100)}`);
+  return r.candidates.filter((x) => x.score >= 90 && !ADMIN_AREA.test(x.attributes?.Type || ""));
+};
 
 /** Poloha adresy z RÚIAN (volný text) -> {lat, lon} | null. */
 export async function geocodeText(text) {
@@ -805,7 +810,7 @@ const GEO_WIDE = new Set(["cezt", "desky", "cez", "egd"]);
  * Ulice ve 2./3. pádě z textu oznámení → 1. pád (Trutnov 10. 12.: „ul. Horské“ = Horská, „Svatojanského náměstí“ =
  * Svatojanské náměstí). Jen jednoslovný přívlastek (-ské/-cké/-ní se nemění) a „-ského/-ckého náměstí“; jinak null.
  */
-const GEO_MISS_V = 2;
+const GEO_MISS_V = 3; // 3: 11. 12. – neúspěchy uložené z chybové odpovědi geokodéru se zkusí znovu
 export function nominativeStreet(s) {
   const t = String(s || "").trim();
   let m = /^(\p{Lu}\p{Ll}+)(s|c)ké$/u.exec(t);
