@@ -2283,7 +2283,12 @@ export function parseKv(html, nowLocal) {
     // „Karlovy Vary, Stará Role, ul. Pražská“ / „Verušičky“
     // „Žlutice; ul. Čechova a části ul. Purkyňova“ – obec, pak ulice oddělené čárkou, středníkem nebo „a“
     // „…; ul. Strážská, v obci Nový Dvůr a Boječnice může být nízký tlak vody“ – vedlejší poznámka o tlaku, ne ulice
-    const [obec, ...rest] = loc.replace(/,?\s*v\s+obc[ií]\s.*?může\s+být.*$|\s+může\s+být.*$/i, "").split(/\s*[,;]\s*/);
+    const [obecRaw, ...rest] = loc.replace(/,?\s*v\s+obc[ií]\s.*?může\s+být.*$|\s+může\s+být.*$/i, "").split(/\s*[,;]\s*/);
+    // 11. 12.: „K. Vary - Rybáře“ = obec Karlovy Vary, část Rybáře (dřív obec „K. Vary - Rybáře“ – bez stránky obce a párování)
+    const obecFull = obecRaw.replace(/^K\.\s*Vary\b/, "Karlovy Vary");
+    const partM = /^(.+?)\s+[-–]\s+(.+)$/.exec(obecFull);
+    const obec = partM ? partM[1] : obecFull;
+    const castObce = partM ? partM[2] : null;
     const streets = rest
       .flatMap((x) => x.split(/\s+a\s+/))
       .map((x) => x.replace(/^(?:části\s+|část\s+)?ul(?:ice|\.)?\s*/i, "").trim())
@@ -2294,8 +2299,9 @@ export function parseKv(html, nowLocal) {
         provider: "vodakva",
         src: "kv",
         kind: isFault ? "porucha" : "planovana",
-        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
+        place: [streets.join(", "), castObce ? `${obec} – ${castObce}` : obec].filter(Boolean).join(" · "),
         obec,
+        castObce,
         streets,
         start,
         endEst,
