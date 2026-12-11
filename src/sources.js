@@ -1349,6 +1349,8 @@ export function parseKhp(html, nowLocal, { planned = false } = {}) {
       .trim();
     // „ul. Brněnská pro čp. 1228 a 1264“ -> ulice Brněnská (čísla popisná nejsou součást názvu ulice)
     const streets = ulAt >= 0 ? splitStreets(dm[4].slice(ulAt).replace(/^,?\s*(?:[-–]\s*)?ul\.\s*/, "").replace(/\s+(?:pro\s+)?č\.\s*p\.[^,]*/gi, "").replace(/\s+(?:pro\s+)?čp\.[^,]*/gi, "")) : [];
+    // 11. 12.: „Hradec Králové, Masarykovo náměstí“ – náměstí, třída či nábřeží za čárkou je místo v obci, ne další obec
+    if (ulAt < 0) for (const x of dm[4].split(/,\s*/).slice(1)) if (/\b(?:náměstí|nám\.|třída|tř\.|nábřeží)(?:\s|$)/i.test(x)) streets.push(x.replace(/\s+(?:pro\s+)?(?:č\.\s*p\.|čp\.).*$/i, "").trim());
     const hm = (h, mi) => `${String(h).padStart(2, "0")}:${mi || "00"}`;
     // „od 8,00 do 15,00“, „od 8 - 12 hod.“, „od 8 do 15h“, „do 15:00“, „Odstávka 8,00 - 14,00 hod.“
     const range = /od\s*(\d{1,2})(?:[:,.](\d{2}))?\s*(?:-|do)\s*(\d{1,2})(?:[:,.](\d{2}))?/.exec(text) || /(?:Odstávka|Oprava)\s+(\d{1,2})[:,.](\d{2})\s*[-–]\s*(\d{1,2})[:,.](\d{2})/.exec(text);
