@@ -73,6 +73,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] DMARC: ~17. 12. zkontrolovat hlášení (Email → DMARC Management) a přepnout `_dmarc` na `p=quarantine`, pak `p=reject` (ADR 0027 „Stav DNS“)
 
 ### Provoz
+- [ ] **SmVaK (`smvak`) nedostupný z Workeru i odjinud** (11. 12.: v 07:00 UTC HTTP 502, od ~07:40 UTC `ps.smvak.cz` nenaváže ani TCP spojení, `www.smvak.cz` odpovídá). Výpadky SmVaK zůstávají ve stavu z posledního načtení (14 aktivních, `last_seen` se neobnovuje). Ověřit, že web u zdroje bez dat déle než ~2 h ukazuje „data mohou být neaktuální“ a že výpadky s prošlým `end_est` se při dlouhé nedostupnosti zdroje neukazují jako probíhající donekonečna.
 - [ ] **VaK Mladá Boleslav (`mb`) občas timeout z Workeru** (10. 12.: výpadky ~16:00–16:20 a 18:00–18:22 UTC, „The operation was aborted“ po 15 s; odsud stránka odpovídá za <1 s, pak se sama vzpamatuje). Zjistit, jestli jde o pomalou odpověď pro IP Cloudflare – zvážit delší timeout nebo jeden opakovaný pokus; watchdog hlásí až po 2 h.
 - [ ] Měsíční kontrola limitů D1/KV/CPU (GraphQL analytics)
 
