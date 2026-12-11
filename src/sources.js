@@ -61,7 +61,8 @@ export function parseVecr(gj) {
       if (q.FORMAT === "S") {
         const h = parseHouse(String(q.OM_ADRESY || q.ULICE || "").replace(/,?\s*9999\/\s*,?/, ", "));
         if (h.cp === "9999") h.cp = null;
-        const a = { t: q.OM_ADRESY || q.ULICE || "", s: h.s || q.ULICE || null, cp: h.cp, co: h.co };
+        // 11. 12.: „Bryksova, 9999/ , Černý Most“ – bez čísla domu je ulice z pole ULICE (dřív „Bryksova, Černý Most“ jako ulice)
+        const a = { t: q.OM_ADRESY || q.ULICE || "", s: (h.cp || h.co ? h.s : q.ULICE || h.s) || null, cp: h.cp, co: h.co };
         if (g?.type === "Point") Object.assign(a, { lat: g.coordinates[1], lon: g.coordinates[0] });
         if (!addresses.some((x) => x.t === a.t)) addresses.push(a);
       }

@@ -31,6 +31,16 @@ test("teplo: Veolia Energie – teplo a teplá voda na stejném místě a dni ma
   assert.equal(list[0].uid, parseVecr({ features: [f("a", "Teplá voda", "2026-12-01T16:00:00")] })[0].uid);
 });
 
+test("teplo: Veolia Energie – dům bez čísla („9999/“) má ulici z pole ULICE, ne „Bryksova, Černý Most“", () => {
+  const f = (adresa) => ({
+    fid: "x",
+    properties: { SPOLECNOST: "Pražská teplárenská a.s.", OM_CISLO: "OM1", ULICE: "Bryksova", LOKALITA: "Černý Most", MESTO: "Praha", TYP: "Prob", TYP_UDALOSTI: "Porucha", OMEZENI: "Teplo a teplá voda", ZAHAJENI: "2026-12-11T08:00:00", UKONCENI: "2026-12-11T18:00:00", FORMAT: "S", OM_ADRESY: adresa },
+    geometry: { type: "Point", coordinates: [14.577, 50.102] },
+  });
+  const [o] = parseVecr({ features: [f("Bryksova, 666/4, Černý Most"), f("Bryksova, 9999/ , Černý Most")] });
+  assert.deepEqual(o.streets, ["Bryksova"]);
+});
+
 test("teplo: Veolia Energie – tatáž porucha u Pražské teplárenské i Veolie (8. 12. Kbely) jen jednou", () => {
   const f = (fid, firma, om, adresa) => ({
     fid,
