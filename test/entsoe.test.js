@@ -134,8 +134,29 @@ test("Elektrárny: bloky ENTSO-E -> elektrárny s polohou, duplicitní řádky A
   assert.match(html, /EPRJ <small class="meta">\(bez polohy\)<\/small>/);
   assert.match(html, /class="el-pm-grid" clip-path/);
   assert.match(html, /class="el-city-t">Praha</);
-  assert.match(html, /el-pl el-pl-off/, "Dalešice bez výkonu teď = jen obrys");
   assert.match(html, /OpenStreetMap/);
   // bez seznamu bloků sekce není
   assert.doesNotMatch(await electricityPage({ origin: "https://vypadlo.cz", lang: "cs", data }).text(), /Velké elektrárny/);
+});
+
+test("Mapa elektráren: každá elektrárna má název, popisky ani značky se nepřekrývají (všechny bloky ENTSO-E 2026)", async () => {
+  const { plantsFrom, PLANTS } = await import("../src/power-plants.js");
+  const { plantsLayout } = await import("../src/electricity-page.js");
+  // všechny známé elektrárny (kódy z A71 pro rok 2026) s instalovaným výkonem
+  const units = PLANTS.flatMap((p) => p.codes.map((c, i) => ({ id: `27W-PU-${c}`, name: `${c}_______`, psr: i ? "B04" : "B02", mw: 300 })));
+  for (const lang of ["cs", "en"]) {
+    const { placed, obstacles } = plantsLayout(plantsFrom(units, {}), lang);
+    const plants = placed.filter((t) => t.kind === "plant");
+    assert.equal(plants.length, PLANTS.length);
+    assert.ok(plants.every((t) => t.box), `${lang}: bez názvu: ${plants.filter((t) => !t.box).map((t) => t.text)}`);
+    const boxes = placed.filter((t) => t.box).map((t) => t.box);
+    const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) assert.ok(!hit(boxes[i], boxes[j]), `${lang}: ${placed.filter((t) => t.box)[i].text} × ${placed.filter((t) => t.box)[j].text}`);
+      for (const o of obstacles) assert.ok(!hit(boxes[i], o), `${lang}: popisek ${placed.filter((t) => t.box)[i].text} přes značku`);
+    }
+    // značky se nepřekrývají navzájem
+    const m = obstacles.slice(0, PLANTS.length);
+    for (let i = 0; i < m.length; i++) for (let j = i + 1; j < m.length; j++) assert.ok(!hit(m[i], m[j]), `${lang}: značky ${i} × ${j}`);
+  }
 });

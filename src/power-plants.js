@@ -19,7 +19,7 @@ export const PLANTS = [
   { key: "orlik", cs: "Orlík", en: "Orlík", codes: ["EORK"], lat: 49.607, lon: 14.181 },
   { key: "melnik", cs: "Mělník", en: "Mělník", codes: ["EME1", "EME2"], lat: 50.413, lon: 14.412, label: "r" },
   { key: "komorany", cs: "Komořany", en: "Komořany", codes: ["EKOM"], lat: 50.519, lon: 13.578 },
-  { key: "trebovice", cs: "Třebovice (Ostrava)", en: "Třebovice (Ostrava)", codes: ["ETBE"], lat: 49.831, lon: 18.21 },
+  { key: "trebovice", cs: "Třebovice", en: "Třebovice", codes: ["ETBE"], lat: 49.831, lon: 18.21 },
   { key: "porici", cs: "Poříčí", en: "Poříčí", codes: ["EPOR"], lat: 50.57, lon: 15.965 },
   { key: "plzen", cs: "Plzeňská teplárenská", en: "Plzeň heating plant", codes: ["ETPL"], lat: 49.755, lon: 13.397 },
   { key: "slapy", cs: "Slapy", en: "Slapy", codes: ["ESLA"], lat: 49.824, lon: 14.435 },
