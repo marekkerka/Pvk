@@ -3611,9 +3611,12 @@ export function parseSvkuh(actual, planned, nowLocal) {
       const [obec, ...rest] = lokalita.split(/\s*,\s*/);
       // „Ostrožská Nová Ves, Ostrožská Nová Ves Dědina 161“ = část obce stejného jména + ulice Dědina (kontrola 5. 12.)
       let detail = rest.join(", ").replace(/\s+\d+[\w/]*\s*$/, "").trim();
-      if (detail.startsWith(`${obec} `)) detail = detail.slice(obec.length + 1).trim();
+      const sameNamePart = detail.startsWith(`${obec} `);
+      if (sameNamePart) detail = detail.slice(obec.length + 1).trim();
       // ulice z popisu: „ul. Údolní a ul. Dolní“, „ulice Dědina“ (kontrola 7. 12. – bez nich se adresy nepárovaly)
       const streets = svkuhStreets(r[ix("popis")]);
+      // 11. 12.: „Dolní Němčí, Dolní Němčí Hlucká 148“ bez „ul.“ v popisu – ulice je ta za názvem obce (dřív jen v místě)
+      if (sameNamePart && /^\p{Lu}/u.test(detail) && !streets.includes(detail)) streets.unshift(detail);
       out.push(
         smallWater({
           // bez ID ve zdroji; jen datum začátku – úprava času („01:49“ -> „02:00“, 7. 12.) nesmí založit nový výpadek
