@@ -2448,7 +2448,7 @@ export function veoliaPlace(title) {
   const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
   const [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
-    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").trim())
+    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
     .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/^(levá|pravá|strana)/i.test(x)))];
   return { obec: obec || head, cast: cast || null, streets };
 }
@@ -2465,7 +2465,8 @@ export function parseVeoliaArticles(html, cfg, nowLocal) {
     const day = articleDay(body);
     if (!title || !day) continue;
     const text = cellText(body.replace(/<h[23][^>]*>[\s\S]*?<\/h[23]>/, "").replace(/<time[^>]*>[\s\S]*?<\/time>/, "").replace(/<p class="date">[\s\S]*?<\/p>/, "")).replace(/\s+/g, " ").trim();
-    const st = /\bv(?:e)?\s+(?:cca\s+)?(\d{1,2})[:.](\d{2})\s*hod/i.exec(text);
+    // „V cca 8:00 hod.“, „Přibližně v 7:40 hod.“, „Přibližně od 5:00 hod.“ (12. 12.)
+    const st = /\b(?:ve?|od)\s+(?:cca\s+)?(\d{1,2})[:.](\d{2})\s*hod/i.exec(text);
     const done = /obnoven\S*\s+v\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
     const until = /(?:do\s+cca|cca\s+do)\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
     const multi = /obnovení\s+dodávky\s+vody\s+(?:\d{1,2}\s*[-–]\s*)?(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/i.exec(text);
