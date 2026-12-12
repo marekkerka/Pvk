@@ -1694,7 +1694,10 @@ export function parseHodonin(html, nowLocal) {
     if (!obec) continue;
     let area = titlePlace && titlePlace[0] === obec ? titlePlace.slice(1).join(", ") : ""; // „Lískovec“ – lokalita, ne nutně ulice
     // „ul. Dolní konec a Zámostí“ v titulku = ulice
-    const titleStreets = /^ul(?:\.|ice)\s*/i.test(area) ? area.replace(/^ul(?:\.|ice)\s*/i, "").split(/\s*,\s*|\s+a\s+/).filter(Boolean) : [];
+    let titleStreets = /^ul(?:\.|ice)\s*/i.test(area) ? area.replace(/^ul(?:\.|ice)\s*/i, "").split(/\s*,\s*|\s+a\s+/).filter(Boolean) : [];
+    // 12. 12.: „Hodonín, část ulic Jižní, Očovská, Slunečná - porucha“ – výčet ulic v titulku (text v přehledu bývá zkrácený)
+    const tu = titleStreets.length ? null : /\b(?:část\s+)?(?:ulic[eíi]?|ul\.)\s+(\p{Lu}.+?)(?=\s+[-–]\s+|$)/u.exec(title);
+    if (tu) titleStreets = tu[1].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^(\d+\.\s+\p{L}|\p{Lu})/u.test(x));
     if (titleStreets.length) area = "";
     const street = titleStreets.length ? titleStreets.join(", ") : (/\b(?:na|v)\s+ulic[iíe]\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} .]+?)(?=[,.;]|\s+(?:a|od|dne|č\.)\b|$)/u.exec(text) || [])[1];
     out.push(
