@@ -248,9 +248,11 @@ export function mergeDuplicates(extra, events = []) {
     if (!zdroj || typeof o.lat !== "number" || !o.start) return null;
     // khp.cz u poruchy často uvádí jen den („3.12.2026 … do 17,00“ -> start 00:00), mapa Veolie přesný čas
     const sameStart = (e) => e.start === o.start || (o.start.endsWith("T00:00") && e.start?.slice(0, 10) === o.start.slice(0, 10));
+    // 13. 12.: konec jen dnem („Oprava 14.12.2026“ -> 23:59), mapa s časem (15:00) – stačí stejný den
+    const sameEnd = (e) => (e.end || null) === (o.endEst || null) || (Boolean(o.endEst?.endsWith("T23:59")) && e.end?.slice(0, 10) === o.endEst.slice(0, 10));
     const c = LOOSE_DUP.has(o.src)
       ? events.filter((e) => e.zdroj === zdroj && e.kind !== "planovana" && e.start?.slice(0, 10) === o.start.slice(0, 10) && e.centroid && near(e.centroid, [o.lat, o.lon], 1.5))
-      : events.filter((e) => e.zdroj === zdroj && sameStart(e) && (e.end || null) === (o.endEst || null) && e.centroid && near(e.centroid, [o.lat, o.lon], 3));
+      : events.filter((e) => e.zdroj === zdroj && sameStart(e) && sameEnd(e) && e.centroid && near(e.centroid, [o.lat, o.lon], 3));
     return c.sort((a, b) => dist(a, o) - dist(b, o))[0] || null;
   };
   // jedna událost mapy = jedna kopie z webu (nejbližší): Zlín 10. 12. – ranní havárie Příkrá a polední Ronzovy Paseky

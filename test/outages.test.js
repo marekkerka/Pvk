@@ -350,6 +350,10 @@ test("KHP i na mapě Veolie: na webu jednou, stávající záznam se neoznačí 
   const den = { ...khp, uid: "khp:den", start: "2099-12-04T00:00" };
   assert.equal(mergeDuplicates({ outages: [den] }, [ev]).outages.length, 0);
   assert.equal(mergeDuplicates({ outages: [den] }, [{ ...ev, start: "2099-12-05T08:00", end: "2099-12-05T13:00" }]).outages.length, 1);
+  // 13. 12.: i konec jen dnem („Oprava 14.12.2026“ -> 23:59), mapa „14. 12. 15:00“ = kopie; jiný den konce ne
+  const dny = { ...den, uid: "khp:dny", endEst: "2099-12-05T23:59" };
+  assert.equal(mergeDuplicates({ outages: [dny] }, [{ ...ev, end: "2099-12-05T15:00" }]).outages.length, 0);
+  assert.equal(mergeDuplicates({ outages: [dny] }, [{ ...ev, end: "2099-12-06T15:00" }]).outages.length, 1);
   // havárie z webu Vodárny Zlín (8. 12.): web „v 18:30“, mapa „11:52“ – stejný den a do 1,5 km = kopie; plánovaná výluka ne
   const vz = { ...khp, uid: "vzh:abc", src: "vzh", provider: "veolia-vz", kind: "porucha", lat: 49.2266, lon: 17.6672, start: "2099-12-04T18:30", endEst: "2099-12-09T23:59" };
   const hav = { zdroj: "VZ", kind: "probiha", start: "2099-12-04T11:52", end: null, centroid: [49.2290, 17.6701] };
