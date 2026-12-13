@@ -2446,7 +2446,8 @@ function articleDay(block) {
 
 /** Titulek „Zlín - Kostelec, ul. Jetelová, Pomněnková“ / „(OL) obec: Olomouc, ul. Želivského“ -> {obec, cast, streets}. */
 export function veoliaPlace(title) {
-  const t = String(title || "").replace(/^\([A-Z]+\)\s*/, "").replace(/^obec(?::\s*|\s+)/i, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  // „obec“, „město“ i „městys“ před názvem („(ZL) město Zlín - Jižní Svahy ul. Luční“, 13. 12.)
+  const t = String(title || "").replace(/^\([A-Z]+\)\s*/, "").replace(/^(?:obec|město|městys)(?::\s*|\s+)/i, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
   // 11. 12.: „(ZL) obec Zlín ulice Mostní a okolí.“ – „ulice“ bez čárky i bez zkratky
   const ul = t.search(/\bul(?:\.|ice\b)\s*/i);
   const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0].replace(/\s+(?:č\.\s*p\.|čp\.?)\s*\d.*$/i, "").trim();
