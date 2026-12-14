@@ -284,6 +284,13 @@ test("AI čtení popisů: ověření proti textu, uložení výsledku a doplněn
   assert.deepEqual(fresh[0].streets, ["Vinohrady", "Loucká"]);
   assert.deepEqual(fresh[0].aiStreets, ["Vinohrady", "Loucká"]);
   assert.deepEqual(fresh[1].streets, ["Gagarinova"]);
+  // ulice od modelu i v textu místa (12. 12.: „Pardubice“ bez Dašické); vstup modelu se nemění ani u znovu použitých dat
+  assert.equal(fresh[0].place, "Vinohrady, Loucká · Znojmo – město");
+  const hash0 = inputHash(outages[0]);
+  const reused = JSON.parse(JSON.stringify(fresh[0]));
+  assert.equal(inputHash(reused), hash0);
+  await applyAiExtract(db, [reused]);
+  assert.equal(reused.place, "Vinohrady, Loucká · Znojmo – město");
 
   // ADR 0030: model čte i popis, ve kterém pravidla našla jen část ulic – výsledek se sjednotí (Opava, kontrola 4. 12.)
   const opava = { uid: "smvak:126691", src: "smvak", kind: "porucha", obec: "Opava", place: "Tolstého · Opava – Předměstí", description: "Opava, Tolstého 1611/24 - porucha na vodovodu – Dostojevského 1646/7 a část ul. Tolstého – Umožněno předzásobení", streets: ["Tolstého"], addresses: [] };

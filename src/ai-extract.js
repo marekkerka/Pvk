@@ -36,7 +36,7 @@ const czTime = (iso) => {
 export function extractInput(o) {
   const what = o.kind === "planovana" ? "plánovaném přerušení dodávky vody" : "poruše a přerušení dodávky vody";
   const term = [czTime(o.start), czTime(o.endEst)].filter(Boolean).join(" – ");
-  return [`Oznámení vodárny o ${what}.`, `Obec: ${o.obec || "?"}${o.castObce ? ` – ${o.castObce}` : ""}.`, term ? `Termín: ${term}.` : "", o.place ? `Místo: ${o.place}.` : "", `Popis: ${o.description || ""}`].filter(Boolean).join(" ");
+  return [`Oznámení vodárny o ${what}.`, `Obec: ${o.obec || "?"}${o.castObce ? ` – ${o.castObce}` : ""}.`, term ? `Termín: ${term}.` : "", (o.placeSrc ?? o.place) ? `Místo: ${o.placeSrc ?? o.place}.` : "", `Popis: ${o.description || ""}`].filter(Boolean).join(" ");
 }
 
 /**
@@ -175,6 +175,12 @@ export async function applyAiExtract(db, outages) {
     if (!added.length) continue;
     o.streets = [...own, ...added];
     o.aiStreets = added;
+    // text místa bez ulic („Pardubice“) doplnit o ulice od modelu (12. 12.: „Dašická“ byla jen ve `streets`);
+    // vstup modelu dál z původního textu (`placeSrc`), jinak by se změnil otisk vstupu a extrakce by běžela znovu
+    if (o.place && !o.place.includes(" · ")) {
+      o.placeSrc ??= o.place;
+      o.place = `${o.streets.slice(0, 3).join(", ")}${o.streets.length > 3 ? " a další" : ""} · ${o.placeSrc}`;
+    }
     n++;
   }
   return n;

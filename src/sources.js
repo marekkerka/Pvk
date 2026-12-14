@@ -854,7 +854,7 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
       if (k.geoMiss) [o.geoMiss, o.geoMissV] = [true, GEO_MISS_V];
       else {
         [o.lat, o.lon, o.geoCoarse] = [k.lat, k.lon, k.geoCoarse];
-        if (k.streets && k.geoFixed) [o.streets, o.place] = [k.streets, k.place]; // ulice opravená do 1. pádu při hledání
+        if (k.streets && k.geoFixed) [o.streets, o.place, o.placeSrc] = [k.streets, k.place, k.placeSrc]; // ulice opravená do 1. pádu při hledání
       }
       o.geoV = GEO_V;
       continue;
