@@ -448,3 +448,24 @@ test("desky: oznámení ČEZ pro dvě obce – bezstavy zná jen jednu, druhá z
   const out = await loadDeskyOutages(db, { now, knownCezUids: new Set(["cez:110061132395:574767"]) });
   assert.deepEqual(out.map((o) => o.obec), ["Živanice"]);
 });
+
+test("desky: dopis EG.D bez obce dostane obec desky (z dřívějších oznámení), jen když je ulice v textu", async () => {
+  const { validateNotice, boardTownOf } = await import("../src/desky.js");
+  const text = "Odstávka číslo: 260012345\nVypnutá oblast: ul. 9. května č.p. 348/7\n11.12.2026 od 7:30 do 14:00";
+  const x = { od: "2026-12-11T07:30", do: "2026-12-11T14:00", cislo: "260012345", mista: [{ obec: "Brno", ulice: "9. května", cisla_popisna: ["348"] }] };
+  assert.deepEqual(validateNotice(x, text, "Oznámení o přerušení dodávky")?.towns || [], []);
+  const v = validateNotice(x, text, "Oznámení o přerušení dodávky", "Třebíč");
+  assert.deepEqual(v.towns, ["Třebíč"]);
+  assert.equal(v.addresses[0].s, "9. května");
+  assert.deepEqual(validateNotice({ ...x, mista: [{ obec: null, ulice: "Lesní", cisla_popisna: ["1"] }] }, text, "", "Třebíč")?.towns || [], [], "ulice v textu není");
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const ins = (h, towns) => db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, 'B', 'u', 't', 'v', 'el', ?, NULL, '2026-12-01')").bind(h, JSON.stringify([{ towns }])).run();
+  await ins("1", ["Třebíč"]);
+  await ins("2", ["Třebíč"]);
+  assert.equal(await boardTownOf(db, "B"), null, "málo oznámení");
+  await ins("3", ["Třebíč"]);
+  await ins("4", ["Hrotovice", "Třebíč"]);
+  assert.equal(await boardTownOf(db, "B"), "Třebíč");
+});

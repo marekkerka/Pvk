@@ -26,8 +26,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   `vakna.cz/info-centrum/poruchy-odstavky.php` odpoví do 0,1 s – zřejmě zpomalení/blokace sítě Cloudflare na straně vakna.cz.
   Sledovat; trvá-li, zjistit odpověď z Workeru (status, hlavičky) a případně požádat provozovatele (ADR 0002 – nic neobcházet)
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
-- [ ] Desky: dopis EG.D bez obce v textu ani titulku („Vypnutá oblast: ul. 9. května č.p. 348/7“ na desce Třebíče) se teď
-  nezobrazí (dřív LLM vzalo sídlo EG.D „Brno – Zábrdovice“). Doplnit obec podle desky (z JSON-LD `provozovatel` nebo mapou deska → obec)
 - [ ] SmVaK „Šenov, Václavovice …“ → má být obec Šenov – Václavovice; uložit vzorek, až se objeví (kontrola 30. 11.); místo/obec u událostí jen s body
 - [ ] ČEZ: poruchy – u adresy jsou za reCAPTCHA (ADR 0025), po obcích chodí prázdné; sonda `cezd` hlídá `api.bezstavy.cz/cezd/api/outages` – až bude `probe:cezd:prvni` v D1, napsat parser. Jinak zbývá žádost o přístup u ČEZ Distribuce
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
@@ -102,6 +100,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):**  oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); dedup podle kódů RÚIAN místo blízkosti
 
 ## Hotovo (nejnovější nahoře)
+
+- [x] 14. 12. Desky: dopis EG.D bez obce („Vypnutá oblast: ul. 9. května…“ na desce Třebíče) dostane obec desky – nejčastější obec z dřívějších rozpoznaných oznámení téže desky (aspoň 3 a 70 %; JSON-LD desky nese jen IČO), jen když je ulice v textu dopisu
 
 - [x] 14. 12. Review – zbytky: `/api/health` má `stav` (ok / degraded / down) a `problemy` (stejná logika jako watchdog, ten už bral poslední pokus i stáří úspěchu – beze změny); e-maily o elektřině a teplu řeknou, když výpadek sedí jen podle ulice; PRE banner: bez `icon ok` i `icon ko` (změna webu) zůstane dřív hlášená porucha
 

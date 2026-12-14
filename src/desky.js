@@ -256,7 +256,7 @@ export function noticeInput(title, text) {
 }
 
 /** Ověří výstup LLM proti textu a převede ho na tvar parserů {distributor, id, start, end, towns, addresses}. */
-export function validateNotice(x, text, title = "") {
+export function validateNotice(x, text, title = "", boardTown = null) {
   if (!x || typeof x !== "object") return null;
   // místa jen z těla oznámení: průvodní dopis EG.D má v hlavičce sídlo „Stallerova 951/8, Zábrdovice, 615 00 Brno“
   // a model ho bral jako místo odstávky (Třebíč, ul. 9. května -> „Brno – Zábrdovice“, kontrola 3. 12.)
@@ -295,7 +295,12 @@ export function validateNotice(x, text, title = "") {
       p = { ...p, obec: p.ulice, cast_obce: obec, ulice: null };
       obec = townName(p.obec);
     }
-    if (!obec || !hasPlace(obec)) continue;
+    // dopis EG.D bez obce („Vypnutá oblast: ul. 9. května č.p. 348/7“ na desce Třebíče): obec desky, je-li ulice v textu
+    if ((!obec || !hasPlace(obec)) && boardTown && p.ulice && has(String(p.ulice).replace(/^ul\.\s*/i, ""))) {
+      obec = boardTown;
+      p = { ...p, obec: boardTown, okres: null, cast_obce: null };
+    }
+    if (!obec || (!hasPlace(obec) && obec !== boardTown)) continue;
     towns.add(obec);
     if (p.okres && has(p.okres)) okresy[obec] = String(p.okres).trim().slice(0, 40);
     const mc = p.mestska_cast && has(p.mestska_cast) ? String(p.mestska_cast).trim().slice(0, 60) : null;
@@ -344,13 +349,13 @@ async function noticeLlmRaw(env, messages) {
   return typeof r === "string" ? r : r?.response || r?.choices?.[0]?.message?.content || "";
 }
 
-export async function noticeViaLlm(env, title, text) {
+export async function noticeViaLlm(env, title, text, boardTown = null) {
   const raw = await noticeLlmRaw(env, [
     { role: "system", content: NOTICE_SYSTEM },
     { role: "user", content: noticeInput(title, text) },
   ]);
   const obj = typeof raw === "object" ? raw : JSON.parse(String(raw).slice(String(raw).indexOf("{"), String(raw).lastIndexOf("}") + 1));
-  return validateNotice(obj, text, title);
+  return validateNotice(obj, text, title, boardTown);
 }
 
 // ---------- naskenovaná PDF (bez textové vrstvy): SubQ Savant čte PDF přímo (ADR 0031) ----------
@@ -504,6 +509,31 @@ export function parseBoardJson(raw) {
 }
 
 /**
+ * Obec desky podle oznámení, která už z ní máme rozpoznaná (JSON-LD desky nese jen IČO): nejčastější obec,
+ * jen při jasné převaze (aspoň 3 oznámení a 70 %). Pro dopisy EG.D, které obec neuvádějí.
+ */
+export async function boardTownOf(db, board) {
+  const { results } = await db.prepare("SELECT data FROM desky WHERE board = ? AND data IS NOT NULL ORDER BY at DESC LIMIT 60").bind(board).all();
+  const count = new Map();
+  let total = 0;
+  for (const r of results || []) {
+    let list = [];
+    try {
+      list = JSON.parse(r.data);
+    } catch {
+      continue;
+    }
+    const towns = new Set(list.flatMap((x) => x.towns || []));
+    if (towns.size !== 1) continue; // oznámení pro víc obcí o obci desky nic neříká
+    total++;
+    const [t] = towns;
+    count.set(t, (count.get(t) || 0) + 1);
+  }
+  const [best, n] = [...count.entries()].sort((a, b) => b[1] - a[1])[0] || [];
+  return best && n >= 3 && n / total >= 0.7 ? best : null;
+}
+
+/**
  * AI cron: projde desky na řadě, nová oznámení o elektřině uloží do D1 `desky`, u nejvýš PDF_PER_RUN
  * stáhne PDF a rozpozná šablonu. Nerozpoznané PDF uloží s `data = NULL` a začátkem textu (ladění).
  */
@@ -564,7 +594,7 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
       const sameId = list[0]?.id ? await env.DB.prepare(`SELECT 1 FROM desky WHERE data LIKE ? AND data LIKE '%"addresses":[{%'`).bind(`%"id":"${list[0].id}"%`).first() : null;
       if (!complete && !sameId && t.trim().length > 80 && llm < LLM_PER_RUN) {
         llm++;
-        const v = await noticeViaLlm(env, n.title, t).catch((err) => (console.log(JSON.stringify({ deskyLlm: String(err.message || err).slice(0, 120) })), null));
+        const v = await noticeViaLlm(env, n.title, t, await boardTownOf(env.DB, n.board)).catch((err) => (console.log(JSON.stringify({ deskyLlm: String(err.message || err).slice(0, 120) })), null));
         if (v && (v.addresses.length || n.kind === "zruseni")) list = [{ ...v, via: "llm" }];
       }
       if (list.length) {
