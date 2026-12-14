@@ -219,7 +219,7 @@ export async function refreshEntsoe(env, now = new Date(), fetcher = fetchText) 
     // výkon bloků se zpožděním: poslední den, který ENTSO-E pro ČR už má (stránka ukáže datum místo „teď“)
     probe = await probeA73(env, now, end, fetcher).catch((err) => ({ error: String(err.message || err).slice(0, 80) }));
     if (probe?.lag) {
-      data.units = lastByUnit(await query(env, a73Window(end, probe.lag), fetcher).catch(() => []));
+      data.units = probe.found || lastByUnit(await query(env, a73Window(end, probe.lag), fetcher).catch(() => []));
       if (Object.keys(data.units).length) data.unitsDelayed = true;
     }
   }
@@ -229,7 +229,7 @@ export async function refreshEntsoe(env, now = new Date(), fetcher = fetchText) 
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('entsoe', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
     .bind(JSON.stringify({ fetchedAt: now.toISOString(), ...data }))
     .run();
-  return { at: new Date(fresh.at).toISOString(), load: fresh.load, gen: fresh.gen, borders: fresh.borders.length, units: Object.keys(data.units).length, unitsAt: Object.values(data.units).map((u) => u.at).sort().pop(), a73probe: probe || undefined, errors: errors.length ? errors.slice(0, 2) : undefined };
+  return { at: new Date(fresh.at).toISOString(), load: fresh.load, gen: fresh.gen, borders: fresh.borders.length, units: Object.keys(data.units).length, unitsAt: Object.values(data.units).map((u) => u.at).sort().pop(), a73probe: probe ? { ...probe, found: undefined } : undefined, errors: errors.length ? errors.slice(0, 2) : undefined };
 }
 
 /**
@@ -242,14 +242,17 @@ export async function probeA73(env, now, end, fetcher) {
   const prev = old ? JSON.parse(old.v) : null;
   if (prev && now.getTime() - Date.parse(prev.fetchedAt) < 864e5) return prev.lag ? prev : null;
   let rec = { fetchedAt: now.toISOString(), lag: null };
+  let found = null;
   for (let lag = 1; lag <= 6; lag++) {
     const units = lastByUnit(await query(env, a73Window(end, lag), fetcher));
     if (!Object.keys(units).length) continue;
     rec = { fetchedAt: now.toISOString(), lag, units: Object.keys(units).length, lastAt: Object.values(units).map((u) => u.at).sort().pop() };
+    found = units;
     break;
   }
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('entsoeA73probe', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(rec)).run();
-  return rec.lag ? rec : null;
+  // bloky z nalezeného dne rovnou vrátit – druhý stejný dotaz v témže běhu 14. 12. nevrátil nic (limit API?)
+  return rec.lag ? { ...rec, found } : null;
 }
 const a73Window = (end, lag) => ({ documentType: "A73", processType: "A16", in_Domain: CZ, periodStart: ymdhm(end - (lag + 1) * 864e5), periodEnd: ymdhm(end - lag * 864e5) });
 
