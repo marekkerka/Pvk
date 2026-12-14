@@ -1585,3 +1585,13 @@ test("PRE banner: „icon ok“ = žádná porucha, neznámá stránka nechá d�
   assert.deepEqual(parsePreFault('<div class="icon ok pull-left"></div><p>neevidujeme žádnou poruchu většího rozsahu</p>', "2026-12-14T10:00", prev), []);
   assert.deepEqual(parsePreFault("<html><p>Nová podoba webu</p></html>", "2026-12-14T10:00", prev).map((o) => o.uid), ["pre:porucha:x"]);
 });
+
+test("VaK Přerov: „ve 22:00 přerušena“ a „odstraněna v dopoledních hodinách 15.12.“, ulice z „na ulici Trávník“ (kontrola 14. 12.)", async () => {
+  const { parsePrerov, prerovTimes } = await import("../src/sources.js");
+  const text = "Vodovody a kanalizace Přerov, a.s. oznamují, že dnes, v pondělí 14.12.2026 bude ve 22:00 přerušena dodávka vody v Přerově na ulici Trávník v souvislosti s další havárií vodovodu. Havárie bude odstraněna v dopoledních hodinách v úterý 15.12.2026.";
+  assert.deepEqual([prerovTimes(text).start, prerovTimes(text).end], ["2026-12-14T22:00", "2026-12-15T12:00"]);
+  const html = `<div class="entry-content"><p>Přerov 14.12.2026</p><h3>Přerov – druhá havárie vodovodu na ulici Trávník</h3><p>${text}</p></article>`;
+  const [o] = parsePrerov(html, "2026-12-14T20:00");
+  assert.equal(o.place, "Trávník · Přerov");
+  assert.equal(o.start, "2026-12-14T22:00");
+});

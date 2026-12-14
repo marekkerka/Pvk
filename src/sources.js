@@ -1880,7 +1880,7 @@ export function parsePrerov(html, nowLocal) {
     const title = cellText(titleP);
     const text = stripSignature(cellText(textP).replace(/\s*Podrobnější informace[^.]*\.?/i, "").replace(/\d{3}\s?\d{3}\s?\d{3}/g, "")).trim();
     if (/nedojde\s+k\s+přerušení/i.test(text)) continue; // oprava bez omezení dodávky
-    const tm = timesFromText(text.replace(/^.*?(?=dne\s+\d|\d{1,2}\.\s?\d{1,2}\.+\s?\d{4})/i, ""));
+    const tm = prerovTimes(text);
     if (!tm || tm.end <= nowLocal) continue;
     const rest = title
       .replace(/^aktualizace\s*[-–]\s*/i, "")
@@ -1889,7 +1889,7 @@ export function parsePrerov(html, nowLocal) {
     // ulice jen z titulku („ul. 9. května“, „v ulici Na Horecku“, „ulice Pod Bílým Kamenem“, „Sladovní ulice“)
     const streets = [...new Set([
       ...[...title.matchAll(/ul\.\s*([^,–-]+)/gi)].map((x) => x[1].trim()),
-      ...[...title.matchAll(/(?:v ulici|ulice)\s+((?:\d+\.\s+)?[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*(?:\s+(?:[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*|nad|pod|na)){0,3})/gu)].map((x) => x[1].replace(/\s+(na|nad|pod)$/, "").trim()),
+      ...[...title.matchAll(/(?:[vn]a? ulici|ulice)\s+((?:\d+\.\s+)?[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*(?:\s+(?:[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*|nad|pod|na)){0,3})/gu)].map((x) => x[1].replace(/\s+(na|nad|pod)$/, "").trim()),
       ...[...title.matchAll(/([A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+)\s+ulice\b/gu)].map((x) => x[1]),
     ])].filter((x) => x && !/^(Přerov|Kojetín|Hranice|Lipník|Vodovody)/.test(x));
     // víc obcí („v obcích Staměřice a Skoky“) = výpadek pro každou; první si nechá dosavadní uid
@@ -1917,6 +1917,22 @@ export function parsePrerov(html, nowLocal) {
   }
   return out;
 }
+/**
+ * Časy oznámení VaK Přerov. Navíc proti timesFromText: „14.12.2026 bude ve 22:00 přerušena“ (začátek jen s jedním časem)
+ * a „Havárie bude odstraněna v dopoledních hodinách v úterý 15.12.2026“ (konec dopoledne/odpoledne). Kontrola 14. 12.
+ */
+export function prerovTimes(text) {
+  const tm = timesFromText(String(text).replace(/^.*?(?=dne\s+\d|\d{1,2}\.\s?\d{1,2}\.+\s?\d{4})/i, ""));
+  if (!tm || !tm.start.endsWith("T00:00")) return tm;
+  const iso = (d, m, y) => `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  const at = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})[^.]{0,40}?\bve?\s+(\d{1,2})[:.](\d{2})/.exec(text);
+  if (!at) return tm;
+  const start = `${iso(at[1], at[2], at[3])}T${at[4].padStart(2, "0")}:${at[5]}`;
+  const fix = /odstraněn\w*\s+v\s+(dopoledních|odpoledních|večerních)\s+hodinách[^.]*?(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(text);
+  const end = fix ? `${iso(fix[2], fix[3], fix[4])}T${{ dopoledních: "12:00", odpoledních: "18:00", večerních: "22:00" }[fix[1]]}` : tm.end > start ? tm.end : `${start.slice(0, 10)}T23:59`;
+  return { ...tm, start, end: end > start ? end : `${start.slice(0, 10)}T23:59` };
+}
+
 /** Všechny obce z „v obcích Staměřice a Skoky“ / „v obcích Bochoř, Věžky a Rokytnice“ (jinak []). */
 export function prerovTowns(text) {
   const m = /v obcích\s+((?:[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+(?:\s+(?:nad|pod|na)\s+[\p{L}]+)?(?:\s*,\s*|\s+a\s+)?)+)/u.exec(String(text || ""));
