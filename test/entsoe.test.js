@@ -199,3 +199,18 @@ test("Mapa elektráren: každá elektrárna má název, popisky ani značky se n
     for (let i = 0; i < m.length; i++) for (let j = i + 1; j < m.length; j++) assert.ok(!hit(m[i], m[j]), `${lang}: značky ${i} × ${j}`);
   }
 });
+
+test("ENTSO-E: saldo toků jen z čtvrthodiny společné všem hranicím (review 14. 12.)", async () => {
+  const { latest, NEIGHBOURS } = await import("../src/entsoe.js");
+  const n = 4;
+  const row = (vals) => vals;
+  const flows = {};
+  for (const nb of NEIGHBOURS) flows[nb.key] = { exp: row([100, 100, 100, 100]), imp: row([0, 0, 0, 0]) };
+  flows.PL = { exp: [100, 100, 100, null], imp: [0, 0, 0, null] }; // Polsko o čtvrthodinu pozadu
+  flows.AT.exp[3] = 900; // poslední čtvrthodina jen u části hranic
+  const d = { n, from: "2026-12-14T10:00:00.000Z", load: [5000, 5000, 5000, 5000], gen: { jadro: [5000, 5000, 5000, 5000] }, flows };
+  const cur = latest(d);
+  assert.equal(new Date(cur.netFlowsAt).toISOString(), "2026-12-14T10:30:00.000Z");
+  assert.equal(cur.netFlows, 100 * NEIGHBOURS.length);
+  assert.ok(cur.borders.every((b) => b.at === cur.netFlowsAt), "všechny hranice ze stejné čtvrthodiny");
+});

@@ -121,15 +121,20 @@ export function latest(d) {
   const mix = GROUPS.filter((g) => d.gen?.[g.key]?.[i] != null).map((g) => ({ key: g.key, mw: d.gen[g.key][i] }));
   const gen = genTotal(i);
   const clean = mix.filter((m) => GROUPS.find((g) => g.key === m.key).clean).reduce((s, m) => s + m.mw, 0);
+  // toky po hranicích: přednostně poslední čtvrthodina společná všem hranicím s daty (jeden okamžik); souhrnné
+  // saldo jen z ní a jen se všemi sousedy – součet hodnot z různých čtvrthodin neodpovídá žádnému okamžiku (review 14. 12.)
+  const have = NEIGHBOURS.map((nb) => [nb.key, d.flows?.[nb.key]]).filter(([, f]) => f);
+  const ok = (f, j) => f.exp[j] != null && f.imp[j] != null;
+  let common = d.n - 1;
+  while (common >= 0 && !(have.length && have.every(([, f]) => ok(f, common)))) common--;
   const borders = [];
-  for (const nb of NEIGHBOURS) {
-    const f = d.flows?.[nb.key];
-    if (!f) continue;
-    let j = d.n - 1;
-    while (j >= 0 && (f.exp[j] == null || f.imp[j] == null)) j--;
-    if (j >= 0) borders.push({ key: nb.key, at: Date.parse(d.from) + j * STEP_MS, exp: f.exp[j], imp: f.imp[j], net: f.exp[j] - f.imp[j] });
+  for (const [key, f] of have) {
+    let j = common;
+    if (j < 0) for (j = d.n - 1; j >= 0 && !ok(f, j); j--);
+    if (j >= 0) borders.push({ key, at: Date.parse(d.from) + j * STEP_MS, exp: f.exp[j], imp: f.imp[j], net: f.exp[j] - f.imp[j] });
   }
-  return { at: Date.parse(d.from) + i * STEP_MS, index: i, load: d.load[i], gen, balance: gen - d.load[i], mix, cleanShare: gen ? clean / gen : null, borders, netFlows: borders.length === NEIGHBOURS.length ? borders.reduce((s, b) => s + b.net, 0) : null };
+  const netFlows = common >= 0 && have.length === NEIGHBOURS.length ? borders.reduce((s, b) => s + b.net, 0) : null;
+  return { at: Date.parse(d.from) + i * STEP_MS, index: i, load: d.load[i], gen, balance: gen - d.load[i], mix, cleanShare: gen ? clean / gen : null, borders, netFlows, netFlowsAt: netFlows == null ? null : Date.parse(d.from) + common * STEP_MS };
 }
 
 /** Řady A73 -> {idBloku: {name, psr, mw, at}} s poslední hodnotou každého bloku. */
