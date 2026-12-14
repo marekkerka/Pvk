@@ -97,3 +97,14 @@ test("stav adresy: bez dat o vodě není „voda teče“, ale „nevíme“ (re
   assert.equal(ok.teceVoda, true);
   assert.equal(addressStatus({ ...addr, pokryti: false }, { events: [], havarie: [], sources: { events: { ok: true } }, extra: { outages: [] } }).stavDodavky, "nezname");
 });
+
+test("stav adresy: ulice bez čísel (PRE parcela) jako omezení v ulici, ne výpadek domu (review 14. 12.)", async () => {
+  const { addressStatus } = await import("../src/agents.js");
+  const addr = { nazev: "Údolní 30, Praha", plna: "Údolní 30/51, Braník, 14700 Praha 4", lat: 50.03, lon: 14.41 };
+  const pre = { uid: "pre:u", provider: "pre", src: "pre", utility: "elektrina", kind: "planovana", status: "probiha", obec: "Praha", castObce: "Braník", place: "Údolní · Praha 4 - Braník", start: "2026-12-14T08:00", endEst: "2099-12-14T14:00", streets: [], streetsPart: ["Údolní"], addresses: [] };
+  const s = addressStatus(addr, { events: [], havarie: [], sources: { events: { ok: true } }, extra: { outages: [pre] } });
+  assert.equal(s.ostatniSluzby.length, 0);
+  assert.equal(s.omezeniVUlici.length, 1);
+  assert.equal(s.omezeniVUlici[0].presnost, "ulice_bez_cisel");
+  assert.equal(s.stavSluzeb.elektrina, "omezeni_v_ulici");
+});

@@ -197,6 +197,18 @@ export function streetLevelHit(o, sub) {
 }
 
 /**
+ * Ulice jmenovaná bez čísel domů (`streetsPart`: PRE parcela, ČEZ ulice bez čísel) – „omezení v ulici, dům neověřen“.
+ * Jen pro web a API, upozornění se podle toho neposílají. Stejně jako partStreetHit v public/app.js.
+ */
+export function partStreetHit(o, sub) {
+  if (!(o.streetsPart || []).length || !o.obec || !(sub.plna || sub.nazev) || !sub.nazev || sub.nazev === "Moje poloha") return false;
+  const k = subKey(sub);
+  if (!k.street || k.town.replace(/\s+\d+$/, "") !== o.obec.toLowerCase() || !o.streetsPart.some((x) => sameStreetName(x, k.street))) return false;
+  if (o.castObce && !partOk(sub.plna || sub.nazev, o.castObce)) return false;
+  return typeof o.lat === "number" ? distanceM({ lat: sub.lat, lon: sub.lon }, { lat: o.lat, lon: o.lon }) < 3000 : o.obec === "Praha";
+}
+
+/**
  * Zdroj uvádí jen obec, nebo obec a část obce (VAS, SmVaK, VaK Náchod…: „Dyje“, „Znojmo – Oblekovice“).
  * Párujeme jen vodu a jen když místo výpadku je přesně obec (část obce) – ne popis („výtlak na vodojem…“,
  * „Znojmo – město“). Adresa musí ležet v té obci; když RÚIAN u adresy uvádí jinou část obce

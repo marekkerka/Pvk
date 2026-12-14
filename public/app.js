@@ -669,7 +669,7 @@ function renderTankers() {
 
 /** Řádek „Hlídáme tu: voda (BVK) · elektřina (ČEZ Distribuce) · teplo – v okolí nehlídáme“. */
 /** Služby na adrese jako seznam: co je tu teď hlášené, co hlídáme bez hlášení a co nehlídáme. */
-function coverageHtml(c, hits = []) {
+function coverageHtml(c, hits = [], part = []) {
   const row = (u) => {
     const x = c[u];
     const name = T(UTIL[u].cs, UTIL[u].en);
@@ -680,6 +680,7 @@ function coverageHtml(c, hits = []) {
     let st = T("nic nehlášeno", "nothing reported");
     if (now) [cls, st] = ["cov-bad", T("výpadek", "outage")];
     else if (plan) [cls, st] = ["cov-plan", `${T("odstávka", "shutdown")} ${eventWhen(plan)}`];
+    else if (part.some((e) => utilOf(e) === u)) [cls, st] = ["cov-plan", T("omezení v ulici, dům neověřen", "restriction in the street, house not confirmed")];
     else if (!x) [cls, st] = ["cov-no", T("v okolí nehlídáme", "not tracked here")];
     else if (x.castecne) [cls, st] = ["cov-part", T("hlídáme jen částečně", "partly tracked")];
     const who = x?.kdo ? `<span class="cov-who">${esc(x.kdo)}</span>` : "";
@@ -757,6 +758,7 @@ function renderMine() {
   // cisternu nabídneme jen rozumně blízko (jinak by Brnu radila cisternu v Olomouci)
   const nearest = tankers[0] && tankers[0].dist < (running.length ? TANKER_MAX_M : 1500) ? tankers[0] : null;
 
+  const partHits = state.data.events.filter((e) => !exact.includes(e) && !e.maybe && partStreetHit(e, h)).slice(0, 3);
   let cls = "s-ok";
   let iconName = "check";
   let verdict = T("Žádný výpadek tu teď hlášený není", "No outage is reported here right now");
@@ -800,6 +802,12 @@ function renderMine() {
             : utilOf(o) === "plyn"
               ? T("Tady teď nejde plyn", "No gas here right now")
               : T("Tady teď netopí teplo", "No heating here right now");
+  } else if (partHits.length) {
+    // zdroj jmenuje ulici bez čísel domů (PRE parcela, ČEZ ulice bez čísel) – ne „nic hlášeno“, ale ani zásah domu (review 14. 12.)
+    const o = partHits[0];
+    cls = "s-warn";
+    iconName = (UTIL[utilOf(o)] || UTIL.elektrina).icon;
+    verdict = `${T("Omezení ve vaší ulici", "Restriction in your street")}${o.kind === "planovana" ? ` ${eventWhen(o)}` : ""} – ${T("dopad na váš dům neověřen", "impact on your house not confirmed")}`;
   } else if (state.data.sources && !state.data.sources.events?.ok && !state.data.sources.havarie?.ok) {
     // mapa vodáren ani přehled PVK se nenačetly: „nic hlášeno“ by bylo zavádějící (review 14. 12., stejně jako API stavDodavky)
     cls = "s-unknown";
@@ -815,7 +823,7 @@ function renderMine() {
   if (anyRunning && (config.push || config.email || config.ntfy) && !loadSubs()[h.nazev]) {
     parts.push(`<button class="btn primary notify-cta" type="button" data-goto-subscribe>${ic("bell")}${running.length ? T("Napište mi, až poteče", "Tell me when water is back") : T("Napište mi, až to půjde", "Tell me when it is back")}</button>`);
   }
-  if (h.sluzby) parts.push(coverageHtml(h.sluzby, exact));
+  if (h.sluzby) parts.push(coverageHtml(h.sluzby, exact, partHits));
 
   const approxAll = [...running, ...planned, ...otherHits].filter((e) => approxHits.has(e));
   if (approxAll.length && approxAll.every((e) => !(e.streets || []).length)) {
@@ -833,7 +841,6 @@ function renderMine() {
     .filter((x) => x.d < 1500 && !partStreetHit(x.e, h))
     .sort((a, b) => a.d - b.d)
     .slice(0, 3);
-  const partHits = state.data.events.filter((e) => !exact.includes(e) && !e.maybe && partStreetHit(e, h)).slice(0, 3);
   if (partHits.length) {
     parts.push(`<p class="meta">${ic("info")} ${T("Ve vaší ulici je hlášené omezení jen pro některá místa (zdroj uvádí parcelu nebo ulici bez čísel domů) – jestli se týká i vás, ověřte v odkazu:", "Reported for some places in your street (the source gives a parcel or the street without house numbers) – check via the link whether it affects you:")}</p><ul class="rows">${partHits.map(outageRow).join("")}</ul>`);
   }
@@ -949,6 +956,8 @@ function renderStatus() {
     live.innerHTML = `${T("Teď", "Now")}: ${parts.join(" · ")} · <strong>${planned}</strong> ${T("plánovaných", "planned")}`;
   }
   const problems = [];
+  // chyba obnovy dat drží, dokud další načtení neuspěje (review 14. 12.: překreslení ji dřív tiše smazalo)
+  if (state.refreshError) problems.push(T(`nová data se nepodařilo načíst (${state.refreshError}), ukazuji poslední dostupná`, `could not load new data (${state.refreshError}), showing the last available`));
   if (!s.havarie?.ok) problems.push(T("přehled PVK se nepodařilo načíst", "could not load the PVK list"));
   else if (s.havarie.stale) problems.push(T("přehled PVK je dočasně neaktuální", "the PVK list is temporarily out of date"));
   if (!s.events?.ok) problems.push(T("mapu výluk se nepodařilo načíst", "could not load the outage map"));
@@ -1298,12 +1307,15 @@ async function refresh() {
     const first = !state.data;
     state.data = ingest(await res.json());
     state.fetchedAt = Date.now();
+    state.refreshError = null;
     // výpadky ČEZ v obci adresy obnovit jednou za 5 minut (server je drží 15 min v cache)
     if (state.home && Date.now() - (state.homeExtraAt || 0) > 5 * 60 * 1000) loadHomeExtra(state.home);
     renderAll();
     if (first && !fitHomeAndTanker() && !state.home) fitAll();
   } catch (err) {
+    state.refreshError = String(err.message || err).slice(0, 40);
     const el = $("#status");
+    if (state.data) return renderStatus(); // poslední data + trvalé varování se stářím
     el.className = "status warn";
     el.textContent = T(`Data se nepodařilo načíst (${err.message}). Zkusím to znovu za minutu.`, `Could not load data (${err.message}). Retrying in a minute.`);
   }

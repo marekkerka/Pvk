@@ -7,7 +7,7 @@
 
 import { getData, allTankers } from "./data.js";
 import { searchAddresses, normalizeQuery } from "./wfs.js";
-import { distanceM, hitsAddress, hitsOutage, streetOf } from "./notify.js";
+import { distanceM, hitsAddress, hitsOutage, partStreetHit, streetOf } from "./notify.js";
 import { findAddress } from "./ruian.js";
 
 // pokrytí počítá index.js (potřebuje data a D1); nastaví se při startu, aby nevznikl cyklický import
@@ -62,8 +62,12 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
   }
   // další zdroje: vodárny s vlastním zdrojem, teplo, elektřina
   const ostatniSluzby = [];
+  const vUlici = []; // zdroj jmenuje ulici bez čísel domů – dopad na adresu neověřen (review 14. 12.)
   for (const o of data.extra?.outages || []) {
-    if (!hitsOutage(o, addr)) continue;
+    if (!hitsOutage(o, addr)) {
+      if (!o.maybe && partStreetHit(o, addr)) vUlici.push({ sluzba: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, typ: o.kind, stav: o.status, provozovatel: o.provider, misto: o.place, od: o.start, do: o.endEst, presnost: "ulice_bez_cisel", zdroj: o.sourceUrl });
+      continue;
+    }
     const item = { sluzba: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, typ: o.kind, stav: o.status, provozovatel: o.provider, od: o.start, do: o.endEst, popis: o.description || null, zdroj: o.sourceUrl };
     if (o.utility === "voda") (o.status === "planovana" ? planned : running).push({ typ: o.status === "planovana" ? KIND_LABEL.planovana : KIND_LABEL.probiha, provozovatel: o.provider, od: o.start, do: o.endEst, nahradniZasobovani: Boolean(o.relief?.nahradniZasobovani) });
     else ostatniSluzby.push(item);
@@ -115,6 +119,16 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     nejblizsiCisterny: tankers,
     // teplo (Veolia Energie, Pražská teplárenská) a elektřina (PREdistribuce, ČEZ Distribuce): výpadky na této adrese
     ostatniSluzby,
+    // omezení jmenované jen pro ulici (bez čísel domů): může, ale nemusí se týkat této adresy
+    omezeniVUlici: vUlici,
+    // stav po službách: hlasen_vypadek | planovana_odstavka | omezeni_v_ulici | bez_hlaseneho_vypadku (voda: viz stavDodavky)
+    stavSluzeb: Object.fromEntries(
+      ["elektrina", "teplo"].map((u) => {
+        const mine = ostatniSluzby.filter((x) => x.sluzba === u || (u === "teplo" && x.sluzba === "tepla-voda"));
+        const st = mine.some((x) => x.stav !== "planovana") ? "hlasen_vypadek" : mine.length ? "planovana_odstavka" : vUlici.some((x) => x.sluzba === u) ? "omezeni_v_ulici" : "bez_hlaseneho_vypadku";
+        return [u, st];
+      }),
+    ),
     poznamka:
       "Neoficiální údaje z veřejných stránek vodáren, distributorů elektřiny a tepláren (seznam zdrojů: https://vypadlo.cz/zdroje). Časy jsou místní čas. Cisterna typu Rozvoz objíždí okolí, adresa je orientační. Závazné jsou informace vašeho vodárenského provozovatele.",
     zdroje: data.sources,
