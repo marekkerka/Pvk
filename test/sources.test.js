@@ -694,6 +694,10 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   // „Přibližně od 5:00 hod.“ (Kostelec u Zlína 12. 12.) – začátek s „od“, ne jen „v“
   const kos = `<a href="/aktuality/havarie-vody/kostelec/" class="item"><h2>(ZL) obec Kostelec u Zlína ul. Kostelecká a Mariánské náměstí</h2><p class="date">12. prosinec 2026</p><p>Přibližně od 5:00 hod. došlo k přerušení dodávky vody z důvodu havárie. Předpokládané obnovení dodávky vody dnes, cca do 16:00 hod.</p></a>`;
   assert.equal(parseVeoliaArticles(kos, VEOLIA_WEB.vzh, "2026-12-12T08:00")[0].start, "2026-12-12T05:00");
+  // rozsah čísel v titulku a konec „dnes, do 13:00“ bez „cca“ (Zlín 14. 12.)
+  const kuty = `<a href="/aktuality/havarie-vody/zlin-kuty-1949-1963/" class="item"><h2>Zlín, Kúty 1949-1963</h2><p class="date">14. prosinec 2026</p><p>Přibližně v 10:30 hod. došlo k přerušení dodávky vody z důvodu havárie. Náhradní zásobování nezajišťujeme. Předpokládané obnovení dodávky vody dnes, do 13:00 hod.</p></a>`;
+  const [k] = parseVeoliaArticles(kuty, VEOLIA_WEB.vzh, "2026-12-14T11:00");
+  assert.deepEqual([k.obec, k.streets, k.start, k.endEst], ["Zlín", ["Kúty"], "2026-12-14T10:30", "2026-12-14T13:00"]);
   assert.deepEqual(veoliaPlace("Obec Slopné ( oblast od cca Kostela sv. Rocha po č.p. 217 )"), { obec: "Slopné", cast: null, streets: [] });
   // „Obec Pozlovice č.p. 100 a 108“ – čísla popisná nejsou součást názvu obce
   assert.deepEqual(veoliaPlace("Obec Pozlovice č.p. 100 a 108"), { obec: "Pozlovice", cast: null, streets: [] });

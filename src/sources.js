@@ -2459,8 +2459,9 @@ export function veoliaPlace(title) {
   const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0].replace(/\s+(?:č\.\s*p\.|čp\.?)\s*\d.*$/i, "").trim();
   const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
   const [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
+  // číslo domu i rozsah čísel na konci se odřízne („Kúty 1949-1963“, 14. 12.)
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
-    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
+    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?(?:\s*[-–]\s*\d+[a-z]?(\/\d+)?)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
     .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/^(levá|pravá|strana)/i.test(x)))];
   return { obec: obec || head, cast: cast || null, streets };
 }
@@ -2480,7 +2481,8 @@ export function parseVeoliaArticles(html, cfg, nowLocal) {
     // „V cca 8:00 hod.“, „Přibližně v 7:40 hod.“, „Přibližně od 5:00 hod.“ (12. 12.)
     const st = /\b(?:ve?|od)\s+(?:cca\s+)?(\d{1,2})[:.](\d{2})\s*hod/i.exec(text);
     const done = /obnoven\S*\s+v\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
-    const until = /(?:do\s+cca|cca\s+do)\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
+    // „Předpokládané obnovení dodávky vody dnes, do 13:00 hod.“ (Zlín 14. 12.)
+    const until = /(?:do\s+cca|cca\s+do|dnes,?\s+do)\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
     const multi = /obnovení\s+dodávky\s+vody\s+(?:\d{1,2}\s*[-–]\s*)?(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/i.exec(text);
     const start = `${day}T${st ? `${pad2(st[1])}:${st[2]}` : "00:00"}`;
     const endEst = done ? `${day}T${pad2(done[1])}:${done[2]}` : until ? `${day}T${pad2(until[1])}:${until[2]}` : multi ? `${multi[3]}-${pad2(multi[2])}-${pad2(multi[1])}T23:59` : `${day}T23:59`;
