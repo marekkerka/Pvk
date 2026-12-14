@@ -789,7 +789,8 @@ export async function fixPartsAsTowns(outages, prevList, geo = null, budget = 3)
   for (const o of outages) {
     if (!o.obec || o.castObce || o.src === "cez" || o.src === "cezt") continue;
     let fix = prev.get(o.uid);
-    if (fix?.from !== o.obec) fix = PART_FIX.get(o.obec);
+    const pk = `${o.obec}|${o.geoNear || ""}`;
+    if (fix?.from !== o.obec) fix = PART_FIX.get(pk);
     if (fix === undefined) {
       if (budget-- <= 0 || !takeGeo(geo)) continue;
       try {
@@ -798,9 +799,11 @@ export async function fixPartsAsTowns(outages, prevList, geo = null, budget = 3)
         const name = (x) => String(x.address || "").toLowerCase();
         const isTown = c.some((x) => x.attributes?.Type === "Obec" && name(x) === o.obec.toLowerCase());
         const isPart = c.some((x) => x.attributes?.Type === "CastObce" && name(x) === o.obec.toLowerCase());
-        const parent = isTown || !isPart ? null : (/,\s*\d{3}\s?\d{2}\s+(.+)$/.exec(c.find((x) => x.attributes?.Type === "AdresniMisto")?.address || "") || [])[1];
+        // 14. 12.: dva „Rychtářovy“ (u Vyškova a v Brlohu) – adresa musí být blízko oblasti zdroje (geoNear), jinak nic
+        const nearSrc = (x) => !o.geoNear || !x.location || Math.hypot((x.location.y - o.geoNear[0]) * 111, (x.location.x - o.geoNear[1]) * 71) <= 40;
+        const parent = isTown || !isPart ? null : (/,\s*\d{3}\s?\d{2}\s+(.+)$/.exec(c.find((x) => x.attributes?.Type === "AdresniMisto" && nearSrc(x))?.address || "") || [])[1];
         fix = parent && parent !== o.obec ? { from: o.obec, to: parent } : null;
-        PART_FIX.set(o.obec, fix);
+        PART_FIX.set(pk, fix);
       } catch {
         continue;
       }

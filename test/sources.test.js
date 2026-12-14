@@ -1009,6 +1009,17 @@ test("část obce uvedená jako obec („Staměřice“) -> obec Dolní Újezd, 
     const [a2] = await fixPartsAsTowns(mk(), [a]); // z minulého stavu bez dotazu
     assert.equal(a2.obec, "Dolní Újezd");
     assert.equal(asked, n);
+    // 14. 12.: dva Rychtářovy – adresa z Brlohu (jih Čech) k Rychtářovu u Vyškova nepatří
+    const r = [{ uid: "vyskov:1", src: "vyskov", obec: "Rychtářov", place: "Rychtářov", geoNear: [49.28, 16.99] }];
+    const fetch0 = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [
+      { address: "Rychtářov", attributes: { Type: "CastObce" }, location: { y: 48.913, x: 14.218 } },
+      { address: "Rychtářov", attributes: { Type: "CastObce" }, location: { y: 49.328, x: 16.919 } },
+      { address: "Rychtářov 10, 38203 Brloh", attributes: { Type: "AdresniMisto" }, location: { y: 48.915, x: 14.22 } },
+    ] }));
+    const [ry] = await fixPartsAsTowns(r, []);
+    globalThis.fetch = fetch0;
+    assert.deepEqual([ry.obec, ry.place], ["Rychtářov", "Rychtářov"]);
   } finally {
     globalThis.fetch = orig;
   }
