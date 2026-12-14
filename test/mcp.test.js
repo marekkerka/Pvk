@@ -85,3 +85,15 @@ test("stav adresy: cisterny i mimo Prahu, ale jen do 5 km", async () => {
   const praha = addressStatus({ nazev: "Kladrubská 310, Praha", lat: 50.1397, lon: 14.511 }, data);
   assert.equal(praha.nejblizsiCisterny.length, 0);
 });
+
+test("stav adresy: bez dat o vodě není „voda teče“, ale „nevíme“ (review 14. 12.)", async () => {
+  const { addressStatus } = await import("../src/agents.js");
+  const addr = { nazev: "Bellušova 50, Praha", lat: 50.04, lon: 14.32 };
+  const down = addressStatus(addr, { events: [], havarie: [], sources: { events: { ok: false }, havarie: { ok: false } }, extra: { outages: [] } });
+  assert.equal(down.stavDodavky, "nezname");
+  assert.equal(down.teceVoda, null);
+  const ok = addressStatus(addr, { events: [], havarie: [], sources: { events: { ok: true, stale: false, fetchedAt: "2026-12-14T10:00:00Z" } }, extra: { outages: [] } });
+  assert.equal(ok.stavDodavky, "bez_hlaseneho_vypadku");
+  assert.equal(ok.teceVoda, true);
+  assert.equal(addressStatus({ ...addr, pokryti: false }, { events: [], havarie: [], sources: { events: { ok: true } }, extra: { outages: [] } }).stavDodavky, "nezname");
+});

@@ -89,14 +89,26 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
       navigace: `https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lon}&travelmode=walking`,
     }));
 
+  // stav dat o vodě: hlášený výpadek platí vždy; „bez hlášeného výpadku“ jen když mapa vodáren v tomto běhu
+  // opravdu přišla a adresa je v pokrytí – jinak nevíme (review 14. 12.: dřív teceVoda: true i bez dat)
+  const ev = data.sources?.events;
+  const stavDat = ev?.ok ? (ev.stale ? "zastarala" : "aktualni") : "nedostupna";
+  const outage = running.some((r) => r.typ === KIND_LABEL.probiha);
+  const stavDodavky = outage ? "hlasen_vypadek" : addr.pokryti === false || stavDat === "nedostupna" ? "nezname" : "bez_hlaseneho_vypadku";
   return {
     adresa: addr.plna || addr.nazev,
     // false = adresa leží mimo oblasti, pro které máme data (mapa Veolie) – „teceVoda“ pak nic neznamená
     pokryti: addr.pokryti !== false,
     lat: addr.lat,
     lon: addr.lon,
+    // hlasen_vypadek | bez_hlaseneho_vypadku (= žádný zdroj výpadek nehlásí, ne záruka) | nezname (data chybí / mimo pokrytí)
+    stavDodavky,
+    // aktualni | zastarala (poslední platná data, zdroj se teď nenačetl) | nedostupna
+    stavDat,
+    dataK: ev?.fetchedAt || null,
+    // starší pole: true = žádný hlášený výpadek, false = hlášený výpadek, null = nevíme (stavDodavky „nezname“);
     // zákal / nepitná voda: voda teče, ale není k pití (viz vypadek.typ)
-    teceVoda: !running.some((r) => r.typ === KIND_LABEL.probiha),
+    teceVoda: stavDodavky === "nezname" ? null : !outage,
     vypadek: running[0] || null,
     planovaneVyluky: planned,
     jineAdresyVUliciBezVody: streetAffected,
@@ -144,7 +156,14 @@ function outagesSummary(data, oblast, sluzba = null) {
     .filter((o) => !slug || [o.obec, o.castObce, o.mestskaCast].some((x) => x && slugify(x) === slug))
     .map((o) => ({ sluzba: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, typ: o.kind, stav: o.status, provozovatel: o.provider, misto: o.place, obec: o.obec, od: o.start, do: o.endEst, pocetAdres: o.addressesCount, popis: o.description || null, zdroj: o.sourceUrl }));
   const water = !sluzba || sluzba === "voda";
-  return { havarie: water ? havarie : [], vyluky: slug || !water ? undefined : vyluky, ostatni, aktualizovano: data.generatedAt };
+  return {
+    havarie: water ? havarie : [],
+    vyluky: slug || !water ? undefined : vyluky,
+    // výluky z mapy vodáren nemají obec ani část obce – při filtru oblasti chybí, neznamená to „v oblasti nic“
+    ...(slug && water ? { vylukyPoznamka: "Plánované výluky a výpadky z mapy vodáren (Veolia) nejde filtrovat podle oblasti, proto tu nejsou. Pro konkrétní adresu použijte check_address, celý seznam vrátí dotaz bez oblasti." } : {}),
+    ostatni,
+    aktualizovano: data.generatedAt,
+  };
 }
 
 export function llmsTxt(origin) {
@@ -237,7 +256,7 @@ const SERVER_INFO = { name: "vypadlo", title: "vypadlo.cz – výpadky vody v Č
 const INSTRUCTIONS =
   "Neoficiální data o výpadcích vody, elektřiny a tepla v Česku: voda (PVK, vodárny skupiny Veolia, SčVK, Vodárna Plzeň, BVK, OVAK, SmVaK, VAS, KHP, VaK Vyškov, Přerov, Náchod, Rychnov, Kroměříž, Mladá Boleslav, Pardubice, Břeclav, Havlíčkův Brod, VODAKVA, ŠPVS Šumperk, CHEVAK Cheb, VaK Nymburk, VS Chrudim, VHOS Moravská Třebová, VAK Jablonné nad Orlicí, TSDB), elektřina (PREdistribuce – Praha, ČEZ Distribuce – větší obce v 10 krajích), teplo (Veolia Energie vč. Pražské teplárenské, Plzeňská teplárenská, Teplárny Brno, EOP, THHK Hradec Králové, Energetika Třinec, Jihlavské kotelny, ČEZ Teplárenská, TEPLO Kopřivnice, Teplárna Otrokovice, C-Energy Tábor, MěBP Kralupy); plyn zatím ne. " +
   "check_address vrací vodu v polích vypadek/planovaneVyluky a teplo a elektřinu v poli ostatniSluzby; list_outages umí filtr obce a služby. " +
-  "Pro konkrétní adresu použij check_address. Když vrátí pokryti: false, pro danou oblast data nemáme. Časy jsou místní (Europe/Prague). " +
+  "Pro konkrétní adresu použij check_address. Když vrátí pokryti: false, pro danou oblast data nemáme. Pole stavDodavky: hlasen_vypadek, bez_hlaseneho_vypadku (žádný zdroj výpadek nehlásí – ne záruka), nezname (data chybí); teceVoda je pak null. Časy jsou místní (Europe/Prague). " +
   "Unofficial Czech utility outage data; use check_address for a specific address.";
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 
@@ -266,7 +285,9 @@ const MCP_TOOLS = [
       properties: {
         adresa: { type: "string" },
         pokryti: { type: "boolean", description: "false = pro oblast zatím nemáme data" },
-        teceVoda: { type: "boolean" },
+        teceVoda: { type: ["boolean", "null"], description: "null = nevíme (viz stavDodavky)" },
+        stavDodavky: { type: "string", enum: ["hlasen_vypadek", "bez_hlaseneho_vypadku", "nezname"], description: "bez_hlaseneho_vypadku = žádný zdroj výpadek nehlásí (ne záruka dodávky)" },
+        stavDat: { type: "string", enum: ["aktualni", "zastarala", "nedostupna"] },
         vypadek: { anyOf: [EVENT_SCHEMA, { type: "null" }] },
         planovaneVyluky: { type: "array", items: EVENT_SCHEMA },
         nejblizsiCisterny: { type: "array", items: { type: "object" } },

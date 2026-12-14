@@ -800,6 +800,11 @@ function renderMine() {
             : utilOf(o) === "plyn"
               ? T("Tady teď nejde plyn", "No gas here right now")
               : T("Tady teď netopí teplo", "No heating here right now");
+  } else if (state.data.sources && !state.data.sources.events?.ok && !state.data.sources.havarie?.ok) {
+    // mapa vodáren ani přehled PVK se nenačetly: „nic hlášeno“ by bylo zavádějící (review 14. 12., stejně jako API stavDodavky)
+    cls = "s-unknown";
+    iconName = "info";
+    verdict = T("Stav vody teď neověříme – zdroje se nepodařilo načíst", "We can't check the water status right now – sources failed to load");
   } else if (h.pokryti === false) {
     cls = "s-unknown";
     iconName = "info";
