@@ -279,3 +279,9 @@ test("roční ověření zájmu: dotaz po roce, kliknutí prodlouží, bez odezv
   assert.deepEqual(await runReconfirm(ctx.env, store, t1 + 397 * DAY), { asked: 0, removed: 1 });
   assert.equal(await store.getSub(id), null);
 });
+
+test("e-mail: v produkci bez šifrovacích klíčů se adresa čitelně neuloží (review 14. 12.)", async () => {
+  const { emailFields } = await import("../src/email.js");
+  await assert.rejects(() => emailFields({ CANONICAL_ORIGIN: "https://vypadlo.cz" }, "a@b.cz"), /klíč/);
+  assert.deepEqual(await emailFields({}, "a@b.cz"), { email: "a@b.cz" });
+});

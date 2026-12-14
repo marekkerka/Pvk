@@ -226,7 +226,12 @@ async function subscribeEmail(env, store, { nazev, plna, lat, lon, origin, email
   // znovu poslat potvrzení = nový čekající odběr (nové datum pro mazání neověřených), historie odeslání zůstává
   if (dup) await store.deleteSub(dup.id);
   const sub = newSubscription({ nazev, plna, lat, lon, origin, channel: "email", email, lang });
-  Object.assign(sub, await emailFields(env, email)); // se secrety jen šifrovaně + slepý index
+  try {
+    Object.assign(sub, await emailFields(env, email)); // se secrety jen šifrovaně + slepý index
+  } catch (err) {
+    console.log(JSON.stringify({ subscribe: String(err.message || err).slice(0, 80) }));
+    return json({ error: "E-mailová upozornění teď nejdou zapnout, zkuste to prosím později." }, 503);
+  }
   await protectToken(sub); // token e-mailového odběru nikdo nedostane – odhlášení jde podepsaným odkazem
   const confirmRaw = randomToken();
   sub.confirmHash = await hashToken(confirmRaw);

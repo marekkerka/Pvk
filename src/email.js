@@ -29,7 +29,11 @@ export function emailAllowed(env, email) {
 
 /** Pole odběru s e-mailem: se secrety jen šifrovaný text + slepý index (HMAC), jinak čitelně (vývoj, testy). */
 export async function emailFields(env, email) {
-  if (!env.EMAIL_ENC_KEY || !env.EMAIL_HASH_KEY) return { email };
+  if (!env.EMAIL_ENC_KEY || !env.EMAIL_HASH_KEY) {
+    // produkce (CANONICAL_ORIGIN z wrangler.jsonc) bez klíčů: e-mail čitelně neukládat, odběr odmítnout (review 14. 12.)
+    if (env.CANONICAL_ORIGIN && !env.EMAIL_PLAINTEXT_OK) throw new Error("E-mailové odběry nejsou dočasně k dispozici (chybí šifrovací klíče).");
+    return { email };
+  }
   return { email: null, emailEnc: await encryptText(env.EMAIL_ENC_KEY, email), emailHash: await emailHash(env, email) };
 }
 export const emailHash = async (env, email) => (env.EMAIL_HASH_KEY ? hmac(env.EMAIL_HASH_KEY, `email:${String(email).toLowerCase()}`) : null);
