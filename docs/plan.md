@@ -19,6 +19,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 (nic)
 
 ## Na řadě (priorita shora)
+- [ ] **Mezery podle zpráv (kontrola 14. 12.)**: (1) **poruchy elektřiny** – 11. 12. vítr: ČEZ Distribuce ráno ~12 500 odběrných míst bez proudu (Středočeský, Ústecký, Liberecký, KHK, KV kraj), EG.D ~7 000 domácností v jižních Čechách; nemáme nic (ČEZ poruchy za reCAPTCHA – ADR 0025, EG.D robots – ke-schvaleni #11) – největší mezera webu; (2) **AQUA SERVIS (skupinový vodovod Dobruška)** – od 11. 12. voda nepitná pro ~4 300 lidí (Dobruška a 10 obcí, pach z nátěru vodojemu Chlum); zdroj nemáme, web aquaservis.cz z našeho připojení neodpovídá – najít veřejný výstup (web, deska města Dobrušky) a zvážit druh „nepitná voda“. Voda a teplo jinak sedí (Dolní Němčí/Šumice/Březolupy, Brno Valašská, Židlochovice, PT Háje 10. 12. – vše zobrazeno)
 
 ### Data
 - [ ] VaK Náchod: od 6. 12. ~18:50 z Workeru opakovaně „The operation was aborted“ (limit 15 s), z běžného připojení stránka
