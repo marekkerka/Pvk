@@ -87,6 +87,23 @@ test("ENTSO-E: obnova v AI cronu – skupiny zdrojů, čerpání mimo výrobu, p
   assert.match(empty, /noindex/);
 });
 
+test("ENTSO-E: prázdné bloky za 24 h – jednou denně sonda na den před týdnem", async (t) => {
+  const { probeA73 } = await import("../src/entsoe.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  await db.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
+  const urls = [];
+  const fetcher = async (u) => (urls.push(u), UNITS);
+  const now = new Date("2026-12-14T09:13:00Z");
+  const end = Date.parse("2026-12-14T10:00:00Z");
+  const r = await probeA73({ DB: db, ENTSOE_TOKEN: "x" }, now, end, fetcher);
+  assert.match(urls[0], /documentType=A73.*periodStart=202612071000&periodEnd=202612081000|periodStart=202612071000.*periodEnd=202612081000/);
+  assert.equal(r.day, "2026-12-07");
+  assert.ok(r.units > 0);
+  assert.equal(await probeA73({ DB: db, ENTSOE_TOKEN: "x" }, new Date("2026-12-14T20:00:00Z"), end, fetcher), null, "nejvýš jednou denně");
+  assert.equal(urls.length, 1);
+});
+
 test("ENTSO-E: bez tokenu se nic nestahuje", async () => {
   const { refreshEntsoe } = await import("../src/entsoe.js");
   assert.deepEqual(await refreshEntsoe({ DB: {} }, new Date(), () => assert.fail("nemá se volat")), { skipped: "bez tokenu" });

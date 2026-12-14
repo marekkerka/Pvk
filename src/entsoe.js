@@ -209,13 +209,27 @@ export async function refreshEntsoe(env, now = new Date(), fetcher = fetchText) 
   if (!load?.length && !gen?.length) return { error: errors[0] || "ENTSO-E bez dat" };
   const data = buildEntsoe({ from, n, load, gen, flows });
   data.units = lastByUnit(await unitsLive);
+  const probe = Object.keys(data.units).length ? undefined : await probeA73(env, now, end, fetcher).catch((err) => ({ error: String(err.message || err).slice(0, 80) }));
   // stará data se nepřepíšou horšími: když dnes spotřeba nebo výroba chybí, necháme poslední úplný stav
   const fresh = latest(data);
   if (!fresh) return { error: errors[0] || "ENTSO-E bez úplné čtvrthodiny" };
   await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('entsoe', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
     .bind(JSON.stringify({ fetchedAt: now.toISOString(), ...data }))
     .run();
-  return { at: new Date(fresh.at).toISOString(), load: fresh.load, gen: fresh.gen, borders: fresh.borders.length, units: Object.keys(data.units).length, unitsAt: Object.values(data.units).map((u) => u.at).sort().pop(), errors: errors.length ? errors.slice(0, 2) : undefined };
+  return { at: new Date(fresh.at).toISOString(), load: fresh.load, gen: fresh.gen, borders: fresh.borders.length, units: Object.keys(data.units).length, unitsAt: Object.values(data.units).map((u) => u.at).sort().pop(), a73probe: probe || undefined, errors: errors.length ? errors.slice(0, 2) : undefined };
+}
+
+/**
+ * Bloky (A73) za posledních 24 h pro ČR chodí prázdné (11.–14. 12.). Jednou denně zkusit den před týdnem: ukáže, jestli
+ * ČEPS výkon bloků posílá jen se zpožděním (pak zobrazit „výkon k datu“), nebo vůbec (pak dotaz zrušit). Výsledek v meta.
+ */
+export async function probeA73(env, now, end, fetcher) {
+  const old = await env.DB.prepare("SELECT v FROM meta WHERE k = 'entsoeA73probe'").first().catch(() => null);
+  if (old && now.getTime() - Date.parse(JSON.parse(old.v).fetchedAt) < 864e5) return null;
+  const units = lastByUnit(await query(env, { documentType: "A73", processType: "A16", in_Domain: CZ, periodStart: ymdhm(end - 7 * 864e5), periodEnd: ymdhm(end - 6 * 864e5) }, fetcher));
+  const rec = { fetchedAt: now.toISOString(), day: new Date(end - 7 * 864e5).toISOString().slice(0, 10), units: Object.keys(units).length, lastAt: Object.values(units).map((u) => u.at).sort().pop() || null };
+  await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('entsoeA73probe', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(rec)).run();
+  return rec;
 }
 
 export async function loadEntsoe(db) {
