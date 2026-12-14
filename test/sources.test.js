@@ -1052,6 +1052,9 @@ test("VaK Hodonín: porucha s ulicí, rozsah dní „1.-2.12.2026“, náhradní
   const ulic = `<article data-history-node-id="400" class="node-breakdown_downtime node"><h3><span>13.12.2026 - Hodonín, část ulic Jižní, Očovská, Slunečná - porucha</span></h3> 12. 12. 2026 <div>Z důvodu poruchy na vodovodním řadu bude dne 13. 12. 2026 od ranních hodin po nezbytně nutnou dobu zastavena dodávka pitné vody v Hodoníně. Týká se to ulic: Jižní od č. 1 po č. 29 Slunečná od č. 4 po...</div><a href="/pro-spotrebitele/poruchy-odstavky/x" class="link">Více</a></article>`;
   const [u] = parseHodonin(ulic, "2026-12-12T22:00");
   assert.deepEqual([u.obec, u.streets, u.place], ["Hodonín", ["Jižní", "Očovská", "Slunečná"], "Jižní, Očovská, Slunečná · Hodonín"]);
+  // 14. 12.: titulek „Hodonín ul. Jižní“ bez čárky – obec Hodonín, ulice Jižní
+  const [j] = parseHodonin(ulic.replace("13.12.2026 - Hodonín, část ulic Jižní, Očovská, Slunečná - porucha", "Hodonín ul. Jižní"), "2026-12-12T22:00");
+  assert.deepEqual([j.obec, j.streets, j.place], ["Hodonín", ["Jižní"], "Jižní · Hodonín"]);
 });
 
 test("VaK Bruntál: tabulka přehledu odstávek (obec tučně), proběhlé vynechá", async () => {

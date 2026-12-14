@@ -1685,7 +1685,7 @@ export function parseHodonin(html, nowLocal) {
     if (!tm || tm.end <= nowLocal) continue;
     const href = (/<a href="([^"]+)" class="link"/.exec(body) || [])[1];
     // „Koryčany, Lískovec“ i „Sudoměřice - ul. Dolní konec a Zámostí“ (5. 12.)
-    const titlePlace = /přeruš|odstávk|poruch|havári|výpadek|dodávk/i.test(title) ? null : title.split(/\s*,\s*|\s+[-–]\s+/);
+    const titlePlace = /přeruš|odstávk|poruch|havári|výpadek|dodávk/i.test(title) ? null : title.split(/\s*,\s*|\s+[-–]\s+|\s+(?=ul(?:\.|ice)\s)/); // „Hodonín ul. Jižní“ bez čárky (14. 12.)
     // „v obci Rohatec“, „v části obce Koryčany - vše od…“ / „v Hodoníně“; ulice „na ulici Brandlova“, „v ulici …“
     const obec =
       (/\bv (?:části )?obc[ie]\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][\p{L} -]+?)(?=[,.]|\s+[-–]|\s+(?:na|v|ve|od|dne)\b|$)/u.exec(`${title} ${text}`) || [])[1] ||
