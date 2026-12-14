@@ -3,6 +3,7 @@ import { probeDue, runProbe } from "./probes.js";
 import { refreshGasStorage, loadGasStorage, heatingSeason, refreshGasHistory, loadGasHistory } from "./gas-storage.js";
 import { gasHistoryPage } from "./gas-page.js";
 import { tariffPage, tariffStatus } from "./tariff-page.js";
+import { handleRelay, loadRelay } from "./relay.js";
 import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
 import { refreshEntsoe, refreshEntsoeUnits, loadEntsoe, loadEntsoeUnits, latest } from "./entsoe.js";
@@ -165,7 +166,7 @@ export async function coverageBy(env, a) {
   const nearOf = (dLat, dLon) => (lat, lon) => typeof lat === "number" && Math.abs(lat - a.lat) < dLat && Math.abs(lon - a.lon) < dLon;
   const nearW = nearOf(0.09, 0.14); // ~10 km – vodárna pokrývá okolí
   const nearT = nearOf(0.05, 0.075); // ~5 km – teplárna jen ve městě
-  const out = { voda: prague ? { kdo: "PVK" } : null, elektrina: prague ? { kdo: "PREdistribuce" } : null, teplo: null, plyn: null };
+  const out = { voda: prague ? { kdo: "PVK" } : null, elektrina: prague ? { kdo: "PREdistribuce" } : null, teplo: null, plyn: prague ? { kdo: "PPD" } : null };
   try {
     const data = await getData();
     if (!out.voda) {
@@ -366,6 +367,8 @@ async function route(request, env, ctx) {
     const units = (await cached("entsoeUnits", STATS_TTL, STATS_TTL, () => loadEntsoeUnits(env.DB)).catch(() => null))?.value;
     return electricityPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", data, units });
   }
+
+  if (path.startsWith("/api/relay/")) return handleRelay(request, env, path.slice("/api/relay/".length));
 
   if (path === "/api/tarif") {
     // stav nízkého tarifu pro uložený kód (karta adresy, /nizky-tarif) – bez D1, počítá se z dat v kódu
@@ -894,7 +897,9 @@ export default {
     // úřední desky (ADR 0026): rozpoznaná oznámení z D1; vypnutí ČEZ, která už máme z bezstavy.cz, vynechat
     const knownCezUids = new Set((extraPrev?.outages || []).filter((o) => o.src === "cez").map((o) => o.uid));
     const desky = env.DB ? await loadDeskyOutages(env.DB, { knownCezUids }).catch((err) => (console.log(JSON.stringify({ desky: String(err.message || err) })), null)) : null;
-    const data = await buildData({ fresh: true, reuseOther, extraPrev, minute, cezExtra, desky }); // notifikace vždy z čerstvých dat
+    // stránky, které posílá vlastní server (CHEVAK, PPD – ADR 0040): jedno čtení D1
+    const relay = env.DB ? await loadRelay(env.DB).catch(() => null) : null;
+    const data = await buildData({ fresh: true, reuseOther, extraPrev, minute, cezExtra, desky, relay }); // notifikace vždy z čerstvých dat
     // ulice z popisů přečtené AI cronem (jedno čtení D1; ADR 0019)
     if (env.DB) await applyAiExtract(env.DB, data.extra?.outages).catch(() => 0);
     // upozornění přepočítáme jen při změně dat (otisk v D1) nebo každých 10 minut (připomínky podle času)

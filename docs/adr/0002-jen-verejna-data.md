@@ -1,6 +1,6 @@
 # 0002. Jen veřejná data, žádné obcházení ochran ani neveřejná API bez souhlasu
 
-- Stav: Přijato (zapsáno zpětně); pro api.bezstavy.cz upřesněno v [0025](0025-bezstavy-api-povoleno.md)
+- Stav: Přijato (zapsáno zpětně); pro api.bezstavy.cz upřesněno v [0025](0025-bezstavy-api-povoleno.md), weby nedostupné z IP Cloudflare v [0040](0040-relay-z-vlastniho-serveru.md)
 - Datum: 2026-11-30
 
 ## Kontext

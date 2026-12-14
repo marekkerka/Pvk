@@ -108,7 +108,7 @@ GasNet (`gasnet`, jen zda je web z Workeru dostupný; nic neobcházíme). Každ�
 | Zdroj | Území | Stav |
 |---|---|---|
 | GasNet | většina ČR | ❌ 403 (Cloudflare); robots povoluje – zkusit z Workeru |
-| **Pražská plynárenská Distribuce** (`ppd`) | Praha | ⏸ parser hotový (`loadPpd`), 7. 12. v produkci jen první načtení – pak z Workeru požadavky visí do timeoutu (odjinud 0,1 s); vypnuto, dostupnost hlídá sonda `ppd` |
+| **Pražská plynárenská Distribuce** (`ppd`) | Praha | ✅ od 14. 12. přes relay (ADR 0040) – z Workeru požadavky visí do timeoutu, seznam a nejvýš 3 detaily stahuje vlastní server a posílá na `/api/relay/ppd` |
 | EG.D plyn / Gas Distribution (gasd.cz) | jižní Čechy | ❌ 403 (Azure) |
 | Úřední desky obcí | lokálně | ✅ záložní zdroj |
 
@@ -391,7 +391,7 @@ dalšího nepřineslo – Turnov a okolí zásobuje SčVK (máme), web VaK Jič�
 | 12 | VST / VHS Turnov | Turnovsko | `vst.cz` je jiná firma; vodovody provozuje SčVK | – | ❌ už pokryto SčVK |
 | 13 | Teplárna České Budějovice | ČB | odstávky jen jako PDF vývěsky | ⚠️ PDF | ⏳ sonda `tcb` (prázdné) |
 | 14 | GasNet (plyn) | většina ČR | komponenta seznamu vrací „Nastala chyba systému“ | ❌ zatím | ⏳ sondy `gasnet`, `gasnetf` |
-| 15 | CHEVAK Cheb | Chebsko | stránka 9. 12. krátce vracela cizí (japonský) obsah – web napadený | – | ⏸ dál jen sonda, zdroj až po souhlasu vlastníka |
+| 15 | CHEVAK Cheb | Chebsko | stránka 9. 12. krátce vracela cizí (japonský) obsah – web napadený; Workeru 429/403 | – | ✅ od 14. 12. přes relay z vlastního serveru (ADR 0040) |
 
 Navíc: `timesFromText` čte „od 7:30 do cca 11:00“ (dřív „cca“ rozbilo konec na 23:59) a seznam dotčených adres TIS u obcí
 bez ulic („Pečice, Pečice, E1“) už nedělá z evidenčního čísla ulici.

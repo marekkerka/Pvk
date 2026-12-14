@@ -31,13 +31,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] EG.D – 1. 12.: celé území je v jednom rozhraní `api.egd.cz/blackout`, ale robots `Disallow: /` → jen se souhlasem EG.D (ke-schvaleni #11, e-mail)
 - [ ] Teplárna ČB, Šumavské VaK a Teplárna Písek v hlídání – parser podle první položky
 - [ ] Teplo Zlín a CTZ Uherské Hradiště v hlídání (sondy `teplozlin`, `ctz`) – parser podle první položky; C-Energy Tábor a TSDB až potom (nízký užitek)
-- [ ] PPD (plyn, Praha): parser `loadPpd` hotový a otestovaný, v produkci 7. 12. jen první načtení, pak požadavky z Workeru visí do timeoutu
-  (odjinud 0,1 s) – zdroj vypnutý, sonda `ppd` hlídá dostupnost. Až projde, vrátit záznam do `SOURCES` (+ plyn v `coverageBy`, texty pokrytí);
-  jinak požádat PPD o povolení (ke-schvaleni #5)
-- [ ] CHEVAK: v produkci 7. 12. dvě načtení OK, od ~10:10 UTC vrací Workeru 429 (z jiné sítě 200) – stahujeme po 30 min a po chybě se
-  nezkouší dřív; když 429 vydrží 24 h, vypnout jako PPD (sonda hlídá dostupnost) a zařadit do žádosti (ke-schvaleni #5)
-  – 8. 12.: 429 přerušovaně (mezi tím data, `lastNonEmptyDays` 0) → zpomaleno na 1× za hodinu; když 429 nepřestane, vypnout
-  – 8. 12. 23:15 UTC: HTTP 403 → **vypnuto** (jako PPD), dostupnost hlídá sonda `chevak`; zapnout po souhlasu (ke-schvaleni #5)
 - [ ] GasNet – plyn ~80 % ČR: **7. 12. z Workeru dostupný** (úvodní stránka 200, ze sandboxu 403). V menu je stránka „Odstávky“
   (`/distribucni-soustava/odstavky`) – sonda `gasnet` ukládá její vzorek (další běh 18:03 UTC); podle něj napsat parser a zapojit (`utility: "plyn"`)
 - [ ] PPD: měsíční XLSX „Plán odstávek“ (stavby po ulicích, přesnost měsíc; obsahuje jméno zpracovatelky – neukládat) – zvážit jako „plánované stavby“;
@@ -100,6 +93,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):**  oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); dedup podle kódů RÚIAN místo blízkosti
 
 ## Hotovo (nejnovější nahoře)
+
+- [x] 14. 12. **Relay pro weby nedostupné z IP Cloudflare** (ADR 0040): CHEVAK Cheb a PPD (plyn, Praha) zase zapojené – stránky stahuje VM vlastníka `a1` (`scripts/relay.sh`, cron 7,37 * * * *) a posílá na `/api/relay/<klíč>` (secret `RELAY_TOKEN`); sondy `chevak` a `ppd` zrušeny, plyn v Praze zpět na kartě adresy
 
 - [x] 14. 12. Desky: dopis EG.D bez obce („Vypnutá oblast: ul. 9. května…“ na desce Třebíče) dostane obec desky – nejčastější obec z dřívějších rozpoznaných oznámení téže desky (aspoň 3 a 70 %; JSON-LD desky nese jen IČO), jen když je ulice v textu dopisu
 

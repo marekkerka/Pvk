@@ -3489,8 +3489,19 @@ export function parseChevak(html, nowLocal) {
   }
   return out;
 }
+// Weby, které neodpovídají sdíleným IP adresám Cloudflare (CHEVAK 429/403, PPD timeout – 7.–14. 12.), čteme
+// z vlastního serveru provozovatele vypadlo.cz: ten stránku stáhne se stejným User-Agentem a pošle ji na
+// /api/relay/<klíč>; cron ji předá v ctx.relay (ADR 0040). Starší než RELAY_MAX_AGE = chyba zdroje.
+export const RELAY_MAX_AGE = 3 * 3600 * 1000;
+export function relayPage(ctx, key, now = Date.now()) {
+  const r = ctx.relay?.[key];
+  if (!r?.body) throw new Error(`${key}: z vlastního serveru zatím nic nepřišlo`);
+  if (now - Date.parse(r.at) > RELAY_MAX_AGE) throw new Error(`${key}: data z vlastního serveru jsou starší než 3 h`);
+  return r.body;
+}
+
 export async function loadChevak(ctx = {}) {
-  return locateByQuery(parseChevak(await fetchText(CHEVAK_URL, { timeoutMs: 15000, accept: "text/html" }), pragueLocalNow()), ctx.prev?.chevak, 4, ctx.geo);
+  return locateByQuery(parseChevak(relayPage(ctx, "chevak"), pragueLocalNow()), ctx.prev?.chevak, 4, ctx.geo);
 }
 
 // VaK Nymburk: ručně upravované stránky; přehled `havarie-a-odstavky` má u každé úvod („… dne 5. 12. 2026 od 09:00
@@ -3671,12 +3682,21 @@ export function parsePpdDetail(html, card, nowLocal) {
     geoNear: [50.08, 14.43],
   };
 }
+/** Detaily PPD, které má vlastní server stáhnout (stejný výběr jako loadPpd). */
+export const ppdWanted = (listHtml, nowLocal = pragueLocalNow()) => ppdCandidates(parsePpdList(listHtml), nowLocal).slice(0, 3).map((c) => c.url);
+
 export async function loadPpd(ctx = {}) {
   const nowLocal = pragueLocalNow();
-  const cards = ppdCandidates(parsePpdList(await fetchText(PPD_URL, { timeoutMs: 15000, accept: "text/html" })), nowLocal).slice(0, 3);
+  const cards = ppdCandidates(parsePpdList(relayPage(ctx, "ppd")), nowLocal).slice(0, 3);
   const out = [];
   for (const c of cards) {
-    const o = parsePpdDetail(await fetchText(c.url, { timeoutMs: 15000, accept: "text/html" }), c, nowLocal);
+    const body = ctx.relay?.ppdDetails?.[c.url];
+    if (!body) {
+      // detail ještě nedorazil – minulý stav téže odstávky ponechat (jinak by ji evidence ukončila)
+      out.push(...(ctx.prev?.ppd || []).filter((o) => o.sourceUrl === c.url));
+      continue;
+    }
+    const o = parsePpdDetail(body, c, nowLocal);
     if (o) out.push(o);
   }
   return locateByQuery(out, ctx.prev?.ppd, 3, ctx.geo);
@@ -4166,12 +4186,12 @@ export const SOURCES = [
   { key: "tts", name: "TTS energo Třebíč", nameEn: "TTS energo Třebíč (heating)", utility: "teplo", providers: ["tts"], every: 60, offset: 16, load: loadTts, url: "https://www.ttsenergo.cz/home/aktuality/" },
   { key: "epribram", name: "Energo Příbram (teplo)", nameEn: "Energo Příbram (heating)", utility: "teplo", providers: ["epribram"], every: 60, offset: 38, load: loadEnergoPribram, url: "https://energopribram.cz/rubrika/aktuality/" },
   // průzkum 7. 12. (docs/zdroje.md)
-  // CHEVAK (voda, Cheb) – parser hotový (loadChevak); z Workeru od 7. 12. HTTP 429 i při 1 dotazu za hodinu, 8. 12. večer HTTP 403:
-  // web omezuje síť Cloudflare – neobcházíme (ADR 0002), dostupnost hlídá sonda `chevak`, viz ke-schvaleni #5
+  // CHEVAK (voda, Cheb): web neodpovídá IP adresám Cloudflare (429/403) – stránku posílá vlastní server (relay, ADR 0040)
+  { key: "chevak", name: "CHEVAK Cheb", nameEn: "CHEVAK Cheb (water)", utility: "voda", providers: ["chevak"], every: 10, offset: 4, load: loadChevak, url: CHEVAK_URL },
   { key: "vaknb", name: "Vodovody a kanalizace Nymburk", nameEn: "Nymburk water company", utility: "voda", providers: ["vaknb"], every: 30, offset: 22, load: loadVaknb, url: VAKNB_URL },
   { key: "jkot", name: "Jihlavské kotelny (teplo)", nameEn: "Jihlavské kotelny (heating)", utility: "teplo", providers: ["jkot"], every: 60, offset: 26, load: loadJkot, url: "https://www.jihlavskekotelny.cz/odstavky" },
-  // PPD (plyn, Praha) – parser hotový (loadPpd), ale z Workeru po prvním načtení 7. 12. požadavky visí do timeoutu (z jiné sítě 0,1 s):
-  // web zřejmě omezuje síť Cloudflare – neobcházíme (ADR 0002), dostupnost hlídá sonda `ppd`, viz ke-schvaleni #5
+  // PPD (plyn, Praha): z Workeru požadavky visí do timeoutu – seznam a detaily posílá vlastní server (relay, ADR 0040)
+  { key: "ppd", name: "Pražská plynárenská Distribuce (plyn)", nameEn: "Pražská plynárenská Distribuce (gas, Prague)", utility: "plyn", providers: ["ppd"], every: 10, offset: 6, load: loadPpd, url: PPD_URL },
   { key: "cez", name: "ČEZ Distribuce (elektřina)", nameEn: "ČEZ Distribuce (power)", utility: "elektrina", providers: ["cezd"], every: 2, offset: 0, load: loadCez, url: CEZ_PLANNED_WEB },
   { key: "pre", name: "PREdistribuce (elektřina)", nameEn: "PREdistribuce (power, Prague)", utility: "elektrina", providers: ["pre"], every: 30, offset: 4, load: loadPre, url: PRE_URL },
 ];

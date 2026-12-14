@@ -1,0 +1,72 @@
+// Relay (ADR 0040): weby, které neodpovídají sdíleným IP adresám Cloudflare (CHEVAK, PPD), stahuje vlastní server
+// provozovatele vypadlo.cz se stejným User-Agentem a posílá HTML sem. Uloží se do D1 `meta` (relay:<klíč>), hlavní cron
+// je předá loaderům v ctx.relay. Parsování zůstává ve Workeru. Zápis jen s tokenem (secret RELAY_TOKEN).
+//
+//   POST /api/relay/chevak                       tělo = HTML stránky havárií CHEVAK
+//   POST /api/relay/ppd                          tělo = HTML seznamu PPD; odpověď {want: [URL detailů ke stažení]}
+//   POST /api/relay/ppd-detail?url=<URL detailu>  tělo = HTML detailu (jen URL z posledního `want`)
+
+import { hashKey, ppdWanted, CHEVAK_URL, PPD_URL } from "./sources.js";
+
+const MAX_BODY = 600 * 1024;
+const KEYS = { chevak: CHEVAK_URL, ppd: PPD_URL, "ppd-detail": null };
+
+const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+
+async function tokenOk(env, header) {
+  const want = env.RELAY_TOKEN;
+  const got = String(header || "").replace(/^Bearer\s+/i, "");
+  if (!want || !got) return false;
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(want)), crypto.subtle.digest("SHA-256", enc.encode(got))]);
+  const x = new Uint8Array(a);
+  const y = new Uint8Array(b);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+const put = (db, k, v) => db.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(k, JSON.stringify(v)).run();
+
+export async function handleRelay(request, env, key, now = new Date()) {
+  if (request.method !== "POST") return reply({ error: "Jen POST" }, 405);
+  if (!(key in KEYS)) return reply({ error: "Neznámý zdroj" }, 404);
+  if (!env.DB || !(await tokenOk(env, request.headers.get("Authorization")))) return reply({ error: "Neautorizováno" }, 401);
+  const body = await request.text();
+  if (!body || body.length > MAX_BODY) return reply({ error: "Prázdné nebo příliš velké tělo" }, 413);
+  const at = now.toISOString();
+  if (key === "ppd-detail") {
+    const url = new URL(request.url).searchParams.get("url") || "";
+    const wanted = await env.DB.prepare("SELECT v FROM meta WHERE k = 'relay:ppd:want'").first();
+    const list = wanted ? JSON.parse(wanted.v).urls || [] : [];
+    if (!list.includes(url)) return reply({ error: "Detail, o který jsme nežádali" }, 400);
+    await put(env.DB, `relay:ppd:d:${hashKey(url)}`, { at, url, body });
+    return reply({ ok: true });
+  }
+  await put(env.DB, `relay:${key}`, { at, body });
+  if (key !== "ppd") return reply({ ok: true });
+  // PPD: které detaily stáhnout (stejný výběr jako loadPpd); staré uložené detaily smazat
+  const urls = ppdWanted(body);
+  await put(env.DB, "relay:ppd:want", { at, urls });
+  const keep = new Set(urls.map((u) => `relay:ppd:d:${hashKey(u)}`));
+  const { results } = await env.DB.prepare("SELECT k FROM meta WHERE k LIKE 'relay:ppd:d:%'").all();
+  for (const r of results || []) if (!keep.has(r.k)) await env.DB.prepare("DELETE FROM meta WHERE k = ?").bind(r.k).run();
+  return reply({ ok: true, want: urls });
+}
+
+/** Pro cron: {chevak: {at, body}, ppd: {at, body}, ppdDetails: {url: body}} z D1. */
+export async function loadRelay(db) {
+  const { results } = await db.prepare("SELECT k, v FROM meta WHERE k LIKE 'relay:%'").all();
+  const out = { ppdDetails: {} };
+  for (const r of results || []) {
+    let v;
+    try {
+      v = JSON.parse(r.v);
+    } catch {
+      continue;
+    }
+    if (r.k.startsWith("relay:ppd:d:")) out.ppdDetails[v.url] = v.body;
+    else if (r.k === "relay:chevak" || r.k === "relay:ppd") out[r.k.slice(6)] = { at: v.at, body: v.body };
+  }
+  return out;
+}

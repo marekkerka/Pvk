@@ -65,3 +65,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0037](0037-ceny-elektriny-ote.md) | Hodinové ceny elektřiny z denního trhu OTE jako karta „Kdy zítra nejlevněji“ ve Statistikách, se zdrojem | Přijato |
 | [0038](0038-vzhled-mapa-a-karta.md) | Nový vzhled „mapa a karta“: Atkinson Hyperlegible, paleta podle mapy, úvodní stránka mapa + vysouvací karta / panel vlevo | Přijato |
 | [0039](0039-elektrina-v-cesku-entsoe.md) | Elektřina v Česku teď (`/elektrina`): spotřeba, výroba podle zdrojů a toky přes hranice z ENTSO-E (secret `ENTSOE_TOKEN`), AI cron po 30 min | Přijato |
+| [0040](0040-relay-z-vlastniho-serveru.md) | Stránky nedostupné z IP adres Cloudflare (CHEVAK, PPD) stahuje vlastní server vlastníka a posílá je na `/api/relay` (secret `RELAY_TOKEN`) | Přijato |
