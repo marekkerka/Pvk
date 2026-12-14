@@ -469,3 +469,14 @@ test("desky: dopis EG.D bez obce dostane obec desky (z dřívějších oznámen�
   await ins("4", ["Hrotovice", "Třebíč"]);
   assert.equal(await boardTownOf(db, "B"), "Třebíč");
 });
+
+test("desky: vypnutí odběratelské trafostanice „netýká domácností“ jen jako možné omezení (kontrola 14. 12.)", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const now = new Date("2026-12-14T10:00:00Z");
+  const data = [{ id: "260012399", distributor: "egd", start: "2027-01-11T11:30", end: "2027-01-11T14:00", towns: ["Boskovice"], area: "Odběratelská trafostanice TS 704732 DELONG - VYPNUTÍ SE NETYKÁ DOMÁCNOSTÍ", addresses: [{ obec: "Boskovice", s: "Mánesova", cp: null }] }];
+  await db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES ('h', 'b', 'https://www.boskovice.cz/file/1', 't', 'v', 'el', ?, NULL, ?)").bind(JSON.stringify(data), now.toISOString()).run();
+  const [o] = await loadDeskyOutages(db, { now });
+  assert.equal(o.maybe, true);
+});

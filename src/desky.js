@@ -717,6 +717,9 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
         provider: egd ? "egd" : "cezd",
         src: "desky",
         utility: "elektrina",
+        // odběratelská trafostanice firmy („VYPNUTÍ SE NETYKÁ DOMÁCNOSTÍ“, Boskovice 14. 12.): na webu jen jako možné
+        // omezení v okolí, žádné upozornění
+        ...(/net[yý]k[aá]\s+domácnost/i.test(n.area || "") ? { maybe: true } : {}),
         kind: "planovana",
         status: n.start <= nowLocal ? "probiha" : "planovana",
         place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), [obec, parts.length === 1 ? parts[0] : null].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
