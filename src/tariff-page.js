@@ -139,6 +139,10 @@ export function tariffStatus(q, lang = "cs", now = Date.now()) {
   const f = findTariff(q)[0];
   if (!f) return { found: false };
   const parts = pragueParts(now);
+  // PRE: program platí jen v uvedeném období – mimo něj stav „teď“ neukazovat (review 14. 12.)
+  if (f.dist === "pre" && (parts.ymd < PRE_HDO.valid.from || parts.ymd > PRE_HDO.valid.to)) {
+    return { found: true, dist: f.dist, id: f.id, label: f.label, use: typeof f.use === "string" ? f.use : f.use[lang === "en" ? "en" : "cs"], nt: null, outOfDate: true, text: lang === "en" ? "programme not valid today – check PREdistribuce" : "program pro dnešek neplatí – ověřte u PREdistribuce" };
+  }
   const st = tariffNow(f.week, parts);
   return { found: true, dist: f.dist, id: f.id, label: f.label, use: typeof f.use === "string" ? f.use : f.use[lang === "en" ? "en" : "cs"], nt: st.nt, text: nowTxt(st, parts, lang) };
 }
@@ -161,6 +165,8 @@ export function tariffPage({ origin, lang = "cs", q = "", now = Date.now() }) {
   const path = tariffPath(lang);
   const parts = pragueParts(now);
   const found = q ? findTariff(q) : [];
+  const preOk = parts.ymd >= PRE_HDO.valid.from && parts.ymd <= PRE_HDO.valid.to;
+  const preStale = `<span class="nt-now is-vt">${L("program mimo platnost", "programme not valid")}</span>`;
   const title = L("Kdy běží nízký tarif elektřiny (HDO) – Praha a chytré elektroměry ČEZ | vypadlo.cz", "When does the low electricity tariff run (HDO) – Prague and ČEZ smart meters | vypadlo.cz");
   const desc = L(
     "Časy nízkého tarifu podle kódu povelu HDO PREdistribuce (Praha) a pásma NT pro chytré elektroměry ČEZ Distribuce. Hned uvidíte, jestli teď běží nízký, nebo vysoký tarif.",
@@ -171,7 +177,7 @@ export function tariffPage({ origin, lang = "cs", q = "", now = Date.now() }) {
       ? found
           .map(
             (c) => `<section class="card nt-result" id="vysledek"><h2>${c.dist === "pre" ? `${L("Povel", "Command")} ${esc(c.label)} – PREdistribuce` : `${L("Varianta", "Variant")} ${esc(c.label)} – ČEZ Distribuce`}</h2>
-<p class="lead">${L("Teď", "Now")}: ${badge(tariffNow(c.week, parts), parts, lang)}</p>
+<p class="lead">${L("Teď", "Now")}: ${c.dist === "pre" && !preOk ? preStale : badge(tariffNow(c.week, parts), parts, lang)}</p>
 <p class="meta">${esc(typeof c.use === "string" ? c.use : c.use[lang === "en" ? "en" : "cs"])}</p>${weekTable(c.week, parts, lang)}
 <p><button type="button" class="btn secondary nt-save" data-save-hdo="${esc(c.id)}">${L("Uložit jako můj kód", "Save as my code")}</button> <span class="meta nt-saved" hidden>${L("Uloženo. Stav uvidíte nahoře na této stránce i na kartě adresy na úvodní stránce.", "Saved. You will see the status at the top of this page and on the address card on the home page.")}</span></p></section>`,
           )
@@ -186,8 +192,8 @@ export function tariffPage({ origin, lang = "cs", q = "", now = Date.now() }) {
     .slice()
     .sort((a, b) => a.code - b.code)
     .map((c) => {
-      const st = tariffNow(c.week, parts);
-      return `<tr><th scope="row"><a href="${path}?kod=${c.code}#vysledek">${c.code}</a></th><td>${esc(c.povel)}</td><td class="nt-use">${esc(c.use)}</td><td>${String(hours(c.week[0])).replace(".", ",")} h</td><td>${badge(st, parts, lang)}</td></tr>`;
+      const st = preOk ? tariffNow(c.week, parts) : null;
+      return `<tr><th scope="row"><a href="${path}?kod=${c.code}#vysledek">${c.code}</a></th><td>${esc(c.povel)}</td><td class="nt-use">${esc(c.use)}</td><td>${String(hours(c.week[0])).replace(".", ",")} h</td><td>${st ? badge(st, parts, lang) : preStale}</td></tr>`;
     })
     .join("");
   const cezRows = CEZ_BANDS.map(

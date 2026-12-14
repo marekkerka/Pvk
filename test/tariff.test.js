@@ -70,3 +70,14 @@ test("API tarifu: kód PRE, varianta ČEZ, neznámý kód", async () => {
   assert.equal(findTariff("tcv1")[0].id, "TČV1");
   assert.deepEqual(tariffStatus("xyz"), { found: false });
 });
+
+test("HDO PRE: mimo platnost programu se stav teď neukazuje (review 14. 12.)", async () => {
+  const { tariffStatus, tariffPage } = await import("../src/tariff-page.js");
+  const before = Date.parse("2026-11-20T10:00:00Z");
+  const r = tariffStatus("517", "cs", before);
+  assert.equal(r.nt, null);
+  assert.ok(r.outOfDate);
+  assert.equal(tariffStatus("AKU8V4", "cs", before).nt !== null, true, "ČEZ pásma se netýká");
+  const html = await tariffPage({ origin: "https://vypadlo.cz", q: "517", now: Date.parse("2028-01-05T10:00:00Z") }).text();
+  assert.match(html, /program mimo platnost/);
+});

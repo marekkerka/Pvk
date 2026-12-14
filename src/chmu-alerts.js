@@ -46,7 +46,8 @@ export function parseCap(xml, now = new Date()) {
       return { kraj, orp: p ? p[2].split(/\s*,\s*/).filter(Boolean) : null };
     });
     const onset = tag(i, "onset");
-    const key = `${event}|${onset}|${expires}`;
+    // stupeň je součást klíče: žlutá pro jedno území a červená pro jiné nesmí splynout pod první barvu (review 14. 12.)
+    const key = `${event}|${onset}|${expires}|${lvl[1].toLowerCase()}`;
     const prev = out.get(key);
     if (prev) {
       prev.areas.push(...areas);

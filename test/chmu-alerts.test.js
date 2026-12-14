@@ -52,3 +52,13 @@ test("výstrahy ČHMÚ: nejnovější soubor, parsování CAP, párování podle
   assert.deepEqual(await refreshChmuAlerts({ DB: db }, NOW, fetcher), { file: "alert_cap_50_101004.xml", unchanged: true }); // stejný soubor se nestahuje
   assert.equal(calls.filter((u) => u.endsWith(".xml")).length, 1);
 });
+
+test("ČHMÚ: stejný jev se žlutou a červenou pro různá území nesplyne pod první barvu (review 14. 12.)", async () => {
+  const { parseCap } = await import("../src/chmu-alerts.js");
+  const info = (lvl, area) => `<info><language>cs</language><event>Silný vítr</event><onset>2026-12-14T10:00:00+01:00</onset><expires>2099-12-15T10:00:00+01:00</expires><parameter><valueName>awareness_level</valueName><value>2; ${lvl}; Moderate</value></parameter><area><areaDesc>${area}</areaDesc></area></info>`;
+  for (const order of [[info("yellow", "Liberecký kraj"), info("red", "Královéhradecký kraj")], [info("red", "Královéhradecký kraj"), info("yellow", "Liberecký kraj")]]) {
+    const list = parseCap(`<alert>${order.join("")}</alert>`, new Date("2026-12-14T12:00:00Z"));
+    const byKraj = Object.fromEntries(list.flatMap((a) => a.areas.map((x) => [x.kraj, a.level])));
+    assert.deepEqual(byKraj, { "Liberecký kraj": "zluta", "Královéhradecký kraj": "cervena" });
+  }
+});

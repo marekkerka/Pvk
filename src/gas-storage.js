@@ -5,17 +5,26 @@
 import { fetchJson } from "./http.js";
 
 export const AGSI_URL = "https://agsi.gie.eu/api";
-const num = (x) => (x == null || x === "" || x === "-" ? null : Number(x));
+// nečíselná hodnota („n/a“) není měření (review 14. 12.: NaN prošlo filtrem `!= null`); 0 je platná hodnota
+const num = (x) => {
+  if (x == null || x === "") return null;
+  const n = Number(x);
+  return Number.isFinite(n) ? n : null;
+};
+const pct = (x) => {
+  const n = num(x);
+  return n != null && n >= 0 && n <= 100 ? n : null;
+};
 const dayShift = (iso, days) => new Date(Date.parse(`${iso}T12:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
 
 /** Odpovědi AGSI (posledních 8 dní a stejný den loni) -> {date, full, weekAgoFull, lastYearFull, trend, withdrawal, injection, consumptionFull} */
 export function summarizeAgsi(recent, lastYear, lyDate = null) {
-  const rows = (recent?.data || []).filter((r) => num(r.full) != null).sort((a, b) => b.gasDayStart.localeCompare(a.gasDayStart));
+  const rows = (recent?.data || []).filter((r) => pct(r.full) != null).sort((a, b) => b.gasDayStart.localeCompare(a.gasDayStart));
   const d = rows[0];
   if (!d) return null;
   const week = rows.find((r) => r.gasDayStart <= dayShift(d.gasDayStart, -7));
   // jen záznam přesně za loňské datum – dotaz „date=“ vracel o den posunutý údaj (80,4 % místo 80,6 % pro 8. 12. 2025)
-  const ly = (lastYear?.data || []).find((r) => num(r.full) != null && (!lyDate || r.gasDayStart === lyDate));
+  const ly = (lastYear?.data || []).find((r) => pct(r.full) != null && (!lyDate || r.gasDayStart === lyDate));
   return {
     date: d.gasDayStart,
     full: num(d.full),
@@ -76,7 +85,7 @@ const HISTORY_PAGES = 6;
 export function mergeHistory(old, rows) {
   const map = new Map((old || []).map(([d, f]) => [d, f]));
   for (const r of rows || []) {
-    const f = num(r.full);
+    const f = pct(r.full);
     if (r.gasDayStart && f != null) map.set(r.gasDayStart, f);
   }
   return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));

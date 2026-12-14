@@ -99,3 +99,11 @@ test("historie zásobníků: doplnění 3 roky zpět po stránkách, pak jen nov
   const empty = await gasHistoryPage({ origin: "https://vypadlo.cz", lang: "cs", history: null }).text();
   assert.match(empty, /noindex/);
 });
+
+test("AGSI: „n/a“ není měření, 0 % je platná hodnota, nad 100 % ne (review 14. 12.)", async () => {
+  const { summarizeAgsi, mergeHistory } = await import("../src/gas-storage.js");
+  const s = summarizeAgsi({ data: [{ gasDayStart: "2026-12-13", full: "n/a" }, { gasDayStart: "2026-12-12", full: "71.2" }] }, null);
+  assert.equal(s.date, "2026-12-12");
+  assert.equal(s.full, 71.2);
+  assert.deepEqual(mergeHistory([], [{ gasDayStart: "2026-12-01", full: "0" }, { gasDayStart: "2026-12-02", full: "n/a" }, { gasDayStart: "2026-12-03", full: "130" }]), [["2026-12-01", 0]]);
+});
