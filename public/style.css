@@ -372,6 +372,8 @@ h3.dayhead::first-letter { text-transform: uppercase; }
 /* výstrahy ČHMÚ (karta adresy, stránka obce) – ADR 0036 */
 .chmu { background: var(--plan-soft); border: 1px solid color-mix(in srgb, var(--plan) 35%, transparent); }
 .chmu-mini { border-radius: var(--r-m); padding: 12px 14px; display: grid; gap: 6px; }
+.tariff-mini .ic { margin-right: 6px; }
+.tariff-mini .nt-on { color: var(--ok); }
 .chmu-h { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--plan); }
 .chmu-h .ic { width: 18px; height: 18px; }
 .chmu-list { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: var(--fs-s); }

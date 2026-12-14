@@ -125,6 +125,24 @@ export function findPre(q) {
   return PRE_HDO.codes.filter((c) => String(c.code) === s || c.povel.toUpperCase() === s);
 }
 
+/** PRE povel nebo varianta pásma ČEZ (AKU8V1, TČV2…) -> [{ dist, id, label, use, week }]. */
+export function findTariff(q) {
+  const pre = findPre(q).map((c) => ({ dist: "pre", id: String(c.code), label: `${c.code}${c.povel && c.povel !== "AMM" ? ` (${c.povel})` : ""}`, use: c.use, week: c.week }));
+  if (pre.length) return pre;
+  const s = String(q || "").trim().toUpperCase().replace(/\s+/g, "").replace(/^TCV/, "TČV");
+  for (const g of CEZ_BANDS) for (const v of g.variants) if (v.id === s) return [{ dist: "cez", id: v.id, label: v.id, use: g.group, week: v.week }];
+  return [];
+}
+
+/** Pro /api/tarif: stav „teď“ pro uložený kód (karta adresy, stránka nízkého tarifu). */
+export function tariffStatus(q, lang = "cs", now = Date.now()) {
+  const f = findTariff(q)[0];
+  if (!f) return { found: false };
+  const parts = pragueParts(now);
+  const st = tariffNow(f.week, parts);
+  return { found: true, dist: f.dist, id: f.id, label: f.label, use: typeof f.use === "string" ? f.use : f.use[lang === "en" ? "en" : "cs"], nt: st.nt, text: nowTxt(st, parts, lang) };
+}
+
 const fmtDate = (ymd, lang) => {
   const [y, m, d] = ymd.split("-").map(Number);
   return lang === "en" ? `${d} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]} ${y}` : `${d}. ${m}. ${y}`;
@@ -142,7 +160,7 @@ export function tariffPage({ origin, lang = "cs", q = "", now = Date.now() }) {
   const L = (cs, en) => (lang === "en" ? en : cs);
   const path = tariffPath(lang);
   const parts = pragueParts(now);
-  const found = q ? findPre(q) : [];
+  const found = q ? findTariff(q) : [];
   const title = L("Kdy běží nízký tarif elektřiny (HDO) – Praha a chytré elektroměry ČEZ | vypadlo.cz", "When does the low electricity tariff run (HDO) – Prague and ČEZ smart meters | vypadlo.cz");
   const desc = L(
     "Časy nízkého tarifu podle kódu povelu HDO PREdistribuce (Praha) a pásma NT pro chytré elektroměry ČEZ Distribuce. Hned uvidíte, jestli teď běží nízký, nebo vysoký tarif.",
@@ -152,13 +170,14 @@ export function tariffPage({ origin, lang = "cs", q = "", now = Date.now() }) {
     ? found.length
       ? found
           .map(
-            (c) => `<section class="card nt-result" id="vysledek"><h2>${L("Povel", "Command")} ${c.code}${c.povel && c.povel !== "AMM" ? ` (${esc(c.povel)})` : ""} – PREdistribuce</h2>
+            (c) => `<section class="card nt-result" id="vysledek"><h2>${c.dist === "pre" ? `${L("Povel", "Command")} ${esc(c.label)} – PREdistribuce` : `${L("Varianta", "Variant")} ${esc(c.label)} – ČEZ Distribuce`}</h2>
 <p class="lead">${L("Teď", "Now")}: ${badge(tariffNow(c.week, parts), parts, lang)}</p>
-<p class="meta">${esc(c.use)}</p>${weekTable(c.week, parts, lang)}</section>`,
+<p class="meta">${esc(typeof c.use === "string" ? c.use : c.use[lang === "en" ? "en" : "cs"])}</p>${weekTable(c.week, parts, lang)}
+<p><button type="button" class="btn secondary nt-save" data-save-hdo="${esc(c.id)}">${L("Uložit jako můj kód", "Save as my code")}</button> <span class="meta nt-saved" hidden>${L("Uloženo. Stav uvidíte nahoře na této stránce i na kartě adresy na úvodní stránce.", "Saved. You will see the status at the top of this page and on the address card on the home page.")}</span></p></section>`,
           )
           .join("")
       : `<section class="card nt-result" id="vysledek"><h2>${L("Kód nenalezen", "Code not found")}</h2><p>${L(
-          `Kód „${esc(q)}“ v programu HDO PREdistribuce není. Hledejte trojmístné číslo (např. 517) nebo označení povelu (např. A4B3DP1) ze štítku přijímače HDO. Jste-li v síti ČEZ nebo EG.D, použijte vyhledávání distributora níže.`,
+          `Kód „${esc(q)}“ v programu HDO PREdistribuce ani mezi variantami ČEZ není. Hledejte trojmístné číslo (např. 517) nebo označení povelu (např. A4B3DP1) ze štítku přijímače HDO. Jste-li v síti ČEZ nebo EG.D, použijte vyhledávání distributora níže.`,
           `Code “${esc(q)}” is not in the PREdistribuce HDO programme. Search for the three-digit number (e.g. 517) or the command label (e.g. A4B3DP1) from the HDO receiver. If you are on the ČEZ or EG.D grid, use the distributor's search below.`,
         )}</p></section>`
     : "";
@@ -178,7 +197,7 @@ export function tariffPage({ origin, lang = "cs", q = "", now = Date.now() }) {
         .map((v) => {
           const st = tariffNow(v.week, parts);
           const txt = v.id === "VIKV1" ? L("pátek 12:00 – neděle 22:00", "Friday 12:00 – Sunday 22:00") : bandTxt(v.week[0], lang);
-          return `<tr><th scope="row">${esc(v.id)}</th><td>${esc(txt)}</td><td>${badge(st, parts, lang)}</td></tr>`;
+          return `<tr><th scope="row"><a href="${path}?kod=${encodeURIComponent(v.id)}#vysledek">${esc(v.id)}</a></th><td>${esc(txt)}</td><td>${badge(st, parts, lang)}</td></tr>`;
         })
         .join(""),
   ).join("");
@@ -190,9 +209,10 @@ export function tariffPage({ origin, lang = "cs", q = "", now = Date.now() }) {
     "Časy nízkého tarifu (NT) určuje distributor, ne obchodník s elektřinou. Záleží na tom, jaký povel HDO má váš přijímač, nebo jakou variantu pásem má chytrý elektroměr.",
     "Low tariff (NT) times are set by the distribution operator, not by your electricity supplier. They depend on the HDO command of your ripple-control receiver, or on the band variant of your smart meter.",
   )}</p>
-<form class="nt-form" method="get" action="${path}#vysledek"><label for="nt-kod">${L("Kód povelu HDO PREdistribuce (Praha)", "PREdistribuce HDO command code (Prague)")}</label>
-<div class="nt-row"><input id="nt-kod" name="kod" value="${esc(q)}" inputmode="text" autocomplete="off" placeholder="${L("např. 517 nebo A4B3DP1", "e.g. 517 or A4B3DP1")}" maxlength="20"><button type="submit">${L("Zobrazit časy", "Show times")}</button></div>
+<form class="nt-form" method="get" action="${path}#vysledek"><label for="nt-kod">${L("Kód povelu HDO PREdistribuce (Praha) nebo varianta pásma chytrého elektroměru ČEZ", "PREdistribuce HDO command code (Prague) or ČEZ smart meter band variant")}</label>
+<div class="nt-row"><input id="nt-kod" name="kod" value="${esc(q)}" inputmode="text" autocomplete="off" placeholder="${L("např. 517, A4B3DP1 nebo AKU8V1", "e.g. 517, A4B3DP1 or AKU8V1")}" maxlength="20"><button type="submit">${L("Zobrazit časy", "Show times")}</button></div>
 <p class="meta">${L("Kód je na štítku přijímače HDO u elektroměru, případně na faktuře nebo v zákaznickém portálu distributora.", "The code is on the label of the HDO receiver next to the meter, or on your bill or in the distributor's customer portal.")}</p></form></section>
+<section class="card nt-mine" id="muj-kod" hidden></section>
 ${result}
 <section class="card"><h2>${L("Praha a Roztoky – PREdistribuce", "Prague and Roztoky – PREdistribuce")}</h2>
 <p>${L(`Program povelů HDO platný od ${fmtDate(PRE_HDO.valid.from, lang)} do ${fmtDate(PRE_HDO.valid.to, lang)}. Ve dnech státních svátků platí zvláštní časy. Číslo povelu otevře týdenní přehled.`, `HDO command programme valid from ${fmtDate(PRE_HDO.valid.from, lang)} to ${fmtDate(PRE_HDO.valid.to, lang)}. Public holidays have their own times. The command number opens the weekly schedule.`)}</p>
@@ -207,12 +227,20 @@ ${result}
     `ČEZ Distribuce (většina Čech a severní Morava) a EG.D (jižní Čechy a jižní Morava) zveřejňují časy spínání HDO jen ve vlastním vyhledávání podle kódu povelu: <a href="${CEZ_HDO}" rel="noopener">ČEZ Distribuce – Kdy mi běží nízký tarif</a>, <a href="${EGD_HDO}" rel="noopener">EG.D – vyhledání času spínání HDO</a>.`,
     `ČEZ Distribuce (most of Bohemia and northern Moravia) and EG.D (southern Bohemia and southern Moravia) publish HDO switching times only in their own search by command code: <a href="${CEZ_HDO}" rel="noopener">ČEZ Distribuce – low tariff times</a>, <a href="${EGD_HDO}" rel="noopener">EG.D – HDO switching times</a>.`,
   )}</p></section>
-<p class="meta">${L(`Stav „teď“ podle pražského času ${hhmm(parts.min)}${czHoliday(parts.ymd) ? ", dnes je státní svátek" : ""}. Spínání HDO se může od tabulky o pár minut lišit. Ceny elektřiny po hodinách: <a href="/statistiky">Statistiky</a>.`, `“Now” is based on Prague time ${hhmm(parts.min)}${czHoliday(parts.ymd) ? ", today is a public holiday" : ""}. Actual HDO switching may differ from the table by a few minutes. Hourly electricity prices: <a href="/en/statistics">Statistics</a>.`)}</p>`;
+<p class="meta">${L(`Stav „teď“ podle pražského času ${hhmm(parts.min)}${czHoliday(parts.ymd) ? ", dnes je státní svátek" : ""}. Spínání HDO se může od tabulky o pár minut lišit. Ceny elektřiny po hodinách: <a href="/statistiky">Statistiky</a>.`, `“Now” is based on Prague time ${hhmm(parts.min)}${czHoliday(parts.ymd) ? ", today is a public holiday" : ""}. Actual HDO switching may differ from the table by a few minutes. Hourly electricity prices: <a href="/en/statistics">Statistics</a>.`)}</p>
+<script>(function(){var K="vypadlo.hdo",box=document.getElementById("muj-kod");
+document.addEventListener("click",function(e){var b=e.target.closest("[data-save-hdo]");if(!b)return;try{localStorage.setItem(K,b.dataset.saveHdo)}catch(x){}var s=b.parentNode.querySelector(".nt-saved");if(s)s.hidden=false;show()});
+function show(){var k;try{k=localStorage.getItem(K)}catch(x){}if(!k){box.hidden=true;return}
+fetch("/api/tarif?kod="+encodeURIComponent(k)+"&lang=${lang}").then(function(r){return r.json()}).then(function(j){if(!j.found){box.hidden=true;return}
+box.innerHTML='<h2>${L("Můj kód", "My code")} '+esc(j.label)+'</h2><p class="lead">${L("Teď", "Now")}: <span class="nt-now '+(j.nt?"is-nt":"is-vt")+'">'+esc(j.text)+'</span></p><p class="meta">'+esc(j.use)+' · <a href="?kod='+encodeURIComponent(j.id)+'#vysledek">${L("Týdenní přehled", "Weekly schedule")}</a> · <button type="button" class="linklike" data-forget-hdo>${L("Zapomenout", "Forget")}</button></p>';box.hidden=false}).catch(function(){})}
+document.addEventListener("click",function(e){if(!e.target.closest("[data-forget-hdo]"))return;try{localStorage.removeItem(K)}catch(x){}box.hidden=true});
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+show()})()</script>`;
   const head = `<style>.nt-form label{display:block;font-weight:700;margin:14px 0 6px}.nt-row{display:flex;gap:8px;flex-wrap:wrap}.nt-row input{flex:1 1 220px;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);color:var(--ink)}.nt-row button{font:inherit;font-weight:700;padding:10px 16px;border:0;border-radius:var(--r-m);background:var(--accent);color:#fff;cursor:pointer}
 .nt-scroll{overflow-x:auto}.nt-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.nt-table th,.nt-table td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.nt-table td:last-child{white-space:nowrap}.nt-use{min-width:200px}
 .nt-group th{background:var(--surface-2);font-weight:700}.nt-group small{font-weight:400;color:var(--muted)}.nt-today{background:var(--surface-2)}.nt-today th{font-weight:700}
-.nt-now{display:inline-block;padding:2px 8px;border-radius:999px;font-size:var(--fs-s);font-weight:700;border:1px solid currentColor}.nt-now.is-nt{color:var(--ok, #1a7f37)}.nt-now.is-vt{color:var(--muted)}
-.nt-result .lead{margin:6px 0 8px}</style>`;
+.nt-now{display:inline-block;padding:2px 8px;border-radius:999px;font-size:var(--fs-s);font-weight:700;border:1px solid currentColor}.nt-now.is-nt{color:var(--ok)}.nt-now.is-vt{color:var(--muted)}
+.nt-result .lead,.nt-mine .lead{margin:6px 0 8px}.linklike{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}</style>`;
   const ld = [
     {
       "@type": "Dataset",

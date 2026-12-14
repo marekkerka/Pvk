@@ -378,16 +378,54 @@ function alertsBox(h) {
   return `<div class="chmu chmu-mini" role="note"><p class="chmu-h">${ic("alert")}${T("Výstraha ČHMÚ", "CHMI weather warning")}${a.kraj ? ` – ${esc(a.kraj)}` : ""}</p><ul class="chmu-list">${items}</ul><p class="meta">${T("Počasí může způsobit výpadky proudu nebo poruchy vodovodu.", "Weather may cause power or water outages.")} <a href="https://vystrahy-cr.chmi.cz/" rel="noopener">ČHMÚ</a></p></div>`;
 }
 
+// nízký tarif: kód HDO uložený na stránce /nizky-tarif (localStorage), stav „teď“ z /api/tarif – nejvýš jednou za minutu
+const HDO_KEY = "vypadlo.hdo";
+async function loadTariff() {
+  let kod = "";
+  try {
+    kod = localStorage.getItem(HDO_KEY) || "";
+  } catch {
+    /* bez úložiště */
+  }
+  if (!kod) return void (state.tariff = null);
+  if (state.tariff?.kod === kod && Date.now() - state.tariff.at < 60 * 1000) return;
+  state.tariff = { kod, at: Date.now(), res: state.tariff?.kod === kod ? state.tariff.res : null };
+  try {
+    const j = await (await fetch(`/api/tarif?kod=${encodeURIComponent(kod)}&lang=${EN ? "en" : "cs"}`)).json();
+    const changed = JSON.stringify(j) !== JSON.stringify(state.tariff.res);
+    state.tariff.res = j;
+    if (changed && state.home) renderMine();
+  } catch {
+    /* nevadí */
+  }
+}
+const DIST_NAME = { pre: "PREdistribuce", cez: "ČEZ Distribuce", egd: "EG.D" };
+function tariffBox() {
+  const d = state.homeDist;
+  const r = state.tariff?.res;
+  const page = EN ? "/en/low-tariff" : "/nizky-tarif";
+  if (r?.found && (!d || d === r.dist)) {
+    return `<p class="meta tariff-mini">${ic("bolt")}${T("Váš kód", "Your code")} ${esc(r.id)}: <strong class="${r.nt ? "nt-on" : ""}">${T("teď", "now")} ${esc(r.text)}</strong> · <a href="${page}">${T("časy", "times")}</a></p>`;
+  }
+  if (!d) return "";
+  const own = d === "pre" ? T("podle kódu povelu HDO", "by your HDO command code") : d === "cez" ? T("podle povelu HDO nebo varianty chytrého elektroměru", "by your HDO command or smart meter variant") : T("podle povelu HDO ve vyhledávání EG.D", "by your HDO command in the EG.D search");
+  return `<p class="meta tariff-mini">${ic("bolt")}${T("Elektřinu sem rozvádí", "Electricity here is distributed by")} ${DIST_NAME[d]}${d === "egd" ? T(" (zpravidla)", " (usually)") : ""}. <a href="${page}">${T("Kdy vám běží nízký tarif", "When your low tariff runs")}</a> ${esc(own)}.</p>`;
+}
+
 async function loadHomeExtra(h) {
   if (state.homeExtraFor !== h) clearHomeExtra();
   state.homeExtraFor = h;
   loadHomeAlerts(h);
+  state.homeDist = h && inPrague(h) ? "pre" : null;
   if (!h || inPrague(h)) return;
   state.homeExtraAt = Date.now();
   try {
     const r = await fetch(`/api/cez?lat=${h.lat.toFixed(5)}&lon=${h.lon.toFixed(5)}`);
     const j = await r.json();
     if (state.home !== h) return;
+    // distributor podle okresu obce (RÚIAN): okresy ČEZ, Roztoky u Prahy PRE, jinak zpravidla EG.D
+    const ob = j.obec;
+    state.homeDist = ob ? (ob.nazev === "Roztoky" && h.lat > 50.1 && h.lon > 14.3 && h.lon < 14.45 ? "pre" : ob.cez ? "cez" : "egd") : null;
     state.homeExtra = j.outages || [];
     if (state.data) {
       state.data.events = state.data.events.filter((e) => !e._homeExtra);
@@ -822,6 +860,9 @@ function renderMine() {
       <li>${inPrague(h) ? `${T("Nahlaste poruchu PVK nonstop:", "Report the fault to PVK (24/7):")} <a href="tel:840111112">840 111 112</a>.` : T("Nahlaste poruchu svému vodárenskému provozovateli – číslo poruchové linky je na faktuře za vodu.", "Report the fault to your water company – the fault line number is on your water bill.")}</li></ul>
       <p class="meta"><a href="${EN ? "/en/no-water-what-to-do" : "/netece-voda-co-delat"}">${T("Celý postup, co dělat, když neteče voda", "Full guide: what to do when there is no water")}</a></p></details>`);
   }
+  loadTariff();
+  const tariff = tariffBox();
+  if (tariff) extra.push(tariff);
   const snap = state.data.sources?.havarie?.snapshot;
   const watched = watchedHtml();
   if (watched) extra.push(watched);

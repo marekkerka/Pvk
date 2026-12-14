@@ -59,3 +59,14 @@ test("stránka: výsledek hledání a neznámý kód", async () => {
   const en = await tariffPage({ origin: "https://vypadlo.cz", lang: "en" }).text();
   assert.match(en, /When the low tariff runs/);
 });
+
+test("API tarifu: kód PRE, varianta ČEZ, neznámý kód", async () => {
+  const { tariffStatus, findTariff } = await import("../src/tariff-page.js");
+  const at = Date.parse("2026-12-14T13:30:00Z"); // pondělí 14:30
+  assert.deepEqual(tariffStatus("517", "cs", at), { found: true, dist: "pre", id: "517", label: "517 (A4B3DP1)", use: "Odblokování NT sazby C/D 55d_56d", nt: true, text: "nízký tarif do 17:40" });
+  const c = tariffStatus("aku8v4", "en", at);
+  assert.equal(c.dist, "cez");
+  assert.equal(c.text, "high tariff until 22:00");
+  assert.equal(findTariff("tcv1")[0].id, "TČV1");
+  assert.deepEqual(tariffStatus("xyz"), { found: false });
+});

@@ -2,7 +2,7 @@ import { refreshDesky, loadDeskyOutages } from "./desky.js";
 import { probeDue, runProbe } from "./probes.js";
 import { refreshGasStorage, loadGasStorage, heatingSeason, refreshGasHistory, loadGasHistory } from "./gas-storage.js";
 import { gasHistoryPage } from "./gas-page.js";
-import { tariffPage } from "./tariff-page.js";
+import { tariffPage, tariffStatus } from "./tariff-page.js";
 import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
 import { refreshEntsoe, refreshEntsoeUnits, loadEntsoe, loadEntsoeUnits, latest } from "./entsoe.js";
@@ -360,6 +360,11 @@ async function route(request, env, ctx) {
     const data = (await cached("entsoe", STATS_TTL, STATS_TTL, () => loadEntsoe(env.DB)).catch(() => null))?.value;
     const units = (await cached("entsoeUnits", STATS_TTL, STATS_TTL, () => loadEntsoeUnits(env.DB)).catch(() => null))?.value;
     return electricityPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", data, units });
+  }
+
+  if (path === "/api/tarif") {
+    // stav nízkého tarifu pro uložený kód (karta adresy, /nizky-tarif) – bez D1, počítá se z dat v kódu
+    return json(tariffStatus(String(url.searchParams.get("kod") || "").slice(0, 20), url.searchParams.get("lang") === "en" ? "en" : "cs"), { maxAge: 30 });
   }
 
   if (path === "/nizky-tarif" || path === "/en/low-tariff") {
