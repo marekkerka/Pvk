@@ -44,6 +44,7 @@ const PROVIDER = {
   chevak: { cs: "CHEVAK Cheb", en: "CHEVAK Cheb (water company)", short: "CHEVAK" },
   vaknb: { cs: "Vodovody a kanalizace Nymburk", en: "Nymburk water company", short: "VaK Nymburk" },
   vschrudim: { cs: "Vodárenská společnost Chrudim", en: "Chrudim water company", short: "VS Chrudim" },
+  aquaservis: { cs: "AQUA SERVIS (Rychnov nad Kněžnou)", en: "AQUA SERVIS (Rychnov nad Kněžnou, water)", short: "AQUA SERVIS" },
   vhos: { cs: "VHOS Moravská Třebová", en: "VHOS Moravská Třebová (water)", short: "VHOS" },
   tprerov: { cs: "Teplo Přerov", en: "Teplo Přerov (heating)", short: "Teplo Přerov" },
   vhskh: { cs: "Vodohospodářská společnost Vrchlice-Maleč", en: "Vrchlice-Maleč water company", short: "VHS Vrchlice-Maleč" },

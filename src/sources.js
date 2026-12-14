@@ -3290,6 +3290,8 @@ export const RAMJET = {
   vschr: { provider: "vschrudim", company: "Vodárenská společnost Chrudim", url: "https://www.vschrudim.cz/qf/cs/ramjet/moje-obec/detail?localPartId=1597" },
   // VHOS (Moravská Třebová, Svitavsko) – průzkum 8. 12.: mapa nese celé území (ČOV i z jiných obcí), uzavírky zatím žádné
   vhos: { provider: "vhos", company: "VHOS", url: "https://www.vhos.cz/qf/cs/ramjet/moje-obec/detail?localPartId=850" },
+  // AQUA SERVIS (Rychnov n. Kn., Dobruška, Kostelec n. O.) – 14. 12.: web aquark.cz je ramjet, mapa nese celé území
+  aquaservis: { provider: "aquaservis", company: "AQUA SERVIS", url: "https://www.aquark.cz/qf/cs/ramjet/moje-obec/detail?localPartId=410705" },
 };
 const RAMJET_KIND = { 6: "porucha", 7: "planovana", 8: "planovana" };
 
@@ -4057,6 +4059,7 @@ export const SOURCES = [
   { key: "svkuh", name: "Slovácké vodárny a kanalizace", nameEn: "Slovácko water company (Uherské Hradiště)", utility: "voda", providers: ["svkuh"], every: 20, offset: 0, load: loadSvkuh, url: SVKUH_WEB },
   { key: "energiekolin", name: "Energie AG Kolín (voda)", nameEn: "Energie AG Kolín (water)", utility: "voda", providers: ["energiekolin"], every: 30, offset: 8, load: ramjetLoader("energiekolin"), url: "https://www.energiekolin.cz/" },
   { key: "vschr", name: "Vodárenská společnost Chrudim", nameEn: "Chrudim water company", utility: "voda", providers: ["vschrudim"], every: 30, offset: 14, load: ramjetLoader("vschr"), url: "https://www.vschrudim.cz/" },
+  { key: "aquaservis", name: "AQUA SERVIS (Rychnovsko, Dobrušsko)", nameEn: "AQUA SERVIS (Rychnov and Dobruška area water)", utility: "voda", providers: ["aquaservis"], every: 30, offset: 2, load: ramjetLoader("aquaservis"), url: "https://www.aquark.cz/" },
   { key: "vhos", name: "VHOS Moravská Třebová", nameEn: "VHOS Moravská Třebová water company", utility: "voda", providers: ["vhos"], every: 30, offset: 0, load: ramjetLoader("vhos"), url: "https://www.vhos.cz/" },
   // havárie vodáren Veolia mimo PVK – ve WFS nejsou (průzkum 8. 12.); plánované výluky dál z WFS
   { key: "svash", name: "Středočeské vodárny – havárie", nameEn: "Středočeské vodárny – water main failures", utility: "voda", providers: ["veolia-svas"], every: 10, offset: 0, load: loadSvasHavarie, url: SVAS_HAV_URL },
