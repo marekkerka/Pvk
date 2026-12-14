@@ -149,11 +149,15 @@ const tankerCount = (relief) => {
  * (jen u nich smíme výpadek, který zmizel, označit za ukončený).
  * Vrací {nove: [{id,uid}], ukoncene: [{id,uid}], zapsano}.
  */
-export async function recordOutages(db, outages, { providers, now = new Date(), keepStreets = [], keepUids = [], mergedInto = {} } = {}) {
+export async function recordOutages(db, outages, { providers, now = new Date(), keepStreets = [], keepUids = [], mergedInto = {}, protectUids = [], wfsFed = null } = {}) {
   if (!db) return { skipped: "no DB" };
   const nowIso = now.toISOString();
   const nowLocal = pragueLocal(now);
   const fed = new Set(providers || outages.map((o) => o.provider));
+  const prot = new Set(protectUids);
+  const wfs = wfsFed ? new Set(wfsFed) : null;
+  // smí kanál tohoto záznamu v tomto běhu potvrdit, že výpadek zmizel?
+  const closable = (r) => fed.has(r.provider) && !prot.has(r.uid) && !(wfs && String(r.uid).startsWith("veolia:") && !wfs.has(r.provider));
   const { results: active } = await db.prepare("SELECT * FROM vypadky WHERE status IN ('probiha', 'planovana')").all();
   const byUid = new Map(active.map((r) => [r.uid, r]));
   // výpadky, které už jsou ukončené, ale znovu se objevily (např. obnovená havárie) – dohledat zvlášť
@@ -181,7 +185,7 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
   const sig = (r) => [r.provider, r.kind, r.start, r.end_est, r.place].join("|");
   const curUids = new Set(outages.map((o) => o.uid));
   const orphans = new Map();
-  for (const r of active) if (!curUids.has(r.uid) && fed.has(r.provider)) orphans.set(sig(r), r);
+  for (const r of active) if (!curUids.has(r.uid) && closable(r)) orphans.set(sig(r), r);
   const rekeyed = new Set();
   for (const o of outages) {
     if (byUid.has(o.uid)) continue;
@@ -227,7 +231,7 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
 
   // zmizelo ze zdroje -> ukončeno (nebo zrušeno, když plánovaná odstávka ještě nezačala)
   for (const r of active) {
-    if (seen.has(r.uid) || rekeyed.has(r.id) || !fed.has(r.provider)) continue;
+    if (seen.has(r.uid) || rekeyed.has(r.id) || !closable(r)) continue;
     // sloučeno s událostí mapy Veolie (mergeDuplicates) – není zrušené: stav „sloucena“ (statistiky a přehledy
     // ji nepočítají, článek přesměruje na hlavní záznam); kdyby se zase rozdělila, zdroj ji znovu otevře
     if (keepUids.includes(r.uid)) {
@@ -271,6 +275,11 @@ export function collectOutages(data) {
   const fresh = (s) => s?.ok && !s.stale && !s.archived;
   const outages = [];
   const providers = [];
+  // kanály: jeden poskytovatel má víc zdrojů (mapa Veolie + web vodárny, ČEVAK ramjet + Táborsko, ČEZ + desky).
+  // Výpadek smí ukončit jen jeho vlastní kanál (review 14. 12.): `veolia:` jen mapa vodáren (wfsFed), výpadky
+  // zdrojů, které v tomto běhu selhaly (mají jen převzatá minulá data), jsou chráněné (protectUids)
+  const wfsFed = new Set();
+  const protectUids = [];
   if (fresh(data.sources?.events)) {
     // náhradní události ze seznamu adres PVK (pvkOnly) do evidence nepatří – havárie má vlastní stránku
     const list = fromVeoliaEvents(data.events.filter((e) => !e.pvkOnly), fresh(data.sources?.havarie) ? data.havarie : []);
@@ -279,19 +288,25 @@ export function collectOutages(data) {
     // jejichž dotaz v tomto běhu selhal (`failed`, např. mapa Veolie spadla a SčVK prošla – stale je pak false):
     // jejich výpadky by se jinak v evidenci ukončily, i když o nich nic nevíme (review 14. 12.)
     const failed = new Set((data.sources.events.failed || []).map(providerOf));
-    providers.push(...ZDROJE.map(providerOf).filter((p) => !failed.has(p)));
+    for (const p of ZDROJE.map(providerOf).filter((p) => !failed.has(p))) wfsFed.add(p);
+    providers.push(...wfsFed);
     // vodárny s vlastním serverem jen tehdy, když jejich data v tomto běhu opravdu přišla
     for (const o of list) if (o.provider === "scvk" || o.provider === "vodarna-plzen") providers.push(o.provider);
   }
   // další zdroje (teplo, elektřina…): jen ty, jejichž data jsou v pořádku (i převzatá z minulého běhu)
   for (const src of SOURCES) {
-    if (!data.extra?.meta?.[src.key]?.ok) continue;
-    outages.push(...(data.extra.outages || []).filter((o) => o.src === src.key));
-    providers.push(...src.providers);
+    const mine = (data.extra?.outages || []).filter((o) => o.src === src.key);
+    if (!data.extra?.meta?.[src.key]?.ok) {
+      protectUids.push(...mine.map((o) => o.uid));
+      continue;
+    }
+    outages.push(...mine);
+    providers.push(...src.providers, ...new Set(mine.map((o) => o.provider)));
+    if (src.key === "desky") providers.push("desky", "cezd"); // desky nesou i vodu (poskytovatel „desky“) a oznámení ČEZ
   }
   // ulice havárií, které PVK pořád hlásí s omezením dodávky (výpadek z mapy Veolie podle nich neukončíme)
   const keepStreets = fresh(data.sources?.havarie) ? (data.havarie || []).filter((h) => h.impactsUrl || h.supplyUrl).map((h) => streetOf(h.adresa)).filter(Boolean) : [];
   const keepUids = (data.extra?.merged || []).map((o) => o.uid);
   const mergedInto = Object.fromEntries((data.extra?.merged || []).filter((o) => o.mergedInto).map((o) => [o.uid, o.mergedInto]));
-  return { outages, providers: [...new Set(providers)], keepStreets, keepUids, mergedInto };
+  return { outages, providers: [...new Set(providers)], keepStreets, keepUids, mergedInto, protectUids, wfsFed: fresh(data.sources?.events) ? [...wfsFed] : [] };
 }

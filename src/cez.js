@@ -156,6 +156,7 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
   towns = [...new Map(towns.map((t) => [t[0], t])).values()]; // hlídaná obec může být na řadě i v základní obměně
   const fresh = [];
   const refreshed = new Set();
+  const failedCodes = new Set(); // obce, jejichž dotaz v tomto běhu selhal – jejich stav neznáme
   let errors = 0;
   const errMsgs = [];
   // postupně: api.bezstavy.cz má omezení rychlosti (nginx 429 při dávce souběžných dotazů, ověřeno 1. 12.)
@@ -178,6 +179,7 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
       fresh.push(...list);
       refreshed.add(code);
     } catch (err) {
+      failedCodes.add(code);
       errors++; // obec zkusíme v dalším kole
       errMsgs.push(String(err.message || err).slice(0, 40));
       if (/HTTP 429/.test(String(err.message || err))) {
@@ -192,8 +194,13 @@ export async function loadCezTowns({ prev = [], now = Date.now(), extra = [], to
   const byUid = new Map();
   const known = new Set([...TOWN_BY_CODE.keys(), ...extra.map((t) => t[0])]);
   const oldFault = pragueNow(new Date(now - 6 * 3600 * 1000)); // porucha po odhadu konce nejvýš 6 h
+  // cílová obec výpadku (uid cez:<id>:<kód obce>); výpadek obce, jejíž vlastní dotaz selhal, nezahodí ani prázdná
+  // odpověď jiné obce, která ho dřív přinesla (review 14. 12.)
+  const target = (o) => Number(String(o.uid).split(":").pop());
   for (const o of prev || []) {
-    if (refreshed.has(o.qt)) continue;
+    if (failedCodes.has(target(o))) {
+      /* stav cílové obce neznámý – ponechat minulý výpadek (pokračuje níž) */
+    } else if (refreshed.has(o.qt)) continue;
     // obnovená obec už výpadek nehlásí, i když ho přinesl dotaz na jinou obec (uid = cez:<id>:<kód obce>)
     if ([...refreshed].some((code) => o.uid.endsWith(`:${code}`))) continue;
     if (!known.has(o.qt)) continue; // obec dotazu už není v seznamech (odhlášený odběr) – nikdo ji neobnoví

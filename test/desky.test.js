@@ -437,3 +437,14 @@ test("desky: chyba stažení PDF se zkusí znovu (za hodinu, nejvýš 3×) – r
   await db.prepare("UPDATE desky SET data = NULL, note = 'chyba (3/3): timeout', at = '2026-12-01T00:00:00Z'").run();
   assert.equal((await run("2026-12-02T15:00:00Z", async () => assert.fail("po 3 pokusech už ne"))).new, 0);
 });
+
+test("desky: oznámení ČEZ pro dvě obce – bezstavy zná jen jednu, druhá z desky zůstane (review 14. 12.)", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const now = new Date("2026-12-14T10:00:00Z");
+  const data = [{ id: "110061132395", distributor: "cezd", start: "2026-12-15T08:30", end: "2026-12-15T16:30", towns: ["Lázně Bohdaneč", "Živanice"], addresses: [{ obec: "Lázně Bohdaneč", s: "Cihelná", cp: "2" }, { obec: "Živanice", s: "", cp: "47" }] }];
+  await db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind("h1", "b", "https://obec.cz/x.pdf", "t", "2026-12-10", "el", JSON.stringify(data), null, now.toISOString()).run();
+  const out = await loadDeskyOutages(db, { now, knownCezUids: new Set(["cez:110061132395:574767"]) });
+  assert.deepEqual(out.map((o) => o.obec), ["Živanice"]);
+});

@@ -439,3 +439,25 @@ test("otisk: změna č. o., č. ev., zeměpisné délky nebo bodu změní otisk,
   const ev = (points) => ({ events: [{ zdroj: "VZ", kind: "probiha", start: "x", end: "y", addresses: [], points }] });
   assert.notEqual(notifyFingerprint(ev([{ lat: 50, lon: 14 }])), notifyFingerprint(ev([{ lat: 50.1, lon: 14 }])));
 });
+
+test("kanály: výpadek ukončí jen jeho vlastní zdroj (ČEVAK × Táborsko, mapa Veolie × web VZ, voda z desek) – review 14. 12.", async (t) => {
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const { collectOutages } = await import("../src/outages.js");
+  const at = (m) => new Date(`2026-12-14T10:${m}:00Z`);
+  const vstab = { ...base, uid: "vstab:1", provider: "cevak", src: "vstab", kind: "porucha", status: "probiha", start: "2026-12-14T08:00", endEst: "2099-12-14T18:00" };
+  const wfs = { ...base, uid: "veolia:h9", kind: "porucha", status: "probiha", start: "2026-12-14T08:00", endEst: "2099-12-14T18:00" };
+  const voda = { ...base, uid: "deskyvoda:5:lipa", provider: "desky", src: "desky", kind: "planovana", status: "probiha", start: "2026-12-14T08:00", endEst: "2099-12-14T18:00" };
+  await recordOutages(db, [vstab, wfs, voda], { providers: ["cevak", "veolia-vz", "desky"], now: at("00") });
+  // Táborsko selhalo (jen minulá data), ČEVAK prošel; mapa Veolie spadla, web VZ prošel; desky prošly bez vodního oznámení
+  const data = {
+    sources: { events: { ok: false } },
+    extra: { meta: { cevak: { ok: true }, vstab: { ok: false }, vzh: { ok: true }, desky: { ok: true } }, outages: [vstab] },
+  };
+  const c = collectOutages(data);
+  await recordOutages(db, c.outages, { ...c, now: at("10") });
+  const st = Object.fromEntries((await db.prepare("SELECT uid, status FROM vypadky").all()).results.map((r) => [r.uid, r.status]));
+  assert.equal(st["vstab:1"], "probiha", "Táborsko nenačteno – neukončit kvůli zdravému ČEVAK");
+  assert.equal(st["veolia:h9"], "probiha", "mapa Veolie nenačtena – neukončit kvůli webu VZ");
+  assert.equal(st["deskyvoda:5:lipa"], "ukoncena", "vodní oznámení z desek zmizelo a desky prošly");
+});

@@ -887,8 +887,8 @@ export default {
       }
     }
     // úřední desky (ADR 0026): rozpoznaná oznámení z D1; vypnutí ČEZ, která už máme z bezstavy.cz, vynechat
-    const knownCezIds = new Set((extraPrev?.outages || []).filter((o) => o.src === "cez").map((o) => String(o.uid).split(":")[1]));
-    const desky = env.DB ? await loadDeskyOutages(env.DB, { knownCezIds }).catch((err) => (console.log(JSON.stringify({ desky: String(err.message || err) })), null)) : null;
+    const knownCezUids = new Set((extraPrev?.outages || []).filter((o) => o.src === "cez").map((o) => o.uid));
+    const desky = env.DB ? await loadDeskyOutages(env.DB, { knownCezUids }).catch((err) => (console.log(JSON.stringify({ desky: String(err.message || err) })), null)) : null;
     const data = await buildData({ fresh: true, reuseOther, extraPrev, minute, cezExtra, desky }); // notifikace vždy z čerstvých dat
     // ulice z popisů přečtené AI cronem (jedno čtení D1; ADR 0019)
     if (env.DB) await applyAiExtract(env.DB, data.extra?.outages).catch(() => 0);
@@ -923,8 +923,8 @@ export default {
     let outages = { skipped: "beze změny" };
     if (!unchanged) {
       try {
-        const { outages: list, providers, keepStreets, keepUids, mergedInto } = collectOutages(data);
-        outages = await recordOutages(env.DB, list, { providers, keepStreets, keepUids, mergedInto });
+        const { outages: list, providers, keepStreets, keepUids, mergedInto, protectUids, wfsFed } = collectOutages(data);
+        outages = await recordOutages(env.DB, list, { providers, keepStreets, keepUids, mergedInto, protectUids, wfsFed });
       } catch (err) {
         outages = { error: String(err.message || err) };
         // evidence se nezapsala: otisk zneplatnit, ať ji další běh zopakuje (upozornění se znovu neodešlou – stav je v odběrech)

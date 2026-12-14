@@ -249,3 +249,18 @@ test("ČEZ: neznámý tvar odpovědi obec neobnoví – minulý výpadek zůstan
   const list = await loadCezTowns({ prev, now: Date.parse("2026-12-14T10:00:00Z"), towns: [[554821], [598291]], fetcher: async (url) => (url.endsWith("554821") ? { message: "Service Unavailable" } : { outages: null, outages_in_town: [] }), gapMs: 0 });
   assert.ok(list.some((o) => o.uid === "cez:1:554821"));
 });
+
+test("ČEZ: výpadek obce A (přinesený dotazem na B) zůstane, když dotaz na A selže a B je prázdná (review 14. 12.)", async () => {
+  const A = 554821;
+  const B = 598291;
+  const prev = [{ uid: `cez:7:${A}`, qt: B, kind: "planovana", status: "probiha", start: "2026-12-14T08:00", endEst: "2099-12-14T14:00", streets: [], addresses: [], lat: 50, lon: 15 }];
+  const now = Date.parse("2026-12-14T10:00:00Z");
+  const fetcher = (failA) => async (url) => {
+    if (url.endsWith(String(A)) && failA) throw new Error("The operation was aborted");
+    return { outages: null, outages_in_town: [] };
+  };
+  const kept = await loadCezTowns({ prev, now, towns: [[A], [B]], fetcher: fetcher(true), gapMs: 0 });
+  assert.ok(kept.some((o) => o.uid === `cez:7:${A}`));
+  const gone = await loadCezTowns({ prev, now, towns: [[A], [B]], fetcher: fetcher(false), gapMs: 0 });
+  assert.ok(!gone.some((o) => o.uid === `cez:7:${A}`), "po platné prázdné odpovědi za A zmizí");
+});

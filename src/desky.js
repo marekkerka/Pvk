@@ -614,7 +614,7 @@ const slug = (s) =>
  * Hlavní cron: rozpoznaná oznámení z D1 -> Outage[] (po obcích). Vynechá skončená, zrušená (titulek
  * „zrušení“ se stejným číslem) a vypnutí ČEZ, která už máme z bezstavy.cz (`knownCezIds`).
  */
-export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new Set() } = {}) {
+export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new Set(), knownCezUids = null } = {}) {
   if (!db) return [];
   const since = new Date(now.getTime() - 45 * 864e5).toISOString();
   const { results } = await db.prepare("SELECT url, kind, data FROM desky WHERE data IS NOT NULL AND at >= ?").bind(since).all();
@@ -636,7 +636,9 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
   const out = [];
   for (const n of notices.values()) {
     if (cancelled.has(n.id) || n.end <= nowLocal) continue;
-    if (n.distributor === "cezd" && knownCezIds.has(n.id)) continue;
+    // ČEZ z bezstavy.cz vynecháme až po rozdělení na obce a podle uid (číslo + kód obce): oznámení pro víc obcí,
+    // z nichž bezstavy pokrývá jen jednu, nesmí zmizet celé (review 14. 12.); `knownCezIds` = stará varianta jen s čísly
+    if (n.distributor === "cezd" && !knownCezUids && knownCezIds.has(n.id)) continue;
     if (n.distributor === "voda") {
       const obec = n.towns?.[0];
       if (!obec) continue;
@@ -677,6 +679,7 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
       const mcs = [...new Set(list.map((a) => a.m).filter(Boolean))];
       const streets = [...new Set(list.map((a) => a.s).filter(Boolean))];
       const egd = n.distributor === "egd";
+      if (!egd && knownCezUids && cezTownCode(obec) && knownCezUids.has(`cez:${n.id}:${cezTownCode(obec)}`)) continue;
       out.push({
         // ČEZ: stejné uid jako z bezstavy.cz (kód obce RÚIAN), ať tatáž odstávka nemá dva články;
         // u nejednoznačného názvu obce (např. „Lhota“) zůstává vlastní uid
