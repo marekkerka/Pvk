@@ -436,3 +436,14 @@ test("nedostupná mapa vodáren: voda zůstane podle minula, elektřina se ohlá
   assert.ok(!h.sent.some((s) => /teče|obnov/i.test(s)), `žádné falešné „voda teče“: ${h.sent}`);
   assert.ok(h.sent.some((s) => /proud|elektř/i.test(s)), `výpadek proudu se ohlásí: ${h.sent}`);
 });
+
+test("přejmenovaný výpadek tepla (nové uid, stejný začátek) nepošle „obnoveno“ ani nový výpadek", async () => {
+  const h = await harness([{ ...sub, plna: "Bellušova 1805/50, Stodůlky, 15500 Praha 5" }]);
+  const heat = (uid) => ({ uid, provider: "vecr", src: "vecr", utility: "teplo", kind: "porucha", status: "probiha", obec: "Praha", start: "2026-12-14T08:00", endEst: "2099-12-14T14:00", lat: 50.04107, lon: 14.32321, addresses: [{ s: "Bellušova", cp: "1805", lat: 50.04107, lon: 14.32321 }] });
+  const d = (uid) => ({ ...live([]), extra: { outages: [heat(uid)], meta: { vecr: { ok: true } } } });
+  await h.run(d("vecr:a"));
+  await h.run(d("vecr:a"));
+  h.sent.length = 0;
+  await h.run(d("vecr:b"));
+  assert.deepEqual(h.sent, []);
+});

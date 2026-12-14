@@ -461,3 +461,18 @@ test("kanály: výpadek ukončí jen jeho vlastní zdroj (ČEVAK × Táborsko, m
   assert.equal(st["veolia:h9"], "probiha", "mapa Veolie nenačtena – neukončit kvůli webu VZ");
   assert.equal(st["deskyvoda:5:lipa"], "ukoncena", "vodní oznámení z desek zmizelo a desky prošly");
 });
+
+test("přejmenovaný výpadek (KHP slug, Kroměříž místo) převezme nové uid, jen když je shoda jednoznačná", async (t) => {
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const k = { provider: "km", utility: "voda", kind: "porucha", status: "probiha", obec: "Bystřice pod Hostýnem", streets: [], addressesCount: 0, start: "2026-12-08T08:00", endEst: "2026-12-08T14:00" };
+  await recordOutages(db, [{ ...k, uid: "km:a", place: "Rychlov" }], { providers: ["km"], now: new Date("2026-12-08T08:10:00Z") });
+  const r = await recordOutages(db, [{ ...k, uid: "km:b", place: "Bystřice pod Hostýnem, Rychlov", endEst: "2026-12-08T15:00" }], { providers: ["km"], now: new Date("2026-12-08T08:20:00Z") });
+  assert.deepEqual([r.nove.length, r.ukoncene.length], [0, 0]);
+  const rows = (await db.prepare("SELECT uid, status FROM vypadky").all()).results;
+  assert.deepEqual(rows.map((x) => [x.uid, x.status]), [["km:b", "probiha"]]);
+  // dva nové kandidáti se stejným začátkem a obcí -> nejednoznačné, žádné převzetí
+  await recordOutages(db, [{ ...k, uid: "km:c", place: "A" }, { ...k, uid: "km:d", place: "B" }], { providers: ["km"], now: new Date("2026-12-08T08:30:00Z") });
+  const st = Object.fromEntries((await db.prepare("SELECT uid, status FROM vypadky").all()).results.map((x) => [x.uid, x.status]));
+  assert.equal(st["km:b"], "ukoncena");
+});

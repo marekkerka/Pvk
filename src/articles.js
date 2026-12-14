@@ -270,6 +270,7 @@ function logText(l, lang, row = {}) {
     konec: { cs: "Zmizelo z přehledu – dodávka by měla být obnovena.", en: "It disappeared from the source data – supply should be restored." },
     zruseno: { cs: "Odstávka zmizela z přehledu před začátkem – nejspíš zrušena.", en: "The shutdown disappeared before it started – most likely cancelled." },
     znovu: { cs: "Výpadek se znovu objevil v přehledu.", en: "The outage reappeared in the source data." },
+    "nove-uid": { cs: "Provozovatel upravil popis výpadku (stejný začátek a obec).", en: "The operator edited the outage description (same start and town)." },
   };
   return T[l.typ]?.[lang] || l.typ;
 }

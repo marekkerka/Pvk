@@ -26,12 +26,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
   `vakna.cz/info-centrum/poruchy-odstavky.php` odpoví do 0,1 s – zřejmě zpomalení/blokace sítě Cloudflare na straně vakna.cz.
   Sledovat; trvá-li, zjistit odpověď z Workeru (status, hlavičky) a případně požádat provozovatele (ADR 0002 – nic neobcházet)
 - [ ] Po prvním větším výpadku s více odběry zkontrolovat v logu cronu `subreq`/`deferred`/`failed` (ADR 0014)
-- [ ] Veolia Energie / PT: uid z firmy + **prvního odběrného místa** + dne – když zdroj vyřadí obnovená místa, uid se změní
-  (4. 12. Libeň: `vecr:1of2t6d` → `vecr:1d8yonj`, stará položka „ukončená“, i když výpadek trvá). Zvážit uid z `fid` nebo
-  firmy + lokality + začátku (změna uid = jednorázový přechod všech probíhajících výpadků tepla)
-- [ ] VaK Kroměříž: uid obsahuje text místa – 8. 12. provozovatel přepsal „Rychlov“ na „Bystřice pod Hostýnem, Rychlov“ a vznikl nový výpadek, starý se ukončil (smazán ručně). Zvážit uid z data + času + důvodu (změna uid = jednorázový přechod)
-- [ ] KHP: uid je slug odkazu a KHP ho mění s titulkem (3. 12. „…-ul-staromestske-namesti“ → „…-staromestske-namesti“) –
-  stará položka skončí jako „ukončená“, i když výpadek trvá. Zvážit uid z data + obce + první ulice (změna uid = jednorázový přechod)
 - [ ] Desky: dopis EG.D bez obce v textu ani titulku („Vypnutá oblast: ul. 9. května č.p. 348/7“ na desce Třebíče) se teď
   nezobrazí (dřív LLM vzalo sídlo EG.D „Brno – Zábrdovice“). Doplnit obec podle desky (z JSON-LD `provozovatel` nebo mapou deska → obec)
 - [ ] SmVaK „Šenov, Václavovice …“ → má být obec Šenov – Václavovice; uložit vzorek, až se objeví (kontrola 30. 11.); místo/obec u událostí jen s body
@@ -74,7 +68,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] DMARC: ~17. 12. zkontrolovat hlášení (Email → DMARC Management) a přepnout `_dmarc` na `p=quarantine`, pak `p=reject` (ADR 0027 „Stav DNS“)
 
 ### Provoz
-- [ ] **SmVaK (`smvak`) nedostupný z Workeru i odjinud** (11. 12.: v 07:00 UTC HTTP 502, od ~07:40 UTC `ps.smvak.cz` nenaváže ani TCP spojení, `www.smvak.cz` odpovídá). Výpadky SmVaK zůstávají ve stavu z posledního načtení (14 aktivních, `last_seen` se neobnovuje). Ověřit, že web u zdroje bez dat déle než ~2 h ukazuje „data mohou být neaktuální“ a že výpadky s prošlým `end_est` se při dlouhé nedostupnosti zdroje neukazují jako probíhající donekonečna. 12. 12. znovu ~02:15–06:00 UTC (timeout).
 - [ ] **VaK Mladá Boleslav (`mb`) občas timeout z Workeru** (10. 12.: výpadky ~16:00–16:20 a 18:00–18:22 UTC, „The operation was aborted“ po 15 s; odsud stránka odpovídá za <1 s, pak se sama vzpamatuje). Zjistit, jestli jde o pomalou odpověď pro IP Cloudflare – zvážit delší timeout nebo jeden opakovaný pokus; watchdog hlásí až po 2 h. 13. 12. znovu od ~07:50 UTC. 14. 12.: bez dopadu na data (po chybě zůstávají minulá data, nový pokus za 10 min) – opakovaný pokus by cron prodloužil o 15 s; nechat, řešit až při výpadku nad 2 h
 - [ ] **Úřední desky – Kralupy** (`mestokralupy.cz/eud/odt_kralupy_int.json`) 14. 12. vrací prázdný soubor (export ho přegeneroval prázdný; jiný výstup nemají) – prázdná odpověď už není chyba; když zůstane prázdný přes týden, napsat městu. **AOPK** – export má neescapované uvozovky a každou položku jako vlastní klíč „informace“ – opraveno tolerantním čtením (`parseBoardJson`), případně dát vědět AOPK
 - [ ] Měsíční kontrola limitů D1/KV/CPU (GraphQL analytics)
@@ -109,6 +102,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):** watchdog podle posledního pokusu i úspěchu; PRE banner – chybějící banner jako důkaz konce poruchy; oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); `/api/health` stav `degraded` a stáří po zdrojích; společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); `approx` u elektřiny a tepla ve stavu odběru; e-mailové odběry bez šifrovacích klíčů odmítnout (ověřit produkci); dedup podle kódů RÚIAN místo blízkosti
 
 ## Hotovo (nejnovější nahoře)
+
+- [x] 14. 12. Stabilní identita výpadků: když zdroj přepíše text, ze kterého je uid (KHP slug titulku, Kroměříž text místa, Veolia Energie / PT první odběrné místo), evidence převezme nové uid při jednoznačné shodě poskytovatel + druh + začátek + obec (článek zůstane, v časové ose „Provozovatel upravil popis“); upozornění takovou změnu nehlásí jako „obnoveno“ + „nový výpadek“ (elektřina, teplo, plánované výluky vody). SmVaK 14. 12. zase dostupný (15 výpadků), Náchod a Mladá Boleslav bez chyb
 
 - [x] 14. 12. **Review – 2. a 3. průchod:** evidence po kanálech (`veolia:` jen mapa vodáren, výpadky selhaných zdrojů chráněné, voda z desek se ukončí); ČEZ nezahodí výpadek obce s neúspěšným dotazem; desky vyřazují známá oznámení ČEZ po obcích (uid), ne podle čísla; chyba obnovy dat na webu vydrží do úspěchu; ulice bez čísel ve verdiktu karty a v API (`omezeniVUlici`, `stavSluzeb`); ČHMÚ nesloučí různé stupně; HDO PRE mimo platnost bez stavu teď; AGSI jen číselná procenta; Ramjet/BVK/VAS bez seznamu = chyba; dohánění zdrojů po ztrátě stavu max. 8 za běh
 

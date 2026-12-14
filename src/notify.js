@@ -452,6 +452,15 @@ function utilMessages(sub, prev, cur, name, en) {
   const msgs = [];
   if (!prev.util) return msgs; // první běh s touto funkcí: jen si zapamatovat stav
   const L = (cs, e) => (en ? e : cs);
+  // přejmenovaný výpadek (nové uid, stejný zdroj, služba a začátek) není „obnoveno“ + „nový výpadek“
+  prev = { ...prev, util: { ...prev.util } };
+  for (const [id, o] of Object.entries(cur.util || {})) {
+    if (prev.util[id] || !o.start) continue;
+    const cand = Object.entries(prev.util).filter(([pid, p]) => !cur.util[pid] && p.zdroj === o.zdroj && p.u === o.u && p.start === o.start);
+    if (cand.length !== 1) continue;
+    prev.util[id] = cand[0][1];
+    delete prev.util[cand[0][0]];
+  }
   for (const [id, o] of Object.entries(cur.util || {})) {
     const p = prev.util[id];
     const t = UTIL_TEXT[o.u] || UTIL_TEXT.elektrina;
@@ -584,8 +593,10 @@ export function diffStates(sub, prev, cur, now = Date.now()) {
 
   // plánované výluky
   const prevPlanned = new Set((prev.planned || []).map((p) => p.id));
+  // stejná výluka pod novým id (zdroj přepsal text, ze kterého je id): stejný zdroj a začátek – znovu neohlašovat
+  const prevSame = new Set((prev.planned || []).map((p) => `${p.zdroj}|${p.start}`));
   for (const p of cur.planned) {
-    if (prevPlanned.has(p.id)) continue;
+    if (prevPlanned.has(p.id) || (p.start && prevSame.has(`${p.zdroj}|${p.start}`))) continue;
     msgs.push({
       title: L(`📅 Plánovaná výluka: ${name}`, `📅 Planned water shutdown: ${name}`),
       message:

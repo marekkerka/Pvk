@@ -196,6 +196,27 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
     stmts.push(db.prepare("UPDATE vypadky SET uid = ? WHERE id = ?").bind(o.uid, r.id));
     byUid.set(o.uid, { ...r, uid: o.uid });
   }
+  // druhý, volnější krok: zdroj přepsal text, ze kterého je uid (KHP slug titulku, Kroměříž text místa, Veolia Energie
+  // první odběrné místo) – stejný poskytovatel, druh, začátek a obec, ale jen při jednoznačné shodě na obou stranách
+  const loose = (r) => (r.start ? [r.provider, r.kind, r.start, r.obec || ""].join("|") : null);
+  const restOld = new Map();
+  for (const r of orphans.values()) if (loose(r)) restOld.set(loose(r), [...(restOld.get(loose(r)) || []), r]);
+  const restNew = new Map();
+  for (const o of outages) {
+    if (byUid.has(o.uid)) continue;
+    const k = loose(toRow(o));
+    if (k && restOld.has(k)) restNew.set(k, [...(restNew.get(k) || []), o]);
+  }
+  for (const [k, news] of restNew) {
+    const olds = restOld.get(k);
+    if (news.length !== 1 || olds.length !== 1 || new Set(news.map((o) => o.uid)).size !== 1) continue;
+    const [o] = news;
+    const [r] = olds;
+    rekeyed.add(r.id);
+    stmts.push(db.prepare("UPDATE vypadky SET uid = ? WHERE id = ?").bind(o.uid, r.id));
+    log(r.id, "nove-uid", { from: r.uid, to: o.uid });
+    byUid.set(o.uid, { ...r, uid: o.uid });
+  }
 
   for (const o of outages) {
     if (seen.has(o.uid)) continue;
