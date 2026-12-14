@@ -60,6 +60,12 @@ export const nums = (s) =>
  * `queried` = kód dotazované obce (pro průběžnou obměnu dat).
  */
 export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
+  // neznámý tvar odpovědi (chybová stránka jako JSON, změna API) není „obec bez výpadků“ – obec se v tomto
+  // běhu nepovažuje za obnovenou a drží minulý stav (review 14. 12.); `outages: null` je platná prázdná odpověď
+  const listOk = (v) => v == null || Array.isArray(v);
+  if (!json || typeof json !== "object" || Array.isArray(json) || !("outages" in json || "outages_in_town" in json) || !listOk(json.outages) || !listOk(json.outages_in_town)) {
+    throw new Error(`ČEZ: neznámý tvar odpovědi pro obec ${queried}`);
+  }
   const out = [];
   const add = (item, isFault) => {
     if (!item || item.cancelled_at) return;

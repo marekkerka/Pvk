@@ -240,3 +240,12 @@ test("ČEZ: ulice bez čísel (nebo s nečitelnými) zůstane v místě jako „
   assert.equal(hitsOutage(o, sub("Labská 3, 53002 Pardubice")), false, "bez čísel domů žádné upozornění");
   assert.equal(hitsOutage(o, sub("Ke Zdymadlu 17, 53002 Pardubice")), true);
 });
+
+test("ČEZ: neznámý tvar odpovědi obec neobnoví – minulý výpadek zůstane (review 14. 12.)", async () => {
+  assert.throws(() => parseCez({ error: "maintenance" }, 554821), /neznámý tvar/);
+  assert.throws(() => parseCez({ outages: "x", outages_in_town: [] }, 554821), /neznámý tvar/);
+  assert.deepEqual(parseCez({ outages: null, outages_in_town: [] }, 554821), []);
+  const prev = [{ uid: "cez:1:554821", qt: 554821, kind: "planovana", status: "probiha", start: "2026-12-14T08:00", endEst: "2099-12-14T14:00", streets: [], addresses: [], lat: 50, lon: 15 }];
+  const list = await loadCezTowns({ prev, now: Date.parse("2026-12-14T10:00:00Z"), towns: [[554821], [598291]], fetcher: async (url) => (url.endsWith("554821") ? { message: "Service Unavailable" } : { outages: null, outages_in_town: [] }), gapMs: 0 });
+  assert.ok(list.some((o) => o.uid === "cez:1:554821"));
+});

@@ -117,3 +117,8 @@ test("plánované výluky ze seznamu PVK", async () => {
   assert.equal(r[2].cast, "Horní Měcholupy");
   assert.match(r[0].url, /^https:\/\/www\.pvk\.cz\/aktuality\/planovane-vyluky\//);
 });
+
+test("PVK: stránka bez nadpisu i tabulky je chyba, ne prázdný seznam; nadpis bez tabulky = žádné havárie", () => {
+  assert.throws(() => parseHavarieList("<html><body><h1>Údržba</h1></body></html>"), /neznámý formát/);
+  assert.deepEqual(parseHavarieList('<h2 class="h2big">Přehled řešených havárií k 14. 12. 2026, 10:30</h2><p>Žádné havárie</p>').havarie, []);
+});

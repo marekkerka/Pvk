@@ -275,8 +275,11 @@ export function collectOutages(data) {
     // náhradní události ze seznamu adres PVK (pvkOnly) do evidence nepatří – havárie má vlastní stránku
     const list = fromVeoliaEvents(data.events.filter((e) => !e.pvkOnly), fresh(data.sources?.havarie) ? data.havarie : []);
     outages.push(...list);
-    // WFS stahujeme pro všechny vodárny najednou – kdo v něm chybí, nemá teď žádný výpadek
-    providers.push(...ZDROJE.map(providerOf));
+    // WFS stahujeme pro všechny vodárny najednou – kdo v něm chybí, nemá teď žádný výpadek. Ne ale vodárny,
+    // jejichž dotaz v tomto běhu selhal (`failed`, např. mapa Veolie spadla a SčVK prošla – stale je pak false):
+    // jejich výpadky by se jinak v evidenci ukončily, i když o nich nic nevíme (review 14. 12.)
+    const failed = new Set((data.sources.events.failed || []).map(providerOf));
+    providers.push(...ZDROJE.map(providerOf).filter((p) => !failed.has(p)));
     // vodárny s vlastním serverem jen tehdy, když jejich data v tomto běhu opravdu přišla
     for (const o of list) if (o.provider === "scvk" || o.provider === "vodarna-plzen") providers.push(o.provider);
   }

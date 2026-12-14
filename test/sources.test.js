@@ -1539,3 +1539,18 @@ test("PRE: ulice jen s parcelou („Modřanská parc. č. 91/5“) je v místě 
   assert.deepEqual(o.streetsPart, ["Modřanská"]);
   assert.equal(o.place, "Na Beránce, Modřanská · Praha 4 - Modřany");
 });
+
+test("evidence: vodárna, jejíž dotaz na WFS selhal, své výpadky neukončí (review 14. 12.)", () => {
+  const base = { ok: true, stale: false, fetchedAt: "2026-12-14T10:00:00Z" };
+  const ok = collectOutages({ sources: { events: base }, events: [], havarie: [] });
+  assert.ok(ok.providers.includes("veolia-vz"));
+  const part = collectOutages({ sources: { events: { ...base, failed: ["SCV", "VZ"] } }, events: [], havarie: [] });
+  assert.ok(!part.providers.includes("veolia-vz"));
+  assert.ok(!part.providers.includes("veolia-scv"));
+  assert.ok(part.providers.includes("pvk"));
+});
+
+test("SVAS: stránka bez nadpisu i tabulky havárií je chyba zdroje (review 14. 12.)", async () => {
+  const { parseSvasHavarie } = await import("../src/sources.js");
+  assert.throws(() => parseSvasHavarie("<html><p>Stránka se připravuje</p></html>"), /neznámý formát/);
+});
