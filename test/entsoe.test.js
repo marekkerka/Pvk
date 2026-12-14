@@ -87,21 +87,43 @@ test("ENTSO-E: obnova v AI cronu – skupiny zdrojů, čerpání mimo výrobu, p
   assert.match(empty, /noindex/);
 });
 
-test("ENTSO-E: prázdné bloky za 24 h – jednou denně sonda na den před týdnem", async (t) => {
-  const { probeA73 } = await import("../src/entsoe.js");
+test("ENTSO-E: prázdné bloky za 24 h – jednou denně nejmenší zpoždění, stránka ukáže datum výkonu", async (t) => {
+  const { probeA73, refreshEntsoe, loadEntsoe } = await import("../src/entsoe.js");
   const db = await memoryD1();
   if (!db) return t.skip("node:sqlite není k dispozici");
   await db.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
   const urls = [];
-  const fetcher = async (u) => (urls.push(u), UNITS);
-  const now = new Date("2026-12-14T09:13:00Z");
+  // ENTSO-E má bloky až 3 dny zpátky (okno končící end − 3 d)
   const end = Date.parse("2026-12-14T10:00:00Z");
-  const r = await probeA73({ DB: db, ENTSOE_TOKEN: "x" }, now, end, fetcher);
-  assert.match(urls[0], /documentType=A73.*periodStart=202612071000&periodEnd=202612081000|periodStart=202612071000.*periodEnd=202612081000/);
-  assert.equal(r.day, "2026-12-07");
+  const fetcher = async (u) => (urls.push(u), new URL(u).searchParams.get("periodEnd") === "202612111000" ? UNITS : "<Acknowledgement_MarketDocument/>");
+  const r = await probeA73({ DB: db, ENTSOE_TOKEN: "x" }, new Date("2026-12-14T09:13:00Z"), end, fetcher);
+  assert.equal(r.lag, 3);
+  assert.equal(urls.length, 3, "hledá od nejmenšího zpoždění a skončí u prvního nálezu");
   assert.ok(r.units > 0);
-  assert.equal(await probeA73({ DB: db, ENTSOE_TOKEN: "x" }, new Date("2026-12-14T20:00:00Z"), end, fetcher), null, "nejvýš jednou denně");
-  assert.equal(urls.length, 1);
+  const again = await probeA73({ DB: db, ENTSOE_TOKEN: "x" }, new Date("2026-12-14T20:00:00Z"), end, fetcher);
+  assert.equal(again.lag, 3, "do druhého dne z paměti");
+  assert.equal(urls.length, 3);
+
+  // celý běh: živé bloky prázdné -> bloky ze dne se zpožděním, příznak unitsDelayed
+  const full = async (u) => {
+    const q = new URL(u).searchParams;
+    if (q.get("documentType") === "A65") return LOAD;
+    if (q.get("documentType") === "A75") return GEN;
+    if (q.get("documentType") === "A73") return q.get("periodEnd") === "202612080900" ? UNITS : "<Acknowledgement_MarketDocument/>";
+    return flow(300);
+  };
+  const db2 = await memoryD1();
+  await db2.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)").run();
+  const res = await refreshEntsoe({ DB: db2, ENTSOE_TOKEN: "x" }, new Date("2026-12-11T08:50:00Z"), full);
+  assert.equal(res.a73probe.lag, 3);
+  const d = await loadEntsoe(db2);
+  assert.equal(d.unitsDelayed, true);
+  assert.ok(Object.keys(d.units).length > 0);
+  const { electricityPage } = await import("../src/electricity-page.js");
+  const units = { units: Object.entries(d.units).map(([id, u]) => ({ id, name: u.name, psr: u.psr, mw: 1100 })) };
+  const html = await electricityPage({ origin: "https://vypadlo.cz", lang: "cs", data: d, units }).text();
+  assert.match(html, /<th scope="col">Výkon \d+\. \d+\. \d+:\d+<\/th>/);
+  assert.doesNotMatch(html, /<th scope="col">Teď<\/th>/);
 });
 
 test("ENTSO-E: bez tokenu se nic nestahuje", async () => {

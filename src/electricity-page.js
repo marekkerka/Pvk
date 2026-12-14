@@ -322,6 +322,9 @@ export function electricityPage({ origin, lang = "cs", data, units = null }) {
     .join("");
   const plants = units?.units?.length ? plantsFrom(units.units, data.units) : [];
   const hasLive = plants.some((p) => p.now != null);
+  // bloky se zpožděním (A73 za posledních 24 h prázdné): sloupec s datem posledního údaje místo „Teď“
+  const unitsAt = data.unitsDelayed ? Math.max(...Object.values(data.units || {}).map((u) => Date.parse(u.at)).filter(Number.isFinite)) : null;
+  const liveHead = unitsAt ? `${L("Výkon", "Output")} ${esc(dayTxt(unitsAt, lang))} ${esc(hm(unitsAt))}` : L("Teď", "Now");
   const plantRows = plants
     .map((p) => {
       const kinds = [...new Set(p.units.map((u) => groupOf(u.psr)))].map((k) => (lang === "en" ? GROUPS.find((g) => g.key === k).en : GROUPS.find((g) => g.key === k).cs).toLowerCase()).join(", ");
@@ -333,7 +336,7 @@ export function electricityPage({ origin, lang = "cs", data, units = null }) {
 <p class="meta">${L("Elektrárny s bloky nad 100 MW podle ENTSO-E, barva podle zdroje. Slabé čáry jsou vedení 400 kV. Výkon je v tabulce pod mapou.", "Power plants with units over 100 MW according to ENTSO-E, coloured by source. Faint lines are 400 kV lines. Output is in the table below the map.")}</p>
 ${plantsLegend(plants, lang)}
 ${plantsMap(plants, lang)}
-<div class="el-scroll"><table class="el-table"><thead><tr><th scope="col">${L("Elektrárna", "Power plant")}</th><th scope="col" class="el-kind">${L("Zdroj", "Source")}</th><th scope="col">${L("Instalováno", "Installed")}</th>${hasLive ? `<th scope="col">${L("Teď", "Now")}</th>` : ""}</tr></thead><tbody>${plantRows}</tbody></table></div></section>`
+<div class="el-scroll"><table class="el-table"><thead><tr><th scope="col">${L("Elektrárna", "Power plant")}</th><th scope="col" class="el-kind">${L("Zdroj", "Source")}</th><th scope="col">${L("Instalováno", "Installed")}</th>${hasLive ? `<th scope="col">${liveHead}</th>` : ""}</tr></thead><tbody>${plantRows}</tbody></table></div></section>`
     : "";
   const flowsAt = now.borders.length ? Math.min(...now.borders.map((b) => b.at)) : null;
   const body = `<section class="card el-head">
