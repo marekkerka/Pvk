@@ -527,8 +527,12 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
   const fresh = [];
   for (const n of found) {
     const hash = hashKey(n.url);
-    const known = await env.DB.prepare("SELECT data, note FROM desky WHERE hash = ?").bind(hash).first();
+    const known = await env.DB.prepare("SELECT data, note, at FROM desky WHERE hash = ?").bind(hash).first();
+    // chyba stažení (timeout, 5xx) je dočasná: nejvýš 3 pokusy, další nejdřív za hodinu (review 14. 12.)
+    const err = known && known.data == null ? /^chyba(?: \((\d)\/3\))?:/.exec(known.note || "") : null;
+    const tries = err ? Number(err[1] || 1) : 0;
     if (!known) fresh.push({ ...n, hash });
+    else if (err && tries < 3 && now.getTime() - Date.parse(known.at) > 3600e3) fresh.push({ ...n, hash, rescan: true, tries });
     // dřívější sken bez textu („prázdný text“) – s klíčem SubQ zpracovat znovu (jednou: poznámka se změní)
     else if (env.SUBQ_API_KEY && known.data == null && n.kind !== "plyn" && (/^prázdný text/.test(known.note || "") || !String(known.note || "").trim())) fresh.push({ ...n, hash, rescan: true });
   }
@@ -585,7 +589,7 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
     } catch (err) {
       if (err.sample) note = err.sample;
       else {
-        note = `chyba: ${String(err.message || err).slice(0, 120)}`;
+        note = `chyba (${(n.tries || 0) + 1}/3): ${String(err.message || err).slice(0, 120)}`;
         failed++;
       }
     }

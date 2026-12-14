@@ -416,3 +416,24 @@ test("Desky: oprava vadného JSON exportu (AOPK 13. 12.) a prázdný export bez 
   const r = await refreshDesky({ DB: db, AI: {} }, { boards: ["https://obec.cz/deska"], fetcher: async () => "" });
   assert.equal(r.boardErrors, 0);
 });
+
+test("desky: chyba stažení PDF se zkusí znovu (za hodinu, nejvýš 3×) – review 14. 12.", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const board = { informace: [{ název: { cs: "Oznámení o přerušení dodávky elektrické energie č. 110061131564" }, vyvěšení: { datum: "2026-11-18" }, dokument: [{ url: "https://obec.cz/cez.pdf" }] }] };
+  const env = { DB: db, AI: {} };
+  const run = (at, text) => refreshDesky(env, { now: new Date(at), boards: ["https://obec.cz/deska"], fetcher: async () => JSON.stringify(board), text });
+  const timeout = async () => {
+    throw new Error("The operation was aborted");
+  };
+  assert.equal((await run("2026-12-02T10:00:00Z", timeout)).failed, 1);
+  assert.equal((await run("2026-12-02T10:30:00Z", async () => assert.fail("za půl hodiny ještě ne"))).new, 0);
+  assert.equal((await run("2026-12-02T11:10:00Z", timeout)).failed, 1);
+  const ok = await run("2026-12-02T12:20:00Z", async () => fx("cez-usti.txt"));
+  assert.equal(ok.parsed, 1);
+  assert.ok((await db.prepare("SELECT data FROM desky").first()).data);
+  // po třetí chybě už ne
+  await db.prepare("UPDATE desky SET data = NULL, note = 'chyba (3/3): timeout', at = '2026-12-01T00:00:00Z'").run();
+  assert.equal((await run("2026-12-02T15:00:00Z", async () => assert.fail("po 3 pokusech už ne"))).new, 0);
+});
