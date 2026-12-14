@@ -633,7 +633,9 @@ export function streetFromLocation(text, names = []) {
       .trim();
     // 12. 12.: „Třinec Oldřichovice 858“ – obec a její část za sebou, žádná ulice
     const onlyNames = part.split(/\s+/).every((w) => [...skip].some((n) => n.split(/[\s-]+/).includes(w.toLowerCase())));
-    if (!part || onlyNames || /^(č\.\s?p\.|čp\.)/i.test(part) || /^\d+[\w/]*$/.test(part) || skip.has(part.toLowerCase()) || [...skip].some((n) => n.startsWith(part.toLowerCase() + " "))) continue;
+    // 14. 12.: „Vršovice, porucha na vodovodu“ – popis poruchy, ne ulice
+    const desc = /^(?:porucha|havárie|únik|vývěr|oprava|výměna|skrytá)\b/iu.test(part);
+    if (!part || onlyNames || desc || /^(č\.\s?p\.|čp\.)/i.test(part) || /^\d+[\w/]*$/.test(part) || skip.has(part.toLowerCase()) || [...skip].some((n) => n.startsWith(part.toLowerCase() + " "))) continue;
     return part;
   }
   return null;

@@ -1160,6 +1160,8 @@ test("SmVaK: „Dotčená oblast“ po řádcích s první ulicí ze sloupce Uli
   assert.equal(v.obec, "Raduň");
   assert.deepEqual(v.streets, ["Gudrichova"]);
   assert.equal(v.geoQuery, "Gudrichova, Raduň");
+  const w = smvakOutage({ "Číslo": "126766", Datum: "14.12.2026", Obec: "Vršovice", "Předběžná lokalizace poruchy": "Vršovice, porucha na vodovodu", "Dotčená oblast": "část obce Vršovice, Raduň ul. Gudrichova č. 135, 136" }, { kind: "porucha", oblast: {} });
+  assert.ok(!w.streets.includes("porucha na vodovodu"), w.streets.join("|"));
 });
 
 test("Slovácké VaK: pojmenované dotazy GIS aplikace (havárie a plánované odstávky)", async () => {
