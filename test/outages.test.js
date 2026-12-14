@@ -427,3 +427,15 @@ test("detail výpadku: štítek stavu, fakta, výzva k upozornění a souvislost
   const same = await articlePage({ origin: "https://vypadlo.cz", row: { ...row, description: "Brno" }, logs: [], ctx: { stats: {} }, lang: "cs" }).text();
   assert.doesNotMatch(same, /Upřesnění zdroje/); // poznámka jen s názvem obce nic neříká
 });
+
+test("otisk: změna č. o., č. ev., zeměpisné délky nebo bodu změní otisk, pořadí adres ne (review 14. 12.)", async () => {
+  const { notifyFingerprint } = await import("../src/index.js");
+  const o = (addresses, extra = {}) => ({ extra: { outages: [{ uid: "cez:1:1", src: "cez", status: "planovana", addresses, ...extra }] } });
+  const a = [{ s: "Lesní", cp: "5", co: "1" }, { s: "Polní", ce: "7" }];
+  assert.notEqual(notifyFingerprint(o(a)), notifyFingerprint(o([{ ...a[0], co: "2" }, a[1]])));
+  assert.notEqual(notifyFingerprint(o(a)), notifyFingerprint(o([a[0], { ...a[1], ce: "8" }])));
+  assert.notEqual(notifyFingerprint(o(a, { lat: 50, lon: 14 })), notifyFingerprint(o(a, { lat: 50, lon: 15 })));
+  assert.equal(notifyFingerprint(o(a)), notifyFingerprint(o([a[1], a[0]])));
+  const ev = (points) => ({ events: [{ zdroj: "VZ", kind: "probiha", start: "x", end: "y", addresses: [], points }] });
+  assert.notEqual(notifyFingerprint(ev([{ lat: 50, lon: 14 }])), notifyFingerprint(ev([{ lat: 50.1, lon: 14 }])));
+});

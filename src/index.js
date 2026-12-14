@@ -777,20 +777,22 @@ function withSecurityHeaders(res, env = {}) {
  * Skládá se z částí podle druhu dat a zdroje ("E:…|Xpre:…|…"), aby šlo v logu poznat, co se změnilo.
  */
 export function notifyFingerprint(data) {
-  const addrs = (list) => (list || []).map((a) => `${a.adresa ?? a.t ?? a.s ?? ""}@${a.cp ?? a.co ?? ""}@${a.c ?? ""}@${a.lat ?? ""}`).join(";");
+  // všechna pole, podle kterých se páruje (č. p., č. o., č. ev., část obce, poloha); pořadí adres nehraje roli (review 14. 12.)
+  const addrs = (list) => (list || []).map((a) => `${a.adresa ?? a.t ?? ""}@${a.s ?? ""}@${a.cp ?? ""}@${a.co ?? ""}@${a.ce ?? ""}@${a.c ?? ""}@${a.lat ?? ""}@${a.lon ?? ""}`).sort().join(";");
+  const pts = (list) => (list || []).map((p) => `${p.lat ?? ""},${p.lon ?? ""}`).sort().join(";");
   const groups = {};
   const add = (g, s) => (groups[g] ||= []).push(s);
   // bez ID události: mapa Veolie (SčVK, VZ…) přiděluje při přegenerování nová ID téže události
-  for (const e of data.events || []) add("E" + (e.zdroj || ""), `${e.kind}|${e.start}|${e.end}|${e.nzv ? 1 : 0}|${hashKey(addrs(e.addresses))}|${(e.polygons || []).length}|${(e.points || []).length}`);
+  for (const e of data.events || []) add("E" + (e.zdroj || ""), `${e.kind}|${e.start}|${e.end}|${e.nzv ? 1 : 0}|${hashKey(addrs(e.addresses))}|${(e.polygons || []).length}|${hashKey(pts(e.points))}`);
   for (const o of data.extra?.outages || [])
-    add("X" + (o.src || o.provider || ""), `${o.uid}|${o.status}|${o.start}|${o.endEst}|${o.lat ?? ""}|${(o.streets || []).join(",")}|${hashKey(addrs(o.addresses))}|${o.relief?.nahradniZasobovani ? 1 : 0}|${o.place}|${hashKey(o.description || "")}`);
+    add("X" + (o.src || o.provider || ""), `${o.uid}|${o.status}|${o.start}|${o.endEst}|${o.lat ?? ""}|${o.lon ?? ""}|${(o.streets || []).join(",")}|${(o.streetsPart || []).join(",")}|${hashKey(addrs(o.addresses))}|${o.relief?.nahradniZasobovani ? 1 : 0}|${o.place}|${hashKey(o.description || "")}`);
   // PVK havárie (doplňují výpadkům městskou část, upřesnění a cisterny)
   for (const h of data.havarie || []) {
     add("H", `${h.id}|${h.impactsUrl ? 1 : 0}|${h.supplyUrl ? 1 : 0}|${hashKey(h.upresneni || "")}`);
     for (const c of h.cisterny || []) add("C", `${c.adresa}|${c.typ}|${c.instalovano ? 1 : 0}|${c.lat ?? ""}`);
   }
   for (const t of data.extra?.tankers || []) add("T", `${t.id}|${t.lat}|${t.lon}|${t.instalovano ? 1 : 0}`);
-  for (const [k, v] of Object.entries(data.sources || {})) add("S", `${k}:${v.ok && !v.archived ? 1 : 0}:${v.tankersComplete === false ? 0 : 1}`);
+  for (const [k, v] of Object.entries(data.sources || {})) add("S", `${k}:${v.ok && !v.archived ? 1 : 0}:${v.tankersComplete === false ? 0 : 1}:${(v.failed || []).join(",")}`);
   return Object.keys(groups)
     .sort()
     .map((g) => `${g}:${hashKey(groups[g].sort().join("\n"))}`)
@@ -925,6 +927,8 @@ export default {
         outages = await recordOutages(env.DB, list, { providers, keepStreets, keepUids, mergedInto });
       } catch (err) {
         outages = { error: String(err.message || err) };
+        // evidence se nezapsala: otisk zneplatnit, ať ji další běh zopakuje (upozornění se znovu neodešlou – stav je v odběrech)
+        if (env.DB) await env.DB.prepare("UPDATE meta SET v = 'retry' WHERE k = 'notifyFp'").run().catch(() => {});
       }
     }
     // IndexNow: nové havárie, nové a ukončené výpadky (články) a jejich místa (Seznam předá i Bingu)
