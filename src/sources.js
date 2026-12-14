@@ -3634,6 +3634,9 @@ export function parseSvkuh(actual, planned, nowLocal) {
       const streets = svkuhStreets(r[ix("popis")]);
       // 11. 12.: „Dolní Němčí, Dolní Němčí Hlucká 148“ bez „ul.“ v popisu – ulice je ta za názvem obce (dřív jen v místě)
       if (sameNamePart && /^\p{Lu}/u.test(detail) && !streets.includes(detail)) streets.unshift(detail);
+      // 14. 12.: „Kunovice, Novoveská“ s popisem „Novoveská č. p. 1390“ – název s číslem domu v popisu je ulice
+      const esc = detail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!sameNamePart && detail && /^\p{Lu}/u.test(detail) && !streets.includes(detail) && new RegExp(`^${esc}\\s+(?:č\\.\\s*p\\.\\s*)?\\d`, "u").test(String(r[ix("popis")] || "").trim())) streets.unshift(detail);
       out.push(
         smallWater({
           // bez ID ve zdroji; jen datum začátku – úprava času („01:49“ -> „02:00“, 7. 12.) nesmí založit nový výpadek

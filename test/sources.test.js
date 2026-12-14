@@ -1267,6 +1267,10 @@ test("kontrola 5. 12.: Náchod bez pomlčky za datem, Hodonín „Obec - ul. A a
   // část obce jiného jména („Chylice Chříb“) se za ulici nebere
   const [ch] = parseSvkuh({ state: 1, data: { columns: cols, rows: [["11.12.2026 10:30", "11.12.2026 12:00", "Ostrožská Nová Ves, Chylice Chříb 226", "porucha"]] } }, { state: 1, data: { columns: cols, rows: [] } }, "2026-12-11T10:00");
   assert.deepEqual(ch.streets, []);
+  // 14. 12.: „Kunovice, Novoveská“ + popis „Novoveská č. p. 1390“ = ulice; Chříb s „od č.p.“ dál ne
+  const [ku] = parseSvkuh({ state: 1, data: { columns: cols, rows: [["14.12.2026 00:15", "14.12.2026 13:00", "Kunovice, Novoveská", "Novoveská č. p. 1390"], ["14.12.2026 00:15", "14.12.2026 13:00", "Ostrožská Nová Ves, Chříb", "Chříb od č.p. 109 po č.p.312"]] } }, { state: 1, data: { columns: cols, rows: [] } }, "2026-12-14T01:00");
+  assert.deepEqual([ku.place, ku.streets], ["Novoveská · Kunovice", ["Novoveská"]]);
+  assert.deepEqual(parseSvkuh({ state: 1, data: { columns: cols, rows: [["14.12.2026 00:15", "14.12.2026 13:00", "Ostrožská Nová Ves, Chříb", "Chříb od č.p. 109 po č.p.312"]] } }, { state: 1, data: { columns: cols, rows: [] } }, "2026-12-14T01:00")[0].streets, []);
 });
 
 test("Slovácké VaK: ulice z popisu „ul. Údolní a ul. Dolní“ (kontrola 7. 12.)", async () => {
