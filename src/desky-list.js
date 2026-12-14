@@ -1,6 +1,7 @@
 // Úřední desky obcí a měst v otevřených datech (OFN úřední desky, NKOD data.gov.cz): odkazy na JSON-LD.
 // Vygenerováno 2. 12. 2026 dotazem SPARQL (datové sady dct:conformsTo OFN úřední desky) bez soudů,
-// ministerstev a krajů. Aktualizovat jednou za čas tímtéž dotazem (docs/zdroje.md).
+// ministerstev a krajů. Aktualizovat jednou za čas tímtéž dotazem (docs/zdroje.md) – pozor, NKOD má u KHK a Slaného
+// staré adresy (opraveno ručně 14. 12.); Chvaleč (bez otevřených dat) a Prahu 2 (jen port 444, 800 kB archiv) vyřazeno.
 export const DESKY = [
 "https://mmr.cz/cs/ministerstvo/urad/povinne-zverejnene-informace/otevrena-data-mmr/metadata-z-ud/2024",
 "https://opendata.plzen.eu/public/opendata/dashboard-data?organisation=umo6",
@@ -84,18 +85,17 @@ export const DESKY = [
 "https://opendata.usti.cz/uredni-deska/severni-terasa_uredni-deska.json",
 "https://urednideska.nature.cz/data/udeska-odata.jsonld",
 "https://www.uohs.cz/opendata/uredni-deska.jsonld",
-"https://www.khk.cz/cz/krajsky-urad/uredni-deska/uredni_deska.jsonld",
+"https://www.khk.cz/uredni-deska/opendata.jsonld", // 14. 12.: nová adresa (NKOD má starou)
 "https://zlinskykraj.cz/api/endpoint_opendata",
 "https://www.eru.cz/open-data/uredni-deska.json",
 "https://data.tacr.cz/datové-sady/úřední-deska.json",
 "https://opendata.plzen.eu/public/opendata/dashboard-data?organisation=umo2",
 "https://opendata.plzen.eu/public/opendata/dashboard-data?organisation=umo5",
-"https://edeska.praha2.cz/eDeska/opendata",
 "https://opendata.plzen.eu/public/opendata/dashboard-data?organisation=mmp",
 "https://opendata.usti.cz/uredni-deska/uredni-deska.json",
 "https://www.praha15.cz/opendata-uredni-deska",
 "https://www.mesto-beroun.cz/api/open-data/ofn62022b6cc2969",
-"https://www.meuslany.cz/opendata-uredni-deska",
+"https://portalobcana.meuslany.cz/wab/eud/ODExportData.action", // Slaný, 14. 12.: nová adresa (NKOD má starou)
 "https://www.mestokralupy.cz/eud/odt_kralupy_int.json",
 "https://opendeska.mesto-nymburk.cz/pub/opendata",
 "https://sportal.odolenavoda.cz/wab/eud/ODExportData.action",
@@ -227,7 +227,6 @@ export const DESKY = [
 "https://www.mestodobruska.cz/api/open-data/ofn62037586affa6",
 "https://www.rychnov-city.cz/opendata-uredni-deska",
 "https://www.semily.cz/opendata-uredni-deska",
-"https://www.chvalec.cz/opendata-uredni-deska",
 "https://portal.upice.cz:8443/wab/eud/ODExportData.action",
 "https://www.ceska-trebova.cz/opendata-uredni-deska",
 "https://www.boskovice.cz/data/308",

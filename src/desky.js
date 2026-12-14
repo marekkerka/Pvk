@@ -479,6 +479,31 @@ async function pdfText(env, url) {
 }
 
 /**
+ * JSON desky s opravou častých chyb exportů: neescapované řídicí znaky (mestonachod.cz 9. 12.), každá položka jako
+ * vlastní klíč „informace“ (JSON.parse by nechal jen poslední) a neescapované uvozovky v titulku
+ * („Společné rozhodnutí "Novostavba RD …"“) – AOPK 13. 12.
+ */
+export function parseBoardJson(raw) {
+  let t = String(raw).replace(/[\u0000-\u001f]+/g, " ");
+  try {
+    return JSON.parse(t);
+  } catch {
+    t = t.replace(/\}\]\s*,\s*"informace"\s*:\s*\[\s*\{/g, "},{");
+  }
+  for (let i = 0; i < 20; i++) {
+    try {
+      return JSON.parse(t);
+    } catch (err) {
+      const pos = Number((/position (\d+)/.exec(String(err.message)) || [])[1]);
+      // uvozovka, která řetězec ukončila předčasně: poslední " před místem chyby
+      const q = Number.isFinite(pos) ? t.lastIndexOf('"', pos - 1) : -1;
+      if (q <= 0 || i === 19) throw err;
+      t = `${t.slice(0, q)}\\${t.slice(q)}`;
+    }
+  }
+}
+
+/**
  * AI cron: projde desky na řadě, nová oznámení o elektřině uloží do D1 `desky`, u nejvýš PDF_PER_RUN
  * stáhne PDF a rozpozná šablonu. Nerozpoznané PDF uloží s `data = NULL` a začátkem textu (ladění).
  */
@@ -491,8 +516,8 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
     try {
       const raw = await fetcher(b, { timeoutMs: 20000, accept: "application/ld+json,application/json,*/*;q=0.5" });
       if (raw.startsWith("PK")) throw new Error("ZIP"); // některé desky (Ivančice) dávají ZIP – zatím ne
-      // mestonachod.cz (9. 12.): neescapované řídicí znaky v řetězcích – JSON.parse by celou desku zahodil
-      const j = JSON.parse(raw.replace(/[\u0000-\u001f]+/g, " "));
+      if (!raw.trim()) continue; // Kralupy (14. 12.): export občas prázdný – žádná data, ne chyba
+      const j = parseBoardJson(raw);
       for (const n of boardNotices(j, now)) found.push({ ...n, board: b });
     } catch (err) {
       boardErrors++;

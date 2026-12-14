@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseEgdNotice, parseCezNotice, parseNotice, noticeKind, boardNotices, deskyDue, refreshDesky, loadDeskyOutages, parseWaterTitle, townFromLocative } from "../src/desky.js";
+import { parseBoardJson, parseEgdNotice, parseCezNotice, parseNotice, noticeKind, boardNotices, deskyDue, refreshDesky, loadDeskyOutages, parseWaterTitle, townFromLocative } from "../src/desky.js";
 import { DESKY } from "../src/desky-list.js";
 import { hitsOutage } from "../src/notify.js";
 
@@ -403,4 +403,16 @@ test("Desky: voda z titulku (8. 12. Sušice – ČEVAK na mapě nic), 6. pád ob
   await db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind("abc", "b", "https://x/doc.pdf", t, "2099-11-30", "voda", data, null, "2099-11-30T10:00:00.000Z").run();
   const [o] = (await loadDeskyOutages(db, { now: new Date("2099-12-08T07:00:00Z") })).filter((x) => x.utility === "voda");
   assert.deepEqual([o.uid, o.provider, o.obec, o.castObce, o.start, o.endEst], ["deskyvoda:abc:susice", "desky", "Sušice", "Červené Dvorce a Volšovy", "2099-12-08T09:00", "2099-12-08T12:00"]);
+});
+
+test("Desky: oprava vadného JSON exportu (AOPK 13. 12.) a prázdný export bez chyby (Kralupy 14. 12.)", async () => {
+  const bad = '{"@context":"x","informace":[{"název":{"cs":"Společné rozhodnutí "Novostavba RD, k. ú. Božanov""}}],"informace":[{"název":{"cs":"Druhé"}}]}';
+  const j = parseBoardJson(bad);
+  assert.deepEqual(j.informace.map((x) => x.název.cs), ['Společné rozhodnutí "Novostavba RD, k. ú. Božanov"', "Druhé"]);
+  assert.throws(() => parseBoardJson("<html>"));
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const r = await refreshDesky({ DB: db, AI: {} }, { boards: ["https://obec.cz/deska"], fetcher: async () => "" });
+  assert.equal(r.boardErrors, 0);
 });

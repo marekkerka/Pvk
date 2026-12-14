@@ -75,7 +75,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 ### Provoz
 - [ ] **SmVaK (`smvak`) nedostupný z Workeru i odjinud** (11. 12.: v 07:00 UTC HTTP 502, od ~07:40 UTC `ps.smvak.cz` nenaváže ani TCP spojení, `www.smvak.cz` odpovídá). Výpadky SmVaK zůstávají ve stavu z posledního načtení (14 aktivních, `last_seen` se neobnovuje). Ověřit, že web u zdroje bez dat déle než ~2 h ukazuje „data mohou být neaktuální“ a že výpadky s prošlým `end_est` se při dlouhé nedostupnosti zdroje neukazují jako probíhající donekonečna. 12. 12. znovu ~02:15–06:00 UTC (timeout).
 - [ ] **VaK Mladá Boleslav (`mb`) občas timeout z Workeru** (10. 12.: výpadky ~16:00–16:20 a 18:00–18:22 UTC, „The operation was aborted“ po 15 s; odsud stránka odpovídá za <1 s, pak se sama vzpamatuje). Zjistit, jestli jde o pomalou odpověď pro IP Cloudflare – zvážit delší timeout nebo jeden opakovaný pokus; watchdog hlásí až po 2 h. 13. 12. znovu od ~07:50 UTC. 14. 12.: bez dopadu na data (po chybě zůstávají minulá data, nový pokus za 10 min) – opakovaný pokus by cron prodloužil o 15 s; nechat, řešit až při výpadku nad 2 h
-- [ ] **Úřední deska Chvaleč – open data 404** (12. 12.: `https://www.chvalec.cz/opendata-uredni-deska` vrací 404, web má desku už jen jako HTML `/obecni-urad/uredni-deska/`). Najít nový strojový výstup (NKOD), jinak desku ze `src/desky-list.js` vyřadit; ostatní desky běží. 13. 12. také **KHK** (`khk.cz/…/uredni_deska.jsonld` 404, deska přesunuta na `/urad/uredni-deska`) a **AOPK** (`urednideska.nature.cz` – neescapovaná uvozovka v titulku `…u Hořovic""`, JSON.parse selže i po čištění řídicích znaků; chyba zdroje, pokud přetrvá, zvážit tolerantnější parsování). 13. 12. také **Praha 2** (`edeska.praha2.cz/eDeska/opendata` 404). 14. 12. **Úslavy** (`meuslany.cz/opendata-…` 404) a **Kralupy** (prázdná odpověď – „Unexpected end of JSON input“, možná přechodně).
+- [ ] **Úřední desky – Kralupy** (`mestokralupy.cz/eud/odt_kralupy_int.json`) 14. 12. vrací prázdný soubor (export ho přegeneroval prázdný; jiný výstup nemají) – prázdná odpověď už není chyba; když zůstane prázdný přes týden, napsat městu. **AOPK** – export má neescapované uvozovky a každou položku jako vlastní klíč „informace“ – opraveno tolerantním čtením (`parseBoardJson`), případně dát vědět AOPK
 - [ ] Měsíční kontrola limitů D1/KV/CPU (GraphQL analytics)
 
 ## Čeká na rozhodnutí vlastníka
@@ -107,6 +107,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 14. 12. Úřední desky: KHK a Slaný (v plánu omylem „Úslavy“) na nových adresách – NKOD má staré; Chvaleč (bez otevřených dat, HTML desku zakazuje robots) a Praha 2 (jen port 444, archiv 800 kB) vyřazeny; vadný JSON AOPK se čte tolerantně (44 položek místo chyby)
 - [x] 14. 12. Ulice doplněné AI jsou i v textu místa („Dašická · Pardubice“); vstup modelu z původního textu (`placeSrc`), extrakce se neopakuje
 - [x] 10. 12. Statistiky: podstránka historie naplnění zásobníků plynu (/statistiky/zasobniky-plynu, graf letos proti minulým rokům, tabulka po měsících)
 - [x] 10. 12. Statistiky: ceny elektřiny na zítřek z OTE ([ADR 0037](adr/0037-ceny-elektriny-ote.md))
