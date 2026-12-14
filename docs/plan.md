@@ -99,9 +99,11 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [x] 4. 12. Desky: z oznámení i evidenční čísla (chaty), okres (geokódování obcí stejného jména), městská část a popis oblasti EG.D; oprava obce ze skenu a prohozené obce/části (ADR 0031, doplněk)
 - [x] 4. 12. Naskenovaná oznámení z úředních desek čte SubQ Savant (PDF přímo, ověření bez textu, ADR 0031); dočasná routa `/api/_vision-test` pro srovnání s Mistral/Llama odstraněna
 
-- [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):** watchdog podle posledního pokusu i úspěchu; PRE banner – chybějící banner jako důkaz konce poruchy; oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); `/api/health` stav `degraded` a stáří po zdrojích; společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); `approx` u elektřiny a tepla ve stavu odběru; e-mailové odběry bez šifrovacích klíčů odmítnout (ověřit produkci); dedup podle kódů RÚIAN místo blízkosti
+- [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):**  oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); dedup podle kódů RÚIAN místo blízkosti
 
 ## Hotovo (nejnovější nahoře)
+
+- [x] 14. 12. Review – zbytky: `/api/health` má `stav` (ok / degraded / down) a `problemy` (stejná logika jako watchdog, ten už bral poslední pokus i stáří úspěchu – beze změny); e-maily o elektřině a teplu řeknou, když výpadek sedí jen podle ulice; PRE banner: bez `icon ok` i `icon ko` (změna webu) zůstane dřív hlášená porucha
 
 - [x] 14. 12. Stabilní identita výpadků: když zdroj přepíše text, ze kterého je uid (KHP slug titulku, Kroměříž text místa, Veolia Energie / PT první odběrné místo), evidence převezme nové uid při jednoznačné shodě poskytovatel + druh + začátek + obec (článek zůstane, v časové ose „Provozovatel upravil popis“); upozornění takovou změnu nehlásí jako „obnoveno“ + „nový výpadek“ (elektřina, teplo, plánované výluky vody). SmVaK 14. 12. zase dostupný (15 výpadků), Náchod a Mladá Boleslav bez chyb
 

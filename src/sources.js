@@ -355,7 +355,12 @@ const PRAHA_MC = { 1: [50.087, 14.421], 2: [50.075, 14.433], 3: [50.083, 14.457]
 export function parsePreFault(html, nowLocal, prevList = []) {
   const h = String(html || "");
   const i = h.search(/class="icon ko\b/);
-  if (i < 0) return [];
+  if (i < 0) {
+    // bez poruchy má stránka „icon ok“ a větu „neevidujeme žádnou poruchu“; když chybí obojí (změna webu), dřív
+    // hlášenou poruchu nebereme za skončenou – necháme ji (review 14. 12.)
+    if (/class="icon ok\b|neevidujeme žádnou poruchu/.test(h)) return [];
+    return (prevList || []).filter((o) => o.preFault);
+  }
   const box = h.slice(i, h.indexOf("</div>", i + 30) > 0 ? h.indexOf("</div>", i + 30) : i + 2000);
   const area = (/<b>([^<]+)<\/b>/.exec(box) || [])[1];
   if (!area) return [];

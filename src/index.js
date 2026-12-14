@@ -21,7 +21,7 @@ import { suggestAddresses, resolveSuggestion } from "./ruian.js";
 import { runNotifications, who } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe, handleReconfirm, handleTestPush, pushEnabled } from "./subscribe.js";
 import { runReconfirm } from "./reconfirm.js";
-import { runWatchdog } from "./watchdog.js";
+import { runWatchdog, sourceProblems } from "./watchdog.js";
 import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
@@ -319,9 +319,14 @@ async function route(request, env, ctx) {
     const store = storeFor(env);
     const counts = store ? await store.count() : { total: 0, confirmed: 0 };
     const lastCron = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'lastCron'").first() : null;
+    // ok = hlavní zdroje vody; stav: ok | degraded (některý další zdroj nejde nebo je dlouho nenačtený) | down (hlavní zdroje)
+    const ok = Object.values(data.sources).every((s) => s.ok && !s.archived);
+    const problemy = sourceProblems(data).map((p) => ({ zdroj: p.key, proc: p.why }));
     return json(
       {
-        ok: Object.values(data.sources).every((s) => s.ok && !s.archived),
+        ok,
+        stav: !ok ? "down" : problemy.length ? "degraded" : "ok",
+        problemy,
         sources: data.sources,
         // další zdroje (teplo, elektřina, vodárny s vlastním zdrojem): ok, stáří a počet výpadků
         extra: Object.fromEntries(

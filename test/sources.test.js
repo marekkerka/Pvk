@@ -1578,3 +1578,10 @@ test("rozvrh: bez minulého stavu nejvýš CATCHUP_PER_RUN zdrojů mimo rozvrh z
   }
   assert.equal(seen.size, SOURCES.length);
 });
+
+test("PRE banner: „icon ok“ = žádná porucha, neznámá stránka nechá dřív hlášenou poruchu (review 14. 12.)", async () => {
+  const { parsePreFault } = await import("../src/sources.js");
+  const prev = [{ uid: "pre:porucha:x", preFault: "Praha 4", kind: "porucha" }];
+  assert.deepEqual(parsePreFault('<div class="icon ok pull-left"></div><p>neevidujeme žádnou poruchu většího rozsahu</p>', "2026-12-14T10:00", prev), []);
+  assert.deepEqual(parsePreFault("<html><p>Nová podoba webu</p></html>", "2026-12-14T10:00", prev).map((o) => o.uid), ["pre:porucha:x"]);
+});

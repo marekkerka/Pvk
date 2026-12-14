@@ -413,7 +413,7 @@ export function computeState(sub, data) {
       else if (!running) running = { id: o.uid, end: o.endEst, nzv: Boolean(o.relief?.nahradniZasobovani), kind: "probiha", zdroj: o.provider, approx };
       continue;
     }
-    util[utilKey(o.uid)] = { u: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, status: o.status, start: o.start, end: o.endEst, zdroj: o.provider };
+    util[utilKey(o.uid)] = { u: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, status: o.status, start: o.start, end: o.endEst, zdroj: o.provider, ...(approx ? { approx } : {}) };
   }
 
   return { v: STATE_V, running, planned, tankers, util };
@@ -469,7 +469,7 @@ function utilMessages(sub, prev, cur, name, en) {
       if (!p)
         msgs.push({
           title: `📅 ${L(`Plánovaná odstávka ${t.gen}`, `Planned ${t.en.noun} shutdown`)}: ${name}`,
-          message: L(`${w} plánuje přerušení dodávky ${t.gen} od ${fmtTime(o.start)} do ${fmtTime(o.end)}.`, `${w} plans to cut ${t.en.noun} from ${fmtTimeEn(o.start)} to ${fmtTimeEn(o.end)}.`),
+          message: L(`${w} plánuje přerušení dodávky ${t.gen} od ${fmtTime(o.start)} do ${fmtTime(o.end)}.`, `${w} plans to cut ${t.en.noun} from ${fmtTimeEn(o.start)} to ${fmtTimeEn(o.end)}.`) + approxText(o.approx, L),
           tags: ["calendar"],
           priority: 3,
         });
@@ -478,7 +478,7 @@ function utilMessages(sub, prev, cur, name, en) {
     if (!p) {
       msgs.push({
         title: `${L(t.off, t.en.off)}: ${name}`,
-        message: L(`${w} hlásí přerušení dodávky ${t.gen}, předpokládaný konec ${endText(o.end)}.`, `${w} reports a ${t.en.noun} outage, estimated end ${endText(o.end, "en")}.`),
+        message: L(`${w} hlásí přerušení dodávky ${t.gen}, předpokládaný konec ${endText(o.end)}.`, `${w} reports a ${t.en.noun} outage, estimated end ${endText(o.end, "en")}.`) + approxText(o.approx, L),
         tags: ["warning"],
         priority: 4,
       });
