@@ -71,6 +71,7 @@ export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
     if (endEst && endEst <= limit) return;
     for (const town of item.addresses?.towns || []) {
       const addresses = [];
+      const named = new Set(); // ulice jmenované ve zdroji (i bez čísel, která neumíme přečíst)
       const parts = new Set();
       for (const d of town.town_districts || []) {
         for (const p of d.town_parts || []) {
@@ -80,6 +81,7 @@ export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
             // úsporný tvar (stovky výpadků v datech úvodní stránky): bez textu adresy, c = část obce
             const c = p.name && p.name !== town.name ? p.name : null;
             const base = c ? { s, c } : { s };
+            if (s) named.add(s);
             for (const cp of nums(st.house_nums)) addresses.push({ ...base, cp });
             for (const co of nums(st.street_nums)) addresses.push({ ...base, co });
             for (const ce of nums(st.ev_nums)) addresses.push({ ...base, ce }); // č. ev. (chaty, zahrádky)
@@ -87,6 +89,8 @@ export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
         }
       }
       const streets = [...new Set(addresses.map((a) => a.s).filter(Boolean))];
+      // ulice bez čísel (nebo s čísly v nečitelném tvaru): jen „některá místa v ulici“, ne celá ulice
+      const streetsPart = [...named].filter((x) => !streets.includes(x));
       const partList = [...parts].filter((p) => p !== town.name);
       // část obce výpadku jen když jde celý o jednu část (ne o hlavní část obce) – jinak by adresy
       // hlavní části (RÚIAN ji v adrese neuvádí) neprošly kontrolou části; jinak platí `c` u adresy
@@ -94,7 +98,8 @@ export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
       if (castObce) for (const a of addresses) if (a.c === castObce) delete a.c; // stačí castObce výpadku
       const known = TOWN_BY_CODE.get(town.code);
       const near = known ? [known[2], known[3]] : TOWN_BY_CODE.get(queried) ? [TOWN_BY_CODE.get(queried)[2], TOWN_BY_CODE.get(queried)[3]] : null;
-      const where = streets.length ? streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : "") : partList.slice(0, 3).join(", ");
+      const shown = [...streets, ...streetsPart];
+      const where = shown.length ? shown.slice(0, 3).join(", ") + (shown.length > 3 ? " a další" : "") : partList.slice(0, 3).join(", ");
       out.push({
         uid: `cez:${item.id}:${town.code}`,
         provider: "cezd",
@@ -107,6 +112,7 @@ export function parseCez(json, queried, nowLocal = pragueNow(new Date())) {
         castObce,
         mestskaCast: null,
         streets,
+        ...(streetsPart.length ? { streetsPart } : {}),
         addressesCount: addresses.length,
         addresses,
         lat: null,

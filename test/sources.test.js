@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseVecr, parseHouse, isDue, loadSources, SOURCES, locateAddresses, locateByQuery, fixPartsAsTowns, dedupeByUid } from "../src/sources.js";
+import { parsePreLines, parsePre, parseVecr, parseHouse, isDue, loadSources, SOURCES, locateAddresses, locateByQuery, fixPartsAsTowns, dedupeByUid } from "../src/sources.js";
 import { collectOutages } from "../src/outages.js";
 
 const VECR = {
@@ -1527,4 +1527,15 @@ test("poloha: ulice ve 2. pádě („Horské, Trutnov“) → 1. pád z RÚIAN, 
   } finally {
     globalThis.fetch = orig;
   }
+});
+
+test("PRE: ulice jen s parcelou („Modřanská parc. č. 91/5“) je v místě jako některá místa, ne jako celá ulice", () => {
+  assert.deepEqual(parsePreLines(["Modřanská parc. č. 91/5 - Czech Outdoor s.r.o, křižovatka č. 4.660"]).partStreets, ["Modřanská"]);
+  assert.deepEqual(parsePreLines(["Údolní parc.č.2612/62 - stavba"]).partStreets, ["Údolní"]);
+  assert.deepEqual(parsePreLines(["parc.č.638/8 - garáže", "TS parc. č. 5", "zastávky ID SOP, 3189"]).partStreets, []);
+  const html = `<table><tr><th>Termín</th><th>Lokalita</th></tr><tr><td>15.12.2026, 8:00 - 15.12.2026, 14:00</td><td>Praha 4 - Modřany<br>Modřanská parc. č. 91/5 - stavba<br>Na Beránce 5</td></tr></table>`;
+  const [o] = parsePre(html);
+  assert.deepEqual(o.streets, ["Na Beránce"]);
+  assert.deepEqual(o.streetsPart, ["Modřanská"]);
+  assert.equal(o.place, "Na Beránce, Modřanská · Praha 4 - Modřany");
 });

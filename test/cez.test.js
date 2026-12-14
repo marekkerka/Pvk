@@ -227,3 +227,16 @@ test("ČEZ: po druhém 429 v běhu zbytek obcí až příště (omezení rychlos
   await loadCezTowns({ prev: [], towns, fetcher, gapMs: 0 });
   assert.equal(calls.length, 3, "po dvou 429 se dál nedotazuje");
 });
+
+test("ČEZ: ulice bez čísel (nebo s nečitelnými) zůstane v místě jako „některá místa“, nepáruje se jako celá ulice", () => {
+  const json = { outages_in_town: [{ id: "11", opened_at: "2026-12-01T07:00:00Z", fix_expected_at: "2026-12-01T13:00:00Z", addresses: { towns: [{ name: "Pardubice", code: 555134, town_districts: [{ town_parts: [
+    { name: "Pardubice", streets: [{ name: "Ke Zdymadlu", house_nums: "17, 46", ev_nums: "", street_nums: "" }, { name: "Labská", house_nums: "", ev_nums: "", street_nums: "" }, { name: "Pod Vinicí", house_nums: "u trafostanice", ev_nums: "", street_nums: "" }] },
+  ] }] }] } }] };
+  const [o] = parseCez(json, 555134, "2026-11-30T12:00");
+  assert.deepEqual(o.streets, ["Ke Zdymadlu"]);
+  assert.deepEqual(o.streetsPart, ["Labská", "Pod Vinicí"]);
+  assert.equal(o.place, "Ke Zdymadlu, Labská, Pod Vinicí · Pardubice");
+  const sub = (plna) => ({ nazev: plna, plna, lat: 50.03, lon: 15.78 });
+  assert.equal(hitsOutage(o, sub("Labská 3, 53002 Pardubice")), false, "bez čísel domů žádné upozornění");
+  assert.equal(hitsOutage(o, sub("Ke Zdymadlu 17, 53002 Pardubice")), true);
+});

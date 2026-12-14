@@ -177,6 +177,7 @@ export function parsePreLines(lines) {
   }
   const addresses = [];
   const notes = [];
+  const partStreets = [];
   // falešné „ulice“: technické poznámky, objekty, zastávky…
   const NOT_STREET = /\b(ZBVO|ZNBO|TS|SP\d*|parc|ID|zastávk\w*|objekt\w*|křižovatk\w*|garáž\w*|areál\w*)\b|\sx\s|^(č\.|ev\.)/i;
   for (const raw of merged) {
@@ -189,6 +190,9 @@ export function parsePreLines(lines) {
     const m = /^(.+?)\s+(\d+(?:\/\d+[a-zA-Z]?)?[a-zA-Z]?(?:[\s,]+\d+(?:\/\d+[a-zA-Z]?)?[a-zA-Z]?)*)\s*,?\s*(.*)$/.exec(l);
     if (!m || /^(zbvo|znbo|sp\d|ts\b|parc|ev\.)/i.test(l) || /\d$/.test(m[1]) || NOT_STREET.test(m[1]) || /^0/.test(m[2])) {
       notes.push(l);
+      // „Modřanská parc. č. 91/5 - …“: ulice je jmenovaná, ale bez čísel domů -> jen „některá místa v ulici“
+      const ps = /^(\p{Lu}[\p{L} .-]*?)\s*:?\s+parc\b/u.exec(l);
+      if (ps && !NOT_STREET.test(ps[1].replace(/\s+parc.*$/, "")) && !partStreets.includes(ps[1].trim())) partStreets.push(ps[1].trim());
       continue;
     }
     const street = m[1].replace(/[,\s]+$/, "").trim();
@@ -198,7 +202,7 @@ export function parsePreLines(lines) {
     }
     if (m[3]) notes.push(`${street}: ${m[3].replace(/^[-–]\s*/, "")}`);
   }
-  return { addresses, notes };
+  return { addresses, notes, partStreets };
 }
 
 /** HTML stránky PRE -> Outage[] (bez souřadnic; ty doplní loadPre). */
@@ -221,8 +225,11 @@ export function parsePre(html) {
     const hm = /^(Praha\s*\d+|[^-]+?)\s*-\s*(.+)$/.exec(head);
     const mc = hm ? hm[1].trim() : head;
     const cast = hm ? hm[2].trim() : null;
-    const { addresses, notes } = parsePreLines(rest);
+    const { addresses, notes, partStreets } = parsePreLines(rest);
     const streets = [...new Set(addresses.map((a) => a.s))];
+    // ulice jen s parcelou: do místa ano, do `streets` ne (podle `streets` se páruje celá ulice)
+    const streetsPart = partStreets.filter((x) => !streets.includes(x));
+    const shown = [...streets, ...streetsPart];
     const obec = /^Praha/.test(mc) ? "Praha" : mc;
     const key = hashKey(`${term.start}|${head}|${addresses[0]?.t || rest[0] || ""}`);
     out.push({
@@ -232,11 +239,12 @@ export function parsePre(html) {
       utility: "elektrina",
       kind: "planovana",
       status: "planovana",
-      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), head].filter(Boolean).join(" · "),
+      place: [shown.slice(0, 3).join(", ") + (shown.length > 3 ? " a další" : ""), head].filter(Boolean).join(" · "),
       obec,
       castObce: cast,
       mestskaCast: /^Praha\s*\d+$/.test(mc) ? mc.replace(/\s+/, " ") : null,
       streets,
+      ...(streetsPart.length ? { streetsPart } : {}),
       addressesCount: addresses.length,
       addresses,
       lat: null,

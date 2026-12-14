@@ -199,6 +199,18 @@ function sameStreetTown(ev, h) {
   if (ev.castObce && !plna.includes(ev.castObce.toLowerCase())) return false;
   return distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < (ev.geoCoarse ? 12000 : 3000);
 }
+/**
+ * Ulice jmenovaná bez čísel domů (PRE „Modřanská parc. č. 91/5“, ČEZ ulice bez čísel): týká se jen některých míst
+ * v ulici – na kartě zvlášť, ne jako výpadek adresy (a bez upozornění). Stejná obec a část obce, do 3 km (Praha bez polohy).
+ */
+function partStreetHit(ev, h) {
+  if (!(ev.streetsPart || []).length || !ev.obec || isPoint(h)) return false;
+  const full = h.plna || h.nazev;
+  const street = normStreet(streetOf(h.nazev));
+  if (!street || townOf(h) !== ev.obec.toLowerCase().replace(/\s+\d+$/, "") || !ev.streetsPart.some((x) => sameStreetName(x, street))) return false;
+  if (ev.castObce && !partOk(full, ev.castObce)) return false;
+  return ev.centroid ? distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 3000 : ev.obec === "Praha";
+}
 /** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
 const townOf = (h) => String(h.plna || h.nazev || "").toLowerCase().split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
 const coOf = (nazev) => ((/\s\d+\/(\d+[a-zA-Z]?)(?:,|$)/.exec(String(nazev || "")) || [])[1] || "").toLowerCase() || null;
@@ -313,6 +325,7 @@ function extraToEvent(o) {
     addresses: pts.map((a) => ({ adresa: a.t || [a.s, a.cp || a.co].filter(Boolean).join(" "), s: a.s, cp: a.cp, lat: a.lat, lon: a.lon })),
     match: o.addresses || [],
     streets: o.streets || [],
+    streetsPart: o.streetsPart || [],
     geoCoarse: o.geoCoarse,
     nzv: Boolean(o.relief?.nahradniZasobovani),
     obec: o.obec,
@@ -812,9 +825,13 @@ function renderMine() {
   const nearbyNoAddr = state.data.events
     .filter((e) => !exact.includes(e) && e.centroid && !e.addresses.length && !(e.points || []).length && !(e.match || []).length && !(e.polygons || []).length)
     .map((e) => ({ e, d: distanceM(h, { lat: e.centroid[0], lon: e.centroid[1] }) }))
-    .filter((x) => x.d < 1500)
+    .filter((x) => x.d < 1500 && !partStreetHit(x.e, h))
     .sort((a, b) => a.d - b.d)
     .slice(0, 3);
+  const partHits = state.data.events.filter((e) => !exact.includes(e) && !e.maybe && partStreetHit(e, h)).slice(0, 3);
+  if (partHits.length) {
+    parts.push(`<p class="meta">${ic("info")} ${T("Ve vaší ulici je hlášené omezení jen pro některá místa (zdroj uvádí parcelu nebo ulici bez čísel domů) – jestli se týká i vás, ověřte v odkazu:", "Reported for some places in your street (the source gives a parcel or the street without house numbers) – check via the link whether it affects you:")}</p><ul class="rows">${partHits.map(outageRow).join("")}</ul>`);
+  }
   if (nearbyNoAddr.length) {
     parts.push(`<p class="meta">${ic("info")} ${T("V okolí je hlášené (zdroj neuvádí přesné adresy, ověřte si rozsah v odkazu):", "Reported nearby (the source lists no exact addresses – check the extent via the link):")}</p><ul class="rows">${nearbyNoAddr.map((x) => outageRow(x.e)).join("")}</ul>`);
   }
