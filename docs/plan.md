@@ -108,6 +108,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 ## Hotovo (nejnovější nahoře)
 
+- [x] 14. 12. **Nízký tarif** `/nizky-tarif` (EN `/en/low-tariff`, `src/tariff-page.js`): program HDO PREdistribuce (76 povelů pro domácnosti, platnost 27. 11. 2026 – 31. 12. 2027, vč. svátků; data `src/hdo-pre.js` ze XLS skriptem `scripts/pre-hdo.py`), pevná pásma NT pro chytré elektroměry ČEZ (PDF), stav „teď“ v pražském čase; ČEZ a EG.D pro přijímače HDO jen odkaz na jejich vyhledávání (formulář, žádná veřejná data). **Údržba:** až PRE vydá nový program (nejpozději před 31. 12. 2027) nebo ČEZ nové PDF, přegenerovat. Další krok: TOU tabulky PRE pro chytré elektroměry (xlsx na stejné stránce), změnové xlsx ČEZ (jen změněné povely – samostatně zavádějící)
+
 - [x] 14. 12. Úřední desky: KHK a Slaný (v plánu omylem „Úslavy“) na nových adresách – NKOD má staré; Chvaleč (bez otevřených dat, HTML desku zakazuje robots) a Praha 2 (jen port 444, archiv 800 kB) vyřazeny; vadný JSON AOPK se čte tolerantně (44 položek místo chyby)
 - [x] 14. 12. Ulice doplněné AI jsou i v textu místa („Dašická · Pardubice“); vstup modelu z původního textu (`placeSrc`), extrakce se neopakuje
 - [x] 10. 12. Statistiky: podstránka historie naplnění zásobníků plynu (/statistiky/zasobniky-plynu, graf letos proti minulým rokům, tabulka po měsících)

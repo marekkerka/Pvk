@@ -2,6 +2,7 @@ import { refreshDesky, loadDeskyOutages } from "./desky.js";
 import { probeDue, runProbe } from "./probes.js";
 import { refreshGasStorage, loadGasStorage, heatingSeason, refreshGasHistory, loadGasHistory } from "./gas-storage.js";
 import { gasHistoryPage } from "./gas-page.js";
+import { tariffPage } from "./tariff-page.js";
 import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
 import { refreshEntsoe, refreshEntsoeUnits, loadEntsoe, loadEntsoeUnits, latest } from "./entsoe.js";
@@ -361,6 +362,10 @@ async function route(request, env, ctx) {
     return electricityPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", data, units });
   }
 
+  if (path === "/nizky-tarif" || path === "/en/low-tariff") {
+    return tariffPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", q: String(url.searchParams.get("kod") || "").slice(0, 20) });
+  }
+
   if ((path === "/statistiky/zasobniky-plynu" || path === "/en/statistics/gas-storage") && env.DB) {
     const history = (await cached("gasHistory", STATS_TTL, STATS_TTL, () => loadGasHistory(env.DB)).catch(() => null))?.value;
     return gasHistoryPage({ origin, lang: path.startsWith("/en/") ? "en" : "cs", history });
@@ -413,6 +418,8 @@ async function route(request, env, ctx) {
       { loc: `${origin}/statistiky`, lastmod: today, changefreq: "daily", priority: "0.7" },
       { loc: `${origin}/statistiky/zasobniky-plynu`, lastmod: today, changefreq: "daily", priority: "0.5" },
       { loc: `${origin}/elektrina`, lastmod: today, changefreq: "hourly", priority: "0.6" },
+      { loc: `${origin}/nizky-tarif`, changefreq: "weekly", priority: "0.6" },
+      { loc: `${origin}/en/low-tariff`, changefreq: "weekly", priority: "0.4" },
       { loc: `${origin}/en/`, lastmod: today, changefreq: "always", priority: "0.8" },
       { loc: `${origin}/en/prague/`, lastmod: today, changefreq: "hourly", priority: "0.6" },
       { loc: `${origin}/en/no-water-what-to-do`, changefreq: "weekly", priority: "0.6" },
