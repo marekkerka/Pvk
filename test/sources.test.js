@@ -1554,3 +1554,27 @@ test("SVAS: stránka bez nadpisu i tabulky havárií je chyba zdroje (review 14.
   const { parseSvasHavarie } = await import("../src/sources.js");
   assert.throws(() => parseSvasHavarie("<html><p>Stránka se připravuje</p></html>"), /neznámý formát/);
 });
+
+test("Ramjet, BVK, VAS: odpověď bez seznamu je chyba zdroje, prázdný seznam platí (review 14. 12.)", async () => {
+  const { parseRamjet, parseBvk, parseVas } = await import("../src/sources.js");
+  assert.throws(() => parseRamjet('<script data-fragment="Map.data">{"error":"x"}</script>', "2026-12-14T10:00", "cevak"), /bez pole data/);
+  assert.deepEqual(parseRamjet('<script data-fragment="Map.data">{"data":[]}</script>', "2026-12-14T10:00", "cevak"), []);
+  assert.throws(() => parseBvk({ type: "FeatureCollection" }), /bez features/);
+  assert.deepEqual(parseBvk({ type: "FeatureCollection", features: [] }), []);
+  assert.throws(() => parseVas({ map: {} }), /bez markers/);
+  assert.deepEqual(parseVas({ map: {}, markers: [] }), []);
+});
+
+test("rozvrh: bez minulého stavu nejvýš CATCHUP_PER_RUN zdrojů mimo rozvrh za běh, během hodiny všechny (review 14. 12.)", async () => {
+  const { catchUpPlan, CATCHUP_PER_RUN, SOURCES } = await import("../src/sources.js");
+  const seen = new Set();
+  for (let minute = 0; minute < 60; minute += 2) {
+    const { behind, allowed } = catchUpPlan(minute, null);
+    assert.ok(allowed.size <= CATCHUP_PER_RUN);
+    for (const k of allowed) seen.add(k);
+    const regular = SOURCES.filter((s) => minute % s.every === s.offset % s.every).map((s) => s.key);
+    for (const k of regular) seen.add(k);
+    assert.ok(behind.length + regular.length >= SOURCES.length - 1);
+  }
+  assert.equal(seen.size, SOURCES.length);
+});

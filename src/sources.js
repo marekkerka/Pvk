@@ -439,6 +439,8 @@ export const bvkStreets = (s) =>
     .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/\d|:|bez vody|snížení|tlak/i.test(x));
 
 export function parseBvk(gj) {
+  // bez kolekce `features` to není prázdná mapa, ale jiná odpověď (review 14. 12.)
+  if (!Array.isArray(gj?.features)) throw new Error("BVK: odpověď bez features");
   const groups = new Map();
   for (const f of gj.features || []) {
     const c = f.properties?.CISLO;
@@ -583,6 +585,7 @@ export function vasStreets(title) {
 }
 
 export function parseVas(data) {
+  if (!Array.isArray(data?.markers)) throw new Error("VAS: odpověď bez markers");
   const out = [];
   for (const m of data?.markers || []) {
     if (m.type !== "danger" && m.type !== "warning") continue;
@@ -3367,7 +3370,10 @@ export function parseRamjet(html, nowLocal, src) {
   const cfg = RAMJET[src];
   const m = String(html || "").match(/data-fragment="Map\.data">\s*(\{[\s\S]*?\})\s*<\/script>/);
   if (!m) throw new Error(`${src}: nenalezena data mapy`);
-  const markers = (JSON.parse(m[1]).data || []).filter((x) => RAMJET_KIND[x.type]);
+  const j = JSON.parse(m[1]);
+  // mapa ramjet má vždy pole `data` (i infrastrukturu) – bez něj jde o jinou odpověď, ne „žádné poruchy“ (review 14. 12.)
+  if (!Array.isArray(j?.data)) throw new Error(`${src}: data mapy bez pole data`);
+  const markers = j.data.filter((x) => RAMJET_KIND[x.type]);
   const d = (dd, mm, yyyy, hh = "00", mi = "00") => `${yyyy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}T${String(hh).padStart(2, "0")}:${mi}`;
   const out = [];
   const seen = new Set();
@@ -4184,6 +4190,15 @@ export function refreshStatus(list, nowLocal) {
 const pragueLocalNow = () => pragueNow(new Date());
 
 /** Má se zdroj v tomto běhu cronu stáhnout? */
+export const CATCHUP_PER_RUN = 8;
+/** Zdroje mimo svůj rozvrh, které je potřeba dohnat, a ty z nich, které smí běžet v tomto běhu. */
+export function catchUpPlan(minute, prev, sources = SOURCES) {
+  const regular = (src) => minute % src.every === src.offset % src.every;
+  const behind = sources.filter((src) => !regular(src) && isDue(src, minute, prev?.meta?.[src.key]) && !(prev?.meta?.[src.key] && !prev.meta[src.key].ok));
+  const start = behind.length ? (Math.floor(minute / 2) * CATCHUP_PER_RUN) % behind.length : 0;
+  const allowed = new Set([...behind, ...behind].slice(start, start + Math.min(CATCHUP_PER_RUN, behind.length)).map((x) => x.key));
+  return { behind, allowed };
+}
 export function isDue(src, minute, prevMeta, now = Date.now()) {
   if (!prevMeta?.fetchedAt) return true;
   if (now - Date.parse(prevMeta.fetchedAt) > src.every * 2 * 60 * 1000) return true; // dlouho nestaženo
@@ -4200,9 +4215,18 @@ export async function loadSources({ minute = new Date().getUTCMinutes(), prev = 
   const outages = [];
   const tankers = [];
   const nowLocal = pragueLocalNow();
+  // dohánění (bez minulého stavu nebo dlouho nestaženo): nejvýš CATCHUP_PER_RUN zdrojů mimo jejich rozvrh za běh, střídavě
+  // podle minuty – po ztrátě snapshotu by jinak byly na řadě všechny (63) najednou (review 14. 12.)
+  const { behind, allowed } = force ? { behind: [], allowed: new Set() } : catchUpPlan(minute, prev);
   await Promise.all(
     SOURCES.map(async (src) => {
       const prevMeta = prev?.meta?.[src.key];
+      if (behind.includes(src) && !allowed.has(src.key)) {
+        const prevList0 = ((src.tankers ? prev?.tankers : [...(prev?.outages || []), ...(prev?.merged || [])]) || []).filter((o) => o.src === src.key);
+        meta[src.key] = prevMeta ? { ...prevMeta, reused: true, deferred: true } : { ok: false, pending: true, error: "čeká na první načtení", name: src.name, url: src.url };
+        (src.tankers ? tankers : outages).push(...(src.tankers ? prevList0 : refreshStatus(prevList0, nowLocal)));
+        return;
+      }
       // merged = položky skryté jako kopie mapy Veolie (mergeDuplicates v data.js) – pořád patří ke zdroji
       const prevList = ((src.tankers ? prev?.tankers : [...(prev?.outages || []), ...(prev?.merged || [])]) || []).filter((o) => o.src === src.key);
       const target = src.tankers ? tankers : outages;
