@@ -65,6 +65,7 @@ export function parseHavarieList(html) {
   const start = html.indexOf('<div class="havarie');
   // bez nadpisu přehledu i bez tabulky = jiná stránka (údržba, změna webu), ne „žádné havárie“ – chyba zdroje,
   // zůstanou minulá data (review 14. 12.: jinak by to vypadalo jako hromadná obnova dodávek)
+  if (start < 0 && !snapshot && /nejsou\s+hlášeny\s+žádné\s+havárie/i.test(html)) return { snapshot, havarie: [] };
   if (start < 0 && !snapshot) throw new Error(`PVK: neznámý formát přehledu havárií (${html.length} B)`);
   if (start < 0) return { snapshot, havarie: [] };
   const body = html.slice(start);

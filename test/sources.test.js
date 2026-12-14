@@ -684,6 +684,9 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   assert.equal(scv[0].obec, "Pečice");
   assert.equal(scv[0].impactsUrl, "https://www.1scv.cz/aktuality/havarie-vody/?action=detail&hId=10735878&show=impacts");
   assert.equal(TIS_HAVARIE.scv1.provider, "veolia-scv");
+  // prázdný stav (15. 12.): bez nadpisu i tabulky, jen věta – žádné havárie, ne chyba zdroje
+  assert.deepEqual(parseSvasHavarie("<p>Havárie můžete nahlásit … V tuto chvíli nejsou hlášeny žádné havárie.</p>"), []);
+  assert.throws(() => parseSvasHavarie("<h1>Údržba</h1>"), /neznámý formát/);
   // Nebužely (Mělnicko) jsou 44 km od středu území – obecný limit 40 km je zahazoval
   const { geocodeNear, SVAS_GEO } = await import("../src/sources.js");
   const origFetch = globalThis.fetch;

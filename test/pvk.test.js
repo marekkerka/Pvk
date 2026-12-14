@@ -120,5 +120,6 @@ test("plánované výluky ze seznamu PVK", async () => {
 
 test("PVK: stránka bez nadpisu i tabulky je chyba, ne prázdný seznam; nadpis bez tabulky = žádné havárie", () => {
   assert.throws(() => parseHavarieList("<html><body><h1>Údržba</h1></body></html>"), /neznámý formát/);
+  assert.deepEqual(parseHavarieList("<p>V tuto chvíli nejsou hlášeny žádné havárie.</p>").havarie, []);
   assert.deepEqual(parseHavarieList('<h2 class="h2big">Přehled řešených havárií k 14. 12. 2026, 10:30</h2><p>Žádné havárie</p>').havarie, []);
 });

@@ -2456,6 +2456,8 @@ export function parseSvasHavarie(html, base = SVAS_HAV_URL) {
   const day = snap ? `${snap[3]}-${pad2(snap[2])}-${pad2(snap[1])}` : null;
   const at = snap ? `${day}T${pad2(snap[4])}:${snap[5]}` : null;
   // jako PVK: bez nadpisu i tabulky je to jiná stránka, ne „žádné havárie“ (review 14. 12.)
+  // prázdný stav webu (15. 12.): bez nadpisu i tabulky, jen „V tuto chvíli nejsou hlášeny žádné havárie.“
+  if (!snap && h.indexOf('<div class="havarie') < 0 && /nejsou\s+hlášeny\s+žádné\s+havárie/i.test(cellText(h))) return [];
   if (!snap && h.indexOf('<div class="havarie') < 0) throw new Error(`SVAS: neznámý formát přehledu havárií (${h.length} B)`);
   const body = h.slice(Math.max(0, h.indexOf('<div class="havarie')));
   const out = [];
