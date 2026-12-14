@@ -7,7 +7,7 @@ import { alertEmail, sendEmail, subEmail } from "./email.js";
 import { hmac } from "./crypto.js";
 import { sendPush } from "./webpush.js";
 import { storeFor } from "./store.js";
-import { veoliaKey, pragueNow } from "./wfs.js";
+import { veoliaKey, pragueNow, ZDROJE, EXTRA_WFS } from "./wfs.js";
 
 export const TANKER_RADIUS_M = 1500;
 export const MAX_SUBS = 20000;
@@ -712,8 +712,10 @@ export async function runNotifications(env, data, log = console.log, store = sto
   // zdroj ze zálohy (D1) nebo jen z cache = stará data, porovnávat nemá smysl
   const live = (x) => x?.ok && !x.archived;
   const sourcesOk = live(data.sources?.events) && live(data.sources?.havarie);
-  // dílčí zdroje vody, které se nenačetly (SčVK, mapa Veolie…) – jejich výpadky „neskončily“
-  const failed = new Set(data.sources?.events?.failed || []);
+  // dílčí zdroje vody, které se nenačetly (SčVK, mapa Veolie…) – jejich výpadky „neskončily“. Když nejde mapa
+  // vodáren nebo přehled PVK, převezmeme z minula celou jejich vodu (a cisterny PVK); elektřina, teplo a vodárny
+  // s vlastním zdrojem se ale porovnávají dál (review 14. 12.: dřív se přeskočil celý odběr)
+  const failed = new Set([...(data.sources?.events?.failed || []), ...(sourcesOk ? [] : [...ZDROJE, ...EXTRA_WFS.map((x) => x.zdroj)])]);
 
   let sent = 0;
   let gone = 0;
@@ -734,10 +736,8 @@ export async function runNotifications(env, data, log = console.log, store = sto
       changed[sub.id] = cur;
       continue;
     }
-    // když některý zdroj nejde, nic neporovnávej (falešné „voda teče“ / „cisterna odjela“)
-    if (!sourcesOk) continue;
-    // neúplný seznam cisteren (nenačtený detail nebo poloha) – cisterny necháme podle minula
-    if (data.sources.havarie.tankersComplete === false) cur.tankers = prev.tankers || [];
+    // neúplný seznam cisteren (nenačtený detail nebo poloha) nebo nenačtený přehled PVK – cisterny necháme podle minula
+    if (!live(data.sources?.havarie) || data.sources.havarie.tankersComplete === false) cur.tankers = prev.tankers || [];
     carryOver(prev, cur, failed);
     let msgs = diffStates(sub, prev, cur);
     if (sub.channel === "email" && msgs.length) {

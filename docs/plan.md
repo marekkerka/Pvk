@@ -106,7 +106,11 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [x] 4. 12. Desky: z oznámení i evidenční čísla (chaty), okres (geokódování obcí stejného jména), městská část a popis oblasti EG.D; oprava obce ze skenu a prohozené obce/části (ADR 0031, doplněk)
 - [x] 4. 12. Naskenovaná oznámení z úředních desek čte SubQ Savant (PDF přímo, ověření bez textu, ADR 0031); dočasná routa `/api/_vision-test` pro srovnání s Mistral/Llama odstraněna
 
+- [ ] **Review 14. 12. – zbývá (větší, rozmyslet):** oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); `/api/health` stav `degraded` a stáří po zdrojích; společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); `approx` u elektřiny a tepla ve stavu odběru; e-mailové odběry bez šifrovacích klíčů odmítnout (ověřit produkci); dedup podle kódů RÚIAN místo blízkosti
+
 ## Hotovo (nejnovější nahoře)
+
+- [x] 14. 12. **Review (`codex_review.md`) – ověřeno a opraveno:** (1) vodárna s nenačteným WFS neukončí výpadky v evidenci; (2) neznámý formát PVK, SVAS a ČEZ je chyba zdroje, ne prázdný seznam; (3) při výpadku mapy vodáren / přehledu PVK se voda převezme z minula, ale elektřina a teplo se dál ohlašují; (4) API/MCP `stavDodavky` a `stavDat`, `teceVoda` null bez dat, karta bez zdrojů vody neukáže zelenou; (5) chyba stažení PDF z desky se zkusí znovu (3×, po hodině); (7) otisk dat zachytí č. o., č. ev., délku, body mapy, ulice bez čísel a selhané dílčí zdroje, po chybě evidence se zneplatní; (8) OTE: null není nula, počet hodin podle dne, zítřek kalendářně, popisky hodin při změně času, záporné ceny; (9) ENTSO-E saldo toků jen ze společné čtvrthodiny. Neřešeno záměrně: `pragueToMs` (připomínka o hodinu jinak jen u startu 2–3 h v noci změny času)
 
 - [x] 14. 12. Odstávky elektřiny: ulice jmenovaná bez čísel domů se neztratí – PRE „Modřanská parc. č. 91/5“ (dřív jen poznámka, místo „Praha 4 - Modřany“) a ČEZ ulice bez čísel / s nečitelnými čísly jdou do `streetsPart` a do textu místa; karta adresy je ukáže zvlášť „omezení jen pro některá místa ve vaší ulici“, upozornění kvůli nim nechodí (u dlouhé ulice planý poplach). Vzorek 130 obcí ČEZ 14. 12.: ulice bez čísel zatím žádná (pojistka). Poruchy po ulicích → ke-schvaleni #14
 

@@ -425,3 +425,14 @@ test("hlídání zdrojů: e-mail provozovateli po 2 h výpadku zdroje, znovu nej
   await runWatchdog(env, t0 + 6 * 3600e3, { snapshot: snap(t0 + 6 * 3600e3, true) }); // zdroj zase jde – stav se smaže
   assert.equal(JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'watchdog'").first()).v).smvak, undefined);
 });
+
+test("nedostupná mapa vodáren: voda zůstane podle minula, elektřina se ohlásí (review 14. 12.)", async () => {
+  const h = await harness([{ ...sub, plna: "Bellušova 1805/50, Stodůlky, 15500 Praha 5" }]);
+  const pre = { uid: "pre:x", provider: "pre", src: "pre", utility: "elektrina", kind: "planovana", status: "probiha", obec: "Praha", start: "2026-12-14T08:00", endEst: "2099-12-14T14:00", lat: 50.04107, lon: 14.32321, addresses: [{ s: "Bellušova", cp: "1805", lat: 50.04107, lon: 14.32321 }] };
+  await h.run(live([ev()])); // výchozí stav: bez vody
+  h.sent.length = 0;
+  const down = { events: [], havarie: [], sources: { events: { ok: false }, havarie: { ok: false } }, extra: { outages: [pre], meta: { pre: { ok: true } } } };
+  await h.run(down);
+  assert.ok(!h.sent.some((s) => /teče|obnov/i.test(s)), `žádné falešné „voda teče“: ${h.sent}`);
+  assert.ok(h.sent.some((s) => /proud|elektř/i.test(s)), `výpadek proudu se ohlásí: ${h.sent}`);
+});
