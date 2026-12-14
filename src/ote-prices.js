@@ -7,11 +7,22 @@ import { fetchJson } from "./http.js";
 export const OTE_WEB = "https://www.ote-cr.cz/cs/kratkodobe-trhy/elektrina/denni-trh";
 export const oteUrl = (day) => `https://www.ote-cr.cz/pw-data/chart-data/01?report_date=${day}&time_resolution=PT60M&language=cs`;
 
-/** JSON grafu OTE -> [24 cen v EUR/MWh] nebo null (den ještě není zveřejněný). */
-export function parseOteChart(j) {
+const offsetH = (ms) => Number((/GMT([+-]\d+)/.exec(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Prague", timeZoneName: "shortOffset" }).format(new Date(ms))) || [, 0])[1]);
+/** Kolik hodin má pražský den „YYYY-MM-DD“: 23 (přechod na letní čas), 24, 25 (na zimní). */
+export function hoursInDay(day) {
+  const [y, m, d] = day.split("-").map(Number);
+  return 24 + offsetH(Date.UTC(y, m - 1, d, 0)) - offsetH(Date.UTC(y, m - 1, d, 23));
+}
+
+/** JSON grafu OTE -> [ceny v EUR/MWh po hodinách] nebo null (den ještě není zveřejněný nebo data nejsou úplná). */
+export function parseOteChart(j, day = null) {
   const line = (j?.data?.dataLine || []).find((l) => /cena/i.test(l.title || ""));
-  const pts = (line?.point || []).map((p) => [Number(p.x), Number(p.y)]).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
-  if (pts.length < 23) return null; // přechod na letní čas má 23 hodin, na zimní 25
+  // chybějící cena (null, "") není nula – Number(null) by vyhrála nejlevnější hodinu (review 14. 12.)
+  const pts = (line?.point || []).filter((p) => p?.y !== null && p?.y !== "" && p?.y !== undefined).map((p) => [Number(p.x), Number(p.y)]).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+  const xs = new Set(pts.map(([x]) => x));
+  // přechod na letní čas má 23 hodin, na zimní 25; jiný počet nebo duplicitní hodina = neúplná data
+  if (xs.size !== pts.length || pts.length < 23 || pts.length > 25) return null;
+  if (day && pts.length !== hoursInDay(day)) return null;
   return pts.sort((a, b) => a[0] - b[0]).map(([, y]) => Math.round(y * 100) / 100);
 }
 
@@ -26,7 +37,21 @@ export function cheapest(prices) {
   return { lo, hi, min: prices[lo], max: prices[hi], avg: Math.round((prices.reduce((s, p) => s + p, 0) / prices.length) * 100) / 100 };
 }
 
-const pragueDay = (d, plus = 0) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date(d.getTime() + plus * 864e5));
+/** Pražské kalendářní datum (+ dny kalendářně, ne +24 h – v den přechodu na zimní čas má den 25 h). */
+export const pragueDay = (d, plus = 0) => {
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(d);
+  if (!plus) return today;
+  const [y, m, dd] = today.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, dd + plus)).toISOString().slice(0, 10);
+};
+
+/** Popisky hodin dne podle počtu cen: 23 (letní čas, 2:00 chybí), 24, 25 (zimní čas, 2–3 h dvakrát). */
+export function hourLabels(n) {
+  return Array.from({ length: n }, (_, i) => {
+    const h = n === 23 && i >= 2 ? i + 1 : n === 25 && i >= 3 ? i - 1 : i;
+    return `${h}–${h + 1} h${n === 25 && i === 3 ? " (2.)" : ""}`;
+  });
+}
 
 /** AI cron: zítřejší ceny (po zveřejnění), dokud je nemáme; dnešní jako záloha. */
 export async function refreshOtePrices(env, now = new Date(), fetcher = fetchJson) {
@@ -40,7 +65,7 @@ export async function refreshOtePrices(env, now = new Date(), fetcher = fetchJso
       days[day] = old.days[day];
       continue;
     }
-    const prices = parseOteChart(await fetcher(oteUrl(day), { timeoutMs: 15000 }).catch(() => null));
+    const prices = parseOteChart(await fetcher(oteUrl(day), { timeoutMs: 15000 }).catch(() => null), day);
     if (prices) days[day] = prices;
   }
   if (!Object.keys(days).length) return { error: "OTE bez dat" };

@@ -2,6 +2,7 @@
 // (čitelné i bez JS); JS jen přidá mapu a tooltipy.
 
 import { SPRITE, siteHeader, siteFooter } from "./icons.js";
+import { hourLabels } from "./ote-prices.js";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -117,17 +118,22 @@ export function otePricesSection(pick, lang = LG) {
     if (v > p[hi]) hi = i;
   });
   const n = (v) => (lang === "en" ? String(Math.round(v)) : String(Math.round(v)));
+  // popisky podle skutečných hodin (23/25 h při změně času) a výška sloupců od nuly i se zápornými cenami (review 14. 12.)
+  const labels = hourLabels(p.length);
+  const base = Math.min(0, sorted[0]);
+  const span = Math.max(max - base, 1);
+  const pct = (v) => ((v - base) / span) * 100;
   const [y, m, d] = pick.day.split("-");
   const dayTxt = lang === "en" ? `${Number(d)}/${Number(m)}/${y}` : `${Number(d)}. ${Number(m)}. ${y}`;
   const bars = p
-    .map((v, i) => `<i class="${i === hi ? "hi" : v <= cheapLimit ? "lo" : ""}" style="height:${Math.max(3, Math.round((v / max) * 100))}%" title="${i}–${i + 1} h: ${n(v)} €/MWh"></i>`)
+    .map((v, i) => `<i class="${i === hi ? "hi" : v <= cheapLimit ? "lo" : ""}" style="height:${Math.max(3, Math.round(pct(v)))}%" title="${labels[i]}: ${n(v)} €/MWh"></i>`)
     .join("");
   return `<section class="card sec" aria-labelledby="h-ote">
 <header class="sec-h"><h2 id="h-ote">${pick.tomorrow ? Lo("Elektřina zítra: kdy je nejlevnější", "Electricity tomorrow: cheapest hours") : Lo("Elektřina dnes: ceny po hodinách", "Electricity today: hourly prices")}</h2>
 <p class="meta">${Lo("Velkoobchodní cena z denního trhu (bez distribuce, poplatků a DPH) – užitečné hlavně pro spotový tarif. Zítřejší ceny se zveřejňují kolem 13. hodiny.", "Wholesale day-ahead price (without distribution, fees and VAT) – useful mainly for spot tariffs. Tomorrow's prices are published around 1 pm.")}</p></header>
-<p class="ote-sum">${esc(dayTxt)}: <strong class="ote-lo">${Lo("nejlevněji", "cheapest")} ${lo}–${lo + 1} h</strong> (${n(p[lo])} €/MWh) · <strong class="ote-hi">${Lo("nejdráž", "most expensive")} ${hi}–${hi + 1} h</strong> (${n(p[hi])} €/MWh)</p>
-<div class="ote-chart"><div class="ote-y" aria-hidden="true"><span style="bottom:100%">${n(max)} €</span><span style="bottom:${((sorted[0] / max) * 100).toFixed(1)}%">${n(sorted[0])} €</span><span class="ote-unit">€/MWh</span></div>
-<div class="ote-plot"><i class="ote-g" style="bottom:100%"></i><i class="ote-g" style="bottom:${((sorted[0] / max) * 100).toFixed(1)}%"></i>
+<p class="ote-sum">${esc(dayTxt)}: <strong class="ote-lo">${Lo("nejlevněji", "cheapest")} ${labels[lo]}</strong> (${n(p[lo])} €/MWh) · <strong class="ote-hi">${Lo("nejdráž", "most expensive")} ${labels[hi]}</strong> (${n(p[hi])} €/MWh)</p>
+<div class="ote-chart"><div class="ote-y" aria-hidden="true"><span style="bottom:100%">${n(max)} €</span><span style="bottom:${pct(sorted[0]).toFixed(1)}%">${n(sorted[0])} €</span><span class="ote-unit">€/MWh</span></div>
+<div class="ote-plot"><i class="ote-g" style="bottom:100%"></i><i class="ote-g" style="bottom:${pct(sorted[0]).toFixed(1)}%"></i>
 <div class="ote-bars" role="img" aria-label="${esc(Lo(`Ceny po hodinách od ${n(sorted[0])} do ${n(max)} eur za MWh`, `Hourly prices from ${n(sorted[0])} to ${n(max)} euros per MWh`))}">${bars}</div></div></div>
 <div class="ote-axis" aria-hidden="true"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>
 <p class="meta">${Lo("Zelené = nejlevnější čtvrtina hodin. Zdroj", "Green = cheapest quarter of hours. Source")}: <a href="https://www.ote-cr.cz/cs/kratkodobe-trhy/elektrina/denni-trh" rel="noopener">OTE, a.s.</a></p>

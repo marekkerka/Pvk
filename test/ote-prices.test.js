@@ -35,3 +35,26 @@ test("ceny elektřiny OTE: parsování grafu, uložení, výběr dne a karta ve 
   assert.match(html, /<span style="bottom:54\.2%">160 €<\/span>/); // a nejnižší ve své výšce
   assert.equal(otePricesSection(null), "");
 });
+
+test("OTE: chybějící cena není nula, duplicitní hodina = neúplná data, zítřek kalendářně i o změně času (review 14. 12.)", async () => {
+  const { parseOteChart, pragueDay, hourLabels, hoursInDay } = await import("../src/ote-prices.js");
+  const chart = (ys) => ({ data: { dataLine: [{ title: "Cena (EUR/MWh)", point: ys.map((y, i) => ({ x: String(i + 1), y })) }] } });
+  assert.deepEqual([hoursInDay("2026-03-29"), hoursInDay("2026-12-15"), hoursInDay("2026-10-25")], [23, 24, 25]);
+  assert.equal(parseOteChart(chart([...P.slice(0, 23), null]), "2026-12-15"), null, "u 24h dne chybí hodina");
+  assert.equal(parseOteChart(chart(P.slice(0, 23)), "2026-03-29").length, 23);
+  const withNull = parseOteChart(chart([null, ...P]));
+  assert.ok(withNull && !withNull.includes(0));
+  assert.equal(parseOteChart({ data: { dataLine: [{ title: "Cena", point: [...P, 1].map((y, i) => ({ x: String(i < 24 ? i + 1 : 24), y })) }] } }), null);
+  // 25. 10. 2026 00:30 SELČ (= 24. 10. 22:30 UTC) – den má 25 h, +24 h by dalo stále 25. 10.
+  assert.equal(pragueDay(new Date("2026-10-24T22:30:00Z"), 1), "2026-10-26");
+  assert.equal(pragueDay(new Date("2026-10-24T22:30:00Z")), "2026-10-25");
+  assert.deepEqual(hourLabels(25).slice(1, 5), ["1–2 h", "2–3 h", "2–3 h (2.)", "3–4 h"]);
+  assert.deepEqual(hourLabels(23).slice(1, 3), ["1–2 h", "3–4 h"]);
+});
+
+test("OTE: záporné ceny – sloupce od nuly, popisky podle hodin", async () => {
+  const { otePricesSection } = await import("../src/stats-page.js");
+  const html = otePricesSection({ day: "2026-12-15", tomorrow: true, prices: [-20, ...P.slice(1)] });
+  assert.match(html, /nejlevněji 0–1 h/);
+  assert.doesNotMatch(html, /height:NaN|height:-/);
+});
