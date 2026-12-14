@@ -1151,6 +1151,11 @@ test("SmVaK: „Dotčená oblast“ po řádcích s první ulicí ze sloupce Uli
   const { smvakOutage } = await import("../src/sources.js");
   const o = smvakOutage({ "Číslo": "126576", Obec: "Opava, Předměstí", Ulice: "Bartoníčkova", "Dotčená oblast": "část ul. Bartoníčková, Příkrá, Úvoz - viz map." }, { kind: "planovana", oblast: "Opava" });
   assert.deepEqual(o.streets, ["Bartoníčkova", "Příkrá", "Úvoz"]);
+  // „Obec“ je větev oblastního vodovodu (kontrola 14. 12.) – obec z lokalizace
+  const v = smvakOutage({ "Číslo": "126763", Datum: "14.12.2026", Obec: "Podhradí - Krásné Pole I. a II.větev KSV", "Předběžná lokalizace poruchy": "Raduň, Gudrichova č.124 - vývěr vody" }, { kind: "porucha", oblast: {} });
+  assert.equal(v.obec, "Raduň");
+  assert.deepEqual(v.streets, ["Gudrichova"]);
+  assert.equal(v.geoQuery, "Gudrichova, Raduň");
 });
 
 test("Slovácké VaK: pojmenované dotazy GIS aplikace (havárie a plánované odstávky)", async () => {

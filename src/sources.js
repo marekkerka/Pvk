@@ -704,7 +704,10 @@ export function smvakAreaLines(area, ulice) {
 }
 
 export function smvakOutage(r, { kind, oblast }) {
-  const [obec, cast] = String(r["Obec"] || "").split(/,\s*/);
+  // 14. 12.: „Podhradí - Krásné Pole I. a II.větev KSV“ (Oblast OOV) je větev oblastního vodovodu, ne obec – obec je
+  // na začátku lokalizace („Raduň, Gudrichova č.124 - vývěr vody“)
+  const pipe = /větev|vodovod|\bKSV\b|\bOOV\b/i.test(r["Obec"] || "") ? /^\s*(\p{Lu}[\p{L} .-]*?)\s*,/u.exec(r["Předběžná lokalizace poruchy"] || "") : null;
+  const [obec, cast] = pipe ? [pipe[1]] : String(r["Obec"] || "").split(/,\s*/);
   const own = kind === "porucha" ? [streetFromLocation(r["Předběžná lokalizace poruchy"], [obec, cast])].filter(Boolean) : splitStreets(r["Ulice"]);
   // jedna ulice jednou, i když ji zdroj napíše s jinou diakritikou („Bartoníčkova“ i „Bartoníčková“, kontrola 4. 12.)
   const seenStreet = new Set();
