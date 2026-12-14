@@ -109,6 +109,23 @@ test("převzetí zdroje z minulého stavu a zapojení do jednotného modelu", as
   assert.ok(SOURCES.every((s) => s.tankers || s.providers?.length));
 });
 
+test("elektřina: porucha PRE z banneru nad tabulkou (vzor z archivu 2. 6. 2022)", async () => {
+  const { parsePreFault } = await import("../src/sources.js");
+  const html = `<h1>Stav distribuční sítě</h1>\n<div class="line-content">\n<div class="icon ko pull-left"></div>\n<h3>Momentálně evidujeme poruchu v oblasti:</h3>\n<p>\n<b>Praha  2, Praha  4, Praha 10</b>.<br>\nPředpokládaný čas obnovení dodávky elektřiny je <b>02.06.2022</b>&nbsp;v&nbsp;<b>10:30</b>.\n</p>\n<p>Za způsobené komplikace se omlouváme.</p>\n</div>`;
+  const list = parsePreFault(html, "2022-06-02T07:40");
+  assert.deepEqual(list.map((o) => [o.kind, o.utility, o.obec, o.mestskaCast, o.start, o.endEst]), [
+    ["porucha", "elektrina", "Praha", "Praha 2", "2022-06-02T07:40", "2022-06-02T10:30"],
+    ["porucha", "elektrina", "Praha", "Praha 4", "2022-06-02T07:40", "2022-06-02T10:30"],
+    ["porucha", "elektrina", "Praha", "Praha 10", "2022-06-02T07:40", "2022-06-02T10:30"],
+  ]);
+  assert.ok(list.every((o) => typeof o.lat === "number" && !o.streets.length));
+  // další načtení: stejné uid i začátek
+  const again = parsePreFault(html, "2022-06-02T08:10", list);
+  assert.deepEqual(again.map((o) => [o.uid, o.start]), list.map((o) => [o.uid, o.start]));
+  // bez poruchy nic
+  assert.deepEqual(parsePreFault(`<div class="icon ok pull-left"></div><p>momentálně neevidujeme žádnou poruchu většího rozsahu.</p>`, "2026-12-14T12:00"), []);
+});
+
 test("elektřina: tabulka PREdistribuce bez osobních údajů", async () => {
   const { parsePre, parsePreTerm } = await import("../src/sources.js");
   assert.deepEqual(parsePreTerm("30.11.2026, 8:00 - 16:00"), { start: "2026-11-30T08:00", end: "2026-11-30T16:00" });

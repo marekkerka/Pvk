@@ -336,9 +336,67 @@ export async function locate(outages, prevList, budget = 15, geo = null) {
   return outages;
 }
 
+// středy městských částí (hrubě) pro poruchu PRE hlášenou jen po částech – bez dotazů na RÚIAN
+const PRAHA_MC = { 1: [50.087, 14.421], 2: [50.075, 14.433], 3: [50.083, 14.457], 4: [50.04, 14.45], 5: [50.06, 14.385], 6: [50.095, 14.345], 7: [50.103, 14.435], 8: [50.115, 14.465], 9: [50.11, 14.505], 10: [50.07, 14.48], 11: [50.03, 14.505], 12: [50.0, 14.435], 13: [50.05, 14.33], 14: [50.1, 14.555], 15: [50.055, 14.535], 16: [49.99, 14.37], 17: [50.06, 14.29], 18: [50.14, 14.505], 19: [50.125, 14.56], 20: [50.105, 14.605], 21: [50.08, 14.65], 22: [50.03, 14.59] };
+
+/**
+ * Porucha většího rozsahu z banneru nad tabulkou („Momentálně evidujeme poruchu v oblasti: Praha 2, Praha 4.
+ * Předpokládaný čas obnovení dodávky elektřiny je 02.06.2022 v 10:30.“; vzor z archivu 2. 6. 2022) -> výpadek
+ * na každou městskou část. Bez ulic: upozornění se nepárují, jen mapa a seznam. Začátek a uid drží minulý stav.
+ */
+export function parsePreFault(html, nowLocal, prevList = []) {
+  const h = String(html || "");
+  const i = h.search(/class="icon ko\b/);
+  if (i < 0) return [];
+  const box = h.slice(i, h.indexOf("</div>", i + 30) > 0 ? h.indexOf("</div>", i + 30) : i + 2000);
+  const area = (/<b>([^<]+)<\/b>/.exec(box) || [])[1];
+  if (!area) return [];
+  const t = /<b>(\d{1,2})\.(\d{1,2})\.(\d{4})<\/b>[\s\S]{0,40}?<b>(\d{1,2}):(\d{2})<\/b>/.exec(box);
+  const endEst = t ? `${t[3]}-${pad2(t[2])}-${pad2(t[1])}T${pad2(t[4])}:${t[5]}` : null;
+  const prev = new Map((prevList || []).filter((o) => o.preFault).map((o) => [o.preFault, o]));
+  const out = [];
+  for (const raw of decode(area).split(/\s*,\s*/)) {
+    const name = raw.replace(/\s+/g, " ").replace(/\.$/, "").trim();
+    if (!name) continue;
+    const mc = /^Praha (\d{1,2})$/.exec(name);
+    const p = prev.get(name);
+    const pt = mc ? PRAHA_MC[mc[1]] : /^Roztoky/.test(name) ? [50.158, 14.397] : null;
+    out.push({
+      uid: p?.uid || `pre:porucha:${hashKey(`${name}|${nowLocal}`)}`,
+      preFault: name,
+      provider: "pre",
+      src: "pre",
+      utility: "elektrina",
+      kind: "porucha",
+      status: "probiha",
+      place: name,
+      obec: mc ? "Praha" : name,
+      castObce: null,
+      mestskaCast: mc ? name : null,
+      streets: [],
+      addressesCount: 0,
+      addresses: [],
+      lat: pt ? pt[0] : null,
+      lon: pt ? pt[1] : null,
+      geoCoarse: true,
+      geoMiss: pt ? undefined : 2,
+      start: p?.start || nowLocal,
+      endEst,
+      relief: null,
+      description: `Porucha většího rozsahu v oblasti: ${decode(area).replace(/\s+/g, " ").trim()}${endEst ? `; předpokládané obnovení ${t[1]}. ${t[2]}. ${t[3]} v ${t[4]}:${t[5]}` : ""}`,
+      company: "PREdistribuce",
+      sourceUrl: PRE_URL,
+    });
+  }
+  return out;
+}
+
 export async function loadPre(ctx = {}) {
-  const list = parsePre(await fetchText(PRE_URL, { timeoutMs: 15000 }));
-  return locate(list, ctx.prev?.pre, 15, ctx.geo);
+  const html = await fetchText(PRE_URL, { timeoutMs: 15000 });
+  const list = parsePre(html);
+  // 14. 12.: poruchy elektřiny jinak nemáme (ČEZ za reCAPTCHA, EG.D robots) – PRE je ukazuje v banneru
+  const faults = parsePreFault(html, pragueLocalNow(), ctx.prev?.pre);
+  return [...(await locate(list, ctx.prev?.pre, 15, ctx.geo)), ...faults];
 }
 
 // ---------- voda: Brněnské vodárny a kanalizace (BVK) ----------
