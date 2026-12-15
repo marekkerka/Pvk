@@ -1080,6 +1080,8 @@ export function parsePltep(html) {
     const addr = (c[0] || "")
       .replace(/,\s*(?:NH\d|b\.\s*\d|DEPO\b).*$/u, "")
       .replace(/^(\p{L}*?\p{Ll})b?\p{Lu}{2,}\p{L}*(?=\s)/u, "$1")
+      // web lepí přídavné jméno k druhu ulice („Chodskénáměstí 2“, „Klatovskátřída 51“, 15. 12.)
+      .replace(/([éáýí])(náměstí|třída|nábřeží|sady|alej|stezka|cesta)(?=\s|\d|$)/u, "$1 $2")
       .trim();
     if (addr && start) rows.push({ addr, obec: "Plzeň", start, end: czLooseDateTime(c[2]), info: c[3] || "" });
   }
