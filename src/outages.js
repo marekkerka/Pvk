@@ -312,7 +312,8 @@ export function collectOutages(data) {
     for (const p of ZDROJE.map(providerOf).filter((p) => !failed.has(p))) wfsFed.add(p);
     providers.push(...wfsFed);
     // vodárny s vlastním serverem jen tehdy, když jejich data v tomto běhu opravdu přišla
-    for (const o of list) if (o.provider === "scvk" || o.provider === "vodarna-plzen") providers.push(o.provider);
+    // i do wfsFed – jejich uid jsou `veolia:` a bez toho by zmizelý výpadek zůstal navždy aktivní (15. 12. Pihel)
+    for (const o of list) if (o.provider === "scvk" || o.provider === "vodarna-plzen") providers.push(o.provider), wfsFed.add(o.provider);
   }
   // další zdroje (teplo, elektřina…): jen ty, jejichž data jsou v pořádku (i převzatá z minulého běhu)
   for (const src of SOURCES) {

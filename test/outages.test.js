@@ -462,6 +462,22 @@ test("kanály: výpadek ukončí jen jeho vlastní zdroj (ČEVAK × Táborsko, m
   assert.equal(st["deskyvoda:5:lipa"], "ukoncena", "vodní oznámení z desek zmizelo a desky prošly");
 });
 
+test("SčVK a Vodárna Plzeň (vlastní server, uid veolia:) – zmizelý výpadek se ukončí (15. 12. Pihel)", async (t) => {
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const { collectOutages } = await import("../src/outages.js");
+  const ev = (id, obec) => ({ id, zdroj: "SCVK", kind: "planovana", start: "2099-12-16T08:00", end: "2099-12-16T15:00", addresses: [], obec, place: obec, lat: 50.7, lon: 14.0 });
+  const data = (evs) => ({ sources: { events: { ok: true } }, events: evs, extra: {} });
+  const c1 = collectOutages(data([ev("a1", "Pihel"), ev("a2", "Lom")]));
+  assert.ok(c1.wfsFed.includes("scvk"));
+  await recordOutages(db, c1.outages, { ...c1, now: new Date("2026-12-15T02:00:00Z") });
+  const c2 = collectOutages(data([ev("a2", "Lom")]));
+  await recordOutages(db, c2.outages, { ...c2, now: new Date("2026-12-15T03:00:00Z") });
+  const st = (await db.prepare("SELECT obec, status FROM vypadky ORDER BY obec").all()).results.map((r) => [r.obec, r.status]);
+  const active = (x) => x === "planovana" || x === "probiha";
+  assert.deepEqual(st.map(([o, s]) => [o, active(s)]), [["Lom", true], ["Pihel", false]]);
+});
+
 test("přejmenovaný výpadek (KHP slug, Kroměříž místo) převezme nové uid, jen když je shoda jednoznačná", async (t) => {
   const db = await memoryD1();
   if (!db) return t.skip("node:sqlite není k dispozici");
