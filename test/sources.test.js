@@ -39,6 +39,9 @@ test("teplo: Veolia Energie – dům bez čísla („9999/“) má ulici z pole 
   });
   const [o] = parseVecr({ features: [f("Bryksova, 666/4, Černý Most"), f("Bryksova, 9999/ , Černý Most")] });
   assert.deepEqual(o.streets, ["Bryksova"]);
+  // 15. 12.: stejná ulice s různou velikostí písmen jen jednou, s oficiálním tvarem
+  const [v] = parseVecr({ features: [f("Pod višňovkou, 1661/31, Krč"), f("Pod Višňovkou, 1662/33, Krč")] });
+  assert.deepEqual(v.streets, ["Pod Višňovkou"]);
 });
 
 test("teplo: Veolia Energie – tatáž porucha u Pražské teplárenské i Veolie (8. 12. Kbely) jen jednou", () => {

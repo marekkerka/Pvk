@@ -72,7 +72,14 @@ export function parseVecr(gj) {
     const porucha = /porucha|havári/i.test(p.TYP_UDALOSTI || "");
     // klíč: firma + první odběrné místo + den začátku (fid se může při přegenerování měnit)
     const key = hashKey(`${p.SPOLECNOST}|${oms[0] || p.ULICE}|${String(p.ZAHAJENI || "").slice(0, 10)}`);
-    const streets = [...new Set(addresses.map((a) => a.s).filter(Boolean))];
+    // „Pod višňovkou“ i „Pod Višňovkou“ u jedné události (15. 12.) – jedna ulice, platí varianta s víc velkými písmeny
+    const byLower = new Map();
+    for (const st of addresses.map((a) => a.s).filter(Boolean)) {
+      const k = st.toLocaleLowerCase("cs");
+      const caps = (x) => (x.match(/\p{Lu}/gu) || []).length;
+      if (!byLower.has(k) || caps(st) > caps(byLower.get(k))) byLower.set(k, st);
+    }
+    const streets = [...byLower.values()];
     const town = p.MESTO || null;
     // dvě události na stejném místě a dni (Teplo / Teplá voda) – druhá dostane klíč i s omezením a časy
     const uid = used.has(key) ? hashKey(`${key}|${p.OMEZENI}|${p.ZAHAJENI}|${p.UKONCENI}`) : key;
