@@ -283,6 +283,15 @@ test("teplo: Teplárny Brno", async () => {
   assert.equal(o.start, "2026-11-27T16:00");
   assert.equal(o.subUtility, "tepla-voda");
   assert.match(o.description, /^Je od 27/);
+  // 15. 12.: víc domů v titulku a jednodenní odstávka s časem v textu
+  const [fr] = parseTbList(`<a href="https://www.teplarny.cz/cs/havarijni-odstavka-frycajova-143-145" class="news__item"><div class="news__date">16. pro 2026 - 18. pro 2026</div><div class="news__category"> Odstávky </div><h3>Havarijní odstávka Fryčajova 143, 145</h3></a>`);
+  assert.deepEqual(fr.streets, ["Fryčajova"]);
+  assert.deepEqual(fr.addresses.map((a) => a.co), ["143", "145"]);
+  applyTbDetail(fr, "<p>Vážení občané,</p><p>V souladu s § 76 čl. 4 dle zákona 458/2000 bude dne 16.12.2026 od 7:30 do 18:00 hodin přerušena dodávka tepla a teplé vody.</p><p>Zákaznická linka</p>");
+  assert.deepEqual([fr.start, fr.endEst], ["2026-12-16T07:30", "2026-12-16T18:00"]);
+  const [kg] = parseTbList(`<a href="https://www.teplarny.cz/cs/havarijni-odstavka-kigginsova-12" class="news__item"><div class="news__date">17. pro 2026 - 19. pro 2026</div><div class="news__category"> Odstávky </div><h3>Havarijní odstávka Kigginsova 12</h3></a>`);
+  applyTbDetail(kg, "<p>Vážení občané,</p><p>bude dne 17.12.2026 od 08:00 hod. do 20:00 hod. přerušena dodávka teplé a studené vody.</p><p>Zákaznická linka</p>");
+  assert.deepEqual([kg.start, kg.endEst], ["2026-12-17T08:00", "2026-12-17T20:00"]);
 });
 
 test("voda: KHP krátké zprávy – jen dnešní a neskončené", async () => {

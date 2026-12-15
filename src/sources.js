@@ -1306,7 +1306,10 @@ export function parseTbList(html) {
     const area = /^(?:(?:horkovodu|teplovodu|parovodu|potrubí)\s+)?(?:DN\s*\d+\s+)?([^()]*?)\s*\(ul\.\s*([^)]+)\)\s*$/i.exec(addr);
     const areaStreets = area ? area[2].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
     // 10. 12.: „Francouzská 70a - Dvorní trakt“ – poznámka za pomlčkou není součást adresy
-    const houses = addr && !areaStreets.length ? expandHouse(addr.replace(/\s+[-–]\s+(?!\d).*$/, ""), { orient: true }) : [];
+    const one = addr.replace(/\s+[-–]\s+(?!\d).*$/, "");
+    // 15. 12.: „Fryčajova 143, 145“ – víc domů v jedné ulici (dřív ulice „Fryčajova 143,“)
+    const list = /^(\p{Lu}[^\d,]*?)\s+(\d+[a-z]?(?:\s*,\s*\d+[a-z]?)+)$/u.exec(one);
+    const houses = !addr || areaStreets.length ? [] : list ? list[2].split(/\s*,\s*/).flatMap((n) => expandHouse(`${list[1]} ${n}`, { orient: true })) : expandHouse(one, { orient: true });
     const h = houses[0] || {};
     const cast = areaStreets.length && /^\p{Lu}/u.test(area[1]) ? area[1] : null;
     out.push({
@@ -1347,6 +1350,9 @@ export function applyTbDetail(o, html) {
   // 10. 12.: i „ode dne 10.12.2026 od 20:00 hod.“
   const st = /(?:\bod|\bdne)\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*(?:od\s*)?(\d{1,2}):(\d{2})/.exec(body);
   if (st) o.start = `${st[3]}-${st[2].padStart(2, "0")}-${st[1].padStart(2, "0")}T${st[4].padStart(2, "0")}:${st[5]}`;
+  // 15. 12.: „dne 16.12.2026 od 7:30 do 18:00 hodin“ – jednodenní odstávka, rozsah v záhlaví (16.–18. 12.) je jen doba zveřejnění
+  const one = /\bdne\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*od\s*(\d{1,2}):(\d{2})\s*(?:hod(?:in)?\.?\s*)?do\s*(\d{1,2}):(\d{2})/.exec(body);
+  if (one && Number(one[6]) * 60 + Number(one[7]) > Number(one[4]) * 60 + Number(one[5])) o.endEst = `${one[3]}-${one[2].padStart(2, "0")}-${one[1].padStart(2, "0")}T${one[6].padStart(2, "0")}:${one[7]}`;
   if (tbHotWaterOnly(body)) o.subUtility = "tepla-voda";
   // 8. 12.: „Odběrná místa: B. Němcové 8,10,12,14 Bulharská 102“ – úplný seznam domů (titulek nese jen ulice)
   const om = /Odběrná místa:\s*(.+)$/i.exec(body);
