@@ -254,6 +254,8 @@ test("teplo: Plzeňská teplárenská a EOP", async () => {
   // slepený druh ulice na webu (15. 12.)
   const glued = parsePltep(["Chodsk&eacute;n&aacute;měst&iacute; 2", "Klatovsk&aacute;tř&iacute;da 51", "Kozinova 3"].map(row).join(""));
   assert.deepEqual(glued[0].streets, ["Chodské náměstí", "Klatovská třída", "Kozinova"]);
+  const notes = parsePltep(["Lučn&iacute; 0", "Lučn&iacute; - tr&eacute;ninkov&yacute; tr&aacute;vn&iacute;k", "&Scaron;truncovy sady 3", "&Scaron;truncovysady 9", "sady 5. května 21 - SPS&Scaron;"].map(row).join(""));
+  assert.deepEqual(notes[0].streets, ["Luční", "Štruncovy sady", "sady 5. května"]);
   assert.equal(pl[0].addressesCount, 2);
   const eop = parseEop(`<table><tr><td>Nerudova 1668, Pardubice</td><td>Pardubice</td><td>30.11. 2026 07:30</td><td>30.11. 2026 13:00</td></tr>
 <tr><td>Macanova 2424-5, Pardubice</td><td>Pardubice</td><td>30.11. 2026 07:30</td><td>30.11. 2026 13:00</td></tr></table>`);
