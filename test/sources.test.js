@@ -1385,6 +1385,7 @@ test("zdroje z průzkumu 7. 12.: CHEVAK, VaK Nymburk, Jihlavské kotelny, PPD (p
   assert.deepEqual(chevak[1].streets, ["Petra Bezruče"]);
   assert.deepEqual([chevak[0].obec, chevak[0].streets, chevak[0].kind, chevak[0].start, chevak[0].endEst], ["Cheb", ["U Stadionu"], "porucha", "2026-12-07T01:30", "2026-12-07T14:00"]);
   assert.throws(() => S.parseChevak("<p>jiná stránka</p>", "2026-12-07T10:00"), /aktualni-poruchy/);
+  assert.deepEqual(S.parseChevak("<h2>Aktuální havárie a odstávky</h2><p>Aktuálně nejsou žádné poruchy ani plánované odstávky.</p>", "2026-12-16T08:00"), []);
 
   // VaK Nymburk – přehled se zkráceným úvodem, detail s celým výčtem obcí (vzorek ze sondy 7. 12.)
   const list = S.parseVaknbList(

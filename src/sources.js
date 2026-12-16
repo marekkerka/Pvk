@@ -3490,6 +3490,8 @@ const czDayTime = (s) => {
 export const CHEVAK_URL = "https://www.chevak.cz/zakaznik/havarie-a-odstavky/";
 export function parseChevak(html, nowLocal) {
   const table = (/<table class="aktualni-poruchy[^"]*">([\s\S]*?)<\/table>/.exec(String(html || "")) || [])[1];
+  // prázdný stav (16. 12.): bez tabulky, jen „Aktuálně nejsou žádné poruchy ani plánované odstávky.“
+  if (table == null && /nejsou\s+žádné\s+poruchy/i.test(cellText(String(html || "")))) return [];
   if (table == null) throw new Error("chevak: nenalezena tabulka aktualni-poruchy");
   const out = [];
   for (const r of table.replace(/<thead>[\s\S]*?<\/thead>/, "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
