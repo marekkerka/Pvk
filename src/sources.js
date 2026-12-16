@@ -709,7 +709,7 @@ export function streetFromLocation(text, names = []) {
     part = part
       // 11. 12.: „u ulice Čs. legii“ – „u ulice“ je upřesnění místa, ne součást názvu
       .replace(/^(?:(?:u|v)\s+)?(?:ul\.|ulic[ei])\s*/i, "")
-      .replace(/\s+(u\s+)?(č\.\s?p\.|čp\.|č\.)\s*\d.*$/i, "")
+      .replace(/\s+(u\s+)?(č\.\s?p(?:op)?\.|čp\.|č\.)\s*\d.*$/i, "") // „u č. pop. 932“ (16. 12.)
       .replace(/\s+\d+(\/\d+\w?)?\w?$/, "")
       .trim();
     // 12. 12.: „Třinec Oldřichovice 858“ – obec a její část za sebou, žádná ulice
@@ -2574,7 +2574,7 @@ export function veoliaPlace(title) {
   const [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
   // číslo domu i rozsah čísel na konci se odřízne („Kúty 1949-1963“, 14. 12.)
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
-    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?(?:\s*[-–]\s*\d+[a-z]?(\/\d+)?)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
+    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|č\.(?=\s*\d)|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?(?:\s*[-–]\s*\d+[a-z]?(\/\d+)?)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
     .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/^(levá|pravá|strana)/i.test(x)))];
   return { obec: obec || head, cast: cast || null, streets };
 }

@@ -333,6 +333,8 @@ test("ulice z textu poruchy a seznamy ulic", async () => {
   assert.equal(streetFromLocation("Třinec Oldřichovice 858 - vývěr vody", ["Třinec", "Oldřichovice"]), null);
   assert.equal(streetFromLocation("Dobrá 59 - porucha na H", ["Dobrá"]), null);
   assert.equal(streetFromLocation("Budišov nad Budišovkou, ul. Berounská 353: neteče voda*", ["Budišov nad Budišovkou"]), "Berounská");
+  // 16. 12.: „u č. pop. 932“
+  assert.equal(streetFromLocation("Orlová Lutyně, ul. Okružní u č. pop. 932 - vývěr vody", ["Orlová", "Lutyně"]), "Okružní");
   assert.deepEqual(splitStreets("Pražská a Gočárova"), ["Pražská", "Gočárova"]);
   assert.deepEqual(splitStreets("ul. Na Břehách, Hradecká"), ["Na Břehách", "Hradecká"]);
 });
@@ -739,6 +741,8 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   // „Obec Pozlovice č.p. 100 a 108“ – čísla popisná nejsou součást názvu obce
   assert.deepEqual(veoliaPlace("Obec Pozlovice č.p. 100 a 108"), { obec: "Pozlovice", cast: null, streets: [] });
   assert.deepEqual(veoliaPlace("(ZL) obec Zlín ulice Mostní a okolí."), { obec: "Zlín", cast: null, streets: ["Mostní"] });
+  // 16. 12.: „Kúty č. 1949-1956, 1963, 4345“ – „č.“ před číslem domu není součást ulice
+  assert.deepEqual(veoliaPlace("(ZL) obec Zlín ulice Kúty č. 1949-1956, 1963, 4345"), { obec: "Zlín", cast: null, streets: ["Kúty"] });
   assert.deepEqual(veoliaPlace("(ZL) město Zlín - Jižní Svahy ul. Luční čp. 4593.."), { obec: "Zlín", cast: "Jižní Svahy", streets: ["Luční"] });
   assert.deepEqual(veoliaPlace("(ZL) obec Lukov ul. Bělovodská, Hradská II., K Bezedníku a U Rybníka.").streets, ["Bělovodská", "Hradská II.", "K Bezedníku", "U Rybníka"]);
   // „…, LEsní čtvrť II-III snížení tlaku“ (Zlín 10. 12.) – druh omezení není součást názvu ulice
