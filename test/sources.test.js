@@ -745,6 +745,10 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   // „Obec Pozlovice č.p. 100 a 108“ – čísla popisná nejsou součást názvu obce
   assert.deepEqual(veoliaPlace("Obec Pozlovice č.p. 100 a 108"), { obec: "Pozlovice", cast: null, streets: [] });
   assert.deepEqual(veoliaPlace("(ZL) obec Zlín ulice Mostní a okolí."), { obec: "Zlín", cast: null, streets: ["Mostní"] });
+  // 17.–18. 12.: upřesnění za názvem obce nepatří do obce
+  assert.deepEqual(veoliaPlace("(ZL) obec Sehradice okolí č. 85."), { obec: "Sehradice", cast: null, streets: [] });
+  assert.deepEqual(veoliaPlace("Lhota část obce u čp. 271"), { obec: "Lhota", cast: null, streets: [] });
+  assert.equal(veoliaPlace("(ZL) město Napajedla ul. Smetanova..").obec, "Napajedla");
   // 16. 12.: „Kúty č. 1949-1956, 1963, 4345“ – „č.“ před číslem domu není součást ulice
   assert.deepEqual(veoliaPlace("(ZL) obec Zlín ulice Kúty č. 1949-1956, 1963, 4345"), { obec: "Zlín", cast: null, streets: ["Kúty"] });
   assert.deepEqual(veoliaPlace("(ZL) město Zlín - Jižní Svahy ul. Luční čp. 4593.."), { obec: "Zlín", cast: "Jižní Svahy", streets: ["Luční"] });

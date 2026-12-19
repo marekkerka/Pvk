@@ -2586,7 +2586,10 @@ export function veoliaPlace(title) {
   const t = String(title || "").replace(/^\([A-Z]+\)\s*/, "").replace(/^(?:obec|město|městys)(?::\s*|\s+)/i, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
   // 11. 12.: „(ZL) obec Zlín ulice Mostní a okolí.“ – „ulice“ bez čárky i bez zkratky
   const ul = t.search(/\bul(?:\.|ice\b)\s*/i);
-  const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0].replace(/\s+(?:č\.\s*p\.|čp\.?)\s*\d.*$/i, "").trim();
+  const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0]
+    // 17.–18. 12.: „Sehradice okolí č. 85.“, „Lhota část obce u čp. 271“ – upřesnění místa za názvem obce
+    .replace(/\s+(?:(?:v\s+)?okolí|část\s+obce)(?=[\s.,]|$).*$/i, "")
+    .replace(/\s+(?:u\s+)?(?:č\.\s*p\.|čp\.?|č\.)\s*\d.*$/i, "").trim();
   const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
   const [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
   // číslo domu i rozsah čísel na konci se odřízne („Kúty 1949-1963“, 14. 12.)
