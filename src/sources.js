@@ -676,8 +676,19 @@ export function parseSmvakTable(html, firstHeader) {
     if (mm) oblast[mm[1]] = mm[2];
   }
   const rows = [];
+  // 19. 12.: odstávky jedné obce stránka ukazuje bez sloupce „Obec“ – obec je v samostatné tabulce nad nimi
+  // („<th>Obec</th><td>Opava, Vávrovice (Oblast Opava)</td>“); bez toho výpadek neměl obec
+  let obecAbove = null;
   for (const table of html.match(/<table[\s\S]*?<\/table>/g) || []) {
     const trs = table.match(/<tr[\s\S]*?<\/tr>/g) || [];
+    const ob = /<th[^>]*>\s*Obec\s*<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/.exec(trs[0] || "");
+    if (ob) {
+      const t = cellText(ob[1]);
+      const mm = /^(.*?)\s*\(Oblast ([^)]+)\)$/.exec(t);
+      obecAbove = mm ? mm[1] : t;
+      if (mm) oblast[mm[1]] = mm[2];
+      continue;
+    }
     const hi = trs.findIndex((tr) => cellText(tr.match(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/)?.[1] || "") === firstHeader);
     if (hi < 0) continue;
     const head = [...trs[hi].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((x) => cellText(x[1]));
@@ -687,7 +698,9 @@ export function parseSmvakTable(html, firstHeader) {
       if (cells.length !== head.length) continue;
       // „Sloupec#lines“ = text po řádcích (decode jinak řádky slije) – seznamy ulic v „Dotčené oblasti“
       const lines = raw.map((c) => c.replace(/<br\s*\/?>/gi, "\n").split(/\r?\n/).map((l) => decode(l)).filter(Boolean).join("\n"));
-      rows.push(Object.fromEntries([...head.map((h, i) => [h, cells[i]]), ...head.map((h, i) => [`${h}#lines`, lines[i]])]));
+      const row = Object.fromEntries([...head.map((h, i) => [h, cells[i]]), ...head.map((h, i) => [`${h}#lines`, lines[i]])]);
+      if (!head.includes("Obec") && obecAbove) row["Obec"] = obecAbove;
+      rows.push(row);
     }
   }
   return { rows, oblast };
@@ -2047,14 +2060,17 @@ export function parseKm(html, nowLocal) {
     if (!t || t.end <= nowLocal) continue;
     // „Kroměříž, Havlíčkova 3931/116“, „Kroměříž, Kotojedy“ (místní část), „Podhradní Lhota 70“
     const [first, ...rest] = place.split(/\s*,\s*/);
-    const obec = first.replace(/\s+\d+[\w/]*$/, "").trim();
     const second = rest.join(", ");
     const hasNo = /\s\d+[\w/]*$/.test(second);
     const street = hasNo ? second.replace(/\s+\d+[\w/]*$/, "").trim() : "";
     const cast = !hasNo && second ? second : null;
+    // 19. 12.: „Chrášťany a Kurovice“ = dvě obce – každá vlastní výpadek (jinak obec „Chrášťany a Kurovice“ bez polohy)
+    const towns = second ? [first] : first.split(/\s+a\s+(?=\p{Lu})/u);
+    towns.forEach((town, k) => {
+    const obec = town.replace(/\s+\d+[\w/]*$/, "").trim();
     out.push(
       smallWater({
-        uid: `km:${hashKey(`${day}|${place}|${time}`)}`,
+        uid: `km:${hashKey(`${day}|${place}|${time}`)}${k ? `:${k}` : ""}`,
         provider: "vakkm",
         src: "km",
         kind: /porucha|havári/i.test(reason) ? "porucha" : "planovana",
@@ -2071,6 +2087,7 @@ export function parseKm(html, nowLocal) {
         geoNear: [49.3, 17.39],
       }),
     );
+    });
   }
   return out;
 }
@@ -3817,7 +3834,16 @@ const svkuhQuery = (rs) =>
     headers: { "Content-Type": "application/json; charset=utf-8", Referer: "https://gis.svkuh.cz:8444/psx/app/publication.html" },
     body: JSON.stringify({ action: "getSqlRows", url: "framework/AsyncJSON.ashx", user_seat: null, user_role: null, folder_id: null, parameters: [{ name: "rows", value: 1000 }, { name: "sql", value: rs }] }),
   });
+/**
+ * 19. 12.: GIS server gis.svkuh.cz:8444 od 15. 12. neodpovídá a stránka už aplikaci nevkládá – bez výpadků píše
+ * „Momentálně nejsou zveřejněny žádné havárie ani odstávky“. Ta věta = prázdný seznam (ne chyba zdroje, jinak by
+ * visely staré odstávky); jakýkoli jiný obsah bez GIS = neznámý formát, ať ho hlídač ohlásí.
+ */
+export const svkuhWebEmpty = (html) => /nejsou\s+zveřejněny\s+žádné\s+havárie\s+ani\s+odstávky/i.test(cellText(html));
 export async function loadSvkuh(ctx = {}) {
+  const web = await fetchText(SVKUH_WEB, { timeoutMs: 10000, accept: "text/html" });
+  if (svkuhWebEmpty(web)) return [];
+  if (!/gis\.svkuh\.cz[^"']*\/psx\//.test(web)) throw new Error("svkuh: stránka hlásí výpadky v neznámém formátu (bez GIS aplikace)");
   const [a, p] = await Promise.all([svkuhQuery("rsPublicationActual"), svkuhQuery("rsPublicationPlan")]);
   if (a?.state !== 1 || p?.state !== 1) throw new Error(`svkuh: neočekávaná odpověď (${a?.state}/${p?.state})`);
   return locateByQuery(parseSvkuh(a, p, pragueLocalNow()), ctx.prev?.svkuh, 4, ctx.geo);

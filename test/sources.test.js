@@ -490,6 +490,10 @@ test("nové vodárny: ŠPVS (JSON), VaK Kroměříž (tabulka), VaK Mladá Boles
     "2026-11-20T00:00",
   );
   assert.deepEqual(km.map((o) => [o.obec, o.castObce, o.streets, o.kind]), [["Kroměříž", null, ["Havlíčkova"], "porucha"], ["Kroměříž", "Kotojedy", [], "planovana"], ["Podhradní Lhota", null, [], "porucha"]]);
+  // 19. 12.: „Chrášťany a Kurovice“ = dvě obce, každá svůj výpadek (první si nechá původní uid)
+  const km2 = parseKm(`<table><tr><th>Datum</th></tr><tr><td>21.12.2026</td><td><p>Chrášťany a Kurovice</p></td><td><p>8:00 - 12:00 hod.</p></td><td>Montážní práce</td><td></td></tr></table>`, "2026-12-19T00:00");
+  assert.deepEqual(km2.map((o) => o.obec), ["Chrášťany", "Kurovice"]);
+  assert.ok(!km2[0].uid.includes(":", 3) && km2[1].uid.endsWith(":1"));
 
   const mb = parseMb(
     `<div class="c-Card c-Card--alt x"><span class="c-Pill d"><span>Havárie</span></span><div class="c-Card-term fw-normal">Datum a čas:</div><div class="c-Card-desc"><span class="h5">02.12.2026 08:00-18:00</span></div><span class="c-Card-term fw-normal">Číslo:</span><span class="h5 ps-16">8381</span><div class="c-Card-term fw-normal">Místo:</div><div class="c-Card-desc"><span class="h5">Zdětín<br></span></div><div class="c-Card-term fw-normal">Důvod:</div><div class="c-Card-desc"><span class="h5">Havárie vodovodního řadu</span></div><div class="c-Card-term fw-normal">Náhradní zásobování:</div><div class="c-Card-desc"><span class="h5">Ne</span></div><div class="c-Wysiwyg"><p>Předzásobte se.</p></div></div>`,
@@ -1206,9 +1210,22 @@ test("SmVaK: „Dotčená oblast“ po řádcích s první ulicí ze sloupce Uli
   assert.equal(v.geoQuery, "Gudrichova, Raduň");
   const w = smvakOutage({ "Číslo": "126766", Datum: "14.12.2026", Obec: "Vršovice", "Předběžná lokalizace poruchy": "Vršovice, porucha na vodovodu", "Dotčená oblast": "část obce Vršovice, Raduň ul. Gudrichova č. 135, 136" }, { kind: "porucha", oblast: {} });
   assert.ok(!w.streets.includes("porucha na vodovodu"), w.streets.join("|"));
+  // 19. 12.: odstávky jedné obce bez sloupce „Obec“ – obec v tabulce nad nimi
+  const one = `<table><tr><th>Obec</th><td> Opava, Vávrovice (Oblast Opava) </td></tr></table>
+<table><tr><td>Počet plánovaných odstávek: 1</td></tr><tr><th>Číslo</th><th>Ulice</th><th>Dotčená oblast</th><th>Plánované zahájení</th><th>Plánované ukončení</th></tr>
+<tr><td>126787</td><td></td><td>ul. Polská, Povodňová, Držkovická 169, Polská 178 - viz mapka</td><td>05.01.2027 08:00</td><td>05.01.2027 13:00</td></tr></table>`;
+  const { parseSmvak } = await import("../src/sources.js");
+  const [p1] = parseSmvak("", one);
+  assert.equal(p1.obec, "Opava");
+  assert.equal(p1.castObce, "Vávrovice");
+  assert.deepEqual(p1.streets, ["Polská", "Povodňová", "Držkovická"]);
 });
 
 test("Slovácké VaK: pojmenované dotazy GIS aplikace (havárie a plánované odstávky)", async () => {
+  // 19. 12.: GIS nedostupný, stránka bez výpadků píše větu – prázdný seznam, ne chyba
+  const { svkuhWebEmpty } = await import("../src/sources.js");
+  assert.ok(svkuhWebEmpty(`<div class="x"><h1>Havárie a odstávky</h1><p>Momentálně nejsou zveřejněny žádné havárie ani odstávky.</p></div>`));
+  assert.ok(!svkuhWebEmpty(`<iframe src="https://gis.svkuh.cz:8444/psx/app/publication.html"></iframe>`));
   const { parseSvkuh } = await import("../src/sources.js");
   const cols = ["zacatek", "konec", "lokalita", "popis"];
   const actual = { state: 1, data: { columns: cols, rows: [["03.12.2026 10:00", "03.12.2026 15:00", "Uherské Hradiště, Mařatice Za Olšávkou 12 ", "porucha vodovodu"]] } };
