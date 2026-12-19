@@ -484,3 +484,28 @@ test("desky: vypnutí odběratelské trafostanice „netýká domácností“ je
   const [o] = await loadDeskyOutages(db, { now });
   assert.equal(o.maybe, true);
 });
+
+test("Desky: export s anglickými klíči OFN (Otrokovice 19. 12.)", () => {
+  const otro = JSON.stringify({
+    Context: "https://ofn.gov.cz/úřední-desky/2021-07-20/kontexty/úřední-deska.jsonld",
+    Operator: { Type: "Osoba", IC: "00284301" },
+    Information: [
+      {
+        Url: "https://deska.otrokovice.cz/Detail/3943",
+        Name: { cs: "Oznámení o přerušení dodávky elektrické energie č. 110061059277" },
+        PublishedFrom: { Type: "Časový okamžik", Date: "2099-12-18" },
+        PublishedTo: { Type: "Časový okamžik", Date: "2100-01-04" },
+        Documents: [{ Type: "Digitální objekt", Name: { cs: "oznameni.pdf" }, Url: "https://deska.otrokovice.cz/Detail/download/5404" }],
+        Iri: "https://deska.otrokovice.cz/Detail/3943",
+      },
+    ],
+  });
+  const j = parseBoardJson(otro);
+  assert.equal(j.informace.length, 1);
+  assert.deepEqual([j.informace[0].název.cs, j.informace[0].vyvěšení.datum, j.informace[0].dokument[0].url], ["Oznámení o přerušení dodávky elektrické energie č. 110061059277", "2099-12-18", "https://deska.otrokovice.cz/Detail/download/5404"]);
+  const n = boardNotices(j, new Date("2099-12-19T10:00:00Z"));
+  assert.equal(n.length, 1);
+  assert.equal(n[0].url, "https://deska.otrokovice.cz/Detail/download/5404");
+  // české klíče zůstanou beze změny
+  assert.deepEqual(parseBoardJson('{"informace":[{"url":"a"}],"Information":[{"Url":"b"}]}').informace.map((x) => x.url), ["a"]);
+});

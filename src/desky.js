@@ -489,6 +489,34 @@ async function pdfText(env, url) {
  * („Společné rozhodnutí "Novostavba RD …"“) – AOPK 13. 12.
  */
 export function parseBoardJson(raw) {
+  return ofnCzechKeys(parseBoardJsonRaw(raw));
+}
+
+/**
+ * Export s anglickými klíči místo českých z OFN („Information“, „Name“, „PublishedFrom“, „Documents“ – deska.otrokovice.cz
+ * 19. 12.) převede na české, které čte boardNotices.
+ */
+function ofnCzechKeys(j) {
+  if (!j || typeof j !== "object" || Array.isArray(j) || Array.isArray(j.informace) || !Array.isArray(j.Information)) return j;
+  const date = (x) => (x && typeof x === "object" ? { datum: x.Date ?? x.datum } : x);
+  return {
+    ...j,
+    informace: j.Information.map((i) =>
+      i && typeof i === "object"
+        ? {
+            url: i.Url,
+            název: i.Name,
+            vyvěšení: date(i.PublishedFrom),
+            relevantní_do: date(i.PublishedTo),
+            dokument: Array.isArray(i.Documents) ? i.Documents.map((d) => ({ url: d?.Url, název: d?.Name })) : [],
+            iri: i.Iri,
+          }
+        : i,
+    ),
+  };
+}
+
+function parseBoardJsonRaw(raw) {
   let t = String(raw).replace(/^\uFEFF/, "").replace(/[\u0000-\u001f]+/g, " ");
   try {
     return JSON.parse(t);
