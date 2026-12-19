@@ -2599,7 +2599,10 @@ export function veoliaPlace(title) {
     .replace(/\s+(?:(?:v\s+)?okolí|část\s+obce)(?=[\s.,]|$).*$/i, "")
     .replace(/\s+(?:u\s+)?(?:č\.\s*p\.|čp\.?|č\.)\s*\d.*$/i, "").trim();
   const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
-  const [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
+  let [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
+  // 12. 12.: „Štípa u Zlína“ = část obce Zlín (RÚIAN zná jen „Štípa“)
+  const uTown = /^(.+?)\s+u\s+(Zlína|Olomouce)$/.exec(obec || "");
+  if (uTown && !cast) [obec, cast] = [{ Zlína: "Zlín", Olomouce: "Olomouc" }[uTown[2]], uTown[1]];
   // číslo domu i rozsah čísel na konci se odřízne („Kúty 1949-1963“, 14. 12.)
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
     .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|č\.(?=\s*\d)|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?(?:\s*[-–]\s*\d+[a-z]?(\/\d+)?)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
