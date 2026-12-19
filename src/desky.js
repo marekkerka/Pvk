@@ -489,11 +489,27 @@ async function pdfText(env, url) {
  * („Společné rozhodnutí "Novostavba RD …"“) – AOPK 13. 12.
  */
 export function parseBoardJson(raw) {
-  let t = String(raw).replace(/[\u0000-\u001f]+/g, " ");
+  let t = String(raw).replace(/^\uFEFF/, "").replace(/[\u0000-\u001f]+/g, " ");
   try {
     return JSON.parse(t);
   } catch {
     t = t.replace(/\}\]\s*,\s*"informace"\s*:\s*\[\s*\{/g, "},{");
+    // 19. 12.: čárka před „}“ / „]“ (Náchod) a chybějící závorky na konci souboru (ÚSK Vysočiny: „…}]“ bez „}“)
+    t = t.replace(/,(\s*[}\]])/g, "$1");
+    // Náchod: mezi položkami chybí „},{“ – po „relevantní_do“ hned „typ“ další položky (JSON by je slil do jedné)
+    t = t.replace(/("relevantní_do"\s*:\s*\{[^{}]*\})\s*,\s*(?="typ"\s*:\s*\[)/g, "$1},{");
+    const open = [];
+    let inStr = false;
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (inStr) {
+        if (c === "\\") i++;
+        else if (c === '"') inStr = false;
+      } else if (c === '"') inStr = true;
+      else if (c === "{" || c === "[") open.push(c === "{" ? "}" : "]");
+      else if (c === "}" || c === "]") open.pop();
+    }
+    if (!inStr && open.length) t += open.reverse().join("");
   }
   for (let i = 0; i < 20; i++) {
     try {

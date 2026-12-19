@@ -410,6 +410,10 @@ test("Desky: oprava vadného JSON exportu (AOPK 13. 12.) a prázdný export bez 
   const j = parseBoardJson(bad);
   assert.deepEqual(j.informace.map((x) => x.název.cs), ['Společné rozhodnutí "Novostavba RD, k. ú. Božanov"', "Druhé"]);
   assert.throws(() => parseBoardJson("<html>"));
+  // 19. 12.: BOM, čárka před „}“, chybějící „},{“ mezi položkami (Náchod) a chybějící „}“ na konci (ÚSK Vysočiny)
+  const nachod = '\uFEFF{"typ":"Úřední deska","informace":[{"typ":["Digitální objekt"],"url":"a","relevantní_do":{"typ":"x","datum":"2027"},"typ":["Digitální objekt"],"url":"b","relevantní_do":{"typ":"x","datum":"2027"},}]}';
+  assert.deepEqual(parseBoardJson(nachod).informace.map((x) => x.url), ["a", "b"]);
+  assert.deepEqual(parseBoardJson('{"typ":"Úřední deska","informace":[{"url":"a"}]').informace.length, 1);
   const { memoryD1 } = await import("./d1.js");
   const db = await memoryD1();
   if (!db) return;
