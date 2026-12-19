@@ -1073,6 +1073,24 @@ test("část obce uvedená jako obec („Staměřice“) -> obec Dolní Újezd, 
     const [ry] = await fixPartsAsTowns(r, []);
     globalThis.fetch = fetch0;
     assert.deepEqual([ry.obec, ry.place], ["Rychtářov", "Rychtářov"]);
+    // 19. 12.: „Chrášťany“ u VaK Kroměříž – pět obcí Chrášťany v Čechách se nepočítá, blízká část obce bez adresy
+    // mezi kandidáty -> obec podle bodu z RÚIAN (Hulín)
+    const urls = [];
+    globalThis.fetch = async (u) => {
+      urls.push(String(u));
+      if (String(u).includes("/MapServer/12/query")) return new Response(JSON.stringify({ features: [{ attributes: { kod: 588491, nazev: "Hulín", okres: 3708 } }] }));
+      return new Response(JSON.stringify({ candidates: [
+        { address: "Chrášťany", attributes: { Type: "Obec" }, location: { y: 49.275, x: 14.375 } },
+        { address: "Chrášťany", attributes: { Type: "Obec" }, location: { y: 50.063, x: 14.936 } },
+        { address: "Chrášťany", attributes: { Type: "CastObce" }, location: { y: 50.065, x: 14.93 } },
+        { address: "Chrášťany", attributes: { Type: "CastObce" }, location: { y: 49.326, x: 17.475 } },
+      ] }));
+    };
+    const [ch] = await fixPartsAsTowns([{ uid: "km:1", src: "km", obec: "Chrášťany", place: "Chrášťany", geoNear: [49.3, 17.39] }], []);
+    globalThis.fetch = fetch0;
+    assert.deepEqual([ch.obec, ch.castObce, ch.place], ["Hulín", "Chrášťany", "Hulín – Chrášťany"]);
+    assert.equal(urls.length, 2);
+    assert.match(urls[0], /maxLocations=30/);
   } finally {
     globalThis.fetch = orig;
   }

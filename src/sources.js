@@ -5,7 +5,7 @@
 
 import { fetchJson, fetchText, fetchCp1250 } from "./http.js";
 import { pragueNow } from "./wfs.js";
-import { loadCezTowns, CEZ_PLANNED_WEB } from "./cez.js";
+import { loadCezTowns, CEZ_PLANNED_WEB, obecForPoint } from "./cez.js";
 import { parseImpacts } from "./pvk.js";
 import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
 import { CEZ_TOWNS } from "./cez-towns.js";
@@ -862,7 +862,8 @@ export function parseSmvak(troublesHtml, plannedHtml) {
 
 /** Poloha z RÚIAN: kandidát nejblíž zadanému bodu (rozliší stejnojmenné obce). */
 export async function geocodeNear(text, near, maxKm = null) {
-  const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: "8" });
+  // s omezením vzdálenosti víc kandidátů: blízká „Chrášťany“ (část Hulína) jsou až 13. za pěti obcemi jinde (19. 12.)
+  const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: maxKm ? "30" : "8" });
   let c = placeCandidates(await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 }));
   // jen kandidáti v oblasti provozovatele: „Lhota“ u Vyškova nesmí skončit 42 km daleko (kontrola 1. 12.)
   const km = (x) => Math.hypot((x.location.y - near[0]) * 111, (x.location.x - near[1]) * 72);
@@ -893,14 +894,21 @@ export async function fixPartsAsTowns(outages, prevList, geo = null, budget = 3)
     if (fix === undefined) {
       if (budget-- <= 0 || !takeGeo(geo)) continue;
       try {
-        const p = new URLSearchParams({ SingleLine: o.obec, f: "json", outSR: "4326", maxLocations: "8" });
+        const p = new URLSearchParams({ SingleLine: o.obec, f: "json", outSR: "4326", maxLocations: "30" });
         const c = (await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 })).candidates || [];
         const name = (x) => String(x.address || "").toLowerCase();
-        const isTown = c.some((x) => x.attributes?.Type === "Obec" && name(x) === o.obec.toLowerCase());
-        const isPart = c.some((x) => x.attributes?.Type === "CastObce" && name(x) === o.obec.toLowerCase());
         // 14. 12.: dva „Rychtářovy“ (u Vyškova a v Brlohu) – adresa musí být blízko oblasti zdroje (geoNear), jinak nic
-        const nearSrc = (x) => !o.geoNear || !x.location || Math.hypot((x.location.y - o.geoNear[0]) * 111, (x.location.x - o.geoNear[1]) * 71) <= 40;
-        const parent = isTown || !isPart ? null : (/,\s*\d{3}\s?\d{2}\s+(.+)$/.exec(c.find((x) => x.attributes?.Type === "AdresniMisto" && nearSrc(x))?.address || "") || [])[1];
+        const nearKm = (x, km) => !o.geoNear || !x.location || km == null || Math.hypot((x.location.y - o.geoNear[0]) * 111, (x.location.x - o.geoNear[1]) * 71) <= km;
+        // obec stejného jména jinde v ČR se nepočítá (19. 12.: VaK Kroměříž „Chrášťany“ = část Hulína, obcí Chrášťany je 5 v Čechách)
+        const townKm = o.geoMaxKm ?? (!o.geoNear || GEO_WIDE.has(o.src) ? null : 40);
+        const isTown = c.some((x) => x.attributes?.Type === "Obec" && name(x) === o.obec.toLowerCase() && nearKm(x, townKm));
+        const part = c.find((x) => x.attributes?.Type === "CastObce" && name(x) === o.obec.toLowerCase() && nearKm(x, townKm));
+        let parent = isTown || !part ? null : (/,\s*\d{3}\s?\d{2}\s+(.+)$/.exec(c.find((x) => x.attributes?.Type === "AdresniMisto" && nearKm(x, 40))?.address || "") || [])[1];
+        // bez adresy mezi kandidáty: obec, ve které leží bod části obce (RÚIAN)
+        if (!parent && !isTown && part?.location && o.geoNear) {
+          if (!takeGeo(geo)) continue; // zkusí se v dalším běhu
+          parent = (await obecForPoint(part.location.y, part.location.x))?.nazev; // chyba -> catch níž, bez zapamatování
+        }
         fix = parent && parent !== o.obec ? { from: o.obec, to: parent } : null;
         PART_FIX.set(pk, fix);
       } catch {
@@ -923,7 +931,7 @@ const GEO_WIDE = new Set(["cezt", "desky", "cez", "egd"]);
  * Ulice ve 2./3. pádě z textu oznámení → 1. pád (Trutnov 10. 12.: „ul. Horské“ = Horská, „Svatojanského náměstí“ =
  * Svatojanské náměstí). Jen jednoslovný přívlastek (-ské/-cké/-ní se nemění) a „-ského/-ckého náměstí“; jinak null.
  */
-const GEO_MISS_V = 3; // 3: 11. 12. – neúspěchy uložené z chybové odpovědi geokodéru se zkusí znovu
+const GEO_MISS_V = 4; // 3: 11. 12. – neúspěchy uložené z chybové odpovědi geokodéru se zkusí znovu; 4: 19. 12. – 30 kandidátů v okruhu zdroje
 export function nominativeStreet(s) {
   const t = String(s || "").trim();
   let m = /^(\p{Lu}\p{Ll}+)(s|c)ké$/u.exec(t);
