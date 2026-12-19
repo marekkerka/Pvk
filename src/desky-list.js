@@ -1,7 +1,7 @@
 // Úřední desky obcí a měst v otevřených datech (OFN úřední desky, NKOD data.gov.cz): odkazy na JSON-LD.
 // Vygenerováno 2. 12. 2026 dotazem SPARQL (datové sady dct:conformsTo OFN úřední desky) bez soudů,
 // ministerstev a krajů. Aktualizovat jednou za čas tímtéž dotazem (docs/zdroje.md) – pozor, NKOD má u KHK a Slaného
-// staré adresy (opraveno ručně 14. 12.); Chvaleč (bez otevřených dat) a Prahu 2 (jen port 444, 800 kB archiv) vyřazeno.
+// staré adresy (opraveno ručně 14. 12.; Bohumín 19. 12. přešel na bohumin.cz); Chvaleč (bez otevřených dat) a Prahu 2 (jen port 444, 800 kB archiv) vyřazeno.
 export const DESKY = [
 "https://mmr.cz/cs/ministerstvo/urad/povinne-zverejnene-informace/otevrena-data-mmr/metadata-z-ud/2024",
 "https://opendata.plzen.eu/public/opendata/dashboard-data?organisation=umo6",
@@ -62,7 +62,7 @@ export const DESKY = [
 "https://www.krnov.cz/opendata-uredni-deska",
 "https://portal.trinecko.cz/wab/eud/ODExportData.action",
 "https://www.havirov-city.cz/uredni-deska.jsonld",
-"https://www.mesto-bohumin.cz/export/uredni_deska.json.php",
+"https://www.bohumin.cz/export/uredni_deska.json.php",
 "https://www.bilovec.cz/opendata-uredni-deska",
 "https://www.litovel.eu/760defca8f477206a61dab76cefb62f0",
 "https://www.unicov.cz/opendata-uredni-deska",
