@@ -715,6 +715,10 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   assert.equal(scv[0].obec, "Pečice");
   assert.equal(scv[0].impactsUrl, "https://www.1scv.cz/aktuality/havarie-vody/?action=detail&hId=10735878&show=impacts");
   assert.equal(TIS_HAVARIE.scv1.provider, "veolia-scv");
+  // 20. 12.: „Upřesnění: Do 21. 12. 2026, 12:00“ – konec v jiný den (dřív konec prázdný)
+  const [pe] = parseSvasHavarie(svas.replace("Předpoklad&nbsp;do&nbsp;14:00", "Do&nbsp;21.&nbsp;12.&nbsp;2026,&nbsp;12:00"));
+  assert.deepEqual([pe.until, pe.untilDay], ["12:00", "2026-12-21"]);
+  assert.equal(rows[0].untilDay, null);
   // prázdný stav (15. 12.): bez nadpisu i tabulky, jen věta – žádné havárie, ne chyba zdroje
   assert.deepEqual(parseSvasHavarie("<p>Havárie můžete nahlásit … V tuto chvíli nejsou hlášeny žádné havárie.</p>"), []);
   assert.throws(() => parseSvasHavarie("<h1>Údržba</h1>"), /neznámý formát/);

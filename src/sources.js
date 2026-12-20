@@ -2521,8 +2521,9 @@ export function parseSvasHavarie(html, base = SVAS_HAV_URL) {
     if (!obec || obec === "Obec") continue;
     const link = (/href="([^"]*action=detail[^"]*show=impacts[^"]*)"/.exec(cols[3]) || [])[1];
     const hid = (/hId=(\d+)/.exec(link || "") || [])[1];
-    const until = (/do\s+(\d{1,2}):(\d{2})/.exec(txt(cols[5] || "")) || []).slice(1);
-    out.push({ hid: hid || hashKey(`${obec}|${cast}|${adresa}`), obec, cast: cast && cast !== obec ? cast : null, adresa, impactsUrl: link ? new URL(decode(link), base).toString() : null, until: until.length ? `${pad2(until[0])}:${until[1]}` : null, day, at });
+    // „Předpoklad do 14:00“, 1. SčV 20. 12.: „Do 21. 12. 2026, 12:00“ (konec jiný den)
+    const until = (/\bdo\s+(?:(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4}),?\s*)?(\d{1,2}):(\d{2})/i.exec(txt(cols[5] || "")) || []).slice(1);
+    out.push({ hid: hid || hashKey(`${obec}|${cast}|${adresa}`), obec, cast: cast && cast !== obec ? cast : null, adresa, impactsUrl: link ? new URL(decode(link), base).toString() : null, until: until.length ? `${pad2(until[3])}:${until[4]}` : null, untilDay: until[2] ? `${until[2]}-${pad2(until[1])}-${pad2(until[0])}` : null, day, at });
   }
   return out;
 }
@@ -2564,7 +2565,7 @@ export async function loadTisHavarie(key, ctx = {}) {
     const street = h.adresa ? h.adresa.replace(/\s+\d+[a-z]?(\/\d+[a-z]?)?$/i, "").trim() : null;
     if (!streets.length && street) streets = [street];
     const start = old?.start || h.at || `${nowLocal.slice(0, 10)}T00:00`;
-    const day = (h.day || start).slice(0, 10);
+    const day = h.untilDay || (h.day || start).slice(0, 10);
     out.push(
       smallWater({
         uid,
@@ -2578,7 +2579,7 @@ export async function loadTisHavarie(key, ctx = {}) {
         start,
         // „Předpoklad do 10:00“ u havárie, kterou poprvé vidíme v 10:45 – odhad už neplatí, konec neznámý
         endEst: h.until && `${day}T${h.until}` > start ? `${day}T${h.until}` : null,
-        description: [h.adresa ? `Havárie: ${h.adresa}` : null, h.until ? `předpoklad do ${h.until}` : null].filter(Boolean).join(", ") || null,
+        description: [h.adresa ? `Havárie: ${h.adresa}` : null, h.until ? `předpoklad do ${h.untilDay ? `${Number(h.untilDay.slice(8))}. ${Number(h.untilDay.slice(5, 7))}. ` : ""}${h.until}` : null].filter(Boolean).join(", ") || null,
         company: cfg.company,
         sourceUrl: cfg.url,
         geoQuery: streets[0] ? `${streets[0]}, ${h.obec}` : h.obec,
