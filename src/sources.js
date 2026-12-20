@@ -2362,35 +2362,45 @@ export async function loadDistep(ctx = {}) {
 
 // VaK Havlíčkův Brod: ručně psaná stránka (Joomla), bloky oddělené čarami „-----“
 export const HB_URL = "https://www.vakhb.cz/index.php/uvod/doporuceni/odstavky";
+// města VaK HB v 6. pádě („porucha v Chotěboři“) -> 1. pád
+const HB_TOWNS = { "havlíčkově brodě": "Havlíčkův Brod", "chotěboři": "Chotěboř", "světlé nad sázavou": "Světlá nad Sázavou", "přibyslavi": "Přibyslav", "golčově jeníkově": "Golčův Jeníkov", "ždírci nad doubravou": "Ždírec nad Doubravou", "ledči nad sázavou": "Ledeč nad Sázavou", "habrech": "Habry", "krucemburku": "Krucemburk", "okrouhlici": "Okrouhlice", "lipnici nad sázavou": "Lipnice nad Sázavou", "šlapanově": "Šlapanov", "pohledu": "Pohled", "vilémově": "Vilémov", "štokách": "Štoky", "věžnici": "Věžnice" };
 export function parseHb(html, nowLocal) {
   const out = [];
   const i = html.indexOf('class="item-page"');
   if (i < 0) throw new Error("VaK Havlíčkův Brod: obsah stránky nenalezen");
   const page = html.slice(i, html.indexOf("content-sidebar", i) > 0 ? html.indexOf("content-sidebar", i) : i + 30000).replace(/<span style="text-decoration: line-through;">[\s\S]*?<\/span>/g, "");
   for (const block of page.split(/-{10,}/)) {
-    const heading = cellText((/<strong>([^<]*(?:odstávk|porucha|havári|přeruš)[^<]*)<\/strong>/i.exec(block) || [])[1] || "");
-    const text = cellText(block);
+    // 18. 12.: „<strong> <span>AKTUÁLNĚ 18.12.26 - PORUCHA V CHOTĚBOŘI UL. ŽELEZNOHORSKÁ</span></strong>“ – span uvnitř
+    // dvoumístný rok „18.12.26“ -> 2026
+    const year4 = (x) => x.replace(/\b(\d{1,2}\.\d{1,2}\.)(\d{2})(?![\d:.])/g, "$120$2");
+    const heading = [...block.matchAll(/<strong>([\s\S]*?)<\/strong>/gi)].map((m) => year4(cellText(m[1]).replace(/\s+/g, " ").trim())).find((h) => /odstávk|porucha|havári|přeruš/i.test(h)) || "";
+    const text = year4(cellText(block).replace(/\s+/g, " "));
     if (!heading || !/odstávk|porucha|havári|přeruš/i.test(text)) continue;
     const tm = timesFromText(text);
     if (!tm || tm.end <= nowLocal) continue;
     // „Odstávka pitné vody v obci  Novotnův Dvůr 1.12.2026“
-    const obec = ((/\bv\s+(?:obci|obcích|městě|části)\s+(.+?)(?:\s+\d{1,2}\.\s?\d{1,2}\.|\s*$)/i.exec(heading) || [])[1] || "").replace(/\s+/g, " ").trim();
+    let obec = ((/\bv\s+(?:obci|obcích|městě|části)\s+(.+?)(?:\s+\d{1,2}\.\s?\d{1,2}\.|\s*$)/i.exec(heading) || [])[1] || "").replace(/\s+/g, " ").trim();
+    // „PORUCHA V CHOTĚBOŘI UL. ŽELEZNOHORSKÁ“ – město v 6. pádě, jen známá města provozovatele
+    const loc = obec ? null : /\b(?:porucha|havárie|odstávka)\s+(?:\S+\s+)?v[eo]?\s+(.+?)(?:\s+ul(?:\.|ice\b)\s*(.*))?$/i.exec(heading);
+    if (loc) obec = HB_TOWNS[loc[1].toLowerCase().replace(/\s+/g, " ").trim()] || "";
     if (!obec) continue;
+    const titleCase = (x) => x.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+    const streets = loc?.[2] ? loc[2].split(/\s*,\s*|\s+a\s+/).map((x) => x.replace(/[.\s]+$/, "").trim()).filter(Boolean).map((x) => (x === x.toUpperCase() ? titleCase(x) : x)) : [];
     out.push(
       smallWater({
         uid: `hb:${hashKey(`${heading}|${tm.day}`)}`,
         provider: "vakhb",
         src: "hb",
         kind: /porucha|havári/i.test(heading) ? "porucha" : "planovana",
-        place: obec,
+        place: [streets.join(", "), obec].filter(Boolean).join(" · "),
         obec,
-        streets: [],
+        streets,
         start: tm.start,
         endEst: tm.end,
         description: (text.slice(text.indexOf(heading) + heading.length).trim() || heading).slice(0, 400),
         company: "Vodovody a kanalizace Havlíčkův Brod",
         sourceUrl: HB_URL,
-        geoQuery: obec,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
         geoNear: [49.61, 15.58],
       }),
     );

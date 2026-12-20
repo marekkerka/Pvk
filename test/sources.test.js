@@ -535,6 +535,14 @@ test("VaK Havlíčkův Brod: bloky odstávek z ručně psané stránky, přeškr
   const l = parseHb(html, "2026-11-30T17:00");
   assert.deepEqual(l.map((o) => [o.obec, o.start, o.endEst, o.kind]), [["Novotnův Dvůr", "2026-12-01T08:00", "2026-12-01T11:00", "planovana"]]);
   assert.match(l[0].description, /^Dobrý den/);
+  // 18. 12.: span uvnitř <strong>, rok „26“, město v 6. pádě a ulice velkými písmeny
+  const ch = `<div class="item-page"><h1>Poruchy, odstávky, opravy</h1><p><span style="font-size: 14pt;"><strong> <span style="font-size: 12pt;">AKTUÁLNĚ 18.12.26 - PORUCHA V CHOTĚBOŘI UL. ŽELEZNOHORSKÁ</span></strong></span></p><p><span style="font-size: 10pt;">Aktuálně řešíme poruchu v ul. Železnohorská a budeme zavírat vodu v celé ulici, a to cca od 15:45 do 18h !! Cisterna by měla být umístěna před domov seniorů.</span></p><p>---------------------------------------- </p><p><span style="text-decoration: underline;"><strong>Důležité upozornění</strong></span></p><p>Od října do prosince 2026 probíhá rekonstrukce vodovodu v Golčově Jeníkově.</p><p><span style="text-decoration: line-through;"><strong>Momentálně neevidujeme žádné další poruchy a odstávky.</strong></span></p></div><div class="span4 content-sidebar"></div>`;
+  const c = parseHb(ch, "2026-12-18T15:00");
+  assert.deepEqual(c.map((o) => [o.obec, o.streets, o.place, o.start, o.endEst, o.kind, o.geoQuery]), [["Chotěboř", ["Železnohorská"], "Železnohorská · Chotěboř", "2026-12-18T15:45", "2026-12-18T18:00", "porucha", "Železnohorská, Chotěboř"]]);
+  assert.match(c[0].description, /^Aktuálně řešíme/);
+  assert.equal(parseHb(ch, "2026-12-18T18:30").length, 0);
+  // neznámé město v 6. pádě se nehádá
+  assert.equal(parseHb(ch.replace("CHOTĚBOŘI", "KOCOURKOVĚ"), "2026-12-18T15:00").length, 0);
 });
 
 test("VODAKVA Karlovy Vary: export z dispečinku (windows-1250)", async () => {
