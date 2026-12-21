@@ -1760,7 +1760,8 @@ export function parseNachod(html, nowLocal) {
     if (!tm || tm.end <= nowLocal) continue;
     const [obce, ...streets] = tp[2].split(/\s*,\s*/);
     // 8. 12.: „Velké Petrovice-Petrovice a Police nad Metují“ – dvě obce, první s částí („Obec-Část“, vlevo víceslovný název)
-    obce.split(/\s+a\s+(?=\p{Lu})/u).forEach((name, k) => {
+    // 2. 12.: „Machov + Machovská Lhota“ – obce spojené „+“ (dřív jedna obec „Machov + Machovská Lhota“)
+    obce.split(/\s+(?:a|\+)\s+(?=\p{Lu})/u).forEach((name, k) => {
     const oc = /^(\S+\s.+?)-(\p{Lu}[\p{L}]+)$/u.exec(name.trim());
     const obec = oc ? oc[1] : name;
     out.push(

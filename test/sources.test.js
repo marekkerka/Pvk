@@ -927,6 +927,21 @@ test("VaK Náchod: dvě obce v titulku („… a …“), první s částí obce
   ]);
 });
 
+test("VaK Náchod: obce spojené „+“ v titulku („Machov + Machovská Lhota“) jsou dvě místa", async () => {
+  const { parseNachod } = await import("../src/sources.js");
+  const l = parseNachod(`<div id="aktualita_3844" class="item item-typ-2">
+						<div class="title">
+                            <h3>
+                                                                Havárie - 2.12.2026 - Machov + Machovská Lhota - Přerušení dodávky vody                                                            </h3>
+                        </div>
+						<div class="datum">2. 12. 2026 16:18</div>
+						<div class="text">Dne 2.12.2026 - Machov od čp 9 směr Machovská Lhota (tj.: čp2, 3, 35, 40, 7, 50, 53, 6, 63, 61, 80, 9, ev. 24, ev.81)  a celá Machovská Lhota je z důvodu havárie na vodovodním řadu přerušena dodávka vody. Na odstranění havárie se pracuje. Předpokládaný čas obnovení dodávky pitné vody není zatím znám. Vodárenský dispečink Náchod</div></div>`, "2026-12-02T17:00");
+  assert.deepEqual(l.map((o) => [o.uid, o.obec, o.place]), [
+    ["nachod:3844", "Machov", "Machov"],
+    ["nachod:3844:1", "Machovská Lhota", "Machovská Lhota"],
+  ]);
+});
+
 test("VHS Vrchlice-Maleč: výčet ulic bez tečky před „Dotčená č.p.“, bez „The post …“", async () => {
   const { parseVhskh } = await import("../src/sources.js");
   const xml = "<item><title>PŘERUŠENÍ (OMEZENÍ) DODÁVKY PITNÉ VODY – Sázava – 9.12.2026</title><link>https://vhskh.cz/x/</link><description><![CDATA[Vážení zákazníci, dnes 9.12.2026 v čase od 10:30 do 12:00 bude z důvodu poruchy vodovodu přerušena nebo omezena dodávka pitné vody v Sázavě-Černé Budy, ulicích Luční, Na Poustevníku, Zahradní Dotčená č.p. 1, 2, 3. Omlouváme se.The post PŘERUŠENÍ appeared first on VHS.]]></description></item>";
