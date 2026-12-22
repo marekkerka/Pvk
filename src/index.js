@@ -5,6 +5,7 @@ import { gasHistoryPage } from "./gas-page.js";
 import { tariffPage, tariffStatus } from "./tariff-page.js";
 import { handleRelay, loadRelay } from "./relay.js";
 import { handleKontrola } from "./kontrola.js";
+import { handleDeskyStav } from "./desky-stav.js";
 import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
 import { refreshEntsoe, refreshEntsoeUnits, loadEntsoe, loadEntsoeUnits, latest } from "./entsoe.js";
@@ -371,6 +372,7 @@ async function route(request, env, ctx) {
 
   if (path.startsWith("/api/relay/")) return handleRelay(request, env, path.slice("/api/relay/".length));
   if (path === "/api/kontrola") return handleKontrola(request, env);
+  if (path === "/desky-stav") return handleDeskyStav(request, env); // neveřejné, ADR 0043
 
   if (path === "/api/tarif") {
     // stav nízkého tarifu pro uložený kód (karta adresy, /nizky-tarif) – bez D1, počítá se z dat v kódu
@@ -768,10 +770,12 @@ ${ga ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${ga}"></
 function withSecurityHeaders(res, env = {}) {
   if (!(res.headers.get("Content-Type") || "").includes("text/html")) return res;
   // analytika hned za <head> – ne u widgetu vkládaného do cizích webů
-  const tag = res.headers.get("X-Embeddable") === "1" ? "" : analyticsSnippet(env);
+  // bez analytiky: widget pro cizí weby a neveřejné stránky provozovatele (X-No-Analytics)
+  const tag = res.headers.get("X-Embeddable") === "1" || res.headers.get("X-No-Analytics") === "1" ? "" : analyticsSnippet(env);
   const body = tag ? new HTMLRewriter().on("head", { element: (el) => el.prepend(tag, { html: true }) }).transform(res) : res;
   const out = new Response(body.body, body); // hlavičky z přepsané odpovědi (bez původní Content-Length)
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  out.headers.delete("X-No-Analytics");
   out.headers.set("Link", AGENT_LINK_HEADER); // objevení MCP pro agenty (ADR 0029)
   // widget pro weby obcí se smí vložit do cizí stránky (iframe)
   if (res.headers.get("X-Embeddable") === "1") {

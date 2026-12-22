@@ -578,6 +578,13 @@ export async function boardTownOf(db, board) {
   return best && n >= 3 && n / total >= 0.7 ? best : null;
 }
 
+/** Stav stažení desek (meta „deskyStav“: board -> {at, ok, err, n}) – jeden zápis za běh, pro stránku /desky-stav. */
+export async function saveDeskyStav(db, stav) {
+  const row = await db.prepare("SELECT v FROM meta WHERE k = 'deskyStav'").first();
+  const all = { ...(row ? JSON.parse(row.v) : {}), ...stav };
+  await db.prepare("INSERT INTO meta (k, v) VALUES ('deskyStav', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(all)).run();
+}
+
 /**
  * AI cron: projde desky na řadě, nová oznámení o elektřině uloží do D1 `desky`, u nejvýš PDF_PER_RUN
  * stáhne PDF a rozpozná šablonu. Nerozpoznané PDF uloží s `data = NULL` a začátkem textu (ladění).
@@ -587,16 +594,21 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
   const found = [];
   let boardErrors = 0;
   const errors = [];
+  const stav = {}; // board -> {at, ok, err?, n} pro neveřejnou stránku /desky-stav
+  const at = now.toISOString();
   for (const b of boards) {
+    const before = found.length;
     try {
       const raw = await fetcher(b, { timeoutMs: 20000, accept: "application/ld+json,application/json,*/*;q=0.5" });
       if (raw.startsWith("PK")) throw new Error("ZIP"); // některé desky (Ivančice) dávají ZIP – zatím ne
       if (!raw.trim()) continue; // Kralupy (14. 12.): export občas prázdný – žádná data, ne chyba
       const j = parseBoardJson(raw);
       for (const n of boardNotices(j, now)) found.push({ ...n, board: b });
+      stav[b] = { at, ok: 1, n: found.length - before };
     } catch (err) {
       boardErrors++;
       errors.push(`${new URL(b).hostname}: ${String(err.message || err).slice(0, 50)}`);
+      stav[b] = { at, ok: 0, err: String(err.message || err).slice(0, 120) };
     }
   }
   // HTML desky obcí bez otevřených dat (pilot ADR 0042): odkazy, jejichž název je oznámení o výpadku
@@ -617,11 +629,14 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
             .run();
       }
       if (!seen) await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING").bind(seenKey, JSON.stringify({ at: now.toISOString() })).run();
+      stav[hb.u] = { at, ok: 1, n: list.length };
     } catch (err) {
       htmlErrors++;
       errors.push(`${new URL(hb.u).hostname}: ${String(err.message || err).slice(0, 50)}`);
+      stav[hb.u] = { at, ok: 0, err: String(err.message || err).slice(0, 120) };
     }
   }
+  if (Object.keys(stav).length) await saveDeskyStav(env.DB, stav).catch((err) => console.log(JSON.stringify({ deskyStav: String(err.message || err).slice(0, 120) })));
   const fresh = [];
   for (const n of found) {
     const hash = hashKey(n.url);
