@@ -216,9 +216,10 @@ export async function recordHistory(db, data, now = new Date()) {
     }
   }
 
-  // --- poslední stav (záloha) – jen když jsou oba zdroje čerstvé ---
-  // web a API čtou data jen odsud, proto ho zapisujeme při každém běhu (jeden řádek)
-  if (fresh(data.sources?.havarie) && fresh(data.sources?.events)) {
+  // --- poslední stav (záloha) – web a API čtou data jen odsud, proto ho zapisujeme při každém běhu (jeden řádek) ---
+  // Stačí jeden čerstvý hlavní zdroj: nedostupný zdroj (mapa Veolie 22.–23. 12. přes 24 h) jde ze zálohy s původním
+  // časem načtení (data.js archived) a nesmí zablokovat elektřinu, teplo a ostatní vodárny (dřív musely být čerstvé oba).
+  if (fresh(data.sources?.havarie) || fresh(data.sources?.events)) {
     {
       const { timing, ...snap } = data;
       stmts.push(

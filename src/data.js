@@ -207,11 +207,13 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
   if (!sources.events.ok || !sources.havarie.ok || !sources.planovane.ok) {
     const arch = await archived();
     if (arch?.data) {
-      const ageS = Math.round((Date.now() - Date.parse(arch.at)) / 1000);
       for (const key of ["events", "havarie", "planovane"]) {
         if (sources[key].ok || !arch.data[key]) continue;
         out[key] = key === "events" ? filterCurrentEvents(arch.data.events) : arch.data[key];
-        sources[key] = { ...(arch.data.sources?.[key] || {}), ok: true, stale: true, archived: true, fetchedAt: arch.at, ageS, error: sources[key].error };
+        // snapshot se zapisuje i při výpadku jednoho zdroje – čas načtení zůstává původní, ne čas snapshotu
+        const fetchedAt = arch.data.sources?.[key]?.fetchedAt || arch.at;
+        const ageS = Math.round((Date.now() - Date.parse(fetchedAt)) / 1000);
+        sources[key] = { ...(arch.data.sources?.[key] || {}), ok: true, stale: true, archived: true, fetchedAt, ageS, error: sources[key].error };
       }
     }
   }

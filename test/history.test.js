@@ -98,3 +98,18 @@ test("článek: probíhající plánovaná odstávka", async () => {
   assert.match(articleLead(row, "cs", during), /právě probíhá plánovaná odstávka tepla.*Konec se předpokládá/);
   assert.match(articleLead(row, "en", during), /planned heating shutdown is under way/);
 });
+
+test("snapshot se zapíše i bez mapy Veolie (události ze zálohy), ne když nejde nic", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const { recordHistory, loadSnapshot } = await import("../src/history.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const at = "2026-12-22T11:47:00.000Z";
+  const base = { havarie: [], events: [], planovane: [], extra: { outages: [], meta: {} } };
+  const down = { ...base, sources: { havarie: { ok: false, error: "x" }, events: { ok: true, stale: true, archived: true, fetchedAt: at } } };
+  assert.equal((await recordHistory(db, down, new Date("2026-12-23T00:00:00Z"))).snapshot, false);
+  const partial = { ...base, sources: { havarie: { ok: true, fetchedAt: "2026-12-23T00:00:00Z" }, events: { ok: true, stale: true, archived: true, fetchedAt: at } } };
+  assert.equal((await recordHistory(db, partial, new Date("2026-12-23T00:00:00Z"))).snapshot, true);
+  const snap = await loadSnapshot(db);
+  assert.equal(snap.data.sources.events.fetchedAt, at, "původní čas načtení mapy");
+});

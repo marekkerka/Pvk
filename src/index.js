@@ -871,7 +871,8 @@ export default {
       if (snap?.data && Date.now() - Date.parse(snap.at) < 15 * 60 * 1000) {
         const ev = snap.data.sources?.events;
         const other = (snap.data.events || []).filter((e) => e.zdroj && e.zdroj !== "PVK");
-        if (minute % 6 !== 0 && ev?.otherFetchedAt) reuseOther = { events: other, fetchedAt: Date.parse(ev.otherFetchedAt), failed: ev.otherFailed || [] };
+        // události ze zálohy (mapa Veolie nešla) nepřevzít – jinak by se je běh ani nepokusil stáhnout znovu
+        if (minute % 6 !== 0 && ev?.otherFetchedAt && !ev.archived && Date.now() - Date.parse(ev.otherFetchedAt) < 15 * 60 * 1000) reuseOther = { events: other, fetchedAt: Date.parse(ev.otherFetchedAt), failed: ev.otherFailed || [] };
       }
       if (snap?.data?.extra) extraPrev = snap.data.extra;
       // ČEZ se skládá postupně z minulých běhů; snapshot se nezapíše, když PVK/mapa Veolie nejsou čerstvé –
