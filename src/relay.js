@@ -13,8 +13,9 @@ const KEYS = { chevak: CHEVAK_URL, ppd: PPD_URL, "ppd-detail": null };
 
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
-async function tokenOk(env, header) {
-  const want = env.RELAY_TOKEN;
+/** Bearer token v konstantním čase; `name` = secret Workeru (RELAY_TOKEN, KONTROLA_TOKEN). */
+export async function tokenOk(env, header, name = "RELAY_TOKEN") {
+  const want = env[name];
   const got = String(header || "").replace(/^Bearer\s+/i, "");
   if (!want || !got) return false;
   const enc = new TextEncoder();

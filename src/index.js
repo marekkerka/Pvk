@@ -4,6 +4,7 @@ import { refreshGasStorage, loadGasStorage, heatingSeason, refreshGasHistory, lo
 import { gasHistoryPage } from "./gas-page.js";
 import { tariffPage, tariffStatus } from "./tariff-page.js";
 import { handleRelay, loadRelay } from "./relay.js";
+import { handleKontrola } from "./kontrola.js";
 import { refreshChmuAlerts, loadChmuAlerts, alertsForKraj } from "./chmu-alerts.js";
 import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
 import { refreshEntsoe, refreshEntsoeUnits, loadEntsoe, loadEntsoeUnits, latest } from "./entsoe.js";
@@ -369,6 +370,7 @@ async function route(request, env, ctx) {
   }
 
   if (path.startsWith("/api/relay/")) return handleRelay(request, env, path.slice("/api/relay/".length));
+  if (path === "/api/kontrola") return handleKontrola(request, env);
 
   if (path === "/api/tarif") {
     // stav nízkého tarifu pro uložený kód (karta adresy, /nizky-tarif) – bez D1, počítá se z dat v kódu
