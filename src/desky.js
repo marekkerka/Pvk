@@ -9,6 +9,7 @@ import { fetchText } from "./http.js";
 import { hashKey, timesFromText } from "./sources.js";
 import { nums } from "./cez.js";
 import { DESKY } from "./desky-list.js";
+import { DESKY_HTML } from "./desky-html-list.js";
 import { pragueNow } from "./wfs.js";
 import { scrubPii } from "./privacy.js";
 import { CEZ_TOWNS } from "./cez-towns.js";
@@ -582,6 +583,9 @@ export async function boardTownOf(db, board) {
 export async function saveDeskyStav(db, stav) {
   const row = await db.prepare("SELECT v FROM meta WHERE k = 'deskyStav'").first();
   const all = { ...(row ? JSON.parse(row.v) : {}), ...stav };
+  // desky vyřazené ze seznamů by na stránce visely se starou chybou navždy
+  const live = new Set([...DESKY, ...DESKY_HTML.map((x) => x.u), ...Object.keys(stav)]);
+  for (const k of Object.keys(all)) if (!live.has(k)) delete all[k];
   await db.prepare("INSERT INTO meta (k, v) VALUES ('deskyStav', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(all)).run();
 }
 

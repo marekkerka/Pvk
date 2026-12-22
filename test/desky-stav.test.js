@@ -50,3 +50,13 @@ test("desky-stav: jen s platným JWT Cloudflare Access, jinak 404; stránka se s
   assert.ok(html.includes("EG.D odstávka &lt;b&gt;"), "escapování");
   assert.ok(html.includes("Troubsko · 1 adres"));
 });
+
+test("desky-stav: stav desek vyřazených ze seznamů se zahodí", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  await db.prepare("INSERT INTO meta (k, v) VALUES ('deskyStav', ?)").bind(JSON.stringify({ "https://vyrazena.cz/deska": { at: "x", ok: 0, err: "HTTP 404" } })).run();
+  await saveDeskyStav(db, { [DESKY_HTML[0].u]: { at: "y", ok: 1, n: 0 } });
+  const all = JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'deskyStav'").first()).v);
+  assert.deepEqual(Object.keys(all), [DESKY_HTML[0].u]);
+});
