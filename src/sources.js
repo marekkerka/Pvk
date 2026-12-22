@@ -1751,7 +1751,8 @@ export function parseNachod(html, nowLocal) {
     const title = cellText((/<h3>([\s\S]*?)<\/h3>/.exec(body) || [])[1] || "");
     const text = cellText((/class="text">([\s\S]*?)<\/div>/.exec(body) || [])[1] || "").replace(/Vodárenský dispečink.*$/i, "").trim();
     // 5. 12.: chybějící pomlčka za datem („Havárie - 5.12.2026 Vernéřovice - Přerušení dodávky vody“)
-    const tp = title.replace(/^([^-]+?\s+-\s+[\d.\s-]*\d{4})\s+(?=\p{Lu})/u, "$1 - ").split(/\s+-\s+/);
+    // 22. 12.: pomlčka za datem bez mezery („Havárie - 22.12.2026- Žďár nad Metují - …“, dřív obec „Přerušení Dodávky Vody“)
+    const tp = title.replace(/^([^-]+?\s+-\s*[\d.\s-]*\d{4})\s*-?\s*(?=\p{Lu})/u, "$1 - ").split(/\s+-\s+/);
     if (tp.length < 3) continue;
     if (tp[3] && !/přerušení|odstávk|výpadek/i.test(tp[3])) continue; // „Dopravní omezení“ apod. není výpadek vody
     // „Velké poříčí“ -> „Velké Poříčí“ (předložky malými)

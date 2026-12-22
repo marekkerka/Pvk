@@ -1687,3 +1687,17 @@ test("VaK Přerov: „ve 22:00 přerušena“ a „odstraněna v dopoledních ho
   assert.equal(o.place, "Trávník · Přerov");
   assert.equal(o.start, "2026-12-14T22:00");
 });
+
+test("VaK Náchod: pomlčka za datem bez mezery („22.12.2026- Žďár nad Metují“) – obec není „Přerušení Dodávky Vody“", async () => {
+  const { parseNachod } = await import("../src/sources.js");
+  const l = parseNachod(`<div id="aktualita_3850" class="item item-typ-2">
+								<div class="title"><h3>
+                                                                Havárie - 22.12.2026- Žďár nad Metují - Přerušení dodávky vody                                                            </h3></div>
+						<div class="text">Dne 22.12.2026 - Žďár nad Metují pro čp: 81, 25, 4, 41, 48, 5, 55, 102, 108, 93, 63  bude z důvodu havárie na vodovodním řadu přerušena dodávka vody od 8 do 14 hodin. Vodárenský dispečink Náchod</div></div>`, "2026-12-21T14:00");
+  assert.equal(l.length, 1);
+  assert.equal(l[0].obec, "Žďár nad Metují");
+  assert.equal(l[0].place, "Žďár nad Metují");
+  assert.equal(l[0].kind, "porucha");
+  assert.equal(l[0].start, "2026-12-22T08:00");
+  assert.equal(l[0].endEst, "2026-12-22T14:00");
+});
