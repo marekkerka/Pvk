@@ -1,27 +1,45 @@
 // Neveřejná stránka pro provozovatele (ADR 0043): stav úředních desek – kdy se která stáhla, s jakým výsledkem a co
-// z oznámení vytáhla. Přístup jen se secretem ADMIN_TOKEN: /desky-stav?klic=<token> nastaví cookie a přesměruje;
-// bez platného klíče nebo cookie 404 (stránka „neexistuje“). Bez odkazu z webu, bez sitemap, noindex, bez analytiky.
+// z oznámení vytáhla. Před stránkou stojí Cloudflare Access (Zero Trust, jen e-mail vlastníka); Worker navíc ověří
+// podpis Access JWT (Cf-Access-Jwt-Assertion, aud = ACCESS_AUD), jinak 404 – i kdyby pravidlo v Access chybělo.
+// Bez odkazu z webu, bez sitemap, noindex, bez analytiky.
 
 import { DESKY } from "./desky-list.js";
 import { DESKY_HTML } from "./desky-html-list.js";
-import { tokenOk } from "./relay.js";
 import { scrubPii } from "./privacy.js";
 
-const COOKIE = "vypadlo_admin";
-const PATH = "/desky-stav";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-async function sha256hex(s) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s)));
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+const b64url = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+let CERTS = { at: 0, keys: [] };
 
-/** Cookie obsahuje otisk tokenu (ne token); porovnání otisků přes tokenOk (konstantní čas). */
-async function cookieOk(request, env) {
-  if (!env.ADMIN_TOKEN) return false;
-  const c = (request.headers.get("Cookie") || "").split(/;\s*/).find((x) => x.startsWith(`${COOKIE}=`));
-  if (!c) return false;
-  return tokenOk({ X: await sha256hex(env.ADMIN_TOKEN) }, `Bearer ${c.slice(COOKIE.length + 1)}`, "X");
+/**
+ * Platný JWT od Cloudflare Access pro tuto aplikaci: podpis RS256 klíčem z <tým>/cdn-cgi/access/certs, aud, iss, exp.
+ * `getCerts` jen pro testy.
+ */
+export async function accessOk(request, env, now = Date.now(), getCerts = null) {
+  const jwt = request.headers.get("Cf-Access-Jwt-Assertion") || "";
+  if (!env.ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN || jwt.split(".").length !== 3) return false;
+  try {
+    const [h, p, sig] = jwt.split(".");
+    const head = JSON.parse(new TextDecoder().decode(b64url(h)));
+    const claims = JSON.parse(new TextDecoder().decode(b64url(p)));
+    if (head.alg !== "RS256") return false;
+    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!aud.includes(env.ACCESS_AUD) || claims.iss !== env.ACCESS_TEAM_DOMAIN || !(claims.exp * 1000 > now)) return false;
+    let keys = CERTS.keys;
+    if (getCerts) keys = await getCerts();
+    else if (now - CERTS.at > 3600e3 || !keys.some((k) => k.kid === head.kid)) {
+      const r = await fetch(`${env.ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`);
+      keys = (await r.json()).keys || [];
+      CERTS = { at: now, keys };
+    }
+    const jwk = keys.find((k) => k.kid === head.kid);
+    if (!jwk) return false;
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    return await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64url(sig), new TextEncoder().encode(`${h}.${p}`));
+  } catch {
+    return false;
+  }
 }
 
 const notFound = () => new Response("Nenalezeno", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
@@ -51,17 +69,8 @@ export function noticeSummary(data) {
     .join(" | ");
 }
 
-export async function handleDeskyStav(request, env, now = new Date()) {
-  const url = new URL(request.url);
-  const klic = url.searchParams.get("klic");
-  if (klic) {
-    if (!(await tokenOk(env, `Bearer ${klic}`, "ADMIN_TOKEN"))) return notFound();
-    return new Response(null, {
-      status: 302,
-      headers: { Location: PATH, "Set-Cookie": `${COOKIE}=${await sha256hex(env.ADMIN_TOKEN)}; Path=${PATH}; HttpOnly; Secure; SameSite=Strict; Max-Age=31536000`, "Cache-Control": "no-store" },
-    });
-  }
-  if (!env.DB || !(await cookieOk(request, env))) return notFound();
+export async function handleDeskyStav(request, env, now = new Date(), { getCerts = null } = {}) {
+  if (!env.DB || !(await accessOk(request, env, now.getTime(), getCerts))) return notFound();
 
   const stavRow = await env.DB.prepare("SELECT v FROM meta WHERE k = 'deskyStav'").first();
   const stav = stavRow ? JSON.parse(stavRow.v) : {};

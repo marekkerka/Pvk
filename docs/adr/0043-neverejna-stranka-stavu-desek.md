@@ -13,12 +13,15 @@ z oznámení vzniklo – jen souhrnná čísla v logu AI cronu (a nejvýš 3 chy
 - `GET /desky-stav`: přehled desek (OFN i HTML: naposledy staženo, výsledek / chyba, počet oznámení) a posledních 500
   oznámení (název s odkazem, vyvěšeno, zpracováno, co jsme vytáhli: distributor, číslo, termín, obce, počet adres,
   parser/LLM; u nerozpoznaných důvod – text bez osobních údajů přes `scrubPii`, nejvýš 220 znaků).
-- **Jen pro vlastníka:** secret `ADMIN_TOKEN`; `/desky-stav?klic=<token>` nastaví cookie (otisk tokenu, HttpOnly,
-  Secure, SameSite=Strict, jen pro tuto cestu) a přesměruje bez klíče v adrese. Bez platného klíče/cookie **404**.
-  Žádný odkaz z webu, ne v sitemap ani robots.txt, `noindex`, bez analytiky.
+- **Jen pro vlastníka:** před `/desky-stav` stojí **Cloudflare Access** (Zero Trust, tým `mlaicfacessteamname`, aplikace
+  „vypadlo.cz – neveřejné stránky provozovatele“, pravidlo „Jen vlastník“ = e-mail osobního účtu, přihlášení
+  jednorázovým kódem e-mailem, session 30 dní). Worker navíc ověří podpis JWT z `Cf-Access-Jwt-Assertion` (RS256,
+  klíče z `<tým>/cdn-cgi/access/certs`, `aud` = `ACCESS_AUD`, `iss` = `ACCESS_TEAM_DOMAIN`, platnost) – bez něj **404**,
+  i kdyby pravidlo v Access chybělo. Žádný odkaz z webu, ne v sitemap ani robots.txt, `noindex`, bez analytiky.
+  (První verze téhož dne s vlastním klíčem `ADMIN_TOKEN` a cookie nahrazena; secret smazán.)
 - AI cron ukládá stav stažení desek do D1 `meta` „deskyStav“ (jeden zápis za běh, ~4 300 měsíčně).
 
 ## Důsledky
 
-- Token je jen v secretu Workeru a v `~/.vypadlo-admin` (práva 600) na serveru vlastníka; necommituje se.
-- Další neveřejné přehledy pro provozovatele můžou použít stejný `ADMIN_TOKEN` a cookie s vlastní cestou.
+- Další neveřejné stránky provozovatele: přidat cestu do téže aplikace Access (pole destinations) a volat `accessOk()`.
+- Přihlášení přes Google v Zero Trust je rozbité (smazaný OAuth klient) – aplikace ho nepoužívá.

@@ -29,7 +29,10 @@
     // Upozornění e-mailem (ADR 0027): odesílatel a adresa pro odpovědi (Email Routing). Beta = secret EMAIL_ALLOW.
     "MAIL_FROM": "vypadlo.cz <upozorneni@vypadlo.cz>", "MAIL_REPLY_TO": "soukromi@vypadlo.cz",
     // Turnstile u e-mailového formuláře (veřejný klíč widgetu; tajný je secret TURNSTILE_SECRET)
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGeBsFlQgraAUc27" },
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGeBsFlQgraAUc27",
+    // Cloudflare Access (Zero Trust) před neveřejnými stránkami provozovatele (/desky-stav, ADR 0043): tým a AUD aplikace (veřejné)
+    "ACCESS_TEAM_DOMAIN": "https://mlaicfacessteamname.cloudflareaccess.com",
+    "ACCESS_AUD": "12daef427aef68b4eca4c9091887a4e1fe621eac406711d5cc7c0787f659da31" },
   // Cloudflare Email Service (Workers Paid): posíláme jen z upozorneni@vypadlo.cz
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["upozorneni@vypadlo.cz"] }],
   // Limit přihlášení k odběru (každé zapisuje do KV, free plán má 1000 zápisů denně).

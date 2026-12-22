@@ -9,27 +9,40 @@ test("desky-stav: souhrn vytažených dat z oznámení", () => {
   assert.equal(s, "EGD · č. 260540364 · 2026-12-11 08:00 – 14:00 · Třeboň · Třeboň II · 2 adres · (llm)");
 });
 
-test("desky-stav: bez klíče 404, klíč nastaví cookie, s cookie stránka se stavem a oznámeními (ADR 0043)", async () => {
+const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+async function accessKit() {
+  const kp = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", kp.publicKey)), kid: "k1" };
+  const sign = async (claims, kid = "k1", key = kp.privateKey) => {
+    const hp = `${enc({ alg: "RS256", kid })}.${enc(claims)}`;
+    const sig = Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(hp))).toString("base64url");
+    return `${hp}.${sig}`;
+  };
+  return { sign, getCerts: async () => [jwk], other: (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign"])).privateKey };
+}
+
+test("desky-stav: jen s platným JWT Cloudflare Access, jinak 404; stránka se stavem a oznámeními (ADR 0043)", async () => {
   const { memoryD1 } = await import("./d1.js");
   const db = await memoryD1();
   if (!db) return;
-  const env = { DB: db, ADMIN_TOKEN: "tajny-klic" };
-  const req = (path, cookie) => new Request(`https://vypadlo.cz${path}`, { headers: cookie ? { Cookie: cookie } : {} });
-  assert.equal((await handleDeskyStav(req("/desky-stav"), env)).status, 404);
-  assert.equal((await handleDeskyStav(req("/desky-stav?klic=spatny"), env)).status, 404);
-  assert.equal((await handleDeskyStav(req("/desky-stav"), { DB: db })).status, 404, "bez secretu nikdy");
-  const r = await handleDeskyStav(req("/desky-stav?klic=tajny-klic"), env);
-  assert.equal(r.status, 302);
-  const cookie = r.headers.get("Set-Cookie");
-  assert.match(cookie, /HttpOnly; Secure; SameSite=Strict/);
-  assert.ok(!cookie.includes("tajny-klic"), "cookie nesmí nést token");
-  assert.equal((await handleDeskyStav(req("/desky-stav", "vypadlo_admin=podvrh"), env)).status, 404);
+  const now = new Date("2026-12-22T12:00:00Z");
+  const env = { DB: db, ACCESS_AUD: "aud123", ACCESS_TEAM_DOMAIN: "https://tym.cloudflareaccess.com" };
+  const { sign, getCerts, other } = await accessKit();
+  const good = { aud: ["aud123"], iss: env.ACCESS_TEAM_DOMAIN, exp: now.getTime() / 1000 + 600, email: "x@example.com" };
+  const req = (jwt) => new Request("https://vypadlo.cz/desky-stav", { headers: jwt ? { "Cf-Access-Jwt-Assertion": jwt } : {} });
+  const status = async (jwt, e = env) => (await handleDeskyStav(req(jwt), e, now, { getCerts })).status;
+  assert.equal(await status(null), 404, "bez Access");
+  assert.equal(await status(await sign({ ...good, aud: ["jina"] })), 404, "jiná aplikace");
+  assert.equal(await status(await sign({ ...good, iss: "https://cizi.cloudflareaccess.com" })), 404, "jiný tým");
+  assert.equal(await status(await sign({ ...good, exp: now.getTime() / 1000 - 1 })), 404, "prošlý");
+  assert.equal(await status(await sign(good, "k1", other)), 404, "cizí podpis");
+  assert.equal(await status(await sign(good), { DB: db }), 404, "bez nastavení Access nikdy");
   const board = DESKY_HTML[0].u;
   await saveDeskyStav(db, { [board]: { at: "2026-12-22T10:00:00Z", ok: 1, n: 2 } });
   await db.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES ('h1', ?, 'https://x.cz/a.pdf', 'EG.D odstávka <b>', '2026-12-20', 'el', ?, NULL, '2026-12-22T10:00:00Z')")
     .bind(board, JSON.stringify([{ distributor: "egd", start: "2027-01-13T08:00", towns: ["Troubsko"], addresses: [{}] }]))
     .run();
-  const page = await handleDeskyStav(req("/desky-stav", cookie.split(";")[0]), env, new Date("2026-12-22T12:00:00Z"));
+  const page = await handleDeskyStav(req(await sign(good)), env, now, { getCerts });
   assert.equal(page.status, 200);
   assert.match(page.headers.get("X-Robots-Tag"), /noindex/);
   const html = await page.text();
