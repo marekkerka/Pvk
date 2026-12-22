@@ -76,10 +76,13 @@ async function worker() {
     try {
       const origin = new URL(t.web).origin.replace(/^http:/, "https:");
       const home = await page(origin + "/");
-      const m = /href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*Úřední\s+desk/i.exec(home) || /href="([^"]*uredni[-_]?desk[^"]*)"/i.exec(home);
+      // odkaz, jehož vlastní text je „Úřední deska“ (23. 12.: dřívější regex chytal i předchozí odkaz – titulní stránku, oznámení)
+      const anchors = [...home.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]{0,300}?)<\/a>/gi)].map((a) => [a[1], a[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()]);
+      const m = anchors.find(([, txt]) => /^(?:elektronická\s+)?úřední\s+desk/i.test(txt)) || anchors.find(([href]) => /uredni[-_]?desk[a-z]*\/?(?:[?#]|$)/i.test(href));
       if (!m) continue;
-      const u = new URL(m[1].replace(/&amp;/g, "&"), origin + "/");
-      if (!/^https?:$/.test(u.protocol) || !(await robotsAllow(u))) continue;
+      const u = new URL(m[0].replace(/&amp;/g, "&"), origin + "/");
+      // titulní stránka, archiv nebo jedno oznámení není deska; robots.txt zakazující desku respektovat
+      if (!/^https?:$/.test(u.protocol) || u.pathname === "/" || /archiv/i.test(u.search) || u.pathname.length > 80 || !(await robotsAllow(u))) continue;
       const html = await page(u.toString());
       // ochrana proti robotům, výzva „klikněte“ (Vismo), captcha – neobcházet (AGENTS.md)
       if (!html || /automatizovan\S* přístup|captcha|cf-challenge|Just a moment/i.test(html)) continue;

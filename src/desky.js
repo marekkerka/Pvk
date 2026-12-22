@@ -16,7 +16,7 @@ import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
 import { EXTRACT_MODEL } from "./ai-extract.js";
 import { deskyHtmlDue, htmlBoardNotices, resolvePdf } from "./desky-html.js";
 
-export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 319 desek ≈ jednou za 10,6 h
+export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 306 desek ≈ jednou za 10,2 h
 export const PDF_PER_RUN = 3; // nových PDF na běh
 export const LLM_PER_RUN = 2; // nejvýš tolik oznámení na běh přes LLM (kvóta Workers AI, ~50 neuronů na text)
 export const SCAN_PER_RUN = 3; // naskenovaných PDF na běh přes SubQ Savant (ADR 0031) – jako PDF_PER_RUN, ať sken nečeká ~10 h na další kolo desky
@@ -599,7 +599,8 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
   for (const b of boards) {
     const before = found.length;
     try {
-      const raw = await fetcher(b, { timeoutMs: 20000, accept: "application/ld+json,application/json,*/*;q=0.5" });
+      // Praha (eud-vis.praha.eu) dává ~11 MB za ~25 s – delší limit, jinak by se nestáhla nikdy (23. 12.)
+      const raw = await fetcher(b, { timeoutMs: /eud-vis\.praha\.eu/.test(b) ? 60000 : 20000, accept: "application/ld+json,application/json,*/*;q=0.5" });
       if (raw.startsWith("PK")) throw new Error("ZIP"); // některé desky (Ivančice) dávají ZIP – zatím ne
       if (!raw.trim()) continue; // Kralupy (14. 12.): export občas prázdný – žádná data, ne chyba
       const j = parseBoardJson(raw);

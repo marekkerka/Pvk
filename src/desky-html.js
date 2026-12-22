@@ -6,7 +6,7 @@
 import { decode } from "./sources.js";
 import { DESKY_HTML } from "./desky-html-list.js";
 
-export const DESKY_HTML_PER_RUN = 10; // HTML desek na běh AI cronu (10 min) – 400 desek ≈ jednou za 6,7 h
+export const DESKY_HTML_PER_RUN = 10; // HTML desek na běh AI cronu (10 min) – 387 desek ≈ jednou za 6,5 h
 const MAX_AGE_DAYS = 30;
 const text = (s) => decode(String(s).replace(/<br\s*\/?>/gi, " ")).replace(/\s+/g, " ").trim();
 
