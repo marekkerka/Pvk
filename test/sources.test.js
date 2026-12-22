@@ -1701,3 +1701,14 @@ test("VaK Náchod: pomlčka za datem bez mezery („22.12.2026- Žďár nad Metu
   assert.equal(l[0].start, "2026-12-22T08:00");
   assert.equal(l[0].endEst, "2026-12-22T14:00");
 });
+
+test("VaK Vyškov: „Obec- porucha“ (pomlčka bez mezery před) – obec bez „- porucha“", async () => {
+  const { parseVyskov } = await import("../src/sources.js");
+  const l = parseVyskov('<article data-history-node-id="4334" class="event full"><h2><a href="/havarie-poruchy/x">Drnovice- porucha</a></h2><time datetime="2026-12-21T12:00:00Z">x</time> - <time datetime="2026-12-21T16:00:00Z">y</time><div class="field field--name-body x"><p>porucha vodovodu v místní části Trávníky u č.p. 368; odstávka vody od č.p. 309 po č.p. 392 (viz mapka)</p></div></article>', "2026-12-21T12:00");
+  assert.equal(l.length, 1);
+  assert.equal(l[0].obec, "Drnovice");
+  assert.equal(l[0].kind, "porucha");
+  assert.match(l[0].description, /^porucha – porucha vodovodu/);
+  const v = parseVyskov('<article data-history-node-id="1" class="event full"><h2><a href="/havarie-poruchy/x">Brno-venkov - porucha</a></h2><time datetime="2026-12-21T12:00:00Z">x</time></article>', "2026-12-21T12:00");
+  assert.equal(v[0].obec, "Brno-venkov");
+});

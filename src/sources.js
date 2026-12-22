@@ -1663,7 +1663,8 @@ export function parseVyskov(html, nowLocal) {
     const start = times[0];
     const end = times[1] || `${start.slice(0, 10)}T23:59`;
     if (end <= nowLocal) continue;
-    const [where, what = ""] = title.split(/\s+-\s+|:\s+/);
+    // 21. 12.: „Dnovice- porucha“ – pomlčka bez mezery na jedné straně (dřív obec „Dnovice- porucha“); „Brno-venkov“ bez mezer zůstává
+    const [where, what = ""] = title.split(/\s+-\s*|\s*-\s+|:\s+/);
     // „Hlubočany, Terešov: odkalování“ = dvě obce, ne ulice
     const [obec, ...rest] = where.split(/\s*,\s*/);
     const streets = /odkalov/i.test(title) ? [] : rest;
