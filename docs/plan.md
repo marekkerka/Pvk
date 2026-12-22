@@ -15,6 +15,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 4. Provoz zdarma (free plán Cloudflare) – viz [ADR 0001](adr/0001-cloudflare-free-plan.md).
 
 ## Rozpracováno
+- [~] **Pilot HTML úředních desek** (Claude Code, 22. 12.; ADR 0042): 400 desek obcí bez otevřených dat (přednost území EG.D), oznámení podle textu odkazu bez LLM, 10 desek na běh. **Vyhodnotit 29. 12.**: kolik oznámení navíc (D1 `desky` s board z `src/desky-html-list.js`), kolik chybných, CPU a neurony – pak rozšířit na celou ČR (`scripts/hledani-html-desek.mjs`), nebo upravit.
 
 (nic)
 

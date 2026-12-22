@@ -14,6 +14,7 @@ import { scrubPii } from "./privacy.js";
 import { CEZ_TOWNS } from "./cez-towns.js";
 import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
 import { EXTRACT_MODEL } from "./ai-extract.js";
+import { deskyHtmlDue, htmlBoardNotices, resolvePdf } from "./desky-html.js";
 
 export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 319 desek ≈ jednou za 10,6 h
 export const PDF_PER_RUN = 3; // nových PDF na běh
@@ -581,7 +582,7 @@ export async function boardTownOf(db, board) {
  * AI cron: projde desky na řadě, nová oznámení o elektřině uloží do D1 `desky`, u nejvýš PDF_PER_RUN
  * stáhne PDF a rozpozná šablonu. Nerozpoznané PDF uloží s `data = NULL` a začátkem textu (ladění).
  */
-export async function refreshDesky(env, { now = new Date(), boards = deskyDue(now), fetcher = fetchText, text = pdfText } = {}) {
+export async function refreshDesky(env, { now = new Date(), boards = deskyDue(now), htmlBoards = deskyHtmlDue(now), fetcher = fetchText, text = pdfText } = {}) {
   if (!env.DB || !env.AI) return { skipped: "bez DB nebo AI" };
   const found = [];
   let boardErrors = 0;
@@ -596,6 +597,29 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
     } catch (err) {
       boardErrors++;
       errors.push(`${new URL(b).hostname}: ${String(err.message || err).slice(0, 50)}`);
+    }
+  }
+  // HTML desky obcí bez otevřených dat (pilot ADR 0042): odkazy, jejichž název je oznámení o výpadku
+  let htmlErrors = 0;
+  for (const hb of htmlBoards) {
+    try {
+      const raw = await fetcher(hb.u, { timeoutMs: 20000, accept: "text/html" });
+      const list = htmlBoardNotices(raw, hb.u, noticeKind, now);
+      // první načtení desky: oznámení bez data vyvěšení bývají staré (archiv na stránce) – jen je zapamatovat jako výchozí
+      // stav (bez stahování PDF); zpracuje se, co přibude potom
+      const seenKey = `deskyHtml:${hashKey(hb.u)}`;
+      const seen = await env.DB.prepare("SELECT 1 FROM meta WHERE k = ?").bind(seenKey).first();
+      for (const n of list) {
+        if (seen || n.dated) found.push({ ...n, board: hb.u, obec: hb.obec });
+        else
+          await env.DB.prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?) ON CONFLICT (hash) DO NOTHING")
+            .bind(hashKey(n.url), hb.u, n.url, n.title, n.vyveseno, n.kind, "výchozí stav HTML desky (bez data, nezpracováno)", now.toISOString())
+            .run();
+      }
+      if (!seen) await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING").bind(seenKey, JSON.stringify({ at: now.toISOString() })).run();
+    } catch (err) {
+      htmlErrors++;
+      errors.push(`${new URL(hb.u).hostname}: ${String(err.message || err).slice(0, 50)}`);
     }
   }
   const fresh = [];
@@ -628,7 +652,8 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
     let data = null;
     let note = null;
     try {
-      const doc = await text(env, n.url);
+      // HTML deska: odkaz vede často na detail dokumentu – PDF z něj (jeden dotaz navíc)
+      const doc = await text(env, n.html ? await resolvePdf(n.url, fetcher) : n.url);
       const t = typeof doc === "string" ? doc : doc.text;
       // plyn: jen vzorek textu pro budoucí parser (data zůstanou NULL, na web nejde nic)
       if (n.kind === "plyn") throw Object.assign(new Error("vzorek"), { sample: `plyn – vzorek: ${scrubPii(t.replace(/\s+/g, " ").trim()).slice(0, 2500)}` });
@@ -638,7 +663,7 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
       const sameId = list[0]?.id ? await env.DB.prepare(`SELECT 1 FROM desky WHERE data LIKE ? AND data LIKE '%"addresses":[{%'`).bind(`%"id":"${list[0].id}"%`).first() : null;
       if (!complete && !sameId && t.trim().length > 80 && llm < LLM_PER_RUN) {
         llm++;
-        const v = await noticeViaLlm(env, n.title, t, await boardTownOf(env.DB, n.board)).catch((err) => (console.log(JSON.stringify({ deskyLlm: String(err.message || err).slice(0, 120) })), null));
+        const v = await noticeViaLlm(env, n.title, t, n.obec || (await boardTownOf(env.DB, n.board))).catch((err) => (console.log(JSON.stringify({ deskyLlm: String(err.message || err).slice(0, 120) })), null));
         if (v && (v.addresses.length || n.kind === "zruseni")) list = [{ ...v, via: "llm" }];
       }
       if (list.length) {
@@ -674,7 +699,7 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
       .bind(n.hash, n.board, n.url, n.title, n.vyveseno, n.kind, data, note, now.toISOString())
       .run();
   }
-  return { boards: boards.length, boardErrors, errors: errors.slice(0, 3), notices: found.length, new: fresh.length, parsed, llm, scans, failed };
+  return { boards: boards.length, boardErrors, htmlBoards: htmlBoards.length, htmlErrors, errors: errors.slice(0, 3), notices: found.length, new: fresh.length, parsed, llm, scans, failed };
 }
 
 const slug = (s) =>

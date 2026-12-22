@@ -136,7 +136,7 @@ export async function loadVecr() {
 export const PRE_URL = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
 
 const ENT = { aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", yacute: "ý", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", Yacute: "Ý", ndash: "–", mdash: "—", bdquo: "„", ldquo: "“", rdquo: "”", hellip: "…", deg: "°", ouml: "ö", uuml: "ü", auml: "ä", scaron: "š", Scaron: "Š", zcaron: "ž", Zcaron: "Ž" };
-const decode = (s) =>
+export const decode = (s) =>
   String(s)
     .replace(/<[^>]+>/g, "")
     .replace(/&([a-zA-Z]+);/g, (m, n) => ENT[n] ?? m)

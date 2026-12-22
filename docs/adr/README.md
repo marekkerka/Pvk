@@ -67,3 +67,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0039](0039-elektrina-v-cesku-entsoe.md) | Elektřina v Česku teď (`/elektrina`): spotřeba, výroba podle zdrojů a toky přes hranice z ENTSO-E (secret `ENTSOE_TOKEN`), AI cron po 30 min | Přijato |
 | [0040](0040-relay-z-vlastniho-serveru.md) | Stránky nedostupné z IP adres Cloudflare (CHEVAK, PPD) stahuje vlastní server vlastníka a posílá je na `/api/relay` (secret `RELAY_TOKEN`) | Přijato |
 | [0041](0041-denni-kontrola-a-zprava-e-mailem.md) | Denní kontrola projektu agentem na serveru vlastníka; zprávu posílá na `/api/kontrola` (secret `KONTROLA_TOKEN`) a Worker ji odešle e-mailem na `MAIL_REPLY_TO` | Přijato |
+| [0042](0042-html-uredni-desky-pilot.md) | Pilot: 400 HTML úředních desek obcí bez otevřených dat (EG.D území), oznámení podle textu odkazu bez LLM, 10 desek na běh | Přijato |
