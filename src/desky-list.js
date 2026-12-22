@@ -1,7 +1,7 @@
 // Úřední desky obcí a měst v otevřených datech (OFN úřední desky, NKOD data.gov.cz): odkazy na JSON-LD.
 // Vygenerováno 2. 12. 2026 dotazem SPARQL (datové sady dct:conformsTo OFN úřední desky) bez soudů,
 // ministerstev a krajů. Aktualizovat jednou za čas tímtéž dotazem (docs/zdroje.md) – pozor, NKOD má u KHK a Slaného
-// staré adresy (opraveno ručně 14. 12.; Bohumín 19. 12. přešel na bohumin.cz); Chvaleč (bez otevřených dat) a Prahu 2 (jen port 444, 800 kB archiv) vyřazeno.
+// staré adresy (opraveno ručně 14. 12.; Bohumín 19. 12. přešel na bohumin.cz; Kutná Hora a Blansko 22. 12. na nový Vismo /data/<id> – odkaz „Otevřená data úřední desky“ na stránce desky); Chvaleč (bez otevřených dat) a Prahu 2 (jen port 444, 800 kB archiv) vyřazeno.
 export const DESKY = [
 "https://mmr.cz/cs/ministerstvo/urad/povinne-zverejnene-informace/otevrena-data-mmr/metadata-z-ud/2024",
 "https://opendata.plzen.eu/public/opendata/dashboard-data?organisation=umo6",
@@ -10,7 +10,7 @@ export const DESKY = [
 "https://opendata.plzen.eu/public/opendata/dashboard-data?organisation=umo9",
 "https://www.olovnice.cz/api/open-data/ofn6389b029d72be",
 "https://vyzlovka.cz/4w-opendata.php?agenda=uredni-deska",
-"https://mu.kutnahora.cz/officeboard/open-data",
+"https://www.kutnahora.cz/data/582",
 "https://www.neratovice.cz/opendata-uredni-deska",
 "https://www.mb-net.cz/opendata-uredni-deska",
 "https://ud.mestolysa.cz/od/ODTURD02.json",
@@ -136,7 +136,7 @@ export const DESKY = [
 "https://ude.ginis.cloud/odt/mesto-lanskroun/index.php",
 "https://letohrad.eu/opendata-uredni-deska",
 "https://www.zamberk.cz/opendata-uredni-deska",
-"https://www.blansko.cz/opendata/urednideska",
+"https://www.blansko.cz/data/337",
 "https://edeska.ivancice.cz/ude/opendata/ODTURD02_2025.zip",
 "https://www.lelekovice.cz/api/open-data/ofn63db6727ce6e2",
 "https://portal.slapanice.cz/wab/eud/ODExportData.action",
