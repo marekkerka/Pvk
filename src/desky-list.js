@@ -1,4 +1,4 @@
-// Úřední desky obcí a měst v otevřených datech (OFN úřední desky, NKOD data.gov.cz): odkazy na JSON-LD.
+// Úřední desky obcí a měst v otevřených datech (OFN úřední desky, NKOD data.gov.cz + 22. 12. dohledané z webů obcí): odkazy na JSON-LD.
 // Vygenerováno 2. 12. 2026 dotazem SPARQL (datové sady dct:conformsTo OFN úřední desky) bez soudů,
 // ministerstev a krajů. Aktualizovat jednou za čas tímtéž dotazem (docs/zdroje.md) – pozor, NKOD má u KHK a Slaného
 // staré adresy (opraveno ručně 14. 12.; Bohumín 19. 12. přešel na bohumin.cz; Kutná Hora a Blansko 22. 12. na nový Vismo /data/<id> – odkaz „Otevřená data úřední desky“ na stránce desky); Chvaleč (bez otevřených dat) a Prahu 2 (jen port 444, 800 kB archiv) vyřazeno.
@@ -294,4 +294,35 @@ export const DESKY = [
 "https://eud.praha13.cz/pub/opendata/17000002/edeska1",
 "https://ud.nmnm.cz/Gordic/Ginis/App/UDE01/OpenData/ude_opendata.json",
 "https://www.hornidubenky.cz/11147560-open-data.jsonld",
+// 22. 12.: obce nad 500 obyvatel s webem z Wikidat (P856), u kterých známé adresy exportu (Vismo, WAB, eDeska, GINIS…)
+// vrátily platnou OFN úřední desku – ověřeno parserem, bez duplicit podle IČO (scripts/kontrola-desek.mjs)
+"https://portal.mukolin.cz/wab/eud/ODExportData.action",
+"https://spis.zdarns.cz/edeska/opendata",
+"https://portal.jirkov.cz/wab/eud/ODExportData.action",
+"https://www.mufrenstat.cz/opendata-uredni-deska",
+"https://obcan.mestokaplice.cz/gordic/ginis/App/UDE/opendata/opendata.json",
+"https://www.odry.cz/opendata-uredni-deska",
+"https://portal.slavkov.cz/wab/eud/ODExportData.action",
+"https://portal.trebechovice.cz/wab/eud/ODExportData.action",
+"https://www.mufrlazne.cz/opendata-uredni-deska",
+"https://ud.vbites.cz/wab/eud/ODExportData.action",
+"https://portal.ceska-kamenice.cz/wab/eud/ODExportData.action",
+"https://portal.bzenec.cz/wab/eud/ODExportData.action",
+"https://www.zlatehory.cz/opendata-uredni-deska",
+"https://portal.mestoopocno.cz/wab/eud/ODExportData.action",
+"https://www.obecbast.cz/uredni-deska/opendata.json",
+"https://www.loket.cz/opendata-uredni-deska",
+"https://opatovice.imunis.cz/edeska/opendata",
+"http://vranenadvltavou.imunis.cz/edeska/opendata",
+"https://www.dasice.cz/data/245",
+"https://www.libis.cz/obecni-urad/uredni-deska/otevrena-data.jsonld",
+"https://www.lipova-lazne.cz/opendata-uredni-deska",
+"https://www.kameniceujihlavy.cz/data/638",
+"https://www.obeccervenka.cz/opendata-uredni-deska",
+"https://www.knezice.com/opendata-uredni-deska",
+"https://www.hornilidec.cz/opendata-uredni-deska",
+"https://www.cervenarecice.info/data/435",
+"https://www.klasterhradistenj.cz/wp-json/uredni-deska/v1/ofn",
+"https://www.trhovakamenice.cz/opendata-uredni-deska",
+"https://janov.imunis.cz/edeska/opendata",
 ];
