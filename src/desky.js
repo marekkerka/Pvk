@@ -201,6 +201,7 @@ export function cleanPdfText(text) {
     .replace(/(\d)(dne\s)/g, "$1\n$2")
     .replace(/hodin(?=Plánovaná)/g, "hodin\n")
     .replace(/(\(okres [^)\n]+\))(?=[^\s])/g, "$1\n")
+    .replace(/([^\s])((?:část obce|městská část)\s+\p{Lu})/gu, "$1\n$2") // „městská část Ústí nad Labem-Střekovčást obce Svádov“ (22. 12.)
     .replace(/(\d[a-z]?)(\p{Lu}[^\n:;]{1,60}:\s*č\.)/gu, "$1\n$2")
     .replace(/(\d[a-z]?)(č\.\s*(?:p|ev|e|o)\.)/g, "$1\n$2")
     .replace(/(\d[a-z]?)(kat\. území)/g, "$1\n$2")
@@ -789,6 +790,8 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
     const byTown = new Map();
     for (const a0 of n.addresses) {
       const a = { ...a0, obec: townName(noPageMark(a0.obec)) || a0.obec }; // uložená data z doby před opravou parseru
+      const glued = /^(.*\S)část obce\s+(.+)$/u.exec(a.m || ""); // totéž: „Ústí nad Labem-Střekovčást obce Svádov“
+      if (glued) Object.assign(a, { m: glued[1] }, a.c || glued[2] === a.obec ? {} : { c: glued[2] });
       if (!byTown.has(a.obec)) byTown.set(a.obec, []);
       byTown.get(a.obec).push(a);
     }

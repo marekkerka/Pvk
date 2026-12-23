@@ -1734,3 +1734,39 @@ test("watchdog: nedostupná mapa Veolie je problém, i když SčVK odpovídá (2
   assert.deepEqual(of({ ...ok, stale: true, partial: true, failed: ["PVK", "SCV"] }), ["events"]);
   assert.deepEqual(of({ ...ok, failed: ["SCVK"] }), []);
 });
+
+test("SmVaK: „u č.p. 277“, zkratka města a „naproti č.p.“ nejsou ulice (22. 12.)", async () => {
+  const { streetFromLocation } = await import("../src/sources.js");
+  assert.equal(streetFromLocation("Stonava , u č.p. 277", ["Stonava"]), null);
+  assert.equal(streetFromLocation("KA,Hraničářská 142/1:vývěr na zahradě", ["Karviná", "Hranice"]), "Hraničářská");
+  assert.equal(streetFromLocation("Karviná Nové Město , ul. Cihelní naproti č.p. 1666", ["Karviná", "Nové Město"]), "Cihelní");
+  assert.equal(streetFromLocation("Těrlicko, ČSA 12", ["Těrlicko"]), "ČSA");
+});
+
+test("Teplárny Brno: „Provozní manipulace na parovodu … (ul. …) - datum“ (18. 12.)", async () => {
+  const { parseTbList } = await import("../src/sources.js");
+  const [o] = parseTbList(`<a href="https://www.teplarny.cz/cs/provozni-manipulace" class="news__item"><div class="news__date">18. pro 2026 - 19. pro 2026</div><div class="news__category"> Odstávky </div><h3>Provozní manipulace na parovodu DN 100 Město (ul. Moravské nám.) - 18.12.2026</h3></a>`);
+  assert.deepEqual([o.streets, o.place, o.kind], [["Moravské nám."], "Moravské nám. · Brno – Město", "planovana"]);
+});
+
+test("VaK Trutnov: iniciály v názvu ulice a odstávka oznámená den předem (15. 12.)", async () => {
+  const { parseVaktu } = await import("../src/sources.js");
+  const card = `<li class="a post-card"><span class="fusion-tb-published-date">15. 12. 2026</span><div class="fusion-content-tb fusion-content-tb-1">Vážení zákazníci, z důvodu havárie vodovodního řadu v ul. R. A. Dvorského, obec Trutnov, dojde ve středu 16.12.2026 od 7:00 do cca 12:00 hodin k odstávce dodávky pitné vody.</div></li>`;
+  assert.deepEqual(parseVaktu(card, "2026-12-15T10:00").map((o) => [o.streets, o.start, o.endEst]), [[["R. A. Dvorského"], "2026-12-16T07:00", "2026-12-16T12:00"]]);
+});
+
+test("VaK Přerov: „v ulici Gen. Štefánika“ – zkratka je součást názvu (18. 12.)", async () => {
+  const { parsePrerov } = await import("../src/sources.js");
+  const html = (t) => `<div class="entry-content"><p><strong>${t}</strong></p><p>Vodovody a kanalizace Přerov, a.s. oznamují, že dne 18.12.2026 byla přerušena dodávka pitné vody z důvodu havárie. Předpokládáme uvedení do provozu dnes do 14:00.</p><hr/></div></article>`;
+  const st = (t) => parsePrerov(html(t), "2026-12-18T08:00")[0].streets;
+  assert.deepEqual(st("Přerov – havárie vodovodu v ulici Gen. Štefánika"), ["Gen. Štefánika"]);
+  assert.deepEqual(st("Přerov – oprava havárie vodovodu v ulici bří. Hovůrkových"), ["bří. Hovůrkových"]);
+  assert.deepEqual(st("Přerov – havárie vodovodu na ulici Trávník"), ["Trávník"]);
+});
+
+test("časy z textu: „po 8. hodině bude přerušena … do 12:00“ (VaK Hodonín 23. 12.)", async () => {
+  const { timesFromText } = await import("../src/sources.js");
+  const t = timesFromText("Dne 23.12.2026 po 8. hodině bude z důvodu opravy poruchy na přivaděči přerušena dodávka pitné vody v obci Krumvíř. Předpokládaná doba odstávky je do 12:00 hod..");
+  assert.deepEqual([t.start, t.end], ["2026-12-23T08:00", "2026-12-23T12:00"]);
+  assert.equal(timesFromText("Dne 23.12.2026 je přerušena dodávka. Po 15. hodině bude dodávka obnovena.").start, "2026-12-23T00:00");
+});

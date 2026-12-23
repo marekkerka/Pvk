@@ -722,14 +722,16 @@ export function streetFromLocation(text, names = []) {
     part = part
       // 11. 12.: „u ulice Čs. legii“ – „u ulice“ je upřesnění místa, ne součást názvu
       .replace(/^(?:(?:u|v)\s+)?(?:ul\.|ulic[ei])\s*/i, "")
-      .replace(/\s+(u\s+)?(č\.\s?p(?:op)?\.|čp\.|č\.)\s*\d.*$/i, "") // „u č. pop. 932“ (16. 12.)
+      // „u č. pop. 932“ (16. 12.), „Stonava, u č.p. 277“, „Cihelní naproti č.p. 1666“ (22. 12.)
+      .replace(/(?:^|\s+)((?:u|naproti|vedle)\s+)?(č\.\s?p(?:op)?\.|čp\.|č\.)\s*\d.*$/i, "")
       .replace(/\s+\d+(\/\d+\w?)?\w?$/, "")
       .trim();
     // 12. 12.: „Třinec Oldřichovice 858“ – obec a její část za sebou, žádná ulice
     const onlyNames = part.split(/\s+/).every((w) => [...skip].some((n) => n.split(/[\s-]+/).includes(w.toLowerCase())));
     // 14. 12.: „Vršovice, porucha na vodovodu“ – popis poruchy, ne ulice
     const desc = /^(?:porucha|havárie|únik|vývěr|oprava|výměna|skrytá)\b/iu.test(part);
-    if (!part || onlyNames || desc || /^(č\.\s?p\.|čp\.)/i.test(part) || /^\d+[\w/]*$/.test(part) || skip.has(part.toLowerCase()) || [...skip].some((n) => n.startsWith(part.toLowerCase() + " "))) continue;
+    // 22. 12.: „KA,Hraničářská 142/1“ – zkratka města (Karviná)
+    if (!part || onlyNames || desc || /^\p{Lu}{2}$/u.test(part) || /^(č\.\s?p\.|čp\.)/i.test(part) || /^\d+[\w/]*$/.test(part) || skip.has(part.toLowerCase()) || [...skip].some((n) => n.startsWith(part.toLowerCase() + " "))) continue;
     return part;
   }
   return null;
@@ -1324,7 +1326,10 @@ export function parseTbList(html) {
     const range = parseCzRange(cellText(/news__date">([\s\S]*?)<\/div>/.exec(body)?.[1] || ""));
     if (!title || !range?.from) continue;
     // „Havarijní odstávka HB3 Galandauerova 17“ – „HB3“ je interní označení výměníku, ne součást adresy (8. 12.)
-    const addr = title.replace(/^(havarijní|plánovaná|neplánovaná)?\s*(odstávka|porucha|havárie)\s*(tepla|teplé vody|TUV|ÚT|vytápění)?\s*[-–:,]?\s*/i, "").replace(/^[A-Z]{1,3}\d{1,3}[a-z]?\s+(?=\p{Lu}\p{Ll})/u, "").trim();
+    const addr = title.replace(/^(havarijní|plánovaná|neplánovaná)?\s*(odstávka|porucha|havárie)\s*(tepla|teplé vody|TUV|ÚT|vytápění)?\s*[-–:,]?\s*/i, "")
+      // 18. 12.: „Provozní manipulace na parovodu DN 100 Město (ul. Moravské nám.) - 18.12.2026“
+      .replace(/^(?:provozní\s+)?manipulace\s+(?:na\s+)?/i, "").replace(/\s*[-–]\s*\d{1,2}\.\s?\d{1,2}\.\s?\d{4}$/, "")
+      .replace(/^[A-Z]{1,3}\d{1,3}[a-z]?\s+(?=\p{Lu}\p{Ll})/u, "").trim();
     // 9. 12.: „Havarijní odstávka horkovodu DN 350 Líšeň (ul. Zikova, Synkova, Horníkova, Elplova)“ – část Brna a výčet ulic
     const area = /^(?:(?:horkovodu|teplovodu|parovodu|potrubí)\s+)?(?:DN\s*\d+\s+)?([^()]*?)\s*\(ul\.\s*([^)]+)\)\s*$/i.exec(addr);
     const areaStreets = area ? area[2].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
@@ -1613,7 +1618,8 @@ export function timesFromText(text) {
   // „od 7:30 do cca 11:00“ (VAK Jablonné 10. 12.) – „cca“ mezi „do“ a časem
   const range = /od\s*(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:-|–|do)\s*(?:cca\.?\s*)?(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
   const to = range ? null : /do\s*(?:cca\.?\s*)?(\d{1,2})[:.,](\d{2})/.exec(t) || /do\s*(?:cca\.?\s*)?(\d{1,2})()\s*(?:hod|h\b)/.exec(t);
-  const from = range ? null : /od\s*(\d{1,2})[:.,](\d{2})/.exec(t);
+  // „po 8. hodině bude … přerušena“ (VaK Hodonín 23. 12.); ne „po 15. hodině bude dodávka obnovena“
+  const from = range ? null : /od\s*(\d{1,2})[:.,](\d{2})/.exec(t) || /\bpo\s+(\d{1,2})()\.\s*hodině\s+(?:bude|dojde)\b(?=[^.]*přeruš)/.exec(t);
   // „… od 19:00 do 24:00 hod. a 10.12.2026 od 0:00 do 16:00 hod.“ (VaK Pardubice 9. 12.) – pokračuje přes půlnoc
   const next = range && /^\s*(?:hod\.?|hodin)?\s*a\s+(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\s+od\s*0?0[:.,]00\s*(?:hod\.?)?\s*(?:-|–|do)\s*(\d{1,2})(?:[:.,](\d{2}))?/.exec(t.slice(range.index + range[0].length));
   const endOf = (d, h, m) => (Number(h) >= 24 ? `${d}T23:59` : `${d}T${hm(h, m)}`); // „do 24:00“ = konec dne
@@ -1930,7 +1936,7 @@ export function parsePrerov(html, nowLocal) {
     // ulice jen z titulku („ul. 9. května“, „v ulici Na Horecku“, „ulice Pod Bílým Kamenem“, „Sladovní ulice“)
     const streets = [...new Set([
       ...[...title.matchAll(/ul\.\s*([^,–-]+)/gi)].map((x) => x[1].trim()),
-      ...[...title.matchAll(/(?:[vn]a? ulici|ulice)\s+((?:\d+\.\s+)?[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*(?:\s+(?:[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*|nad|pod|na)){0,3})/gu)].map((x) => x[1].replace(/\s+(na|nad|pod)$/, "").trim()),
+      ...[...title.matchAll(/(?:[vn]a? ulici|ulice)\s+((?:\d+\.\s+)?(?:(?:[Bb]ří|[Gg]en|[Nn]ám|[Dd]r|[Kk]pt|[Pp]lk|[Ss]v|[Pp]rof)\.?\s+)?[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*(?:\s+(?:[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]*|nad|pod|na)){0,3})/gu)].map((x) => x[1].replace(/\s+(na|nad|pod)$/, "").trim()),
       ...[...title.matchAll(/([A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+)\s+ulice\b/gu)].map((x) => x[1]),
     ])].filter((x) => x && !/^(Přerov|Kojetín|Hranice|Lipník|Vodovody)/.test(x));
     // víc obcí („v obcích Staměřice a Skoky“) = výpadek pro každou; první si nechá dosavadní uid
@@ -3078,11 +3084,14 @@ export function parseVaktu(html, nowLocal) {
     const day = `${d[3]}-${pad2(d[2])}-${pad2(d[1])}`;
     const tm = timesFromText(text.replace(/cca\s+/g, ""));
     const endH = /ukončení prací je\s+(\d{1,2})(?:[:.](\d{2}))?\.?\s*hod/i.exec(text);
-    const start = tm && tm.day === day ? tm.start : `${day}T00:00`;
-    const endEst = tm && tm.day === day && !tm.end.endsWith("T23:59") ? tm.end : endH ? `${day}T${pad2(endH[1])}:${endH[2] || "00"}` : `${day}T23:59`;
+    // oznámení vydané předem („dojde ve středu 16.12.2026 od 7:00“, příspěvek z 15. 12.) – platí den z textu, nejvýš týden dopředu
+    const known = tm && tm.day >= day && Date.parse(tm.day) - Date.parse(day) <= 7 * 864e5;
+    const on = known ? tm.day : day;
+    const start = known ? tm.start : `${day}T00:00`;
+    const endEst = known && !tm.end.endsWith("T23:59") ? tm.end : endH ? `${on}T${pad2(endH[1])}:${endH[2] || "00"}` : `${on}T23:59`;
     if (endEst <= nowLocal) continue;
     const obec = (/\bobec\s+(\p{Lu}[\p{L}]+(?:\s+(?:nad|pod|u)\s+\p{Lu}[\p{L}]+|\s+\p{Lu}[\p{L}]+)?)/u.exec(text) || [, "Trutnov"])[1];
-    const ul = /\bul\.\s*([^,.]+?)(?:,|\s+obec|\.)/i.exec(text);
+    const ul = /\bul\.\s*((?:\p{L}\.\s*)*[^,.]+?)(?:,|\s+obec|\.)/iu.exec(text); // i iniciály „ul. R. A. Dvorského“
     // „ul. Horské (pěší zóna) v Trutnově“ – bez poznámky v závorce a bez „v <obci>“; tvar v 1. pádě doplní AI (ai-extract)
     const streets = ul ? ul[1].replace(/\s*\([^)]*\)/g, "").replace(/\s+v\s+\p{Lu}[\p{L}]*\s*$/u, "").split(/\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
     out.push(

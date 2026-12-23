@@ -509,3 +509,14 @@ test("Desky: export s anglickými klíči OFN (Otrokovice 19. 12.)", () => {
   // české klíče zůstanou beze změny
   assert.deepEqual(parseBoardJson('{"informace":[{"url":"a"}],"Information":[{"Url":"b"}]}').informace.map((x) => x.url), ["a"]);
 });
+
+test("desky: ČEZ – slepená „městská část …část obce …“, i v uložených datech (22. 12.)", async () => {
+  const { cleanPdfText } = await import("../src/desky.js");
+  assert.equal(cleanPdfText("městská část Ústí nad Labem-Střekovčást obce Svádov"), "městská část Ústí nad Labem-Střekov\nčást obce Svádov");
+  assert.equal(cleanPdfText("Ústí nad Labem (okres Ústí nad Labem)městská část Ústí nad Labem-Střekov"), "Ústí nad Labem (okres Ústí nad Labem)\nměstská část Ústí nad Labem-Střekov");
+  assert.equal(cleanPdfText("Centrální část obce Bořanovice."), "Centrální část obce Bořanovice.");
+  const data = JSON.stringify([{ distributor: "cezd", id: "110061132042", start: "2027-01-04T08:00", end: "2027-01-04T12:00", towns: ["Ústí nad Labem"], addresses: [{ obec: "Ústí nad Labem", s: "Za Tratí", cp: "93", m: "Ústí nad Labem-Střekovčást obce Svádov" }] }]);
+  const db = { prepare: () => ({ bind: () => ({ all: async () => ({ results: [{ url: "https://x.cz/a", kind: "el", data }] }) }) }) };
+  const [o] = await loadDeskyOutages(db, { now: new Date("2026-12-23T05:00:00Z") });
+  assert.deepEqual([o.mestskaCast, o.castObce, o.place], ["Ústí nad Labem-Střekov", "Svádov", "Za Tratí · Ústí nad Labem – Svádov"]);
+});
