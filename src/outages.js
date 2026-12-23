@@ -11,7 +11,7 @@
 import { SOURCES } from "./sources.js";
 import { eventPlace, splitAddress, ROMAN_PART, townLabel } from "./seo.js";
 import { streetOf } from "./history.js";
-import { zdrojUrl, ZDROJE, veoliaKey, pragueNow } from "./wfs.js";
+import { zdrojUrl, ZDROJE, EXTRA_WFS, veoliaKey, pragueNow } from "./wfs.js";
 
 const PVK_HAVARIE_URL = "https://www.pvk.cz/aktuality/havarie/";
 const REFRESH_MS = 6 * 60 * 60 * 1000; // last_seen beze změny obnovujeme nejvýš po 6 h (jen informativní; limit zápisů D1)
@@ -293,7 +293,9 @@ export const pragueLocal = (date = new Date()) => pragueNow(date);
 
 /** Spustí všechny adaptéry nad daty jednoho běhu cronu. */
 export function collectOutages(data) {
-  const fresh = (s) => s?.ok && !s.stale && !s.archived;
+  // partial: část vodáren nepřišla (jsou ve `failed`), zbytek je čerstvý – výpadek mapy Veolie 22. 12. jinak na 18 h
+  // zastavil i evidenci SčVK a Plzně
+  const fresh = (s) => s?.ok && (!s.stale || s.partial) && !s.archived;
   const outages = [];
   const providers = [];
   // kanály: jeden poskytovatel má víc zdrojů (mapa Veolie + web vodárny, ČEVAK ramjet + Táborsko, ČEZ + desky).
@@ -311,9 +313,10 @@ export function collectOutages(data) {
     const failed = new Set((data.sources.events.failed || []).map(providerOf));
     for (const p of ZDROJE.map(providerOf).filter((p) => !failed.has(p))) wfsFed.add(p);
     providers.push(...wfsFed);
-    // vodárny s vlastním serverem jen tehdy, když jejich data v tomto běhu opravdu přišla
-    // i do wfsFed – jejich uid jsou `veolia:` a bez toho by zmizelý výpadek zůstal navždy aktivní (15. 12. Pihel)
-    for (const o of list) if (o.provider === "scvk" || o.provider === "vodarna-plzen") providers.push(o.provider), wfsFed.add(o.provider);
+    // vodárny s vlastním serverem, když jejich server odpověděl (nejsou ve `failed`) – i s prázdným seznamem: jinak by
+    // poslední výpadek zůstal navždy aktivní (15. 12. Pihel, 22. 12. Vochov). I do wfsFed – jejich uid jsou `veolia:`.
+    // Bez seznamu `features` je odpověď chyba (loadExtraEvents), ne prázdno.
+    for (const p of EXTRA_WFS.map((x) => providerOf(x.zdroj)).filter((p) => !failed.has(p))) providers.push(p), wfsFed.add(p);
   }
   // další zdroje (teplo, elektřina…): jen ty, jejichž data jsou v pořádku (i převzatá z minulého běhu)
   for (const src of SOURCES) {

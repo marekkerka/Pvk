@@ -1712,3 +1712,25 @@ test("VaK Vyškov: „Obec- porucha“ (pomlčka bez mezery před) – obec bez 
   const v = parseVyskov('<article data-history-node-id="1" class="event full"><h2><a href="/havarie-poruchy/x">Brno-venkov - porucha</a></h2><time datetime="2026-12-21T12:00:00Z">x</time></article>', "2026-12-21T12:00");
   assert.equal(v[0].obec, "Brno-venkov");
 });
+
+test("evidence: mapa Veolie nejde, SčVK a Plzeň ano – jejich výpadky se zapisují a končí (22. 12.)", () => {
+  const veolia = ["PVK", "SCV", "SVAS", "VODASOK", "PRIBRAM", "VZ", "VOSROK", "RAVOS", "MOVO", "KHP"];
+  const events = { ok: true, stale: true, partial: true, failed: veolia };
+  const ev = { id: "1", zdroj: "SCVK", hlasenka: "626019695", kind: "probiha", start: "2026-12-22T19:00", end: "2026-12-23T15:00", centroid: [50.66, 14.08], polygons: [], addresses: [] };
+  const r = collectOutages({ sources: { events }, events: [ev], havarie: [] });
+  assert.deepEqual(r.outages.map((o) => o.uid), ["veolia:h626019695"]);
+  assert.deepEqual([...r.wfsFed].sort(), ["scvk", "vodarna-plzen"]); // Plzeň odpověděla prázdným seznamem
+  assert.ok(!r.providers.includes("pvk") && !r.providers.includes("veolia-vz"));
+  // server SčVK neodpověděl, nebo jde jen o starou zálohu -> nic neukončovat
+  assert.ok(!collectOutages({ sources: { events: { ...events, failed: [...veolia, "SCVK"] } }, events: [], havarie: [] }).wfsFed.includes("scvk"));
+  assert.deepEqual(collectOutages({ sources: { events: { ...events, archived: true } }, events: [ev], havarie: [] }).wfsFed, []);
+});
+
+test("watchdog: nedostupná mapa Veolie je problém, i když SčVK odpovídá (22. 12.)", async () => {
+  const { sourceProblems } = await import("../src/watchdog.js");
+  const now = Date.parse("2026-12-23T05:00:00Z");
+  const ok = { ok: true, fetchedAt: "2026-12-23T04:59:00Z" };
+  const of = (events) => sourceProblems({ sources: { events, havarie: ok, planovane: ok } }, now, []).map((p) => p.key);
+  assert.deepEqual(of({ ...ok, stale: true, partial: true, failed: ["PVK", "SCV"] }), ["events"]);
+  assert.deepEqual(of({ ...ok, failed: ["SCVK"] }), []);
+});

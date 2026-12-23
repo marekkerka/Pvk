@@ -74,6 +74,8 @@ async function loadAllEvents(opts, reuseOther = null) {
     pvkFetchedAt: pvk.status === "fulfilled" ? pvk.value.fetchedAt : null,
     otherFetchedAt: other.status === "fulfilled" ? other.value.fetchedAt : null,
     stale: parts.some((p) => p.stale) || pvk.status === "rejected" || other.status === "rejected",
+    // jen část nepřišla (viz failed), ale to, co přišlo, je čerstvé – evidence a historie ho smějí zapsat
+    partial: !parts.some((p) => p.stale) && parts.length < 2,
   };
 }
 const PLANNED_STALE = 12 * 60 * 60 * 1000;
@@ -163,6 +165,7 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
       ageS: Math.round((Date.now() - r.fetchedAt) / 1000),
       loadMs: r.value.loadMs,
       stale: r.stale,
+      partial: r.partial || undefined,
       // dílčí zdroje, které se nenačetly (PVK, vodárny mapy Veolie, SčVK, VP) – viz carryOver v notify.js
       failed: r.failed.length ? r.failed : undefined,
       otherFailed: r.otherFailed.length ? r.otherFailed : undefined,

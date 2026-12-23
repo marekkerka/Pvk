@@ -18,6 +18,8 @@ export function sourceProblems(data, now = Date.now(), sources = SOURCES) {
   for (const [key, name] of Object.entries(base)) {
     const s = data?.sources?.[key] || {};
     if (!s.ok || s.archived) out.push({ key, name, why: s.error ? String(s.error).slice(0, 160) : "nenačteno" });
+    // mapa nešla a zbyly jen vodárny s vlastním serverem (SčVK, Plzeň)
+    else if (s.partial && s.failed?.includes("PVK")) out.push({ key, name, why: `nenačteno: ${s.failed.join(", ")}`.slice(0, 160) });
     else if (age(s.fetchedAt) > H) out.push({ key, name, why: `naposledy načteno před ${Math.round(age(s.fetchedAt) / 60000)} min` });
   }
   for (const src of sources) {

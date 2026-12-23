@@ -94,6 +94,7 @@ export async function loadExtraEvents() {
     EXTRA_WFS.map(async (x) => {
       const p = new URLSearchParams({ service: "WFS", version: "1.0.0", request: "GetFeature", typeName: x.typeName, outputFormat: "json" });
       const gj = await fetchJson(`${x.base}?${p}`, { timeoutMs: 20000 });
+      if (!Array.isArray(gj?.features)) throw new Error("odpověď bez features"); // chyba serveru, ne prázdný seznam
       // názvy polí velkými písmeny -> malá (stejné schéma jako Veolie); zdroj doplníme, kdyby chyběl
       const feats = (gj.features || []).map((f) => ({
         ...f,

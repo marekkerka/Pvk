@@ -49,7 +49,8 @@ function eventStreets(ev) {
 export async function recordHistory(db, data, now = new Date()) {
   if (!db) return { skipped: "no DB" };
   const nowIso = now.toISOString();
-  const fresh = (s) => s?.ok && !s.stale && !s.archived;
+  // partial = mapa Veolie nešla, ale vodárny s vlastním serverem ano (22. 12.) – co přišlo, je čerstvé
+  const fresh = (s) => s?.ok && (!s.stale || s.partial) && !s.archived;
   const stmts = [];
   const result = { havarieNove: 0, havarieZmeny: 0, vyluky: 0, snapshot: false };
 
