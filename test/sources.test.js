@@ -1770,3 +1770,21 @@ test("časy z textu: „po 8. hodině bude přerušena … do 12:00“ (VaK Hodo
   assert.deepEqual([t.start, t.end], ["2026-12-23T08:00", "2026-12-23T12:00"]);
   assert.equal(timesFromText("Dne 23.12.2026 je přerušena dodávka. Po 15. hodině bude dodávka obnovena.").start, "2026-12-23T00:00");
 });
+
+test("poloha adres: velké oznámení nevyčerpá rozpočet menším za ním (Přerov 22. 12.)", async () => {
+  const orig = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => (calls++, new Response(JSON.stringify({ candidates: [{ address: "x", location: { x: 14.5, y: 50.1 }, score: 100, attributes: {} }] })));
+  try {
+    const mk = (uid, n) => ({ uid, obec: uid, addresses: Array.from({ length: n }, (_, i) => ({ t: `Ulice ${i + 1}`, s: "Ulice", cp: String(i + 1) })) });
+    const first = await locateAddresses([mk("Velká", 30), mk("Malá", 2), mk("Jiná", 1)], [], 10);
+    assert.ok(first.every((o) => typeof o.lat === "number"));
+    assert.equal(calls, 10); // rozpočet drží
+    // další běh: polohy z minula zůstávají a doplní se zbytek
+    const next = await locateAddresses([mk("Velká", 30), mk("Malá", 2), mk("Jiná", 1)], first, 10);
+    assert.equal(next[0].addresses.filter((a) => typeof a.lat === "number").length, 18);
+    assert.equal(calls, 20);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});

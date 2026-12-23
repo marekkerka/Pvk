@@ -1234,7 +1234,8 @@ export async function locateAddresses(outages, prevList, budget = 15, geo = null
     if (o.geoCoarse && typeof o.lat === "number") known.set(`${tk(o)}|`, { lat: o.lat, lon: o.lon });
     else if (o.geoTownMiss) known.set(`${tk(o)}|`, { geoMiss: true });
   }
-  for (const o of outages) {
+  // doplní souřadnice adres výpadku, dotazem nejvýš u `max` nových
+  const fill = async (o, max = Infinity) => {
     if (o.okres && !known.has(`okres|${o.okres}`) && budget-- > 0 && takeGeo(geo)) {
       try {
         const pt = await okresPoint(o.okres);
@@ -1247,13 +1248,14 @@ export async function locateAddresses(outages, prevList, budget = 15, geo = null
     if (near) o.okresNear = near;
     const find = (q) => (near ? geocodeNear(q, near, 60) : geocodeText(q));
     for (const a of o.addresses) {
+      if (typeof a.lat === "number" || a.geoMiss) continue;
       const k = known.get(`${tk(o)}|${a.t}`);
       if (k) {
         if (k.geoMiss) a.geoMiss = true;
         else [a.lat, a.lon] = [k.lat, k.lon];
         continue;
       }
-      if (budget-- <= 0 || !takeGeo(geo)) continue;
+      if (max-- <= 0 || budget-- <= 0 || !takeGeo(geo)) continue;
       try {
         const g = await find(`${a.t}, ${o.obec}`);
         if (g) [a.lat, a.lon] = [g.lat, g.lon];
@@ -1263,6 +1265,13 @@ export async function locateAddresses(outages, prevList, budget = 15, geo = null
         /* příště */
       }
     }
+    return find;
+  };
+  // nejdřív po jedné adrese výpadkům, které ještě žádnou polohu nemají: oznámení s 279 adresami (Přerov 22. 12.) jinak
+  // vyčerpalo rozpočet na hodiny a menší za ním nebyla na mapě
+  for (const o of outages) if (!o.addresses.some((a) => known.has(`${tk(o)}|${a.t}`))) await fill(o, 1);
+  for (const o of outages) {
+    const find = await fill(o);
     const pts = o.addresses.filter((a) => typeof a.lat === "number");
     if (pts.length) [o.lat, o.lon] = centroidOf(pts);
     else if (o.obec) {
