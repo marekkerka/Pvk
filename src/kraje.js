@@ -229,6 +229,8 @@ const ORP = [
   ["Židlochovice", 49.035, 16.628, 116],
   ["Žďár nad Sázavou", 49.569, 15.943, 108],
 ];
+/** Názvy sídel obcí s rozšířenou působností (celá ČR). */
+export const ORP_NAMES = ORP.map((o) => o[0]);
 const ORP_BY_NAME = new Map(ORP.map((o) => [o[0], o[3]]));
 
 const inPrague = (lat, lon) => lat > 49.94 && lat < 50.18 && lon > 14.22 && lon < 14.71;

@@ -9,6 +9,7 @@ import { loadCezTowns, CEZ_PLANNED_WEB, obecForPoint } from "./cez.js";
 import { parseImpacts } from "./pvk.js";
 import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
 import { CEZ_TOWNS } from "./cez-towns.js";
+import { ORP_NAMES } from "./kraje.js";
 
 /** Krátký stabilní hash (FNV-1a) pro složené klíče. */
 export function hashKey(s) {
@@ -596,6 +597,24 @@ export function vasStreets(title) {
   return [...new Set(out.map((x) => x.trim()))];
 }
 
+/**
+ * Titulek VAS, který je jen výčtem ulic bez slova „ulice“: „K Háji ,Fibichova , Alšova“, „Na Skalce, Tuřanka“, „Okružní 898 - 902, 903“
+ * (24. 12.; model z nich ztrácel předložky – „Na Skalce“ -> „Skalka“). Každá položka musí být název (nebo jen číslo domu), aspoň
+ * jedna zjevně ulice (předložka, -ova, -ská, -cká) a žádná nesmí začínat názvem obce nebo její části. Jinak [].
+ */
+export function vasStreetList(title, places = []) {
+  const items = String(title || "").split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  for (const it of items) {
+    if (/^\d+[a-z]?(?:\s*[-–]\s*\d+[a-z]?)?$/.test(it) && out.length) continue;
+    const n = it.replace(/\s+\d+[a-z]?(?:\/\d+)?(?:\s*[-–]\s*\d+[a-z]?)?$/, "");
+    if (!/^\p{Lu}\p{L}*(?:\s+\p{L}+){0,2}$/u.test(n) || /(?:^|\s)(?:ulice|část|celá|obec|lokalita|sídliště|osada|směr|firma)(?=\s|$)/i.test(n)) return [];
+    if (places.some((p) => p && (n === p || n.startsWith(`${p} `)))) return [];
+    out.push(n);
+  }
+  return out.some((n) => /^(?:Na|K|Ke|U|Nad|Pod|Za)\s|(?:ova|ská|cká)$/u.test(n)) ? [...new Set(out)] : [];
+}
+
 export function parseVas(data) {
   if (!Array.isArray(data?.markers)) throw new Error("VAS: odpověď bez markers");
   const out = [];
@@ -607,6 +626,9 @@ export function parseVas(data) {
     const [obec, cast] = misto.split(/\s+-\s+/);
     const title = cleanNote(m.title);
     const start = czDateTimeComma(d["Začátek"]);
+    const named = vasStreets(title);
+    const listed = named.length ? [] : vasStreetList(title, [obec, cast]);
+    const place = misto.replace(/\s+-\s+/, " – ") || title.slice(0, 90);
     out.push({
       uid: `vas:${id || hashKey(`${title}|${start}|${misto}`)}`,
       provider: "vas",
@@ -614,11 +636,12 @@ export function parseVas(data) {
       utility: "voda",
       kind: m.type === "danger" ? "porucha" : "planovana",
       status: "probiha", // podle času upraví refreshStatus
-      place: misto.replace(/\s+-\s+/, " – ") || title.slice(0, 90),
+      place: listed.length ? `${listed.slice(0, 3).join(", ")}${listed.length > 3 ? " a další" : ""} · ${place}` : place,
+      ...(listed.length ? { placeSrc: place } : {}), // vstup modelu zůstává stejný (ai-extract.js)
       obec: obec || null,
       castObce: cast && cast !== "město" ? cast : null,
       mestskaCast: null,
-      streets: vasStreets(title),
+      streets: named.length ? named : listed,
       addressesCount: 0,
       addresses: [],
       lat: Number(m.position?.[0]) || null,
@@ -2396,8 +2419,8 @@ export function parseHb(html, nowLocal) {
     if (!heading || !/odstávk|porucha|havári|přeruš/i.test(text)) continue;
     const tm = timesFromText(text);
     if (!tm || tm.end <= nowLocal) continue;
-    // „Odstávka pitné vody v obci  Novotnův Dvůr 1.12.2026“
-    let obec = ((/\bv\s+(?:obci|obcích|městě|části)\s+(.+?)(?:\s+\d{1,2}\.\s?\d{1,2}\.|\s*$)/i.exec(heading) || [])[1] || "").replace(/\s+/g, " ").trim();
+    // „Odstávka pitné vody v obci  Novotnův Dvůr 1.12.2026“; celá věta tučně „… v části obce Rozsochatec(viz mapa) z důvodu …“ (24. 12.)
+    let obec = ((/\bv\s+(?:části\s+obce|obci|obcích|městě|části)\s+(.+?)(?:\s+\d{1,2}\.\s?\d{1,2}\.|\s*\(|\s+z\s+důvodu|\s*$)/i.exec(heading) || [])[1] || "").replace(/\s+/g, " ").trim();
     // „PORUCHA V CHOTĚBOŘI UL. ŽELEZNOHORSKÁ“ – město v 6. pádě, jen známá města provozovatele
     const loc = obec ? null : /\b(?:porucha|havárie|odstávka)\s+(?:\S+\s+)?v[eo]?\s+(.+?)(?:\s+ul(?:\.|ice\b)\s*(.*))?$/i.exec(heading);
     if (loc) obec = HB_TOWNS[loc[1].toLowerCase().replace(/\s+/g, " ").trim()] || "";
@@ -2634,7 +2657,7 @@ export function veoliaPlace(title) {
   if (uTown && !cast) [obec, cast] = [{ Zlína: "Zlín", Olomouce: "Olomouc" }[uTown[2]], uTown[1]];
   // číslo domu i rozsah čísel na konci se odřízne („Kúty 1949-1963“, 14. 12.)
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
-    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:č\.?\s*p\.?|č\.(?=\s*\d)|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?(?:\s*[-–]\s*\d+[a-z]?(\/\d+)?)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
+    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:(?:-\s*)?u\s+čp|č\.?\s*p\.?|č\.(?=\s*\d)|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?(?:\s*[-–]\s*\d+[a-z]?(\/\d+)?)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
     .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/^(levá|pravá|strana)/i.test(x)))];
   return { obec: obec || head, cast: cast || null, streets };
 }
@@ -3247,7 +3270,7 @@ export async function loadAquaconsult(ctx = {}) {
 export const CEZLDS_URL = "https://www.cez.cz/cezes/cs/nase-sluzby/lokalni-distribucni-soustavy/odstavky-lds";
 let ldsTowns = null;
 const ldsTown = (name) => {
-  if (!ldsTowns) ldsTowns = new Set([...CEZ_TOWNS, ...CEZ_TOWNS_ALL].map(([, n]) => n));
+  if (!ldsTowns) ldsTowns = new Set([...[...CEZ_TOWNS, ...CEZ_TOWNS_ALL].map(([, n]) => n), ...ORP_NAMES]); // areály i mimo území ČEZ (Žďár nad Sázavou, 24. 12.)
   const w = name.replace(/Frýdek Místek/i, "Frýdek-Místek").replace(/Havlíčkův brod/i, "Havlíčkův Brod").split(/\s+/);
   for (let k = Math.min(3, w.length); k >= 1; k--) {
     const t = w.slice(-k).join(" ");
@@ -3838,7 +3861,7 @@ export function parseSvkuh(actual, planned, nowLocal) {
       // „Ostrožská Nová Ves, Chylice Chříb 226“: obec, za čárkou část obce / ulice s č. p. (nerozlišujeme)
       const [obec, ...rest] = lokalita.split(/\s*,\s*/);
       // „Ostrožská Nová Ves, Ostrožská Nová Ves Dědina 161“ = část obce stejného jména + ulice Dědina (kontrola 5. 12.)
-      let detail = rest.join(", ").replace(/\s+\d+[\w/]*\s*$/, "").trim();
+      let detail = rest.join(", ").replace(/\s+(?:č\.\s*p\.\s*)?\d+[\w/]*\s*$/, "").trim(); // „Rychtalíkova č. p. 1819“ (24. 12.)
       const sameNamePart = detail.startsWith(`${obec} `);
       if (sameNamePart) detail = detail.slice(obec.length + 1).trim();
       // ulice z popisu: „ul. Údolní a ul. Dolní“, „ulice Dědina“ (kontrola 7. 12. – bez nich se adresy nepárovaly)
@@ -3861,7 +3884,7 @@ export function parseSvkuh(actual, planned, nowLocal) {
           streets,
           start,
           endEst: end,
-          description: noContacts([lokalita, r[ix("popis")]].filter(Boolean).join(" – ")).slice(0, 400) || null,
+          description: noContacts([lokalita, lokalita.endsWith(r[ix("popis")] || "") ? null : r[ix("popis")]].filter(Boolean).join(" – ")).slice(0, 400) || null,
           company: "Slovácké vodárny a kanalizace",
           sourceUrl: SVKUH_WEB,
           geoQuery: detail && detail !== obec ? `${detail}, ${obec}` : obec,
@@ -3886,9 +3909,35 @@ const svkuhQuery = (rs) =>
  * visely staré odstávky); jakýkoli jiný obsah bez GIS = neznámý formát, ať ho hlídač ohlásí.
  */
 export const svkuhWebEmpty = (html) => /nejsou\s+zveřejněny\s+žádné\s+havárie\s+ani\s+odstávky/i.test(cellText(html));
+/**
+ * 24. 12.: výpadky jsou přímo v tabulce stránky (Začátek | Předpokládaný konec | Lokalita „Uherský Brod, Rychtalíkova č. p. 1819“).
+ * Tabulka neříká, jestli jde o havárii, nebo plánovanou odstávku: co už při prvním načtení běží, je porucha, co teprve
+ * začne, plánovaná; druh se pak u téhož výpadku drží (`prev`). Bez tabulky vrací null.
+ */
+export function parseSvkuhWeb(html, nowLocal, prev = []) {
+  const table = /<table[^>]*aria-label="Havárie a odstávky"[^>]*>([\s\S]*?)<\/table>/i.exec(String(html || ""));
+  if (!table) return null;
+  const rows = [];
+  let bad = 0;
+  for (const tr of table[1].match(/<tr[\s\S]*?<\/tr>/gi) || []) {
+    const c = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((x) => cellText(x[1].replace(/<span class="svk-label"[\s\S]*?<\/span>/gi, "").replace(/></g, "> <")).replace(/\s+/g, " ").trim());
+    if (!c.length) continue; // hlavička
+    const day = (x) => (x || "").replace(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/, "$1.$2.$3");
+    if (c.length !== 3 || !/^\d{1,2}\.\d{1,2}\.\d{4}/.test(day(c[0])) || !c[2]) bad++;
+    else rows.push([day(c[0]), day(c[1]), c[2], c[2].split(/\s*,\s*/).slice(1).join(", ")]);
+  }
+  if (bad) throw new Error(`svkuh: tabulka odstávek má ${bad} řádků v neznámém formátu`);
+  const kinds = new Map(prev.map((o) => [o.uid, o.kind]));
+  return parseSvkuh({ data: { columns: ["zacatek", "konec", "lokalita", "popis"], rows } }, null, nowLocal).map((o) => {
+    const kind = kinds.get(o.uid) || (o.start > nowLocal ? "planovana" : "porucha");
+    return { ...o, kind, status: o.start > nowLocal ? "planovana" : "probiha" };
+  });
+}
 export async function loadSvkuh(ctx = {}) {
   const web = await fetchText(SVKUH_WEB, { timeoutMs: 10000, accept: "text/html" });
   if (svkuhWebEmpty(web)) return [];
+  const list = parseSvkuhWeb(web, pragueLocalNow(), ctx.prev?.svkuh);
+  if (list) return locateByQuery(list, ctx.prev?.svkuh, 4, ctx.geo);
   if (!/gis\.svkuh\.cz[^"']*\/psx\//.test(web)) throw new Error("svkuh: stránka hlásí výpadky v neznámém formátu (bez GIS aplikace)");
   const [a, p] = await Promise.all([svkuhQuery("rsPublicationActual"), svkuhQuery("rsPublicationPlan")]);
   if (a?.state !== 1 || p?.state !== 1) throw new Error(`svkuh: neočekávaná odpověď (${a?.state}/${p?.state})`);

@@ -541,6 +541,9 @@ test("VaK Havlíčkův Brod: bloky odstávek z ručně psané stránky, přeškr
   assert.deepEqual(c.map((o) => [o.obec, o.streets, o.place, o.start, o.endEst, o.kind, o.geoQuery]), [["Chotěboř", ["Železnohorská"], "Železnohorská · Chotěboř", "2026-12-18T15:45", "2026-12-18T18:00", "porucha", "Železnohorská, Chotěboř"]]);
   assert.match(c[0].description, /^Aktuálně řešíme/);
   assert.equal(parseHb(ch, "2026-12-18T18:30").length, 0);
+  // 24. 12.: celá věta tučně, „v části obce X(viz mapa) z důvodu …“
+  const roz = `<div class="item-page"><h1>Poruchy, odstávky, opravy</h1><p><strong>Dne 24.12.2026 nepoteče voda od 9:00 do 15 :00 v části obce Rozsochatec(viz mapa) z důvodu opravy havárie na vodovodním potrubí. Děkujeme za pochopení. VaK HB as</strong></p><p>----------------------------</p></div>`;
+  assert.deepEqual(parseHb(roz, "2026-12-24T06:00").map((o) => [o.obec, o.place, o.geoQuery, o.start, o.endEst, o.kind]), [["Rozsochatec", "Rozsochatec", "Rozsochatec", "2026-12-24T09:00", "2026-12-24T15:00", "porucha"]]);
   // neznámé město v 6. pádě se nehádá
   assert.equal(parseHb(ch.replace("CHOTĚBOŘI", "KOCOURKOVĚ"), "2026-12-18T15:00").length, 0);
 });
@@ -1787,4 +1790,36 @@ test("poloha adres: velké oznámení nevyčerpá rozpočet menším za ním (P�
   } finally {
     globalThis.fetch = orig;
   }
+});
+
+test("Slovácké VaK: výpadky v tabulce na stránce (24. 12.)", async () => {
+  const { parseSvkuhWeb } = await import("../src/sources.js");
+  const row = (a, b, l) => `<tr><td><span class="svk-label" aria-hidden="true">Začátek</span><time datetime="x"><span>${a[0]}</span><b>${a[1]}</b></time></td>
+<td><span class="svk-label" aria-hidden="true">Předpokládaný konec</span><time datetime="x"><span>${b[0]}</span><b>${b[1]}</b></time></td>
+<td><span class="svk-label" aria-hidden="true">Lokalita</span>${l}</td>\n</tr>`;
+  const page = (rows) => `<table aria-label="Havárie a odstávky">\n<thead><tr><th scope="col">Začátek</th><th scope="col">Předpokládaný konec</th><th scope="col">Lokalita</th></tr></thead>\n<tbody>${rows}</tbody></table>`;
+  const html = page(row(["23. 12. 2026", "23:30"], ["24. 12. 2026", "14:00"], "Uherský Brod, Rychtalíkova č. p. 1819") + row(["5. 1. 2027", "8:00"], ["5. 1. 2027", "12:00"], "Kunovice"));
+  const l = parseSvkuhWeb(html, "2026-12-24T06:00");
+  assert.deepEqual(l.map((o) => [o.obec, o.streets, o.place, o.start, o.endEst, o.kind, o.status]), [
+    ["Uherský Brod", ["Rychtalíkova"], "Rychtalíkova · Uherský Brod", "2026-12-23T23:30", "2026-12-24T14:00", "porucha", "probiha"],
+    ["Kunovice", [], "Kunovice", "2027-01-05T08:00", "2027-01-05T12:00", "planovana", "planovana"],
+  ]);
+  assert.equal(l[0].description, "Uherský Brod, Rychtalíkova č. p. 1819");
+  // plánovaná zůstane plánovaná, i když už běží
+  const run = parseSvkuhWeb(html, "2027-01-05T09:00", l);
+  assert.deepEqual(run.map((o) => [o.kind, o.status]), [["planovana", "probiha"]]);
+  assert.deepEqual(parseSvkuhWeb(page(""), "2026-12-24T06:00"), []);
+  assert.equal(parseSvkuhWeb("<p>jiná stránka</p>", "2026-12-24T06:00"), null);
+  assert.throws(() => parseSvkuhWeb(page("<tr><td>a</td><td>b</td></tr>"), "2026-12-24T06:00"), /neznámém formátu/);
+});
+
+test("Vodárna Zlín, ČEZ ESCO LDS, VAS: místa z kontroly 24. 12.", async () => {
+  const { veoliaPlace, parseCezLds, parseVas, vasStreetList } = await import("../src/sources.js");
+  assert.deepEqual(veoliaPlace("(ZL) Štítná nad Vláří - Popov, ul. Záhumení - u čp. 508 (celá část pod vodojemem)"), { obec: "Štítná nad Vláří", cast: "Popov", streets: ["Záhumení"] });
+  assert.equal(parseCezLds("<p>LDS_023 Žďár nad Sázavou - 18.01.2027 od 08:00 do 12:00</p>", "2026-12-24T06:00")[0].obec, "Žďár nad Sázavou");
+  const [v] = parseVas({ markers: [{ type: "danger", position: ["49.05", "15.79"], title: "K Háji ,Fibichova , Alšova", details: { "Místo": "Moravské Budějovice", "Začátek": "24.12.2026, 08:00", "Ukončení": "24.12.2026, 15:00" }, link: "/x~ws1" }] });
+  assert.deepEqual([v.streets, v.place, v.placeSrc], [["K Háji", "Fibichova", "Alšova"], "K Háji, Fibichova, Alšova · Moravské Budějovice", "Moravské Budějovice"]);
+  assert.deepEqual(vasStreetList("Na Padělkách, Na Skalce, Tuřanka, Václava Haňky", ["Sokolnice"]), ["Na Padělkách", "Na Skalce", "Tuřanka", "Václava Haňky"]);
+  assert.deepEqual(vasStreetList("Hrůzova 914, 915, 916", ["Rajhrad"]), ["Hrůzova"]);
+  for (const [t, p] of [["Mokrá", ["Mokrá"]], ["část Amerika", ["Nová Říše"]], ["Oblekovice Nová Oblekovická, Barevná", ["Znojmo", "Oblekovice"]], ["Unkovice 119 - 195", ["Unkovice"]], ["Od č.p. 326 po č.p. 315.", ["Božice"]], ["Ulice od Tasovický mlýn", ["Tasovice"]]]) assert.deepEqual(vasStreetList(t, p), [], t);
 });

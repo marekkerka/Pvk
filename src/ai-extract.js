@@ -168,6 +168,8 @@ export async function applyAiExtract(db, outages) {
     for (const raw of r.ulice) {
       // model občas vrátí tvar z věty („Svatojanského náměstí“) – do 1. pádu, ať sedí s RÚIAN a odběry
       const u = nominativeStreet(raw) || raw;
+      // „Skalka“, „Příkopech“ od modelu = už známé „Na Skalce“, „Na Příkopech“ (VAS, 24. 12.)
+      if (own.some((s) => { const m = /^(?:na|k|ke|u|nad|pod|za|v|ve)\s+(.+)$/.exec(fold(s)); return m && key(raw).startsWith(key(m[1]).slice(0, Math.max(4, key(m[1]).length - 4))); })) continue;
       if (!looksLikeStreet(u) || known.has(key(u)) || known.has(key(raw))) continue; // i výsledky uložené před zpřísněním kontroly
       known.add(key(u));
       added.push(u);
