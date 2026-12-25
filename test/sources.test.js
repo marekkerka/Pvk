@@ -1823,3 +1823,18 @@ test("Vodárna Zlín, ČEZ ESCO LDS, VAS: místa z kontroly 24. 12.", async () =
   assert.deepEqual(vasStreetList("Hrůzova 914, 915, 916", ["Rajhrad"]), ["Hrůzova"]);
   for (const [t, p] of [["Mokrá", ["Mokrá"]], ["část Amerika", ["Nová Říše"]], ["Oblekovice Nová Oblekovická, Barevná", ["Znojmo", "Oblekovice"]], ["Unkovice 119 - 195", ["Unkovice"]], ["Od č.p. 326 po č.p. 315.", ["Božice"]], ["Ulice od Tasovický mlýn", ["Tasovice"]]]) assert.deepEqual(vasStreetList(t, p), [], t);
 });
+
+test("Vodárna Zlín, Slovácko, SmVaK, VAK Jablonné: místa z kontroly 25. 12.", async () => {
+  const { veoliaPlace, parseSvkuh, streetFromLocation, parseVakJno } = await import("../src/sources.js");
+  assert.deepEqual(veoliaPlace("(ZL) celá obec Spytihněv."), { obec: "Spytihněv", cast: null, streets: [] });
+  // náhradní zásobování v lokalitě je jiné místo než výpadek
+  const lok = "Rychtalíkova č. p. 1817, 1818, 1819. Náhradní zásobování vodou ul Partizánů 1822";
+  const [u] = parseSvkuh({ data: { columns: ["zacatek", "konec", "lokalita", "popis"], rows: [["23.12.2026 23:30", "24.12.2026 14:00", `Uherský Brod, ${lok}`, lok]] } }, null, "2026-12-24T06:00");
+  assert.deepEqual([u.obec, u.streets, u.place], ["Uherský Brod", ["Rychtalíkova"], "Rychtalíkova · Uherský Brod"]);
+  assert.match(u.description, /Partizánů/);
+  // zkrácený název obce není ulice
+  assert.equal(streetFromLocation("Frenštát p. Radhoštěm, Školská Čtvrt 1382 - vývěř vody", ["Frenštát pod Radhoštěm"]), "Školská Čtvrt");
+  const item = (t, x) => `<a class="collapsible-item-title-link" href="#">${t}</a><div class="panel-body collapsible-item-body"><p>${x}</p></div>`;
+  const [l] = parseVakJno(item("LETOHRAD, 24.12.2026", "Vážení odběratelé, dne 24.12.2026 od 10:30 do cca 14:00 &nbsp;hodin nepoteče pitná voda z důvodu opravy havárie vodovodu v ulici Komenského a Na Stráni v Letohradě. Odstávka od průmyslovky směrem na Písečnou."), "2026-12-24T11:00");
+  assert.deepEqual([l.streets, l.place, l.geoQuery], [["Komenského", "Na Stráni"], "Komenského, Na Stráni · Letohrad", "Komenského, Letohrad"]);
+});

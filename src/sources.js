@@ -753,6 +753,8 @@ export function streetFromLocation(text, names = []) {
     const onlyNames = part.split(/\s+/).every((w) => [...skip].some((n) => n.split(/[\s-]+/).includes(w.toLowerCase())));
     // 14. 12.: „Vršovice, porucha na vodovodu“ – popis poruchy, ne ulice
     const desc = /^(?:porucha|havárie|únik|vývěr|oprava|výměna|skrytá)\b/iu.test(part);
+    // 24. 12.: „Frenštát p. Radhoštěm, Školská Čtvrt 1382“ – zkrácený název obce, ne ulice
+    if (skip.has(part.toLowerCase().replace(/\sp\.\s*/, " pod ").replace(/\sn\.\s*/, " nad "))) continue;
     // 22. 12.: „KA,Hraničářská 142/1“ – zkratka města (Karviná)
     if (!part || onlyNames || desc || /^\p{Lu}{2}$/u.test(part) || /^(č\.\s?p\.|čp\.)/i.test(part) || /^\d+[\w/]*$/.test(part) || skip.has(part.toLowerCase()) || [...skip].some((n) => n.startsWith(part.toLowerCase() + " "))) continue;
     return part;
@@ -2642,14 +2644,14 @@ function articleDay(block) {
 
 /** Titulek „Zlín - Kostelec, ul. Jetelová, Pomněnková“ / „(OL) obec: Olomouc, ul. Želivského“ -> {obec, cast, streets}. */
 export function veoliaPlace(title) {
-  // „obec“, „město“ i „městys“ před názvem („(ZL) město Zlín - Jižní Svahy ul. Luční“, 13. 12.)
-  const t = String(title || "").replace(/^\([A-Z]+\)\s*/, "").replace(/^(?:obec|město|městys)(?::\s*|\s+)/i, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  // „obec“, „město“ i „městys“ před názvem, i „celá obec Spytihněv.“ (24. 12.) („(ZL) město Zlín - Jižní Svahy ul. Luční“, 13. 12.)
+  const t = String(title || "").replace(/^\([A-Z]+\)\s*/, "").replace(/^(?:celá\s+)?(?:obec|město|městys)(?::\s*|\s+)/i, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
   // 11. 12.: „(ZL) obec Zlín ulice Mostní a okolí.“ – „ulice“ bez čárky i bez zkratky
   const ul = t.search(/\bul(?:\.|ice\b)\s*/i);
   const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0]
     // 17.–18. 12.: „Sehradice okolí č. 85.“, „Lhota část obce u čp. 271“ – upřesnění místa za názvem obce
     .replace(/\s+(?:(?:v\s+)?okolí|část\s+obce)(?=[\s.,]|$).*$/i, "")
-    .replace(/\s+(?:u\s+)?(?:č\.\s*p\.|čp\.?|č\.)\s*\d.*$/i, "").trim();
+    .replace(/\s+(?:u\s+)?(?:č\.\s*p\.|čp\.?|č\.)\s*\d.*$/i, "").replace(/(\p{Ll}{2})\.+$/u, "$1").trim();
   const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
   let [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
   // 12. 12.: „Štípa u Zlína“ = část obce Zlín (RÚIAN zná jen „Štípa“)
@@ -3861,16 +3863,18 @@ export function parseSvkuh(actual, planned, nowLocal) {
       // „Ostrožská Nová Ves, Chylice Chříb 226“: obec, za čárkou část obce / ulice s č. p. (nerozlišujeme)
       const [obec, ...rest] = lokalita.split(/\s*,\s*/);
       // „Ostrožská Nová Ves, Ostrožská Nová Ves Dědina 161“ = část obce stejného jména + ulice Dědina (kontrola 5. 12.)
-      let detail = rest.join(", ").replace(/\s+(?:č\.\s*p\.\s*)?\d+[\w/]*\s*$/, "").trim(); // „Rychtalíkova č. p. 1819“ (24. 12.)
+      // 24. 12.: „Rychtalíkova č. p. 1817, 1818, 1819. Náhradní zásobování vodou ul Partizánů 1822“ – cisterna stojí jinde
+      const popis = String(r[ix("popis")] || "").replace(/[.,;\s]*Náhradní\s+zásobování[\s\S]*$/i, "");
+      let detail = rest.join(", ").replace(/[.,;\s]*Náhradní\s+zásobování[\s\S]*$/i, "").replace(/(\d[\w/]*)(?:\s*(?:,|a)\s*\d+[\w/]*)+\s*$/, "$1").replace(/\s+(?:č\.\s*p\.\s*)?\d+[\w/]*\s*$/, "").trim(); // „Rychtalíkova č. p. 1819“ (24. 12.)
       const sameNamePart = detail.startsWith(`${obec} `);
       if (sameNamePart) detail = detail.slice(obec.length + 1).trim();
       // ulice z popisu: „ul. Údolní a ul. Dolní“, „ulice Dědina“ (kontrola 7. 12. – bez nich se adresy nepárovaly)
-      const streets = svkuhStreets(r[ix("popis")]);
+      const streets = svkuhStreets(popis);
       // 11. 12.: „Dolní Němčí, Dolní Němčí Hlucká 148“ bez „ul.“ v popisu – ulice je ta za názvem obce (dřív jen v místě)
       if (sameNamePart && /^\p{Lu}/u.test(detail) && !streets.includes(detail)) streets.unshift(detail);
       // 14. 12.: „Kunovice, Novoveská“ s popisem „Novoveská č. p. 1390“ – název s číslem domu v popisu je ulice
       const esc = detail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (!sameNamePart && detail && /^\p{Lu}/u.test(detail) && !streets.includes(detail) && new RegExp(`^${esc}\\s+(?:č\\.\\s*p\\.\\s*)?\\d`, "u").test(String(r[ix("popis")] || "").trim())) streets.unshift(detail);
+      if (!sameNamePart && detail && /^\p{Lu}/u.test(detail) && !streets.includes(detail) && new RegExp(`^${esc}\\s+(?:č\\.\\s*p\\.\\s*)?\\d`, "u").test(popis.trim())) streets.unshift(detail);
       out.push(
         smallWater({
           // bez ID ve zdroji; jen datum začátku – úprava času („01:49“ -> „02:00“, 7. 12.) nesmí založit nový výpadek
@@ -3966,6 +3970,10 @@ export function parseVakJno(html, nowLocal) {
     const parts = title.replace(/,?\s*\d{1,2}\.\s?\d{1,2}\.\s?\d{4}.*$/, "").split(/\s+[-–]\s+/).map((x) => townCase(x.trim())).filter(Boolean);
     if (!parts.length) continue;
     const [obec, ...casti] = parts;
+    // 24. 12.: „havárie vodovodu v ulici Komenského a Na Stráni v Letohradě.“
+    const ul = /\bv\s+ulic(?:i|ích)\s+((?:\d+\.\s|[^.;(])+?)(?=\s+v\s+\p{Lu}|[.;(]|$)/u.exec(text);
+    const streets = ul ? splitStreets(ul[1]).filter((x) => /^\p{Lu}/u.test(x) && x.length < 40) : [];
+    const town = casti.length ? `${obec} – ${casti.join(", ")}` : obec;
     out.push({
       uid: `vakjno:${hashKey(`${title}|${tm.start}`)}`,
       provider: "vakjno",
@@ -3973,11 +3981,11 @@ export function parseVakJno(html, nowLocal) {
       utility: "voda",
       kind: /havári|poruch/i.test(text) ? "porucha" : "planovana",
       status: tm.start <= nowLocal ? "probiha" : "planovana",
-      place: casti.length ? `${obec} – ${casti.join(", ")}` : obec,
+      place: streets.length ? `${streets.slice(0, 3).join(", ")}${streets.length > 3 ? " a další" : ""} · ${town}` : town,
       obec,
       castObce: casti[0] || null,
       mestskaCast: null,
-      streets: [],
+      streets,
       addressesCount: 0,
       addresses: [],
       lat: null,
@@ -3988,7 +3996,7 @@ export function parseVakJno(html, nowLocal) {
       description: text.replace(/^Vážení odběratelé,?\s*/i, "").slice(0, 400),
       company: "VAK Jablonné nad Orlicí",
       sourceUrl: VAKJNO_URL,
-      geoQuery: casti[0] ? `${casti[0]}, ${obec}` : obec,
+      geoQuery: streets[0] ? `${streets[0]}, ${obec}` : casti[0] ? `${casti[0]}, ${obec}` : obec,
       geoNear: [50.05, 16.55],
     });
   }
