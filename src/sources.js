@@ -381,7 +381,10 @@ export function parsePreFault(html, nowLocal, prevList = []) {
     if (!name) continue;
     const mc = /^Praha (\d{1,2})$/.exec(name);
     const p = prev.get(name);
-    const pt = mc ? PRAHA_MC[mc[1]] : /^Roztoky/.test(name) ? [50.158, 14.397] : null;
+    const roztoky = /^Roztoky/.test(name);
+    const pt = mc ? PRAHA_MC[mc[1]] : roztoky ? [50.158, 14.397] : null;
+    // síť PRE je jen Praha a Roztoky – cokoli jiného („Písnice, Praha 4“, 25. 12.) je část Prahy, ne obec
+    const cast = mc || roztoky ? null : name;
     out.push({
       uid: p?.uid || `pre:porucha:${hashKey(`${name}|${nowLocal}`)}`,
       preFault: name,
@@ -390,9 +393,9 @@ export function parsePreFault(html, nowLocal, prevList = []) {
       utility: "elektrina",
       kind: "porucha",
       status: "probiha",
-      place: name,
-      obec: mc ? "Praha" : name,
-      castObce: null,
+      place: cast ? `Praha – ${cast}` : name,
+      obec: roztoky ? name : "Praha",
+      castObce: cast,
       mestskaCast: mc ? name : null,
       streets: [],
       addressesCount: 0,
@@ -400,7 +403,7 @@ export function parsePreFault(html, nowLocal, prevList = []) {
       lat: pt ? pt[0] : null,
       lon: pt ? pt[1] : null,
       geoCoarse: true,
-      geoMiss: pt ? undefined : 2,
+      ...(cast ? { geoQuery: cast, geoNear: [50.08, 14.43], geoMaxKm: 20 } : {}),
       start: p?.start || nowLocal,
       endEst,
       relief: null,
@@ -417,6 +420,7 @@ export async function loadPre(ctx = {}) {
   const list = parsePre(html);
   // 14. 12.: poruchy elektřiny jinak nemáme (ČEZ za reCAPTCHA, EG.D robots) – PRE je ukazuje v banneru
   const faults = parsePreFault(html, pragueLocalNow(), ctx.prev?.pre);
+  await locateByQuery(faults.filter((o) => o.geoQuery && typeof o.lat !== "number"), ctx.prev?.pre, 4, ctx.geo);
   return [...(await locate(list, ctx.prev?.pre, 15, ctx.geo)), ...faults];
 }
 

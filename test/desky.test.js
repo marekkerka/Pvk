@@ -520,3 +520,21 @@ test("desky: ČEZ – slepená „městská část …část obce …“, i v ul
   const [o] = await loadDeskyOutages(db, { now: new Date("2026-12-23T05:00:00Z") });
   assert.deepEqual([o.mestskaCast, o.castObce, o.place], ["Ústí nad Labem-Střekov", "Svádov", "Za Tratí · Ústí nad Labem – Svádov"]);
 });
+
+test("desky: zkrácený název obce na vlastní desce se doplní, uid zůstává (Ivanovice n.H., 26. 12.)", async () => {
+  const { loadDeskyOutages, fullTownName } = await import("../src/desky.js");
+  assert.equal(fullTownName("Ivanovice", "Ivanovice na Hané"), "Ivanovice na Hané");
+  assert.equal(fullTownName("Lhota", "Lhota Samoty"), "Lhota");
+  assert.equal(fullTownName("Chvalkovice", "Ivanovice na Hané"), "Chvalkovice");
+  assert.equal(fullTownName("Ivanovice", undefined), "Ivanovice");
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const data = [{ distributor: "egd", id: "260559982", start: "2027-01-07T08:00", end: "2027-01-07T12:00", towns: ["Ivanovice"], area: "Ivanovice - část chat na ul. Osvoboditelů", addresses: [{ obec: "Ivanovice", s: "Osvoboditelů", c: "část chat", cp: null }] }];
+  await db
+    .prepare("INSERT INTO desky (hash, board, url, title, vyveseno, kind, data, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind("h", "https://www.ivanovicenahane.cz/mestsky-urad/uredni-deska/", "https://www.ivanovicenahane.cz/x", "EG.D", "2026-12-14", "el", JSON.stringify(data), null, "2026-12-22T11:03:28.000Z")
+    .run();
+  const [o] = await loadDeskyOutages(db, { now: new Date("2026-12-26T06:00:00Z") });
+  assert.deepEqual([o.uid, o.obec, o.place], ["egd:260559982:ivanovice", "Ivanovice na Hané", "Osvoboditelů · Ivanovice na Hané – část chat"]);
+});

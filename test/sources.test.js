@@ -129,6 +129,18 @@ test("elektřina: porucha PRE z banneru nad tabulkou (vzor z archivu 2. 6. 2022)
   assert.deepEqual(parsePreFault(`<div class="icon ok pull-left"></div><p>momentálně neevidujeme žádnou poruchu většího rozsahu.</p>`, "2026-12-14T12:00"), []);
 });
 
+test("elektřina: porucha PRE hlášená částí Prahy není obec (Písnice 25. 12. 2026)", async () => {
+  const { parsePreFault } = await import("../src/sources.js");
+  const html = `<div class="icon ko pull-left"></div><p><b>Písnice, Praha 4, Roztoky</b>.<br>Předpokládaný čas obnovení dodávky elektřiny je <b>26.12.2026</b>&nbsp;v&nbsp;<b>01:00</b>.</p></div>`;
+  const list = parsePreFault(html, "2026-12-25T23:04");
+  assert.deepEqual(list.map((o) => [o.place, o.obec, o.castObce, o.mestskaCast, o.geoQuery]), [
+    ["Praha – Písnice", "Praha", "Písnice", null, "Písnice"],
+    ["Praha 4", "Praha", null, "Praha 4", undefined],
+    ["Roztoky", "Roztoky", null, null, undefined],
+  ]);
+  assert.equal(list[0].endEst, "2026-12-26T01:00");
+});
+
 test("elektřina: tabulka PREdistribuce bez osobních údajů", async () => {
   const { parsePre, parsePreTerm } = await import("../src/sources.js");
   assert.deepEqual(parsePreTerm("30.11.2026, 8:00 - 16:00"), { start: "2026-11-30T08:00", end: "2026-11-30T16:00" });

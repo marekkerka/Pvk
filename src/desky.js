@@ -580,6 +580,16 @@ export async function boardTownOf(db, board) {
   return best && n >= 3 && n / total >= 0.7 ? best : null;
 }
 
+const HTML_TOWN = new Map(DESKY_HTML.map((d) => [d.u, d.obec]));
+/**
+ * Zkrácený název z oznámení („Ivanovice n.H.“ -> model dá „Ivanovice“) na vlastní desce obce doplnit na celý
+ * („Ivanovice na Hané“, 26. 12.). Jen desky, u nichž obec známe, a jen přívlastek s předložkou.
+ */
+export function fullTownName(obec, boardTown) {
+  const rest = boardTown && obec && boardTown.startsWith(`${obec} `) ? boardTown.slice(obec.length + 1) : "";
+  return /^(na|nad|pod|u|v|ve|při)\s/.test(rest) ? boardTown : obec;
+}
+
 /** Stav stažení desek (meta „deskyStav“: board -> {at, ok, err, n}) – jeden zápis za běh, pro stránku /desky-stav. */
 export async function saveDeskyStav(db, stav) {
   const row = await db.prepare("SELECT v FROM meta WHERE k = 'deskyStav'").first();
@@ -737,7 +747,7 @@ const slug = (s) =>
 export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new Set(), knownCezUids = null } = {}) {
   if (!db) return [];
   const since = new Date(now.getTime() - 45 * 864e5).toISOString();
-  const { results } = await db.prepare("SELECT url, kind, data FROM desky WHERE data IS NOT NULL AND at >= ?").bind(since).all();
+  const { results } = await db.prepare("SELECT board, url, kind, data FROM desky WHERE data IS NOT NULL AND at >= ?").bind(since).all();
   const nowLocal = pragueNow(now);
   const cancelled = new Set();
   const notices = new Map();
@@ -750,7 +760,7 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
     }
     for (const n of list) {
       if (r.kind === "zruseni") cancelled.add(n.id);
-      else if (!notices.has(n.id)) notices.set(n.id, { ...n, url: r.url });
+      else if (!notices.has(n.id)) notices.set(n.id, { ...n, url: r.url, board: r.board });
     }
   }
   const out = [];
@@ -796,7 +806,8 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
       byTown.get(a.obec).push(a);
     }
     if (!byTown.size && n.towns?.length) for (const t of n.towns) byTown.set(townName(t) || t, []);
-    for (const [obec, list] of byTown) {
+    for (const [obec0, list] of byTown) {
+      const obec = fullTownName(obec0, HTML_TOWN.get(n.board));
       const parts = [...new Set(list.map((a) => a.c).filter(Boolean))];
       const mcs = [...new Set(list.map((a) => a.m).filter(Boolean))];
       const streets = [...new Set(list.map((a) => a.s).filter(Boolean))];
@@ -805,7 +816,7 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
       out.push({
         // ČEZ: stejné uid jako z bezstavy.cz (kód obce RÚIAN), ať tatáž odstávka nemá dva články;
         // u nejednoznačného názvu obce (např. „Lhota“) zůstává vlastní uid
-        uid: egd ? `egd:${n.id}:${slug(obec)}` : cezTownCode(obec) ? `cez:${n.id}:${cezTownCode(obec)}` : `cezdesky:${n.id}:${slug(obec)}`,
+        uid: egd ? `egd:${n.id}:${slug(obec0)}` : cezTownCode(obec) ? `cez:${n.id}:${cezTownCode(obec)}` : `cezdesky:${n.id}:${slug(obec)}`,
         provider: egd ? "egd" : "cezd",
         src: "desky",
         utility: "elektrina",
@@ -818,7 +829,7 @@ export async function loadDeskyOutages(db, { now = new Date(), knownCezIds = new
         obec,
         castObce: parts.length === 1 ? parts[0] : null,
         mestskaCast: mcs.length === 1 ? mcs[0] : null,
-        ...(n.okresy?.[obec] ? { okres: n.okresy[obec] } : {}),
+        ...(n.okresy?.[obec0] ? { okres: n.okresy[obec0] } : {}),
         streets,
         addressesCount: list.length,
         addresses: list.map(({ obec: _o, c, m: _m, ...a }) => ({ ...a, t: [a.s || c || obec, a.cp || a.co || a.ce].filter(Boolean).join(" "), ...(c && parts.length > 1 ? { c } : {}) })),
