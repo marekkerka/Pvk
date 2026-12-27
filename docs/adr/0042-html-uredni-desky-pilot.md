@@ -28,3 +28,10 @@ webovou stránku – seznam odkazů s názvy dokumentů.
   +100–400 neuronů denně; požadavků ven +10 na běh (pod limitem 50); D1 zanedbatelně.
 - Desky vykreslené skriptem nebo v iframe pilot neumí (při hledání se vyřadí). Po týdnu vyhodnotit: kolik oznámení
   přineslo navíc, kolik chybných – a podle toho rozšířit na celou ČR, nebo upravit.
+
+## Vyhodnocení a rozšíření (27. 12. 2026)
+
+Pilot (400 desek, 22.–27. 12.): stahování bez chyb, 7 použitelných oznámení o výpadku elektřiny navíc (3× EG.D, pro kterou jiný
+zdroj nemáme), vytížení CPU a Workers AI zanedbatelné. Na podnět vlastníka rozšířeno na všechny obce s webem ve Wikidatech
+bez omezení velikosti: 1 148 desek, `DESKY_HTML_PER_RUN` 20 se stahováním po 6 souběžně (kolo ≈ 9,6 h). Pravidla
+(robots.txt, žádné obcházení ochran) beze změny.

@@ -15,7 +15,6 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 4. Provoz zdarma (free plán Cloudflare) – viz [ADR 0001](adr/0001-cloudflare-free-plan.md).
 
 ## Rozpracováno
-- [~] **Pilot HTML úředních desek** (Claude Code, 22. 12.; ADR 0042): 400 desek obcí bez otevřených dat (přednost území EG.D), oznámení podle textu odkazu bez LLM, 10 desek na běh. **Vyhodnotit 29. 12.**: kolik oznámení navíc (D1 `desky` s board z `src/desky-html-list.js`), kolik chybných, CPU a neurony – pak rozšířit na celou ČR (`scripts/hledani-html-desek.mjs`), nebo upravit.
 
 (nic)
 
@@ -94,6 +93,7 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):**  oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); dedup podle kódů RÚIAN místo blízkosti
 
 ## Hotovo (nejnovější nahoře)
+- [x] **Pilot HTML úředních desek → celá ČR** (Claude Code, 22.–27. 12.; ADR 0042): pilot 400 desek za 5 dní bez chyb stahování, 7 použitelných oznámení navíc (3 EG.D – jiný zdroj pro EG.D nemáme), CPU a neurony zanedbatelné. 27. 12. rozšířeno na všechny obce s webem ve Wikidatech: 1 148 HTML desek (+764), 20 na běh po 6 souběžně, odkazy k adrese po přesměrování. Vyhodnotit znovu ~10. 1. (počet oznámení, chybné, délka běhu AI cronu).
 
 - [x] 14. 12. **Relay pro weby nedostupné z IP Cloudflare** (ADR 0040): CHEVAK Cheb a PPD (plyn, Praha) zase zapojené – stránky stahuje VM vlastníka `a1` (`scripts/relay.sh`, cron 7,37 * * * *) a posílá na `/api/relay/<klíč>` (secret `RELAY_TOKEN`); sondy `chevak` a `ppd` zrušeny, plyn v Praze zpět na kartě adresy
 

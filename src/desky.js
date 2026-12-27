@@ -19,6 +19,7 @@ import { deskyHtmlDue, htmlBoardNotices, resolvePdf } from "./desky-html.js";
 
 export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 314 desek ≈ jednou za 10,5 h
 export const PDF_PER_RUN = 3; // nových PDF na běh
+const HTML_PARALLEL = 6; // HTML desek stahovaných najednou (různé servery obcí)
 export const LLM_PER_RUN = 2; // nejvýš tolik oznámení na běh přes LLM (kvóta Workers AI, ~50 neuronů na text)
 export const SCAN_PER_RUN = 3; // naskenovaných PDF na běh přes SubQ Savant (ADR 0031) – jako PDF_PER_RUN, ať sken nečeká ~10 h na další kolo desky
 export const SUBQ_MODEL = "subq-savant-1.4";
@@ -632,10 +633,25 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
   }
   // HTML desky obcí bez otevřených dat (pilot ADR 0042): odkazy, jejichž název je oznámení o výpadku
   let htmlErrors = 0;
+  // stažení souběžně po HTML_PARALLEL (30 desek po jedné by s 20s limitem mohlo trvat přes 10 min), zpracování postupně
+  const pages = new Map();
+  for (let i = 0; i < htmlBoards.length; i += HTML_PARALLEL) {
+    await Promise.all(
+      htmlBoards.slice(i, i + HTML_PARALLEL).map(async (hb) => {
+        let base = hb.u; // deska může přesměrovat jinam (Troubsko -> troubsko.imunis.cz, 27. 12.)
+        try {
+          const raw = await fetcher(hb.u, { timeoutMs: 20000, accept: "text/html", finalUrl: (u) => (base = u) });
+          pages.set(hb.u, { raw, base });
+        } catch (err) {
+          pages.set(hb.u, { err });
+        }
+      }),
+    );
+  }
   for (const hb of htmlBoards) {
     try {
-      let base = hb.u; // deska může přesměrovat jinam (Troubsko -> troubsko.imunis.cz, 27. 12.)
-      const raw = await fetcher(hb.u, { timeoutMs: 20000, accept: "text/html", finalUrl: (u) => (base = u) });
+      const { raw, base, err } = pages.get(hb.u);
+      if (err) throw err;
       const list = htmlBoardNotices(raw, base, noticeKind, now);
       // první načtení desky: oznámení bez data vyvěšení bývají staré (archiv na stránce) – jen je zapamatovat jako výchozí
       // stav (bez stahování PDF); zpracuje se, co přibude potom
