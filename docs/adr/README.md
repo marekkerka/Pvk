@@ -70,3 +70,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0042](0042-html-uredni-desky-pilot.md) | Pilot: 400 HTML úředních desek obcí bez otevřených dat (EG.D území), oznámení podle textu odkazu bez LLM, 10 desek na běh | Přijato |
 | [0043](0043-neverejna-stranka-stavu-desek.md) | Neveřejná stránka `/desky-stav` pro vlastníka (Cloudflare Access + ověření JWT ve Workeru, jinak 404): stav stažení desek a co jsme z oznámení vytáhli | Přijato |
 | [0044](0044-hlidac-zdroju-jednou-za-tyden.md) | Hlídač zdrojů: e-mail o témže zdroji nejvýš jednou za 7 dní, i když mezitím krátce naběhne (trvající problémy hlásí denní kontrola) | Přijato |
+| [0045](0045-otevrena-data-desek-a-robots.md) | Exporty otevřených dat úředních desek (OFN) čteme i při zákazu v robots.txt; HTML desky a weby robots.txt dodržují | Přijato |

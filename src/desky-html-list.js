@@ -279,7 +279,6 @@ export const DESKY_HTML = [
   { u: "https://janov.imunis.cz/edeska/", obec: "Janov" },
   { u: "https://www.jaromerice.cz/uredni-deska", obec: "Jaroměřice" },
   { u: "https://urednideska.alis.cz/obec-jedlova", obec: "Jedlová" },
-  { u: "https://ude.ginis.cloud/mesto-lanskroun/", obec: "Lanškroun" },
   { u: "https://obec-moravany.cz/uredni-deska/", obec: "Moravany" },
   { u: "https://urednideska.alis.cz/obec-mestecko-trnavka", obec: "Městečko Trnávka" },
   { u: "https://www.nekor.cz/obecni-urad/uredni-deska", obec: "Nekoř" },
@@ -299,7 +298,6 @@ export const DESKY_HTML = [
   // Plzeňský kraj
   { u: "https://www.blovice-mesto.cz/mestsky-urad/uredni-deska/", obec: "Blovice" },
   { u: "https://www.obecchrast.cz/urad/uredni-deska-obce/", obec: "Chrást" },
-  { u: "https://www.domazlice.eu/urad/uredni-deska/", obec: "Domažlice" },
   { u: "https://www.mestyskolovec.cz/uredni-deska", obec: "Koloveč" },
   { u: "https://www.plana.cz/urad/uredni-deska/", obec: "Planá" },
   { u: "https://www.staryplzenec.cz/urad/uredni-deska/", obec: "Starý Plzenec" },

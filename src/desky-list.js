@@ -318,4 +318,12 @@ export const DESKY = [
 "https://www.trhovakamenice.cz/opendata-uredni-deska",
 "https://janov.imunis.cz/edeska/opendata",
 "https://ude.ginis.cloud/odt/mesto-bridlicna/",
+// 27. 12.: nalezeno hledani-desek.mjs; exporty otevřených dat čteme bez ohledu na robots.txt (ADR 0045)
+"https://www.moravskebranice.cz/opendata-uredni-deska",
+"https://www.krajkova.com/opendata-uredni-deska",
+"https://www.obeclesany.com/opendata-uredni-deska",
+"https://www.bobnice.cz/opendata-uredni-deska",
+"https://www.krchleby.eu/opendata-uredni-deska",
+"https://www.hruby-jesenik.cz/opendata-uredni-deska",
+"https://www.oskorinek.cz/opendata-uredni-deska",
 ];

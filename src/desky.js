@@ -17,7 +17,7 @@ import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
 import { EXTRACT_MODEL } from "./ai-extract.js";
 import { deskyHtmlDue, htmlBoardNotices, resolvePdf } from "./desky-html.js";
 
-export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 306 desek ≈ jednou za 10,2 h
+export const DESKY_PER_RUN = 5; // desek na jeden běh AI cronu (10 min) – 314 desek ≈ jednou za 10,5 h
 export const PDF_PER_RUN = 3; // nových PDF na běh
 export const LLM_PER_RUN = 2; // nejvýš tolik oznámení na běh přes LLM (kvóta Workers AI, ~50 neuronů na text)
 export const SCAN_PER_RUN = 3; // naskenovaných PDF na běh přes SubQ Savant (ADR 0031) – jako PDF_PER_RUN, ať sken nečeká ~10 h na další kolo desky
