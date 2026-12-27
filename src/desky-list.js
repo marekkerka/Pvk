@@ -326,4 +326,16 @@ export const DESKY = [
 "https://www.krchleby.eu/opendata-uredni-deska",
 "https://www.hruby-jesenik.cz/opendata-uredni-deska",
 "https://www.oskorinek.cz/opendata-uredni-deska",
+// 27. 12. večer: hledani-desek.mjs bez omezení velikosti obce + GINIS cloud (seznam obcí na ude.ginis.cloud)
+"https://www.chleby.cz/opendata-uredni-deska",
+"https://www.jizbice.cz/opendata-uredni-deska",
+"http://bohunov.imunis.cz/edeska/opendata",
+"https://www.cilec.cz/opendata-uredni-deska",
+"https://hornirapotice.cz/data/155",
+"https://www.dlhota.cz/opendata-uredni-deska",
+"https://www.obec-novydvur.cz/opendata-uredni-deska",
+"https://www.vojujezd-hradiste.cz/opendata-uredni-deska",
+"https://www.vojujezd-boletice.cz/opendata-uredni-deska",
+"https://ude.ginis.cloud/odt/anenska-studanka/",
+"https://ude.ginis.cloud/odt/vikyrovice/",
 ];

@@ -878,7 +878,6 @@ export const DESKY_HTML = [
   { u: "https://www.obecborsov.cz/uredni-deska", obec: "Boršov" },
   { u: "https://www.kojetin-hb.cz/uredni-deska/", obec: "Kojetín" },
   { u: "https://www.hladov.cz/uredni-deska", obec: "Hladov" },
-  { u: "https://hornirapotice.cz/uredni-deska", obec: "Horní Rápotice" },
   { u: "https://www.cachotin.cz/uredni-deska/", obec: "Čachotín" },
   { u: "https://www.vidonin.cz/uredni-deska", obec: "Vidonín" },
   { u: "https://ovesnalhota.cz/uredni-deska", obec: "Ovesná Lhota" },

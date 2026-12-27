@@ -41,7 +41,7 @@ function exportCandidates(html, base) {
     if (!u) continue;
     const s = u.toString();
     if (/opendata|open-data|uredni-deska\.json|\.jsonld|ODExportData|\/data\/\d+$/i.test(s)) out.add(s);
-    if (/\/eDeska/i.test(u.pathname)) out.add(`${u.origin}${u.pathname.match(/^\/eDeska\d*/i)[0]}/opendata`);
+    if (/^\/eDeska/i.test(u.pathname)) out.add(`${u.origin}${u.pathname.match(/^\/eDeska\d*/i)[0]}/opendata`);
     if (/\/wab\//i.test(u.pathname)) out.add(`${u.origin}/wab/eud/ODExportData.action`);
     if (/ginis/i.test(s) && /UDE/i.test(s)) out.add(`${u.origin}/gordic/ginis/App/UDE/opendata/opendata.json`);
   }
