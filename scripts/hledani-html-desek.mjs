@@ -69,6 +69,7 @@ async function robotsAllow(u) {
   return true;
 }
 const found = [];
+const why = { bez_odkazu: 0, spatny_odkaz: 0, robots: 0, deska_nejde: 0, antibot: 0, malo_dokumentu: 0, chyba: 0 };
 let i = 0;
 async function worker() {
   while (i < cand.length && found.length < limit) {
@@ -79,21 +80,26 @@ async function worker() {
       // odkaz, jehož vlastní text je „Úřední deska“ (23. 12.: dřívější regex chytal i předchozí odkaz – titulní stránku, oznámení)
       const anchors = [...home.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]{0,300}?)<\/a>/gi)].map((a) => [a[1], a[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()]);
       const m = anchors.find(([, txt]) => /^(?:elektronická\s+)?úřední\s+desk/i.test(txt)) || anchors.find(([href]) => /uredni[-_]?desk[a-z]*\/?(?:[?#]|$)/i.test(href));
-      if (!m) continue;
+      if (!m) { why.bez_odkazu++; continue; }
       const u = new URL(m[0].replace(/&amp;/g, "&"), origin + "/");
       // titulní stránka, archiv nebo jedno oznámení není deska; robots.txt zakazující desku respektovat
-      if (!/^https?:$/.test(u.protocol) || u.pathname === "/" || /archiv/i.test(u.search) || u.pathname.length > 80 || !(await robotsAllow(u))) continue;
+      if (!/^https?:$/.test(u.protocol) || u.pathname === "/" || /archiv/i.test(u.search) || u.pathname.length > 80) { why.spatny_odkaz++; continue; }
+      if (!(await robotsAllow(u))) { why.robots++; continue; }
       const html = await page(u.toString());
-      // ochrana proti robotům, výzva „klikněte“ (Vismo), captcha – neobcházet (AGENTS.md)
-      if (!html || /automatizovan\S* přístup|captcha|cf-challenge|Just a moment/i.test(html)) continue;
+      // ochrana proti robotům, výzva „klikněte“ (Vismo), captcha – neobcházet (AGENTS.md). Jen skutečná stránka s výzvou:
+      // slovo „captcha“ má i běžný web se skriptem reCAPTCHA u formuláře (27. 12.: tak vypadlo ~1 800 obcí)
+      if (!html) { why.deska_nejde++; continue; }
+      if (/automatizovan\S* přístup|cf-challenge|Just a moment|Azure WAF/i.test(html) || (html.length < 15000 && /captcha/i.test(html))) { why.antibot++; continue; }
       const links = boardLinks(html, u.toString());
       const docs = links.filter((l) => l.title.length >= 15 && /\d/.test(l.href + l.context));
-      if (docs.length < 5) continue; // deska bez seznamu dokumentů (iframe, skript) – tu pilot neumí
+      if (docs.length < 5) { why.malo_dokumentu++; continue; } // deska bez seznamu dokumentů (iframe, skript) – tu pilot neumí
       if (found.length < limit) found.push({ u: u.toString(), obec: t.name, kod: t.kod, kraj: t.kraj || null, pop: t.pop, docs: docs.length });
       if (found.length % 25 === 0) console.error(`nalezeno ${found.length} (prošlo ${i})`);
-    } catch {}
+    } catch {
+      why.chyba++;
+    }
   }
 }
 await Promise.all(Array.from({ length: 8 }, worker));
 console.log(JSON.stringify(found.slice(0, limit), null, 1));
-console.error(`hotovo: ${found.length} desek z ${i} obcí`);
+console.error(`hotovo: ${found.length} desek z ${i} obcí; vyřazeno: ${JSON.stringify(why)}`);

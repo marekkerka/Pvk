@@ -35,3 +35,7 @@ Pilot (400 desek, 22.–27. 12.): stahování bez chyb, 7 použitelných oznáme
 zdroj nemáme), vytížení CPU a Workers AI zanedbatelné. Na podnět vlastníka rozšířeno na všechny obce s webem ve Wikidatech
 bez omezení velikosti: 1 148 desek, `DESKY_HTML_PER_RUN` 20 se stahováním po 6 souběžně (kolo ≈ 9,6 h). Pravidla
 (robots.txt, žádné obcházení ochran) beze změny.
+
+Týž den: vyhledávací skript vyřazoval jako „ochranu proti robotům“ každou stránku se slovem „captcha“, tedy i běžné weby se
+skriptem reCAPTCHA u formuláře. Po opravě (výzva = známá stránka s výzvou nebo krátká stránka s captchou) přibylo dalších
+1 157 desek – celkem 2 304, `DESKY_HTML_PER_RUN` 40 (kolo ≈ 9,6 h).
