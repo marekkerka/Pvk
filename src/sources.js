@@ -751,6 +751,8 @@ export function streetFromLocation(text, names = []) {
       .replace(/^(?:(?:u|v)\s+)?(?:ul\.|ulic[ei])\s*/i, "")
       // „u č. pop. 932“ (16. 12.), „Stonava, u č.p. 277“, „Cihelní naproti č.p. 1666“ (22. 12.)
       .replace(/(?:^|\s+)((?:u|naproti|vedle)\s+)?(č\.\s?p(?:op)?\.|čp\.|č\.)\s*\d.*$/i, "")
+      // „Obránců míru mezi 871/15 a 872/17“ (15. 12.)
+      .replace(/\s+mezi\s+\d.*$/i, "")
       .replace(/\s+\d+(\/\d+\w?)?\w?$/, "")
       .trim();
     // 12. 12.: „Třinec Oldřichovice 858“ – obec a její část za sebou, žádná ulice
@@ -759,6 +761,9 @@ export function streetFromLocation(text, names = []) {
     const desc = /^(?:porucha|havárie|únik|vývěr|oprava|výměna|skrytá)\b/iu.test(part);
     // 24. 12.: „Frenštát p. Radhoštěm, Školská Čtvrt 1382“ – zkrácený název obce, ne ulice
     if (skip.has(part.toLowerCase().replace(/\sp\.\s*/, " pod ").replace(/\sn\.\s*/, " nad "))) continue;
+    // 26. 12.: „Dětmarovice č.1371, teče voda z hydrantu“ – víc slov bez velkého písmena je popis poruchy (jednoslovné
+    // „nádražní 109/4“ a „ul. luční“ zdroj občas píše malým, to ulice jsou)
+    if (/^[^\p{Lu}\d]+$/u.test(part) && part.split(/\s+/).length > 2) continue;
     // 22. 12.: „KA,Hraničářská 142/1“ – zkratka města (Karviná)
     if (!part || onlyNames || desc || /^\p{Lu}{2}$/u.test(part) || /^(č\.\s?p\.|čp\.)/i.test(part) || /^\d+[\w/]*$/.test(part) || skip.has(part.toLowerCase()) || [...skip].some((n) => n.startsWith(part.toLowerCase() + " "))) continue;
     return part;

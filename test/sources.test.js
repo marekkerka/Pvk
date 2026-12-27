@@ -1850,3 +1850,12 @@ test("Vodárna Zlín, Slovácko, SmVaK, VAK Jablonné: místa z kontroly 25. 12.
   const [l] = parseVakJno(item("LETOHRAD, 24.12.2026", "Vážení odběratelé, dne 24.12.2026 od 10:30 do cca 14:00 &nbsp;hodin nepoteče pitná voda z důvodu opravy havárie vodovodu v ulici Komenského a Na Stráni v Letohradě. Odstávka od průmyslovky směrem na Písečnou."), "2026-12-24T11:00");
   assert.deepEqual([l.streets, l.place, l.geoQuery], [["Komenského", "Na Stráni"], "Komenského, Na Stráni · Letohrad", "Komenského, Letohrad"]);
 });
+
+test("SmVaK: víceslovný popis poruchy není ulice (kontrola 27. 12.)", async () => {
+  const { streetFromLocation } = await import("../src/sources.js");
+  assert.equal(streetFromLocation("Dětmarovice č.1371, teče voda z hydrantu", ["Dětmarovice"]), null);
+  assert.equal(streetFromLocation("Obránců míru mezi 871/15 a 872/17 - vývěr vody na chodník", ["Kopřivnice"]), "Obránců míru");
+  assert.equal(streetFromLocation("náměstí Osvoboditelů 12 - vývěr vody", ["Opava", "Město"]), "náměstí Osvoboditelů");
+  assert.equal(streetFromLocation("Vratimov, nádražní 109/4 - neteče studená voda", ["Vratimov"]), "nádražní");
+  assert.equal(streetFromLocation("Nový Jičín, ul. luční - vývěr vody", ["Nový Jičín"]), "luční");
+});

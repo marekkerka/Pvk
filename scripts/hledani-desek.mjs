@@ -1,7 +1,7 @@
 // Hledání dalších úředních desek v otevřených datech (OFN): obce s webem z Wikidat (P856, kód obce P7606, počet obyvatel),
 // které ještě nejsou v src/desky-list.js. U každé: titulní stránka -> odkaz na úřední desku -> známé systémy (Vismo,
-// GINIS, eDeska, WAB) -> OFN export, ověřený parserem. Jeden až pár dotazů na obec, 8 obcí souběžně.
-// Spuštění: node scripts/hledani-desek.mjs [min. počet obyvatel, výchozí 500] [výstup.json]  (u 2 700 obcí ~30 min)
+// GINIS, eDeska, WAB) -> OFN export, ověřený parserem. Jeden až pár dotazů na obec, 24 obcí souběžně (SOUBEZNE=n).
+// Spuštění: node scripts/hledani-desek.mjs [min. počet obyvatel, výchozí 500] [výstup.json]  (u 2 700 obcí ~5 min)
 // Nalezené adresy zkontroluj (duplicity podle IČO, obec už v seznamu pod jinou adresou) a přidej do src/desky-list.js.
 import fs from "node:fs";
 import { parseBoardJson } from "../src/desky.js";
@@ -81,6 +81,6 @@ async function one(kod, web, pop) {
     if (hit) res.push({ kod, web, pop, ...hit });
   }
 }
-await Promise.all(Array.from({ length: 8 }, worker));
+await Promise.all(Array.from({ length: Number(process.env.SOUBEZNE || 24) }, worker));
 fs.writeFileSync(out, JSON.stringify(res, null, 1));
 console.log(`kandidátů ${cand.length}, nalezeno ${res.length}`);

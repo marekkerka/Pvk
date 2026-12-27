@@ -29,7 +29,7 @@ async function worker() {
     res.push(r);
   }
 }
-await Promise.all(Array.from({ length: 8 }, worker)); // 8 souběžně, každá deska jednou
+await Promise.all(Array.from({ length: 24 }, worker)); // 24 souběžně (různé servery), každá deska jednou
 if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(res, null, 1));
 const count = {};
 for (const r of res) count[r.st] = (count[r.st] || 0) + 1;
