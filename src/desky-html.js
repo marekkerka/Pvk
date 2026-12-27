@@ -93,9 +93,10 @@ export function pastByTitle(title, now = new Date()) {
 /** Odkaz z HTML desky -> URL PDF: přímo PDF, jinak první PDF na stránce detailu (jeden dotaz navíc). */
 export async function resolvePdf(url, fetcher) {
   if (/\.pdf(\?|#|$)/i.test(url)) return url;
-  const html = await fetcher(url, { timeoutMs: 15000, accept: "text/html,application/pdf" });
+  let base = url;
+  const html = await fetcher(url, { timeoutMs: 15000, accept: "text/html,application/pdf", finalUrl: (u) => (base = u) });
   if (html.startsWith("%PDF-")) return url; // odkaz bez přípony vrací rovnou PDF
-  const links = boardLinks(html, url);
+  const links = boardLinks(html, base);
   const pdf = links.find((l) => /\.pdf(\?|#|$)/i.test(l.href)) || links.find((l) => /download|soubor|priloha|příloha|file|dokument/i.test(l.href + " " + l.title) && !/\.(docx?|jpe?g|png)(\?|$)/i.test(l.href));
   if (!pdf) throw new Error("v detailu není PDF");
   return pdf.href;

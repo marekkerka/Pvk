@@ -7,7 +7,8 @@ let SUBREQ = 0;
 export const subrequests = () => SUBREQ;
 export const resetSubrequests = () => (SUBREQ = 0);
 
-export async function fetchText(url, { timeoutMs = 15000, accept = "text/html,application/json;q=0.9,*/*;q=0.8", headers = {}, method = "GET", body = undefined } = {}) {
+/** finalUrl(u): adresa po přesměrování (HTML desky – relativní odkazy se skládají k ní, ne k původní adrese). */
+export async function fetchText(url, { timeoutMs = 15000, accept = "text/html,application/json;q=0.9,*/*;q=0.8", headers = {}, method = "GET", body = undefined, finalUrl = null } = {}) {
   SUBREQ++;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -19,6 +20,7 @@ export async function fetchText(url, { timeoutMs = 15000, accept = "text/html,ap
       signal: ctrl.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status} pro ${url}`);
+    if (finalUrl && res.url) finalUrl(res.url);
     return await res.text();
   } finally {
     clearTimeout(timer);

@@ -619,7 +619,10 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
       if (raw.startsWith("PK")) throw new Error("ZIP"); // některé desky (Ivančice) dávají ZIP – zatím ne
       if (!raw.trim()) continue; // Kralupy (14. 12.): export občas prázdný – žádná data, ne chyba
       const j = parseBoardJson(raw);
-      for (const n of boardNotices(j, now)) found.push({ ...n, board: b });
+      // deska přes http kvůli neúplnému certifikátu (Brno): přílohy z téhož serveru taky přes http, jinak 526
+      const host = b.startsWith("http://") ? new URL(b).host : null;
+      const viaHttp = (u) => (host && u.startsWith(`https://${host}/`) ? "http://" + u.slice(8) : u);
+      for (const n of boardNotices(j, now)) found.push({ ...n, url: viaHttp(n.url), board: b });
       stav[b] = { at, ok: 1, n: found.length - before };
     } catch (err) {
       boardErrors++;
@@ -631,8 +634,9 @@ export async function refreshDesky(env, { now = new Date(), boards = deskyDue(no
   let htmlErrors = 0;
   for (const hb of htmlBoards) {
     try {
-      const raw = await fetcher(hb.u, { timeoutMs: 20000, accept: "text/html" });
-      const list = htmlBoardNotices(raw, hb.u, noticeKind, now);
+      let base = hb.u; // deska může přesměrovat jinam (Troubsko -> troubsko.imunis.cz, 27. 12.)
+      const raw = await fetcher(hb.u, { timeoutMs: 20000, accept: "text/html", finalUrl: (u) => (base = u) });
+      const list = htmlBoardNotices(raw, base, noticeKind, now);
       // první načtení desky: oznámení bez data vyvěšení bývají staré (archiv na stránce) – jen je zapamatovat jako výchozí
       // stav (bez stahování PDF); zpracuje se, co přibude potom
       const seenKey = `deskyHtml:${hashKey(hb.u)}`;

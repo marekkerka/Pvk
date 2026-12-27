@@ -66,3 +66,26 @@ test("HTML desky: refreshDesky uloží oznámení z HTML desky přes PDF z detai
   const w = await db.prepare("SELECT data FROM desky WHERE url = 'https://obec.cz/uredni-deska/d-126'").first();
   assert.ok(w.data && /Sušice/.test(w.data), String(w.data));
 });
+
+test("HTML desky: odkazy z přesměrované desky a příloh se skládají k cílové adrese (Troubsko, 27. 12.)", async () => {
+  const fetcher = async (u, o) => (o.finalUrl?.("http://obec.imunis.cz/edeska/detail?id=7"), `<a href="soubor/egd.pdf">egd.pdf</a>`);
+  assert.equal(await resolvePdf("https://www.obec.cz/edeska/detail?id=7", fetcher), "http://obec.imunis.cz/edeska/soubor/egd.pdf");
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const html = `<table><tr><td>Vyvěšeno 10.12.2026</td><td><a href="detail?id=9">EG.D - Oznámení o přerušení dodávky elektrické energie 13.01.2027</a></td></tr></table>`;
+  await refreshDesky({ DB: db, AI: {} }, { now, boards: [], htmlBoards: [{ u: "https://www.obec.cz/uredni-deska", obec: "Obec" }], fetcher: async (u, o) => (o.finalUrl?.("http://obec.imunis.cz/edeska/"), html), text: async () => "" });
+  const row = await db.prepare("SELECT url FROM desky WHERE kind = 'el'").first();
+  assert.equal(row?.url, "http://obec.imunis.cz/edeska/detail?id=9");
+});
+
+test("desky přes http (Brno): přílohy z téhož serveru taky přes http, cizí beze změny", async () => {
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  if (!db) return;
+  const item = (n, url) => ({ název: { cs: `Oznámení o přerušení dodávky elektrické energie ${n}` }, vyvěšení: { datum: "2026-12-20" }, dokument: [{ url }] });
+  const board = JSON.stringify({ informace: [item(1, "https://edeska.brno.cz/eDeska/download.jsp?idPriloha=1"), item(2, "https://jinde.cz/a.pdf")] });
+  const pdfs = [];
+  await refreshDesky({ DB: db, AI: {} }, { now, boards: ["http://edeska.brno.cz/eDeska/opendata"], htmlBoards: [], fetcher: async () => board, text: async (_e, u) => (pdfs.push(u), "") });
+  assert.deepEqual(pdfs.sort(), ["http://edeska.brno.cz/eDeska/download.jsp?idPriloha=1", "https://jinde.cz/a.pdf"]);
+});
