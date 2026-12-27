@@ -216,7 +216,6 @@ export const DESKY_HTML = [
   // Moravskoslezský kraj
   { u: "https://obecalbrechtice.cz/uredni-deska", obec: "Albrechtice" },
   { u: "https://www.bernarticenadodrou.cz/uredni-deska", obec: "Bernartice nad Odrou" },
-  { u: "https://ude.ginis.cloud/deska.php?deska=MUBDAWO0A01D", obec: "Břidličná" },
   { u: "https://www.dobra.cz/uredni-deska/", obec: "Dobrá" },
   { u: "https://www.dolnilutyne.org/uredni-deska", obec: "Dolní Lutyně" },
   { u: "https://www.doubrava.cz/cs/uredni-deska/1-w-m", obec: "Doubrava" },

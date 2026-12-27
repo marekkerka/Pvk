@@ -5,6 +5,7 @@
 // 23. 12.: Brno (edeska.brno.cz) přes http – https má neúplný řetězec certifikátů a Workers ho odmítají (526);
 // vyřazeny zrušené Vismo exporty /opendata-uredni-deska (404: Lovosice, Březůvky, Mor. Krumlov, Podhradí, Kyjov, Rudná,
 // Zábřeh, Letňany, Velký Beranov, Rožnov, Havl. Brod), Ivančice (jen archivní ZIP 2025) a Finanční správa (404).
+// 27. 12.: Břidličná – otevřená data místo HTML desky.
 // Rožnov, Havl. Brod, Letňany, Velký Beranov a Ivančice jsou v HTML deskách; ostatní Vismo zakazují roboty v robots.txt.
 export const DESKY = [
 "https://mmr.cz/cs/ministerstvo/urad/povinne-zverejnene-informace/otevrena-data-mmr/metadata-z-ud/2024",
@@ -316,4 +317,5 @@ export const DESKY = [
 "https://www.klasterhradistenj.cz/wp-json/uredni-deska/v1/ofn",
 "https://www.trhovakamenice.cz/opendata-uredni-deska",
 "https://janov.imunis.cz/edeska/opendata",
+"https://ude.ginis.cloud/odt/mesto-bridlicna/",
 ];
