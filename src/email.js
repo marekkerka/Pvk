@@ -135,7 +135,7 @@ export function ownerEmail({ problems }) {
       heading: "Zdroje, které nejdou déle než 2 hodiny",
       paragraphs: [
         ...problems.map((p) => `${p.name} (${p.key}) – od ${fmt(p.since)}: ${p.why}`),
-        "Web ukazuje poslední stav těchto zdrojů. Přehled je na stránce Zdroje dat. Stejný problém připomeneme nejdřív za 24 hodin.",
+        "Web ukazuje poslední stav těchto zdrojů. Přehled je na stránce Zdroje dat. Na tentýž zdroj upozorníme znovu nejdřív za 7 dní, i když mezitím krátce naběhne. Trvající problémy uvádí denní kontrola.",
       ],
       button: { label: "Otevřít přehled zdrojů", url: "https://vypadlo.cz/zdroje" },
       footer: "Automatická zpráva pro provozovatele vypadlo.cz.",

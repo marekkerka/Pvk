@@ -396,7 +396,7 @@ test("týdenní přehled: pojistka na shodu číslovky v textu z AI", async () =
   assert.equal(czechCountsOk("V týdnu jsme evidovali 18 výpadků, z toho 17 výpadků vody a 1 výpadek tepla. Byly evidovány 3 výpadky tepla."), true);
 });
 
-test("hlídání zdrojů: e-mail provozovateli po 2 h výpadku zdroje, znovu nejdřív za 24 h", async (t) => {
+test("hlídání zdrojů: e-mail provozovateli po 2 h výpadku zdroje, týž zdroj znovu nejdřív za 7 dní", async (t) => {
   const { memoryD1 } = await import("./d1.js");
   const db = await memoryD1();
   if (!db) return t.skip("node:sqlite není k dispozici");
@@ -422,7 +422,19 @@ test("hlídání zdrojů: e-mail provozovateli po 2 h výpadku zdroje, znovu nej
   assert.match(sent[0].subject, /Severomoravské|smvak|nejde/);
   await runWatchdog(env, t0 + 5 * 3600e3, { snapshot: snap(t0 + 5 * 3600e3, false) }); // za 24 h ne znovu
   assert.equal(sent.length, 1);
-  await runWatchdog(env, t0 + 6 * 3600e3, { snapshot: snap(t0 + 6 * 3600e3, true) }); // zdroj zase jde – stav se smaže
+  await runWatchdog(env, t0 + 6 * 3600e3, { snapshot: snap(t0 + 6 * 3600e3, true) }); // zdroj zase jde – zůstane jen čas e-mailu
+  assert.deepEqual(JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'watchdog'").first()).v).smvak, { alertedAt: iso(t0 + 2 * 3600e3) });
+  // za den znovu výpadek přes 2 h (střídavě dostupný zdroj, noční údržba) – bez e-mailu
+  const t1 = t0 + 30 * 3600e3;
+  await runWatchdog(env, t1, { snapshot: snap(t1, false) });
+  await runWatchdog(env, t1 + 3 * 3600e3, { snapshot: snap(t1 + 3 * 3600e3, false) });
+  assert.equal(sent.length, 1);
+  // po 7 dnech od e-mailu trvající výpadek připomene
+  const t2 = t0 + 2 * 3600e3 + 7 * 86400e3;
+  assert.deepEqual((await runWatchdog(env, t2, { snapshot: snap(t2, false) })).alerted, ["smvak"]);
+  // po týdnu bez problému se záznam smaže
+  await runWatchdog(env, t2 + 3600e3, { snapshot: snap(t2 + 3600e3, true) });
+  await runWatchdog(env, t2 + 8 * 86400e3, { snapshot: snap(t2 + 8 * 86400e3, true) });
   assert.equal(JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'watchdog'").first()).v).smvak, undefined);
 });
 

@@ -1,6 +1,8 @@
 // Hlídání zdrojů pro provozovatele: když zdroj nejde (chyba nebo dlouho nenačtený) déle než 2 hodiny,
-// pošle souhrnný e-mail na MAIL_REPLY_TO (Email Routing → schránka provozovatele). Stejný problém nejvýš
-// jednou za 24 h. Běží v AI cronu jednou za hodinu (src/index.js). Stav v D1 meta „watchdog“.
+// pošle souhrnný e-mail na MAIL_REPLY_TO (Email Routing → schránka provozovatele). Týž zdroj nejvýš jednou za 7 dní,
+// i když mezitím krátce naběhne (27. 12.: mapa Veolie, která střídavě jde a nejde, a noční výpadky webu VaK Trutnov
+// posílaly 3–6 e-mailů denně); trvající problémy hlásí denní kontrola. Běží v AI cronu jednou za hodinu (src/index.js).
+// Stav v D1 meta „watchdog“.
 
 import { loadSnapshot } from "./history.js";
 import { SOURCES } from "./sources.js";
@@ -8,7 +10,7 @@ import { sendEmail, ownerEmail } from "./email.js";
 
 const H = 3600 * 1000;
 export const PROBLEM_AFTER = 2 * H;
-export const REALERT_AFTER = 24 * H;
+export const REALERT_AFTER = 7 * 24 * H;
 
 /** Zdroje, které teď nejdou: [{key, name, why}] (snapshot dat z cronu). */
 export function sourceProblems(data, now = Date.now(), sources = SOURCES) {
@@ -33,7 +35,7 @@ export function sourceProblems(data, now = Date.now(), sources = SOURCES) {
   return out;
 }
 
-/** Hodinová kontrola: pamatuje si, odkdy problém trvá, a jednou za 24 h pošle e-mail. */
+/** Hodinová kontrola: pamatuje si, odkdy problém trvá, a pošle e-mail (týž zdroj nejvýš jednou za 7 dní). */
 export async function runWatchdog(env, now = Date.now(), { snapshot = null } = {}) {
   if (!env.DB || !env.MAIL_REPLY_TO) return { skipped: "bez DB nebo MAIL_REPLY_TO" };
   const snap = snapshot || (await loadSnapshot(env.DB));
@@ -49,6 +51,10 @@ export async function runWatchdog(env, now = Date.now(), { snapshot = null } = {
     const alertedAt = prev.alertedAt || null;
     next[p.key] = { since, alertedAt };
     if (now - Date.parse(since) >= PROBLEM_AFTER && (!alertedAt || now - Date.parse(alertedAt) >= REALERT_AFTER)) due.push({ ...p, since });
+  }
+  // zdroj zase jde: čas posledního e-mailu si pamatovat, ať další výpadek téhož zdroje do 7 dní nepíše znovu
+  for (const [key, v] of Object.entries(st)) {
+    if (!next[key] && v.alertedAt && now - Date.parse(v.alertedAt) < REALERT_AFTER) next[key] = { alertedAt: v.alertedAt };
   }
   let sent = false;
   if (due.length) {
