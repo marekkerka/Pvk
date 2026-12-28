@@ -190,6 +190,8 @@ export function parsePreLines(lines) {
   const NOT_STREET = /\b(ZBVO|ZNBO|TS|SP\d*|parc|ID|zastávk\w*|objekt\w*|křižovatk\w*|garáž\w*|areál\w*)\b|\sx\s|^(č\.|ev\.)/i;
   for (const raw of merged) {
     let l = raw.replace(/,\s*$/, "").trim();
+    // 28. 12.: „Na mokřině kat., 2279, 2280“ – zkratka katastru není součást ulice
+    l = l.replace(/\s+kat\.(?=\s*,?\s*\d)/i, "");
     // „Werichova č.p.1184 (SP5 …)“ -> „Werichova 1184 (SP5 …)“
     l = l.replace(/\s+(?:č\.\s?p\.|čp\.)\s*(?=\d)/gi, " ");
     // „Františky Zelenkové objekt - A1, B1, C1, 3383“ -> ulice + čísla popisná na konci (označení objektů vynecháme)
@@ -287,10 +289,16 @@ export const placeCandidates = (r) => {
   return r.candidates.filter((x) => x.score >= 90 && !ADMIN_AREA.test(x.attributes?.Type || ""));
 };
 
-/** Poloha adresy z RÚIAN (volný text) -> {lat, lon} | null. */
-export async function geocodeText(text) {
+/** Adresa z RÚIAN („č.p. 33, 75124 Lhotka“) leží v dané obci („Praha 3“ = Praha, ale „Lhotka u Radnic“ ne). */
+const inTown = (address, obec) => {
+  const t = /,\s*\d{3}\s?\d{2}\s+(.+)$/.exec(String(address || ""))?.[1]?.trim().toLowerCase().replace(/\s+\d+$/, "");
+  return t === String(obec).toLowerCase();
+};
+
+/** Poloha adresy z RÚIAN (volný text) -> {lat, lon} | null. S `obec` jen adresy v té obci. */
+export async function geocodeText(text, obec = null) {
   const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: "8" });
-  const c = placeCandidates(await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 }))[0];
+  const c = placeCandidates(await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 })).find((x) => !obec || inTown(x.address, obec));
   return c ? { lat: c.location.y, lon: c.location.x } : null;
 }
 
@@ -897,13 +905,14 @@ export function parseSmvak(troublesHtml, plannedHtml) {
 }
 
 /** Poloha z RÚIAN: kandidát nejblíž zadanému bodu (rozliší stejnojmenné obce). */
-export async function geocodeNear(text, near, maxKm = null) {
+export async function geocodeNear(text, near, maxKm = null, obec = null) {
   // s omezením vzdálenosti víc kandidátů: blízká „Chrášťany“ (část Hulína) jsou až 13. za pěti obcemi jinde (19. 12.)
   const p = new URLSearchParams({ SingleLine: text, f: "json", outSR: "4326", maxLocations: maxKm ? "30" : "8" });
   let c = placeCandidates(await fetchJson(`${GEOCODE}?${p}`, { timeoutMs: 6000 }));
   // jen kandidáti v oblasti provozovatele: „Lhota“ u Vyškova nesmí skončit 42 km daleko (kontrola 1. 12.)
   const km = (x) => Math.hypot((x.location.y - near[0]) * 111, (x.location.x - near[1]) * 72);
   if (maxKm) c = c.filter((x) => km(x) <= maxKm);
+  if (obec) c = c.filter((x) => inTown(x.address, obec));
   if (!c.length) return null;
   const d = (x) => (x.location.y - near[0]) ** 2 + ((x.location.x - near[1]) * 0.65) ** 2;
   // přesná shoda názvu má přednost před blízkostí („Návsí“ = obec, ne ulice „K Návsi, Ostrava“ blíž ke středu oblasti)
@@ -1109,7 +1118,7 @@ function groupHeat(rows, { provider, company, sourceUrl, orient = false }) {
     // teplárna rozvádí v areálech i pitnou vodu („Odstávka pitné vody“, Plzeňská teplárenská 7. 12.)
     const water = /pitné vody/i.test(g.info || "") && !/tepl/i.test(g.info || "");
     return {
-      uid: `${provider}:${hashKey(`${g.obec}|${g.start}|${g.addresses[0]?.t}`)}`,
+      uid: `${provider}:${hashKey(`${g.obec}|${g.start}|${g.raw || g.addresses[0]?.t}`)}`,
       provider,
       src: provider,
       utility: water ? "voda" : "teplo",
@@ -1261,10 +1270,14 @@ export async function okresPoint(name) {
  *  se hledá u jeho středu – „Lhota“ v okrese Kladno nesmí skončit u Zlína. */
 export async function locateAddresses(outages, prevList, budget = 15, geo = null) {
   const known = new Map();
+  // 28. 12.: dům ve vsi bez ulic („Lhotka 33“) má v RÚIAN tvar „č.p. 33, 75124 Lhotka“; dotaz „Lhotka 33, Lhotka“ vracel
+  // Lhotku jako část jiné obce (Zlín, 29 km vedle) – proto dotaz s „č.p.“ a jen adresy v téže obci
+  const plain = (o, a) => !a.s && (a.cp || a.ce) && a.t === `${o.obec} ${a.cp || a.ce}`;
   const tk = (o) => (o.okres ? `${o.obec}@${o.okres}` : o.obec); // stejný název obce v jiném okrese = jiné místo
   for (const o of prevList || []) {
     if (o.okres && o.okresNear) known.set(`okres|${o.okres}`, o.okresNear);
-    for (const a of o.addresses || []) if (typeof a.lat === "number" || a.geoMiss) known.set(`${tk(o)}|${a.t}`, a);
+    // polohy domů bez ulice uložené starším postupem (bez `geoObec`) se zjistí znovu
+    for (const a of o.addresses || []) if ((typeof a.lat === "number" || a.geoMiss) && (o.geoObec || !plain(o, a))) known.set(`${tk(o)}|${a.t}`, a);
     if (o.geoCoarse && typeof o.lat === "number") known.set(`${tk(o)}|`, { lat: o.lat, lon: o.lon });
     else if (o.geoTownMiss) known.set(`${tk(o)}|`, { geoMiss: true });
   }
@@ -1280,7 +1293,8 @@ export async function locateAddresses(outages, prevList, budget = 15, geo = null
     }
     const near = o.okres ? known.get(`okres|${o.okres}`) : null;
     if (near) o.okresNear = near;
-    const find = (q) => (near ? geocodeNear(q, near, 60) : geocodeText(q));
+    const find = (q, obec = null) => (near ? geocodeNear(q, near, 60, obec) : geocodeText(q, obec));
+    if (o.addresses.some((a) => plain(o, a))) o.geoObec = true;
     for (const a of o.addresses) {
       if (typeof a.lat === "number" || a.geoMiss) continue;
       const k = known.get(`${tk(o)}|${a.t}`);
@@ -1291,7 +1305,7 @@ export async function locateAddresses(outages, prevList, budget = 15, geo = null
       }
       if (max-- <= 0 || budget-- <= 0 || !takeGeo(geo)) continue;
       try {
-        const g = await find(`${a.t}, ${o.obec}`);
+        const g = plain(o, a) ? await find(`${a.cp ? "č.p." : "č.ev."} ${a.cp || a.ce}, ${o.obec}`, o.obec) : await find(`${a.t}, ${o.obec}`);
         if (g) [a.lat, a.lon] = [g.lat, g.lon];
         else a.geoMiss = true;
         known.set(`${tk(o)}|${a.t}`, a);
@@ -2789,9 +2803,14 @@ export function parseThmu(html, nowLocal) {
     const addr = cellText(c[0]).trim();
     const [from, to] = c[2].split(/<br\s*\/?>/i).map((x) => dt(cellText(x)));
     if (!addr || !from || (to || `${from.slice(0, 10)}T23:59`) <= nowLocal) continue;
-    rows.push({ addr, obec: "Ústí nad Labem", start: from, end: to || null, info: cellText(c[1]).trim() });
+    // 28. 12.: „Anežky České 27,29“, „Žežická 658/45,659/47“ – víc vchodů v jedné ulici (dřív celé jako název ulice);
+    // `raw` drží uid stejné jako před opravou
+    const list = /^(\p{Lu}.*?)\s+(\d+[a-z]?(?:\/\d+[a-z]?)?(?:\s*,\s*\d+[a-z]?(?:\/\d+[a-z]?)?)+)$/u.exec(addr);
+    const base = { obec: "Ústí nad Labem", start: from, end: to || null, info: cellText(c[1]).trim() };
+    if (list) for (const n of list[2].split(/\s*,\s*/)) rows.push({ ...base, addr: `${list[1]} ${n}`, raw: addr });
+    else rows.push({ ...base, addr });
   }
-  return groupHeat(rows, { provider: "thmu", company: "Tepelné hospodářství města Ústí nad Labem", sourceUrl: THMU_URL });
+  return groupHeat(rows, { provider: "thmu", company: "Tepelné hospodářství města Ústí nad Labem", sourceUrl: THMU_URL, orient: true });
 }
 export async function loadThmu(ctx = {}) {
   return locateAddresses(parseThmu(await fetchText(THMU_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.thmu, 10, ctx.geo);

@@ -803,7 +803,7 @@ test("TH města Ústí n. L.: tabulka odstávek po adresách", async () => {
   const html = readFileSync(new URL("./fixtures/thmu.html", import.meta.url), "utf8");
   const [o] = parseThmu(html, "2026-12-08T12:00");
   assert.deepEqual([o.provider, o.utility, o.obec, o.streets, o.start, o.endEst, o.addressesCount, o.description], ["thmu", "teplo", "Ústí nad Labem", ["Resslova"], "2026-12-09T06:00", "2026-12-09T16:00", 4, "Přepojení VS"]);
-  assert.deepEqual(o.addresses.map((a) => a.cp), ["11", "13", "15", "9"]);
+  assert.deepEqual(o.addresses.map((a) => a.co), ["11", "13", "15", "9"]);
   assert.equal(parseThmu(html, "2026-12-09T16:00").length, 0);
 });
 
@@ -1858,4 +1858,49 @@ test("SmVaK: víceslovný popis poruchy není ulice (kontrola 27. 12.)", async (
   assert.equal(streetFromLocation("náměstí Osvoboditelů 12 - vývěr vody", ["Opava", "Město"]), "náměstí Osvoboditelů");
   assert.equal(streetFromLocation("Vratimov, nádražní 109/4 - neteče studená voda", ["Vratimov"]), "nádražní");
   assert.equal(streetFromLocation("Nový Jičín, ul. luční - vývěr vody", ["Nový Jičín"]), "luční");
+});
+
+test("kontrola 28. 12.: dům ve vsi bez ulic se hledá jako „č.p. N“ jen v téže obci (Lhotka u Přerova, ne část Zlína)", async () => {
+  const orig = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const q = new URL(url).searchParams.get("SingleLine");
+    asked.push(q);
+    const cand = (address, Type, y, x) => ({ address, score: 100, attributes: { Type }, location: { x, y } });
+    const body =
+      q === "Přerov" ? [cand("Přerov", "Okres", 49.497, 17.572)]
+      : q === "č.p. 33, Lhotka" ? [cand("Lhotka 33, 76302 Zlín", "AdresniMisto", 49.5, 17.58), cand("č.p. 33, 73953 Komorní Lhotka", "AdresniMisto", 49.5, 17.57), cand("č.p. 33, 75124 Lhotka", "AdresniMisto", 49.498, 17.398)]
+      : q === "č.ev. 5, Zvíkov" ? [cand("č.ev. 5, 33808 Zvíkovec", "AdresniMisto", 49.954, 13.69)]
+      : q === "Zvíkov" ? [cand("Zvíkov", "Obec", 48.98, 14.61)] : [];
+    return new Response(JSON.stringify({ candidates: body }), { status: 200 });
+  };
+  try {
+    const mk = () => ({ uid: "cezdesky:1:lhotka", obec: "Lhotka", okres: "Přerov", addresses: [{ s: null, cp: "33", t: "Lhotka 33" }] });
+    // starší uložená (chybná) poloha se nepřevezme
+    const bad = { ...mk(), okresNear: [49.497, 17.572], addresses: [{ s: null, cp: "33", t: "Lhotka 33", lat: 49.235, lon: 17.589 }] };
+    const [o] = await locateAddresses([mk()], [bad], 5);
+    assert.deepEqual([o.lat, o.lon], [49.498, 17.398]);
+    // nová poloha se pamatuje
+    const n = asked.length;
+    const [o2] = await locateAddresses([mk()], [o], 5);
+    assert.deepEqual([o2.lat, asked.length], [49.498, n]);
+    // adresa jen v obci podobného jména -> hrubá poloha obce
+    const [z] = await locateAddresses([{ uid: "z", obec: "Zvíkov", addresses: [{ s: null, ce: "5", t: "Zvíkov 5" }] }], [], 5);
+    assert.deepEqual([z.lat, z.geoCoarse], [48.98, true]);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
+test("kontrola 28. 12.: PRE „Na mokřině kat., 2279, 2280“, THMÚ „Anežky České 27,29“ a „Žežická 658/45,659/47“", async () => {
+  const { parseThmu } = await import("../src/sources.js");
+  assert.deepEqual(parsePreLines(["Na mokřině kat., 2279, 2280", "parc.č.3348/1"]).addresses.map((a) => a.t), ["Na mokřině 2279", "Na mokřině 2280"]);
+  const row = (a) => `<tr><td>${a}</td><td>Plánovaná odstávka dodavatele elektrické energie</td><td>07.01.2027 / 08:00<br>07.01.2027 / 14:00</td></tr>`;
+  const [o] = parseThmu(`<tbody>${row("Anežky České 27,29")}${row("Žežická 658/45,659/47")}${row("Žežická 666/53")}</tbody>`, "2026-12-28T06:00");
+  assert.equal(o.uid, "thmu:1ht1eqw"); // stejné uid jako před opravou
+  assert.deepEqual(o.streets, ["Anežky České", "Žežická"]);
+  assert.deepEqual(o.addresses.map((a) => [a.t, a.cp, a.co]), [
+    ["Anežky České 27", null, "27"], ["Anežky České 29", null, "29"],
+    ["Žežická 658/45", "658", "45"], ["Žežická 659/47", "659", "47"], ["Žežická 666/53", "666", "53"],
+  ]);
 });
