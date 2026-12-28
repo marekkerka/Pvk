@@ -1904,3 +1904,17 @@ test("kontrola 28. 12.: PRE „Na mokřině kat., 2279, 2280“, THMÚ „Anežk
     ["Žežická 658/45", "658", "45"], ["Žežická 659/47", "659", "47"], ["Žežická 666/53", "666", "53"],
   ]);
 });
+
+test("Náchod 28. 12.: „Havárie -27.12.2026“, „ve Sněžném“, obec za čárkou a obnovení až další den", async () => {
+  const { parseNachod } = await import("../src/sources.js");
+  const item = (id, title, text) => `<div id="aktualita_${id}" class="item"><div class="title"><h3>${title}</h3></div><div class="text">${text}</div></div>`;
+  const [a, b, c] = parseNachod(
+    item(3852, "Havárie -27.12.2026 - Hlavňov, Suchý Důl - Přerušení dodávky vody", "Dne 27.12.2026 přibližně v 17:00 hod. došlo k havárii na vodovodním řádu z vodojemu Suchý Důl. Z důvodu hledání a následné opravy bude přerušena dodávka vody pro obec Suchý Důl - čp. 70, 109. Obnovení dodávky vody 28.12.2026 v dopoledních hodinách.") +
+      item(3849, "Havárie - 21.12.2026 ve Sněžném - Přerušení dodávky vody", "Dne 21.12.2026 ve Sněžném bude z důvodu havárie na vodovodním řadu přerušena dodávka vody od 12 hodin. Na odstranění havárie se pracuje.") +
+      item(3850, "Havárie - 22.12.2026- Žďár nad Metují - Přerušení dodávky vody", "Dne 22.12.2026 bude přerušena dodávka vody od 8 do 14 hodin."),
+    "2026-12-20T00:00",
+  );
+  assert.deepEqual([a.obec, a.streets, a.endEst], ["Suchý Důl", [], "2026-12-28T12:00"]);
+  assert.deepEqual([b.obec, b.place, b.start], ["Sněžné", "Sněžné", "2026-12-21T12:00"]);
+  assert.deepEqual([c.obec, c.start, c.endEst], ["Žďár nad Metují", "2026-12-22T08:00", "2026-12-22T14:00"]);
+});

@@ -10,6 +10,7 @@ import { parseImpacts } from "./pvk.js";
 import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
 import { CEZ_TOWNS } from "./cez-towns.js";
 import { ORP_NAMES } from "./kraje.js";
+import { townFromLocative } from "./desky.js";
 
 /** Krátký stabilní hash (FNV-1a) pro složené klíče. */
 export function hashKey(s) {
@@ -1676,7 +1677,8 @@ export function timesFromText(text) {
   const range = /od\s*(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:-|–|do)\s*(?:cca\.?\s*)?(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
   const to = range ? null : /do\s*(?:cca\.?\s*)?(\d{1,2})[:.,](\d{2})/.exec(t) || /do\s*(?:cca\.?\s*)?(\d{1,2})()\s*(?:hod|h\b)/.exec(t);
   // „po 8. hodině bude … přerušena“ (VaK Hodonín 23. 12.); ne „po 15. hodině bude dodávka obnovena“
-  const from = range ? null : /od\s*(\d{1,2})[:.,](\d{2})/.exec(t) || /\bpo\s+(\d{1,2})()\.\s*hodině\s+(?:bude|dojde)\b(?=[^.]*přeruš)/.exec(t);
+  const from = range ? null : /od\s*(\d{1,2})[:.,](\d{2})/.exec(t) || /\bpo\s+(\d{1,2})()\.\s*hodině\s+(?:bude|dojde)\b(?=[^.]*přeruš)/.exec(t) ||
+    /přerušena dodávka[^.]*?\sod\s+(\d{1,2})()\s*hod/.exec(t); // „bude … přerušena dodávka vody od 12 hodin“ (Náchod 21. 12.)
   // „… od 19:00 do 24:00 hod. a 10.12.2026 od 0:00 do 16:00 hod.“ (VaK Pardubice 9. 12.) – pokračuje přes půlnoc
   const next = range && /^\s*(?:hod\.?|hodin)?\s*a\s+(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\s+od\s*0?0[:.,]00\s*(?:hod\.?)?\s*(?:-|–|do)\s*(\d{1,2})(?:[:.,](\d{2}))?/.exec(t.slice(range.index + range[0].length));
   const endOf = (d, h, m) => (Number(h) >= 24 ? `${d}T23:59` : `${d}T${hm(h, m)}`); // „do 24:00“ = konec dne
@@ -1816,14 +1818,26 @@ export function parseNachod(html, nowLocal) {
     const text = cellText((/class="text">([\s\S]*?)<\/div>/.exec(body) || [])[1] || "").replace(/Vodárenský dispečink.*$/i, "").trim();
     // 5. 12.: chybějící pomlčka za datem („Havárie - 5.12.2026 Vernéřovice - Přerušení dodávky vody“)
     // 22. 12.: pomlčka za datem bez mezery („Havárie - 22.12.2026- Žďár nad Metují - …“, dřív obec „Přerušení Dodávky Vody“)
-    const tp = title.replace(/^([^-]+?\s+-\s*[\d.\s-]*\d{4})\s*-?\s*(?=\p{Lu})/u, "$1 - ").split(/\s+-\s+/);
+    // 28. 12.: „Havárie -27.12.2026 - …“ (bez mezery před datem) a „Havárie - 21.12.2026 ve Sněžném - …“ (6. pád)
+    const tp = title.replace(/^([^-\d]+?)\s*-?\s*(\d[\d.\s-]*\d{4})\s*-?\s*/u, "$1 - $2 - ").split(/\s+-\s+/);
     if (tp.length < 3) continue;
+    const loc = /^ve?\s+(\p{Lu}.*)$/u.exec(tp[2]);
+    if (loc) tp[2] = townFromLocative(loc[1]) || loc[1];
     if (tp[3] && !/přerušení|odstávk|výpadek/i.test(tp[3])) continue; // „Dopravní omezení“ apod. není výpadek vody
     // „Velké poříčí“ -> „Velké Poříčí“ (předložky malými)
     tp[2] = tp[2].replace(/(^|[\s-])(\p{Ll})/gu, (m, a, c, i, str) => (/^(nad|pod|na|u|v|a)\b/.test(str.slice(i + a.length)) ? m : a + c.toUpperCase()));
     const tm = timesFromText(`${tp[1]} ${text}`);
+    // „Obnovení dodávky vody 28.12.2026 v dopoledních hodinách“ – konec až další den (28. 12.: o půlnoci se ukončila)
+    const ob = /obnovení dodávky(?:\s+pitné)?(?:\s+vody)?\s+(?:dne\s+)?(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})(\s+v\s+dopoledních)?/i.exec(text);
+    if (tm && ob) {
+      const end = `${ob[3]}-${pad2(ob[2])}-${pad2(ob[1])}T${ob[4] ? "12:00" : "23:59"}`;
+      if (end > tm.end) tm.end = end;
+    }
     if (!tm || tm.end <= nowLocal) continue;
-    const [obce, ...streets] = tp[2].split(/\s*,\s*/);
+    let [obce, ...streets] = tp[2].split(/\s*,\s*/);
+    // „Hlavňov, Suchý Důl“ + „pro obec Suchý Důl“ – za čárkou je obec, ne ulice
+    const town = streets.find((x) => text.includes(`pro obec ${x}`));
+    if (town) [obce, streets] = [town, []];
     // 8. 12.: „Velké Petrovice-Petrovice a Police nad Metují“ – dvě obce, první s částí („Obec-Část“, vlevo víceslovný název)
     // 2. 12.: „Machov + Machovská Lhota“ – obce spojené „+“ (dřív jedna obec „Machov + Machovská Lhota“)
     obce.split(/\s+(?:a|\+)\s+(?=\p{Lu})/u).forEach((name, k) => {

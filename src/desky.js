@@ -68,7 +68,7 @@ export function canonTown(name) {
 /** 6. pád názvu obce -> 1. pád ze seznamu obcí („Sušici“ -> „Sušice“, „Táboře“ -> „Tábor“), jinak null. */
 export function townFromLocative(word) {
   const w = String(word || "").trim();
-  const cands = [w, w.replace(/i$/, "e"), w.replace(/ě$/, ""), w.replace(/e$/, ""), w.replace(/ře$/, "r"), w.replace(/é$/, "á"), w.replace(/ích$/, "e"), w.replace(/ách$/, "a"), w.replace(/i$/, ""), w.replace(/ě$/, "a"), w.replace(/e$/, "a"), w.replace(/ově$/, "ov"), w.replace(/ně$/, "eň"), w.replace(/ech$/, "y"), w.replace(/ích$/, "ice"), w.replace(/ách$/, "y"), w.replace(/ě$/, "o")];
+  const cands = [w, w.replace(/i$/, "e"), w.replace(/ě$/, ""), w.replace(/e$/, ""), w.replace(/ře$/, "r"), w.replace(/é$/, "á"), w.replace(/ích$/, "e"), w.replace(/ách$/, "a"), w.replace(/i$/, ""), w.replace(/ě$/, "a"), w.replace(/e$/, "a"), w.replace(/ově$/, "ov"), w.replace(/ně$/, "eň"), w.replace(/ech$/, "y"), w.replace(/ích$/, "ice"), w.replace(/ách$/, "y"), w.replace(/ě$/, "o"), w.replace(/ém$/, "é")]; // „Sněžném“ -> „Sněžné“
   if (!townExact) townExact = new Set([...CEZ_TOWNS, ...CEZ_TOWNS_ALL].map(([, n]) => n));
   // přesně včetně diakritiky – canonTown bez diakritiky by z „Plané“ udělal „Pláně“
   return cands.find((c) => townExact.has(c)) || null;
