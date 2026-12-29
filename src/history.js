@@ -425,12 +425,16 @@ export function computeOutageStats(rows, { since, now = new Date() } = {}) {
       obce.set(r.obec, o);
     }
     if (r.kind !== "planovana") {
-      const local = r.start || pragueLocalStr(new Date(r.first_seen));
+      const seen = pragueLocalStr(new Date(r.first_seen));
+      // zdroj uvedl jen datum (SmVaK, KHP… -> „…T00:00“): hodina ani trvání od půlnoci nedávají smysl,
+      // vezmeme čas, kdy jsme výpadek poprvé viděli (týž den); graf jinak měl nesmyslný sloupec v 0 h
+      const dateOnly = r.start && r.start.endsWith("T00:00") && seen.slice(0, 10) === r.start.slice(0, 10) && seen > r.start.slice(0, 11) + "00:59";
+      const local = dateOnly ? seen : r.start || seen;
       const p = localParts(local);
       hodiny[p.hour]++;
       dny[p.weekday]++;
       if (r.status === "ukoncena" && r.ended_at) {
-        const startMs = r.start ? Date.parse(`${r.start}:00+01:00`) : Date.parse(r.first_seen);
+        const startMs = r.start && !dateOnly ? Date.parse(`${r.start}:00+01:00`) : Date.parse(r.first_seen);
         const h = (Date.parse(r.ended_at) - startMs) / 3600000;
         if (h > 0 && h < 24 * 60) durations.push(h);
       }

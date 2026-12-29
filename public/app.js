@@ -108,6 +108,8 @@ function fmtDist(m) {
 function walkMin(m) {
   return Math.max(1, Math.round((m * 1.3) / 80)); // ~80 m/min, ulice nejsou vzdušnou čarou
 }
+// „168,6 km, asi 2614 min pěšky“ nedává smysl – chůzi jen do 3 km
+const WALK_MAX_M = 3000;
 function fmtTime(iso) {
   if (!iso) return T("neuvedeno", "not given");
   const [d, t] = iso.split("T");
@@ -690,7 +692,7 @@ function renderTankers() {
       (t) => `<li class="row tank"><span class="badge-ic">${ic("truck")}</span><div class="row-main">
         <div class="row-kind">${t.instalovano ? T("Na místě", "On site") : T("Na cestě", "On the way")} · ${esc(tankerType(t, false))}</div>
         <div class="row-title">${esc(t.adresa.replace(/^P\d+,\s*/, ""))}</div>
-        <div class="row-when meta">${state.home && isFinite(t.dist) ? T(`${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · `, `${fmtDist(t.dist)} away, about ${walkMin(t.dist)} min walk · `) : ""}${t.havarie.id || t.havarie.castObce ? T("havárie", "incident") + " " : ""}${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
+        <div class="row-when meta">${state.home && isFinite(t.dist) ? (t.dist <= WALK_MAX_M ? T(`${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · `, `${fmtDist(t.dist)} away, about ${walkMin(t.dist)} min walk · `) : T(`${fmtDist(t.dist)} od vás · `, `${fmtDist(t.dist)} away · `)) : ""}${t.havarie.id || t.havarie.castObce ? T("havárie", "incident") + " " : ""}${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
         ${typeof t.lat === "number" ? `<div class="actions"><a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a><a href="#" data-fly="${t.lat},${t.lon}">${T("Na mapě", "On map")}</a></div>` : ""}
       </div></li>`,
     )
@@ -913,7 +915,7 @@ function renderMine() {
   }
   if (nearest) {
     parts.push(`<div class="tanker-near">${ic("truck")}<div><strong>${esc(nearest.adresa.replace(/^P\d+,\s*/, ""))}</strong>
-      <div class="meta">${T("Cisterna", "Tanker")} ${nearest.instalovano ? T("na místě", "on site") : T("na cestě", "on the way")} · ${fmtDist(nearest.dist)}, ${T("asi", "about")} ${walkMin(nearest.dist)} ${T("min pěšky", "min walk")}</div></div>
+      <div class="meta">${T("Cisterna", "Tanker")} ${nearest.instalovano ? T("na místě", "on site") : T("na cestě", "on the way")} · ${fmtDist(nearest.dist)}${nearest.dist <= WALK_MAX_M ? `, ${T("asi", "about")} ${walkMin(nearest.dist)} ${T("min pěšky", "min walk")}` : ""}</div></div>
       <a class="btn secondary" href="${navUrl(nearest.lat, nearest.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a></div>`);
   } else if (running.length) {
     parts.push(

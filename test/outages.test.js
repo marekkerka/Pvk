@@ -67,6 +67,11 @@ test("statistiky ze všech zdrojů", async () => {
   assert.equal(s.hodiny[8], 1);
   assert.equal(s.medianTrvaniPoruchHodin, 4);
   assert.deepEqual(s.obce.map((o) => o.nazev), ["Brno", "Praha"]);
+  // zdroj s jen datem („T00:00“): hodina a trvání od prvního výskytu, ne od půlnoci (SmVaK, kontrola 29. 12.)
+  const d = computeOutageStats([{ provider: "smvak", utility: "voda", kind: "porucha", status: "ukoncena", obec: "Ostrava", start: "2026-12-10T00:00", first_seen: "2026-12-10T09:20:00Z", ended_at: "2026-12-10T12:20:00Z" }], { since: new Date("2026-11-01T00:00:00Z") });
+  assert.equal(d.hodiny[0], 0);
+  assert.equal(d.hodiny[10], 1);
+  assert.equal(d.medianTrvaniPoruchHodin, 3);
   const empty = { souhrn: { havarie: 0, havarieSOmezenim: 0, havarieSCisternou: 0, neplanovaneVyluky: 0, planovaneVyluky: 0, medianTrvaniHodin: null }, dni: 30, mestskeCasti: [], castiObce: [], ulice: [], uliceVyluk: [], hodiny: Array.from({ length: 24 }, (_, h) => ({ hodina: h, havarie: 0, vyluky: 0 })), dny: Array.from({ length: 7 }, () => ({ nazev: "x", havarie: 0, vyluky: 0 })), poDnech: [], mapa: [], poznamky: [], vsechnySluzby: s };
   for (const lang of ["cs", "en"]) {
     const html = await statsPage({ origin: "https://vypadlo.cz", stats: empty, lang }).text();
