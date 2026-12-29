@@ -73,7 +73,7 @@ na požadavek – velké zdroje stahovat řidčeji (viz Veolia ostatní vodárny
 
 | Zdroj | Území | Endpoint | Formát | Stav | Náročnost |
 |---|---|---|---|---|---|
-| **Veolia Energie** (`vecr`) vč. **Pražské teplárenské**, OLTERM | Praha, Ostravsko, Olomouc, Přerov, Kolín… | `udalosti.vecr.cz/udalosti/vyluky` | GeoJSON (SPOLECNOST, TYP Prob/Prip, TYP_UDALOSTI, MESTO, LOKALITA, OMEZENI teplo/teplá voda, ZAHAJENI/UKONCENI místní čas, OM_ADRESY; FORMAT S/P/C jako WFS Veolie) | ✅ | S – **nejvyšší priorita** |
+| **Veolia Energie** (`vecr`) vč. **Pražské teplárenské**, OLTERM (⚠️ od 22. 12. 2026 server neodpovídá, náhrada není – viz ke-schvaleni.md #16) | Praha, Ostravsko, Olomouc, Přerov, Kolín… | `udalosti.vecr.cz/udalosti/vyluky` | GeoJSON (SPOLECNOST, TYP Prob/Prip, TYP_UDALOSTI, MESTO, LOKALITA, OMEZENI teplo/teplá voda, ZAHAJENI/UKONCENI místní čas, OM_ADRESY; FORMAT S/P/C jako WFS Veolie) | ✅ | S – **nejvyšší priorita** |
 | Plzeňská teplárenská | Plzeň | `pltep.cz/odstavky/` | HTML tabulka `tr.shutdown__item` (adresa, od, do, info) | ✅ | S |
 | EOP (Elektrárny Opatovice) | Pardubice, Hradec Králové | `eop.cz/odstavky-a-poruchy` | HTML tabulka (adresa, začátek, konec) | ✅ | S |
 | Teplárny Brno | Brno | `teplarny.cz/cs/odstavky-a-poruchy` + sitemap | HTML články (termín, dotčení odběratelé ulice č.) | ✅ | M |

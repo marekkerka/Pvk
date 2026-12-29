@@ -1955,3 +1955,26 @@ test("PRE: hrubá poloha se hledá s číslem Prahy, stará bez něj se spočít
     globalThis.fetch = orig;
   }
 });
+
+test("ČEZ Teplárenská: interval s pomlčkou i „až“, objekty s ulicemi (stránka od léta 2026, kontrola 29. 12.)", async () => {
+  const { parseCezTeplo } = await import("../src/sources.js");
+  const html = `<div class="wysiwyg-content"><h3><strong>Bílina</strong></h3><p>Vážení odběratelé, ve dnech 10.8.2026 od 6:00 až 11.8.2026 do 18:00 bude odstaven parovod Bílina z důvodu plánované letní opravy a údržby parovodu.</p>
+<h3><strong>Chomutov</strong></h3><p>Vážení odběratelé, z důvodu odstávky elektrické energie (ČEZ Distribuce a.s.) bude dne 20.7.2026 od 9:00 - 17:00 hod. přerušena dodávka teplé vody do objektů napojených z VS 58 Jiráskova</p><p>Odstávka se týká objektů: ul. Jiráskova 4187-93, 4206-11, Roosweltova 4194, Šafaříkova 4195, 4204-05</p><p>Za vzniklé komplikace se omlouváme.</p>
+<h3><strong>Chomutov</strong></h3><p>bude dne 22.7.2026 od 8:00 – 13:00 hod. přerušena dodávka teplé vody do objektů napojených z VS OC Žižkovo náměstí, Chomutov.</p><p>Odstávka se týká objektů: Žižkovo náměstí 5762 a Žižkovo náměstí 5973</p></div>`;
+  const out = parseCezTeplo(html);
+  assert.deepEqual(out.map((o) => [o.obec, o.start, o.endEst, o.addressesCount]), [
+    ["Bílina", "2026-08-10T06:00", "2026-08-11T18:00", 0],
+    ["Chomutov", "2026-07-20T09:00", "2026-07-20T17:00", 17],
+    ["Chomutov", "2026-07-22T08:00", "2026-07-22T13:00", 2],
+  ]);
+  assert.deepEqual(out[1].streets, ["Jiráskova", "Roosweltova", "Šafaříkova"]);
+  assert.equal(out[1].addresses[0].t, "Jiráskova 4187");
+});
+
+test("Jihlavské kotelny: oznámení jen v aktualitách (bez dueDate, jiná obec), přerušení vytápění kvůli teplotám ne", async () => {
+  const { parseJkot } = await import("../src/sources.js");
+  const xml = `<rss><channel><item><title>Přerušení vytápění od 1.10.2026 vzhledem k vysokým venkovním teplotám</title><link>https://www.jihlavskekotelny.cz/a/1</link></item>
+<item><title>Upozornění - přerušení dodávky teplé vody v Třešti dne 3. 9. 2026 od 6:00 do 16:00</title><link>https://www.jihlavskekotelny.cz/a/2</link></item></channel></rss>`;
+  const out = parseJkot(xml, "2026-09-01T00:00");
+  assert.deepEqual(out.map((o) => [o.obec, o.start, o.endEst, o.subUtility]), [["Třešť", "2026-09-03T06:00", "2026-09-03T16:00", "tepla-voda"]]);
+});

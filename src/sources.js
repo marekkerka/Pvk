@@ -1616,6 +1616,20 @@ export function expandCpList(text) {
   return [...new Set(out)];
 }
 
+/** Seznam objektů z oznámení ČEZ Teplárenské -> [{s: ulice|null, cp}]. */
+export function cezTeploObjects(text) {
+  const seg = (/objektů:\s*([\s\S]*?)(?:Za vzniklé|V případě|Kontakt|$)/i.exec(text) || [])[1] || "";
+  const out = [];
+  let street = null;
+  for (const part of seg.split(/\s*,\s*|\s+a\s+/)) {
+    const m = /^(?:ul\.\s*)?(\D*?)\s*(\d[\d\s–-]*)\.?$/.exec(part.trim());
+    if (!m) continue;
+    if (m[1].trim()) street = m[1].trim();
+    for (const cp of expandCpList(m[2])) out.push({ s: street, cp });
+  }
+  return out;
+}
+
 export function parseCezTeplo(html) {
   const out = [];
   const parts = html.split(/<h3[^>]*>/i).slice(1);
@@ -1623,17 +1637,20 @@ export function parseCezTeplo(html) {
     const [head, rest = ""] = part.split(/<\/h3>/i);
     const obec = decode(head).replace(/\s+$/, "");
     const text = decode(rest.split(/<h[1-3][\s>]/i)[0].slice(0, 6000).replace(/<\/p>|<br\s*\/?>/gi, " "));
-    const dm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*od\s*(\d{1,2})[:.](\d{2})\s*(?:hod\.?\s*)?do\s*(?:(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*)?(\d{1,2})[:.](\d{2})/.exec(text);
+    // „od 9:00 do 17:00“, „od 9:00 - 17:00 hod.“, „od 6:00 až 11.8.2026 do 18:00“ (stránka od léta 2026, kontrola 29. 12.)
+    const dm = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*od\s*(\d{1,2})[:.](\d{2})\s*(?:hod\.?\s*)?(?:do|až|[-–—])\s*(?:(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*)?(?:do\s*)?(\d{1,2})[:.](\d{2})/.exec(text);
     if (!obec || !dm || obec.length > 40) continue;
     const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
     const endDay = dm[8] ? `${dm[8]}-${dm[7].padStart(2, "0")}-${dm[6].padStart(2, "0")}` : day;
-    const objs = expandCpList((/objektů:\s*(\d[\d,\s–-]*)/.exec(text) || [])[1]);
+    // „objektů: 4187, 4188“ i „objektů: ul. Jiráskova 4187-93, 4206-11, Roosweltova 4194“ (ulice platí pro další čísla)
+    const objs = cezTeploObjects(text);
     const vs = /napojených\s+z\s*(?:[A-ZÚ]{1,4}\s*\d*\s+)?([^,.]+),\s*([^.]+)\./.exec(text);
-    const street = vs ? vs[1].trim() : null;
+    const objStreets = [...new Set(objs.map((x) => x.s).filter(Boolean))];
+    const street = objStreets[0] || (vs ? vs[1].trim() : null);
     const start = `${day}T${dm[4].padStart(2, "0")}:${dm[5]}`;
     const what = /teplé vody/i.test(text) && !/tepla a teplé/i.test(text) ? "tepla-voda" : "teplo";
     out.push({
-      uid: `cezt:${hashKey(`${obec}|${start}|${objs[0] || street || ""}`)}`,
+      uid: `cezt:${hashKey(`${obec}|${start}|${objs[0]?.cp || street || ""}`)}`,
       provider: "cezt",
       src: "cezt",
       utility: "teplo",
@@ -1644,9 +1661,9 @@ export function parseCezTeplo(html) {
       obec,
       castObce: null,
       mestskaCast: null,
-      streets: street ? [street] : [],
+      streets: objStreets.length ? objStreets : street ? [street] : [],
       addressesCount: objs.length,
-      addresses: objs.map((cp) => ({ t: `č. p. ${cp}`, s: null, cp, co: null })),
+      addresses: objs.map(({ s: st, cp }) => ({ t: st ? `${st} ${cp}` : `č. p. ${cp}`, s: st, cp, co: null })),
       lat: null,
       lon: null,
       start,
@@ -3743,13 +3760,18 @@ export async function loadVaknb(ctx = {}) {
 // Jihlavské kotelny: RSS odstávek – titulek „Upozornění - přerušení dodávky teplé vody na Březinkách dne 6. 8. 2026
 // od 6 do 18 hod.“ / „… tepla a teplé vody v ul. Telečská-Zahradní“, dny v <dueDate>/<endDate>; adresy jen v PDF.
 export const JKOT_URL = "https://www.jihlavskekotelny.cz/odstavky?action=atom";
+// část oznámení (Třešť 3. 9. 2026) vychází jen v aktualitách, bez <dueDate> – den a čas z titulku (kontrola 29. 12.)
+export const JKOT_NEWS_URL = "https://www.jihlavskekotelny.cz/aktuality?action=atom";
+const JKOT_TOWNS = { Třešti: "Třešť", Telči: "Telč", Polné: "Polná", Brtnici: "Brtnice" };
 export function parseJkot(xml, nowLocal) {
   const out = [];
   for (const m of String(xml || "").matchAll(/<item>([\s\S]*?)<\/item>/g)) {
     const tag = (t) => decode(((new RegExp(`<${t}>([\\s\\S]*?)</${t}>`).exec(m[1]) || [])[1] || "").replace(/^<!\[CDATA\[|\]\]>$/g, "")).trim();
     const title = tag("title");
     if (!/přeruš|odstávk|omezen/i.test(title)) continue;
-    const due = czDayTime(tag("dueDate"));
+    // „Přerušení vytápění … vzhledem k vysokým venkovním teplotám“ není výpadek
+    if (/venkovní|teplot|topné sezón/i.test(title)) continue;
+    const due = czDayTime(tag("dueDate")) || timesFromText(title)?.start || null;
     if (!due) continue;
     const endDay = (czDayTime(tag("endDate")) || due).slice(0, 10);
     const tm = timesFromText(`${title} ${tag("dueDate")}`);
@@ -3762,16 +3784,19 @@ export function parseJkot(xml, nowLocal) {
     const na = ul ? null : /\bna\s+(\p{Lu}[\p{L} ]+?)(?:\s+dne\b|$)/u.exec(title);
     const area = ul ? null : na ? `na ${na[1]}` : (/\s[-–]\s+(\p{Lu}[\p{L} ]+)$/u.exec(title) || [])[1] || null;
     const heat = /tepla\s+(?:a|i)\s+tepl|ÚT/i.test(`${title} ${tag("description")}`);
+    // „v Třešti dne …“ -> jiná obec než Jihlava
+    const town = JKOT_TOWNS[(/\bv\s+(\p{Lu}\p{L}+)\s+dne\b/u.exec(title) || [])[1]] || "Jihlava";
     out.push({
-      uid: `jkot:${hashKey(`${tag("guid") || tag("link")}|${due.slice(0, 10)}`)}`,
+      // klíč z titulku a dne: totéž oznámení bývá v odstávkách i v aktualitách (jiný odkaz)
+      uid: `jkot:${hashKey(`${title.toLowerCase().replace(/\s+/g, " ")}|${due.slice(0, 10)}`)}`,
       provider: "jkot",
       src: "jkot",
       utility: "teplo",
       subUtility: heat ? "teplo" : "tepla-voda",
       kind: /havári|poruch/i.test(title) ? "porucha" : "planovana",
       status: "planovana",
-      place: [streets.join(", ") || area, "Jihlava"].filter(Boolean).join(" · "),
-      obec: "Jihlava",
+      place: [streets.join(", ") || area, town].filter(Boolean).join(" · "),
+      obec: town,
       castObce: null,
       mestskaCast: null,
       streets,
@@ -3785,14 +3810,19 @@ export function parseJkot(xml, nowLocal) {
       description: title.replace(/^Upozornění\s*[-–]\s*/i, "").slice(0, 400),
       company: "Jihlavské kotelny",
       sourceUrl: tag("link").replace(/\?utm_[^]*$/, "") || "https://www.jihlavskekotelny.cz/odstavky",
-      geoQuery: streets[0] ? `${streets[0]}, Jihlava` : "Jihlava",
+      geoQuery: streets[0] ? `${streets[0]}, ${town}` : town,
       geoNear: [49.4, 15.59],
     });
   }
   return out;
 }
 export async function loadJkot(ctx = {}) {
-  return locateByQuery(parseJkot(await fetchText(JKOT_URL, { timeoutMs: 15000, accept: "application/rss+xml, text/xml" }), pragueLocalNow()), ctx.prev?.jkot, 3, ctx.geo);
+  const now = pragueLocalNow();
+  const opts = { timeoutMs: 15000, accept: "application/rss+xml, text/xml" };
+  const [main, news] = await Promise.allSettled([fetchText(JKOT_URL, opts), fetchText(JKOT_NEWS_URL, opts)]);
+  if (main.status === "rejected") throw main.reason; // bez hlavního feedu nevíme nic (aktuality jsou jen doplněk)
+  const list = [...parseJkot(main.value, now), ...(news.status === "fulfilled" ? parseJkot(news.value, now) : [])];
+  return locateByQuery(dedupeByUid(list), ctx.prev?.jkot, 3, ctx.geo);
 }
 
 // Pražská plynárenská Distribuce (plyn, Praha): karty `odstavka-item` na stránce plánovaných odstávek – stav
