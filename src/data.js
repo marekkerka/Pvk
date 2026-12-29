@@ -5,6 +5,7 @@ import { mapLimit } from "./http.js";
 import { loadSources } from "./sources.js";
 import { pvkOnlyEvents } from "./pvk-impacts.js";
 import { obecForPoint } from "./cez.js";
+import { findAddress } from "./ruian.js";
 
 /**
  * Události mapy Veolie bez adres (jen polygon, např. Vodárna Zlín) by se ukázaly jako „Místo neuvedeno“ –
@@ -92,7 +93,18 @@ async function geocodeCached(address) {
     const r = await cached(`geo:${address}`, GEOCODE_TTL, GEOCODE_TTL, async () => (await geocodePvkAddress(address)) ?? false);
     return r.value || null;
   } catch {
-    return { error: true };
+    // adresní vrstva mapy Veolie nejde (29. 12.: cisterny PVK pak na mapě chyběly) – adresa z RÚIAN (ADR 0047, 0049)
+    try {
+      const q = String(address || "").replace(/^\s*(?:P|Praha)\s*\d+\s*,\s*/i, "").replace(/,\s*Praha.*$/i, "").trim();
+      if (!/\d/.test(q)) return { error: true }; // jen ulice – bez mapy Veolie střed ulice neumíme
+      const r = await cached(`geoR:${q}`, GEOCODE_TTL, GEOCODE_TTL, async () => {
+        const a = await findAddress(`${q}, Praha`);
+        return a && /Praha/.test(a.nazev || "") ? { lat: a.lat, lon: a.lon, exact: true, matched: a.nazev } : false;
+      });
+      return r.value || { error: true };
+    } catch {
+      return { error: true };
+    }
   }
 }
 
@@ -216,7 +228,10 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
   // ostatních zdrojů (loadSources převezme prevList). Dřív z webu zmizely, i když výpadek trval (ADR 0049).
   if (sources.events.ok && sources.events.failed?.length) {
     const arch = await archived();
-    out.events.push(...carryFailedEvents(out.events, sources.events.failed, arch?.data?.events));
+    // PVK: přehled havárií (pvk.cz) běží -> převzít jen výpadky, jejichž ulici PVK pořád hlásí (29. 12.: Kloboučnická
+    // „probíhala“ dál, i když ji PVK už neuváděl; událost bez konce by se jinak držela až 21 dní)
+    const pvkCheck = sources.havarie?.ok && !sources.havarie.archived && !sources.havarie.stale ? havarieStreets(out.havarie) : null;
+    out.events.push(...carryFailedEvents(out.events, sources.events.failed, arch?.data?.events, pvkCheck));
     // kód je „převzatý“, i když minule neměl žádný výpadek – stav je pak „zastaralá data“, ne „nedostupná“
     if (arch?.data) sources.events.carried = [...sources.events.failed];
   }
@@ -249,10 +264,19 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
 }
 
 /** Výpadky nenačtených vodáren mapy Veolie (failed) z posledního stavu – jen ty, které v datech nejsou a ještě platí. */
-export function carryFailedEvents(events, failed, prevEvents) {
+export function carryFailedEvents(events, failed, prevEvents, pvkStreets = null) {
   const failedSet = new Set(failed || []);
   const have = new Set((events || []).map((e) => `${e.zdroj}:${veoliaKey(e)}`));
-  return filterCurrentEvents((prevEvents || []).filter((e) => failedSet.has(e.zdroj) && !e.pvkOnly && !have.has(`${e.zdroj}:${veoliaKey(e)}`))).map((e) => ({ ...e, carried: true }));
+  const pvkOk = (e) => !pvkStreets || (e.zdroj || "PVK") !== "PVK" || e.kind === "planovana" || (e.addresses || []).some((a) => pvkStreets.has(streetKey(a.adresa)));
+  return filterCurrentEvents((prevEvents || []).filter((e) => failedSet.has(e.zdroj) && !e.pvkOnly && !have.has(`${e.zdroj}:${veoliaKey(e)}`) && pvkOk(e))).map((e) => ({ ...e, carried: true }));
+}
+/** „Kloboučnická 2, Praha“ / „Opočenská 12/3“ -> „kloboučnická“ (porovnání ulic mapy Veolie a přehledu PVK). */
+const streetKey = (a) => String(a || "").split(",")[0].replace(/\s+\d+[\w/]*$/, "").trim().toLowerCase();
+/** Ulice havárií z přehledu PVK („Opočenská / Beranových“, „U Stavoservisu; Černokostelecká“). */
+export function havarieStreets(havarie) {
+  const out = new Set();
+  for (const h of havarie || []) for (const part of String(h.adresa || "").split(/;| \/ /)) if (streetKey(part)) out.add(streetKey(part));
+  return out;
 }
 
 /** Zdroje, které vodárna zveřejňuje i na mapě Veolie (zdroj WFS) – tam jsou přesné adresy, kopie se skryje. */

@@ -253,3 +253,16 @@ test("druh u jiných zdrojů než mapa Veolie určuje parser (havárie s budouc�
   await recordOutages(db, [{ ...o, kind: "porucha", status: "probiha" }], { providers: ["tb"], channels: ["tb"], now: new Date("2026-12-27T10:00:00Z") });
   assert.equal((await db.prepare("SELECT kind FROM vypadky").first()).kind, "porucha");
 });
+
+test("převzaté výpadky PVK jen s ulicí, kterou přehled PVK pořád hlásí (Kloboučnická 29. 12.)", async () => {
+  const { carryFailedEvents, havarieStreets } = await import("../src/data.js");
+  const end = "2099-01-01T12:00";
+  const prev = [
+    { zdroj: "PVK", hlasenka: "1", kind: "probiha", start: "2026-12-29T08:00", end, addresses: [{ adresa: "Moldavská 5, Praha" }] },
+    { zdroj: "PVK", hlasenka: "2", kind: "probiha", start: "2026-12-24T11:58", end: null, addresses: [{ adresa: "Kloboučnická 2, Praha" }] },
+    { zdroj: "SCVK", hlasenka: "3", kind: "probiha", start: "2026-12-29T08:00", end, addresses: [{ adresa: "Krčínova 1, Ústí nad Labem" }] },
+  ];
+  const streets = havarieStreets([{ adresa: "Moldavská 1361/9" }, { adresa: "Opočenská / Beranových" }]);
+  assert.deepEqual(carryFailedEvents([], ["PVK", "SCVK"], prev, streets).map((e) => e.hlasenka), ["1", "3"]);
+  assert.equal(carryFailedEvents([], ["PVK"], prev, null).length, 2); // bez kontroly (pvk.cz nejde) obě PVK
+});
