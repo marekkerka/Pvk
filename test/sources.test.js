@@ -2014,3 +2014,10 @@ test("vodárny – kontrola dat 29. 12.: rozpětí přes dva dny, Přerov Annín
   assert.deepEqual(prerovTowns("bude přerušena dodávka vody v Tovačově a v Anníně"), ["Tovačov", "Annín"]);
   assert.equal(cutText("Pokud to klimatické podmínky dovolí, budou přistaveny cisterny", 20), "Pokud to klimatické…");
 });
+
+test("vodárny – kontrola dat 29. 12.: Pardubice z novinek a ulice před „došlo“, Beroun obec z textu, Břeclav krátkodobé odstávky", async () => {
+  const { pceNewsLinks, parseBvShort } = await import("../src/sources.js");
+  assert.deepEqual(pceNewsLinks(`<a href="/novinky/havarie-vodovodni-rad-226" title="Havárie – vodovodní řad"></a><a href="/novinky/zmena-uctu" title="Změna bankovního účtu"></a>`), ["/novinky/havarie-vodovodni-rad-226"]);
+  const o = parseBvShort(`<p>Důvod odstávky: Z důvodu havárie vodovodního potrubí bude dne 29.12.2026 odstavena dodávka vody ve Valticích na ul. Sadová od č.p. 1252 po č.p. 900. Doba odstávky: 9.20 - 13.oo hod.</p><p>Vodovody a kanalizace Břeclav, a.s.</p>`, { id: 1, title: "Valtice", link: "x" }, "2026-12-29T08:00");
+  assert.deepEqual([o.place, o.start, o.endEst, o.kind], ["Sadová · Valtice", "2026-12-29T09:20", "2026-12-29T13:00", "porucha"]);
+});

@@ -2306,6 +2306,12 @@ export function pceLinks(html) {
   const seg = i >= 0 ? html.slice(i, html.indexOf('id="nahlaseni"', i) > 0 ? html.indexOf('id="nahlaseni"', i) : i + 20000) : html;
   return [...new Set([...seg.matchAll(/href="(\/novinky\/[a-z0-9-]+)"/g)].map((m) => m[1]))];
 }
+/** Novinky (https://www.vakpce.cz/aktualne): havárie a odstávky podle titulku odkazu – ne všechny se dostanou do sekce
+ *  aktuálních informací na stránce Havárie (29. 12.: „Havárie – vodovodní řad“ Nemošická jen v novinkách). */
+export const PCE_NEWS_URL = "https://www.vakpce.cz/aktualne";
+export function pceNewsLinks(html) {
+  return [...new Set([...String(html || "").matchAll(/href="(\/novinky\/[a-z0-9-]+)"\s+title="([^"]*)"/g)].filter((m) => /havári|odstávk|přeruš/i.test(m[2])).map((m) => m[1]))].slice(0, 6);
+}
 /** Článek -> výpadek (nebo null, když nejde o přerušení dodávky). */
 export function parsePceArticle(html, path, nowLocal) {
   const title = cellText((/<meta property="og:title" content="([^"]*)"/.exec(html) || [])[1] || "");
@@ -2324,7 +2330,8 @@ export function parsePceArticle(html, path, nowLocal) {
   if (!tm || tm.end <= nowLocal) return null;
   const obec = (/(?:občanům|obyvatelům)\s+(?:města|obce)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^\s,.]+(?:\s+(?:nad|pod|u)\s+[^\s,.]+)?)/.exec(text) || [])[1] || "Pardubice";
   // ulice z věty o odstávce („Odstávka … bude probíhat v ulicích A, B a C dne …“), ne z místa havárie („v ulici X, došlo k havárii“)
-  const streetsText = ([...text.matchAll(/v\s+(?:části\s+)?ulic(?:ích|i|e|í)?\s+([^.]+?)(?=\s+dne\s|\.|$)/g)].map((m) => m[1]).filter((x) => !/došlo/.test(x)).pop()) || "";
+  // závorky („Nemošická (od křižovatky s ulicí Mikulovická směr Nemošice) došlo k havárii“) pryč; věta končí i „došlo“
+  const streetsText = ([...text.replace(/\s*\([^)]*\)/g, "").matchAll(/v\s+(?:části\s+)?ulic(?:ích|i|e|í)?\s+([^.]+?)(?=\s+dne\s|\s+došlo\b|\.|$)/g)].map((m) => m[1]).filter((x) => !/došlo/.test(x)).pop()) || "";
   const streets = streetsText
     .split(/\s*,\s*|\s+a\s+/)
     .map((x) => x.replace(/^(ul\.|ulice)\s*/i, "").trim())
@@ -2354,7 +2361,10 @@ export async function loadPce(ctx = {}) {
   const prev = new Map((ctx.prev?.pce || []).map((o) => [o.sourceUrl, o]));
   const out = [];
   let fetched = 0;
-  for (const path of pceLinks(await fetchText(PCE_URL, { timeoutMs: 15000 }))) {
+  const [hav, news] = await Promise.allSettled([fetchText(PCE_URL, { timeoutMs: 15000 }), fetchText(PCE_NEWS_URL, { timeoutMs: 15000 })]);
+  if (hav.status === "rejected" && news.status === "rejected") throw hav.reason;
+  const paths = [...new Set([...(hav.status === "fulfilled" ? pceLinks(hav.value) : []), ...(news.status === "fulfilled" ? pceNewsLinks(news.value) : [])])];
+  for (const path of paths) {
     const known = prev.get(PCE_BASE + path);
     // „T24:00“ uložilo starší čtení času (9. 12.) – takový článek načteme znovu
     if (known && !/T24:/.test(known.endEst || "")) {
@@ -2412,8 +2422,61 @@ export function parseBv(posts, nowLocal) {
   }
   return out;
 }
+// Krátkodobé odstávky a poruchy (jiný typ příspěvku, kontrola 29. 12.: porucha Valtice chyběla): seznam z REST API, text
+// jen v HTML stránky („Důvod odstávky: … dne 29.12.2026 … ve Valticích na ul. Sadová … Doba odstávky: 9.20 - 13.oo hod.“)
+export const BV_SHORT_URL = "https://www.vak-bv.cz/wp-json/wp/v2/kratkodobe_odstavky?per_page=10&_fields=id,date,link,title";
+export function parseBvShort(html, { id, title, link }, nowLocal) {
+  const raw = cellText(String(html || "")).replace(/\s+/g, " ");
+  const text = (/Důvod odstávky:\s*([\s\S]*?)(?:\?>|Vodovody a kanalizace Břeclav|Hlášení poruch|$)/.exec(raw) || [])[1]?.trim() || "";
+  const d = /\bdne\s+(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(text);
+  if (!d) return null;
+  const day = `${d[3]}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}`;
+  const mm = (x) => (!x || /^o+$/i.test(x) ? "00" : x); // „13.oo“
+  const t = /Doba odstávky:\s*(\d{1,2})[.:,](\d{2}|oo)\s*[-–]\s*(\d{1,2})(?:[.:,](\d{2}|oo))?/i.exec(text);
+  const start = t ? `${day}T${t[1].padStart(2, "0")}:${mm(t[2])}` : `${day}T00:00`;
+  const end = t ? `${day}T${t[3].padStart(2, "0")}:${mm(t[4])}` : `${day}T23:59`;
+  if (end <= nowLocal) return null;
+  const obec = decode(title || "").trim();
+  const street = (/\bna\s+ul(?:\.|ici)\s+(\p{Lu}[^,.]*?)(?=\s+od\s+č|\s+v\s+úseku|,|\.|$)/u.exec(text) || [])[1]?.trim() || null;
+  if (!obec) return null;
+  return smallWater({
+    uid: `bv:k${id}:${hashKey(obec)}`,
+    provider: "vakbv",
+    src: "bv",
+    kind: /porucha|poruch|havári/i.test(text) ? "porucha" : "planovana",
+    place: [street, obec].filter(Boolean).join(" · "),
+    obec,
+    streets: street ? [street] : [],
+    start,
+    endEst: end,
+    description: cutText(text, 400) || null,
+    company: "Vodovody a kanalizace Břeclav",
+    sourceUrl: link || "https://www.vak-bv.cz/",
+    geoQuery: street ? `${street}, ${obec}` : obec,
+    geoNear: [48.76, 16.88],
+  });
+}
 export async function loadBv(ctx = {}) {
-  return locateByQuery(parseBv(await fetchJson(BV_URL, { timeoutMs: 15000 }), pragueLocalNow()), ctx.prev?.bv, 4, ctx.geo);
+  const now = pragueLocalNow();
+  const [posts, short] = await Promise.allSettled([fetchJson(BV_URL, { timeoutMs: 15000 }), fetchJson(BV_SHORT_URL, { timeoutMs: 15000 })]);
+  if (posts.status === "rejected" && short.status === "rejected") throw posts.reason;
+  const out = posts.status === "fulfilled" ? parseBv(posts.value, now) : [];
+  // detail krátkodobé odstávky jen pro nové (nejvýš 3 za běh), známé převzít z minula
+  const prev = new Map((ctx.prev?.bv || []).filter((o) => /^bv:k/.test(o.uid)).map((o) => [o.sourceUrl, o]));
+  let fetched = 0;
+  for (const p of short.status === "fulfilled" && Array.isArray(short.value) ? short.value : []) {
+    if (!p.link || Date.now() - Date.parse(p.date) > 14 * 864e5) continue;
+    const known = prev.get(p.link);
+    if (known) {
+      if (!known.endEst || known.endEst > now) out.push(known);
+      continue;
+    }
+    if (fetched >= 3) continue;
+    fetched++;
+    const o = parseBvShort(await fetchText(p.link, { timeoutMs: 15000 }).catch(() => ""), { id: p.id, title: p.title?.rendered, link: p.link }, now);
+    if (o) out.push(o);
+  }
+  return locateByQuery(out, ctx.prev?.bv, 4, ctx.geo);
 }
 
 // DISTEP (Frýdek-Místek): teplo, teplá a pitná voda v domech na vlastních rozvodech. WordPress REST,
@@ -3653,7 +3716,10 @@ export function parseRamjet(html, nowLocal, src) {
       let [obec, ...rest] = adr.split(/\s*,\s*/);
       if (/^ul\.\s*/i.test(obec) && !rest.length) {
         rest = [obec.replace(/^ul\.\s*/i, "")];
-        obec = nearObec(mk);
+        // bez bodu s obcí poblíž: obec z textu („přerušení dodávky vody v Berouně v ulicích …“, 29. 12. – 3 plánované
+        // odstávky se zahazovaly)
+        const loc = /\bve?\s+(\p{Lu}\p{L}+)/u.exec(part.replace(/^Adresa:.*?(?=Předpokládan|Náhradní|NZV|Z důvodu|$)/, ""));
+        obec = nearObec(mk) || (loc && townFromLocative(loc[1]));
         if (!obec) continue;
       }
       const where = rest.join(", ").replace(/\s+(?:u|U)?\s*č\.\s*p\.?\s*\d+.*$/, "").trim();
@@ -3661,7 +3727,7 @@ export function parseRamjet(html, nowLocal, src) {
       const key = hashKey(`${src}|${adr}|${start}`);
       if (seen.has(key)) continue;
       seen.add(key);
-      const note = part.replace(/^Adresa:.*?(?=Předpokládan|Náhradní|$)/, "").replace(/Vyřizuje:.*?(?=Předpokládan|Náhradní|$)/, "");
+      const note = part.replace(/^Adresa:.*?(?=Předpokládan|Náhradní|NZV|$)/, "").replace(/Vyřizuje:.*?(?=Předpokládan|Náhradní|NZV|$)/, "");
       out.push(
         smallWater({
           uid: `${src}:${key}`,
