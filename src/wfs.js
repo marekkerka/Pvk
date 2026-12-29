@@ -355,7 +355,8 @@ export async function addressesNear(lat, lon) {
     maxFeatures: "40",
     BBOX: `${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}`,
   });
-  const gj = await fetchJson(`${WFS}?${p}`);
+  // na odpověď čeká návštěvník (výběr adresy, „Moje poloha“) – při výpadku mapy Veolie to dřív trvalo 15 s (29. 12.)
+  const gj = await fetchJson(`${WFS}?${p}`, { timeoutMs: 4000 });
   const R = 6371000;
   const rad = (d) => (d * Math.PI) / 180;
   const dist = (a) => {

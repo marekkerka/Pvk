@@ -4,7 +4,7 @@
 // pak přesně odpovídá adresám v událostech WFS.
 
 import { fetchJson } from "./http.js";
-import { addressesNear } from "./wfs.js";
+import { addressesNear, nearestAddress } from "./wfs.js";
 
 /** Číslo popisné a orientační z textu RÚIAN: „Dykova 959/2, …“ -> {cp:"959", co:"2"}, „č.p. 41, …“ -> {cp:"41"}. */
 export function houseNumbers(text) {
@@ -104,6 +104,40 @@ export async function fullAddressNear(nazev, lat, lon, fetcher = fetchJson) {
     if (Math.hypot(dLat, dLon) < 30) return cand.address || x.text;
   }
   return null;
+}
+
+const ADRESNI_MISTA = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Prohlizeci_sluzba_nad_daty_RUIAN/MapServer/1/query";
+
+/** Nejbližší adresní místo RÚIAN k bodu (do 80 m), jinak null. */
+export async function ruianNearest(lat, lon, fetcher = fetchJson) {
+  const dLat = 0.00072;
+  const dLon = 0.00112;
+  const p = new URLSearchParams({
+    geometry: [lon - dLon, lat - dLat, lon + dLon, lat + dLat].join(","),
+    geometryType: "esriGeometryEnvelope",
+    inSR: "4326",
+    outSR: "4326",
+    where: "platido IS NULL",
+    outFields: "adresa",
+    f: "json",
+  });
+  const r = await fetcher(`${ADRESNI_MISTA}?${p}`, { timeoutMs: 6000 });
+  if (!Array.isArray(r?.features)) throw new Error("RÚIAN: adresní místa bez seznamu");
+  let best = null;
+  for (const f of r.features) {
+    const nazev = f.attributes?.adresa;
+    if (!nazev || !f.geometry) continue;
+    const { x, y } = f.geometry;
+    const dist = Math.hypot((y - lat) * 111320, (x - lon) * 111320 * Math.cos((lat * Math.PI) / 180));
+    if (dist <= 80 && (!best || dist < best.dist)) best = { nazev, lat: y, lon: x, dist };
+  }
+  return best;
+}
+
+/** „Moje poloha“: adresa z vrstvy Veolie (názvy jako v jejich událostech), při jejím výpadku nebo mimo ni z RÚIAN. */
+export async function addressAt(lat, lon, { veolia = nearestAddress, ruian = ruianNearest } = {}) {
+  const v = await veolia(lat, lon).catch(() => null);
+  return v || ruian(lat, lon);
 }
 
 /** Volný text („Masarykova 12 Brno“) -> nejlepší adresa (pro API a agenty). */

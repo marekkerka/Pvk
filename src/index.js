@@ -19,8 +19,8 @@ import { refreshCezExtra, obecForPoint, parseCez, CEZ_API } from "./cez.js";
 import { applyAiExtract, refreshAiExtract } from "./ai-extract.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
-import { searchAddresses, nearestAddress, veoliaKey } from "./wfs.js";
-import { suggestAddresses, resolveSuggestion } from "./ruian.js";
+import { searchAddresses, veoliaKey } from "./wfs.js";
+import { suggestAddresses, resolveSuggestion, addressAt } from "./ruian.js";
 import { runNotifications, who } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe, handleReconfirm, handleTestPush, pushEnabled } from "./subscribe.js";
 import { runReconfirm } from "./reconfirm.js";
@@ -306,7 +306,7 @@ async function route(request, env, ctx) {
     const lon = Number(url.searchParams.get("lon"));
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: "Chybí lat a lon" }, { status: 400, maxAge: 0 });
     const key = `rev:${lat.toFixed(4)},${lon.toFixed(4)}`;
-    const r = await cached(key, SEARCH_TTL, SEARCH_TTL, async () => (await nearestAddress(lat, lon)) || false);
+    const r = await cached(key, SEARCH_TTL, SEARCH_TTL, async () => (await addressAt(lat, lon)) || false);
     return json({ adresa: r.value || null }, { maxAge: 3600 });
   }
 
