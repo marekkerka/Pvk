@@ -101,3 +101,32 @@ test("zdraví webu: jednotlivý zdroj web neshodí, jen stará data z cronu", as
   const p = sourceProblems({ sources: { events: { ...ok, failed: ["KHP"] }, havarie: ok, planovane: { ok: false, error: "500" } } }, now, []);
   assert.deepEqual(p.map((x) => x.key).sort(), ["planovane", "wfs:KHP"]);
 });
+
+test("evidence: výpadek ukončí jen jeho vlastní kanál (mapa Veolie vs. web vodárny téhož poskytovatele)", async (t) => {
+  const { memoryD1 } = await import("./d1.js");
+  const { recordOutages } = await import("../src/outages.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const map = { uid: "veolia:h1", provider: "veolia-svas", src: "SVAS", utility: "voda", kind: "porucha", status: "probiha", place: "Kladno", obec: "Kladno", streets: [], addressesCount: 3, start: "2026-12-29T08:00", endEst: "2026-12-29T15:00" };
+  const web = { ...map, uid: "svash:x", src: "svash", place: "Beroun", obec: "Beroun" };
+  await recordOutages(db, [map, web], { providers: ["veolia-svas"], channels: ["SVAS", "svash"], now: new Date("2026-12-29T08:10:00Z") });
+  // mapa vodárny se nenačetla (SVAS chybí v kanálech), web vodárny ano a výpadek z mapy v něm není -> mapa ho neukončí
+  await recordOutages(db, [web], { providers: ["veolia-svas"], channels: ["svash"], now: new Date("2026-12-29T08:20:00Z") });
+  const st = async () => Object.fromEntries((await db.prepare("SELECT uid, status FROM vypadky").all()).results.map((r) => [r.uid, r.status]));
+  assert.deepEqual(await st(), { "veolia:h1": "probiha", "svash:x": "probiha" });
+  // mapa se načetla a výpadek v ní není -> skončil
+  await recordOutages(db, [web], { providers: ["veolia-svas"], channels: ["SVAS", "svash"], now: new Date("2026-12-29T08:30:00Z") });
+  assert.equal((await st())["veolia:h1"], "ukoncena");
+});
+
+test("evidence: volné převzetí uid jen při shodě ulic (dvě odstávky ČEZ 07:30 v téže obci)", async (t) => {
+  const { memoryD1 } = await import("./d1.js");
+  const { recordOutages } = await import("../src/outages.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const a = { uid: "cez:a", provider: "cezd", src: "cez", utility: "elektrina", kind: "planovana", status: "planovana", place: "Lipová · Kladno", obec: "Kladno", streets: ["Lipová"], addressesCount: 4, start: "2027-01-10T07:30", endEst: "2027-01-10T14:00" };
+  const b = { ...a, uid: "cez:b", place: "Dubová · Kladno", streets: ["Dubová"], endEst: "2027-01-10T15:00" };
+  await recordOutages(db, [a], { providers: ["cezd"], channels: ["cez"], now: new Date("2026-12-29T08:00:00Z") });
+  const r = await recordOutages(db, [b], { providers: ["cezd"], channels: ["cez"], now: new Date("2026-12-29T08:10:00Z") });
+  assert.equal(r.nove.length, 1, "jiná ulice = nový výpadek, ne přepsaný článek");
+});

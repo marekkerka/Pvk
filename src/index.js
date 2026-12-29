@@ -975,8 +975,8 @@ export default {
     let outages = { skipped: "beze změny" };
     if (!unchanged) {
       try {
-        const { outages: list, providers, keepStreets, keepUids, mergedInto, protectUids, wfsFed } = collectOutages(data);
-        outages = await recordOutages(env.DB, list, { providers, keepStreets, keepUids, mergedInto, protectUids, wfsFed });
+        const { outages: list, providers, channels, keepStreets, keepUids, mergedInto, protectUids, wfsFed } = collectOutages(data);
+        outages = await recordOutages(env.DB, list, { providers, channels, keepStreets, keepUids, mergedInto, protectUids, wfsFed });
       } catch (err) {
         outages = { error: String(err.message || err) };
         // evidence se nezapsala: otisk zneplatnit, ať ji další běh zopakuje (upozornění se znovu neodešlou – stav je v odběrech)
