@@ -242,3 +242,14 @@ test("havárie PVK se naváže na výpadek (poslední epizoda, jen jednou) a odk
   assert.equal(havarieUrl({ id: 9, adresa: "Bellušova", vypadek_id: vid }), `/vypadek/${vid}`);
   assert.match(havarieUrl({ id: 9, adresa: "Bellušova", mestska_cast: "Praha 13" }), /^\/udalost\/9-/);
 });
+
+test("druh u jiných zdrojů než mapa Veolie určuje parser (havárie s budoucím začátkem není odstávka)", async (t) => {
+  const { memoryD1 } = await import("./d1.js");
+  const { recordOutages } = await import("../src/outages.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const o = { uid: "tb:havarijni-x", provider: "tb", src: "tb", utility: "teplo", kind: "planovana", status: "planovana", place: "Brno", obec: "Brno", streets: [], addressesCount: 0, start: "2026-12-27T00:00", endEst: "2026-12-28T23:59" };
+  await recordOutages(db, [o], { providers: ["tb"], channels: ["tb"], now: new Date("2026-12-24T10:00:00Z") });
+  await recordOutages(db, [{ ...o, kind: "porucha", status: "probiha" }], { providers: ["tb"], channels: ["tb"], now: new Date("2026-12-27T10:00:00Z") });
+  assert.equal((await db.prepare("SELECT kind FROM vypadky").first()).kind, "porucha");
+});

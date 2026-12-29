@@ -264,7 +264,9 @@ export async function recordOutages(db, outages, { providers, channels = null, n
     // ji pak počítaly mezi poruchy (29. 12.: 289 záznamů, ADR 0049)
     // Jen ohlášená předem (zachycená před začátkem): zdroj, který mezi poruchou a odstávkou kolísá (22. 12. Hodonín),
     // z poruchy odstávku neudělá.
-    if (prev && prev.kind === "planovana" && row.kind === "porucha" && (prev.status === "probiha" || (prev.start && pragueLocal(new Date(prev.first_seen)) < prev.start))) row.kind = "planovana";
+    // Jen mapa Veolie: u ostatních zdrojů stav „planovana“ znamená jen „ještě nezačalo“ (i havárie s budoucím začátkem)
+    // a druh určuje parser – 29. 12. tím omylem 106 havárií (Teplárny Brno, Plzeň…) skončilo jako odstávky.
+    if (prev && String(o.uid).startsWith("veolia:") && prev.kind === "planovana" && row.kind === "porucha" && (prev.status === "probiha" || (prev.start && pragueLocal(new Date(prev.first_seen)) < prev.start))) row.kind = "planovana";
     const ended = prev && (prev.status === "ukoncena" || prev.status === "zrusena");
     const reused = ended && prev.ended_at && now - Date.parse(prev.ended_at) >= REUSE_MS && (prev.start || "") !== (row.start || "");
     // starý záznam si nechá článek i časovou osu, jen uvolní uid
