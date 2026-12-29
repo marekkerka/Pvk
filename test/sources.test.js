@@ -1978,3 +1978,18 @@ test("Jihlavské kotelny: oznámení jen v aktualitách (bez dueDate, jiná obec
   const out = parseJkot(xml, "2026-09-01T00:00");
   assert.deepEqual(out.map((o) => [o.obec, o.start, o.endEst, o.subUtility]), [["Třešť", "2026-09-03T06:00", "2026-09-03T16:00", "tepla-voda"]]);
 });
+
+test("teplo – kontrola dat 29. 12.: Přerov „tř. 17. listopadu“, SATEZA dotčené ulice, Kralupy „– do 14. hod.“, DISTEP „poruchy“", async () => {
+  const { parseTprerov, parseSateza, timesFromText, parseDistep } = await import("../src/sources.js");
+  const xml = `<rss><channel><item><title>Odstávka tepelné energie 18.12.2026 – VST EC I</title><dueDate>18. 12. 2026</dueDate><link>https://www.teploprerov.cz/x</link>
+<description>x</description><content:encoded><![CDATA[<p>Bude v pátek 18.12.2026 od 8:00 hodin přerušena dodávka tepla. Obnovení dodávky od 13:00.</p><ul><li>Trávník 1, 2</li><li>tř. 17. listopadu 4, 6, 8</li></ul>]]></content:encoded></item></channel></rss>`;
+  const [p] = parseTprerov(xml, "2026-12-18T07:00");
+  assert.equal(p.addressesCount, 5);
+  assert.ok(p.streets.includes("třída 17. listopadu"));
+  const [z] = parseSateza([{ id: 470, link: "x", title: { rendered: "Oznámení o přerušení dodávky teplé vody K13 Hybešova, Šumperk" }, content: { rendered: "<p>Dne 27.12.2026 od 22:00 do 23:59 bude přerušena dodávka teplé vody ze zdroje K13 Hybešova, Šumperk.</p><p><strong>Jedná se o objekty na ulicích:</strong><br>8. května<br>Jesenická</p>" } }], "2026-12-27T00:00");
+  assert.deepEqual(z.streets, ["8. května", "Jesenická"]);
+  assert.equal(z.place, "8. května, Jesenická · Šumperk");
+  assert.equal(timesFromText("15.12.2026 Předpokládaná doba je od 9.30 hod. – do 14. hod.").end, "2026-12-15T14:00");
+  assert.equal(timesFromText("10.12.2026 od 7:30 do cca 11:00").end, "2026-12-10T11:00");
+  assert.equal(typeof parseDistep, "function");
+});

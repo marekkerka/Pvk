@@ -1129,7 +1129,10 @@ function groupHeat(rows, { provider, company, sourceUrl, orient = false }) {
     }
   }
   return [...groups.values()].map((g) => {
-    const streets = [...new Set(g.addresses.map((a) => a.s).filter(Boolean))];
+    // ulice bez ohledu na velikost písmen („Na Dlouhých“ / „Na dlouhých“ v téže odstávce, Plzeň 22. 12.)
+    const seenSt = new Map();
+    for (const st of g.addresses.map((a) => a.s).filter(Boolean)) if (!seenSt.has(st.toLowerCase())) seenSt.set(st.toLowerCase(), st);
+    const streets = [...seenSt.values()];
     const porucha = /havári|porucha|poruch/i.test(g.info || "");
     // teplárna rozvádí v areálech i pitnou vodu („Odstávka pitné vody“, Plzeňská teplárenská 7. 12.)
     const water = /pitné vody/i.test(g.info || "") && !/tepl/i.test(g.info || "");
@@ -1168,6 +1171,9 @@ export function parsePltep(html) {
     // interní označení odběrných míst areálu („Tylova 1/57, NH1.5.1.1A“, „TylovabDEPOVS 1/57, b.116, DEPO VS3“, 7. 12.) -> „Tylova 1/57“
     const addr = (c[0] || "")
       .replace(/,\s*(?:NH\d|b\.\s*\d|DEPO\b).*$/u, "")
+      // „Hřbitovní 3a, ZZS PK“ – název objektu za číslem není adresa; „NaTerasách 5“ -> „Na Terasách 5“
+      .replace(/(\d[\w/]*)\s*,\s*[^\d,]+$/u, "$1")
+      .replace(/^(Na|Nad|Pod|Za|U|Ke?|Ve?)(\p{Lu}\p{Ll})/u, "$1 $2")
       .replace(/^(\p{L}*?\p{Ll})b?\p{Lu}{2,}\p{L}*(?=\s)/u, "$1")
       // web lepí přídavné jméno k druhu ulice („Chodskénáměstí 2“, „Klatovskátřída 51“, 15. 12.)
       .replace(/([éáýíy])(náměstí|třída|nábřeží|sady|alej|stezka|cesta)(?=\s|\d|$)/u, "$1 $2")
@@ -1407,7 +1413,7 @@ export function parseTbList(html) {
     const area = /^(?:(?:horkovodu|teplovodu|parovodu|potrubí)\s+)?(?:DN\s*\d+\s+)?([^()]*?)\s*\(ul\.\s*([^)]+)\)\s*$/i.exec(addr);
     const areaStreets = area ? area[2].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
     // 10. 12.: „Francouzská 70a - Dvorní trakt“ – poznámka za pomlčkou není součást adresy
-    const one = addr.replace(/\s+[-–]\s+(?!\d).*$/, "");
+    const one = addr.replace(/\s+[-–]\s+(?!\d).*$/, "").replace(/[.,;]+$/, ""); // „Lišejníková 2, 4.“
     // 15. 12.: „Fryčajova 143, 145“ – víc domů v jedné ulici (dřív ulice „Fryčajova 143,“)
     const list = /^(\p{Lu}[^\d,]*?)\s+(\d+[a-z]?(?:\s*,\s*\d+[a-z]?)+)$/u.exec(one);
     const houses = !addr || areaStreets.length ? [] : list ? list[2].split(/\s*,\s*/).flatMap((n) => expandHouse(`${list[1]} ${n}`, { orient: true })) : expandHouse(one, { orient: true });
@@ -1449,8 +1455,9 @@ export function applyTbDetail(o, html) {
   if (!body) return o;
   o.description = (body.charAt(0).toUpperCase() + body.slice(1)).slice(0, 400);
   // 10. 12.: i „ode dne 10.12.2026 od 20:00 hod.“
-  const st = /(?:\bod|\bdne)\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*(?:od\s*)?(\d{1,2}):(\d{2})/.exec(body);
-  if (st) o.start = `${st[3]}-${st[2].padStart(2, "0")}-${st[1].padStart(2, "0")}T${st[4].padStart(2, "0")}:${st[5]}`;
+  // čas nepovinný: „je od 27.12.2026 přerušena dodávka“ (Svitavská 4a, 24. 12. – začátek zůstal z data zveřejnění)
+  const st = /(?:\bod|\bdne)\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s*(?:od\s*)?(\d{1,2}):(\d{2}))?/.exec(body);
+  if (st) o.start = `${st[3]}-${st[2].padStart(2, "0")}-${st[1].padStart(2, "0")}T${st[4] ? `${st[4].padStart(2, "0")}:${st[5]}` : "00:00"}`;
   // 15. 12.: „dne 16.12.2026 od 7:30 do 18:00 hodin“ – jednodenní odstávka, rozsah v záhlaví (16.–18. 12.) je jen doba zveřejnění
   const one = /\bdne\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*od\s*(\d{1,2}):(\d{2})\s*(?:hod(?:in)?\.?\s*)?do\s*(\d{1,2}):(\d{2})/.exec(body);
   if (one && Number(one[6]) * 60 + Number(one[7]) > Number(one[4]) * 60 + Number(one[5])) o.endEst = `${one[3]}-${one[2].padStart(2, "0")}-${one[1].padStart(2, "0")}T${one[6].padStart(2, "0")}:${one[7]}`;
@@ -1706,8 +1713,9 @@ export function timesFromText(text) {
   const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
   const hm = (h, m) => `${String(h).padStart(2, "0")}:${m || "00"}`;
   // „od 7:30 do cca 11:00“ (VAK Jablonné 10. 12.) – „cca“ mezi „do“ a časem
-  const range = /od\s*(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:-|–|do)\s*(?:cca\.?\s*)?(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
-  const to = range ? null : /do\s*(?:cca\.?\s*)?(\d{1,2})[:.,](\d{2})/.exec(t) || /do\s*(?:cca\.?\s*)?(\d{1,2})()\s*(?:hod|h\b)/.exec(t);
+  // „od 9.30 hod. – do 14. hod.“ (MěBP Kralupy 15. 12.) – pomlčka i „do“ najednou, tečka za hodinou
+  const range = /od\s*(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:[-–]\s*(?:do\s+)?|do\s*)(?:cca\.?\s*)?(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
+  const to = range ? null : /do\s*(?:cca\.?\s*)?(\d{1,2})[:.,](\d{2})/.exec(t) || /do\s*(?:cca\.?\s*)?(\d{1,2})\.?()\s*(?:hod|h\b)/.exec(t);
   // „po 8. hodině bude … přerušena“ (VaK Hodonín 23. 12.); ne „po 15. hodině bude dodávka obnovena“
   const from = range ? null : /od\s*(\d{1,2})[:.,](\d{2})/.exec(t) || /\bpo\s+(\d{1,2})()\.\s*hodině\s+(?:bude|dojde)\b(?=[^.]*přeruš)/.exec(t) ||
     /přerušena dodávka[^.]*?\sod\s+(\d{1,2})()\s*hod/.exec(t); // „bude … přerušena dodávka vody od 12 hodin“ (Náchod 21. 12.)
@@ -2446,7 +2454,8 @@ export function parseDistep(posts, nowLocal) {
         src: "distep",
         utility,
         ...(utility === "teplo" ? { subUtility: heatOnly ? "tepla-voda" : "teplo" } : {}),
-        kind: /porucha|havári/i.test(title + " " + intro) ? "porucha" : "planovana",
+        // „opravy poruchy“, „havarijní poruchy“ (22. 12.) – i skloňované tvary
+        kind: /poruch|havári|havarij/i.test(title + " " + intro) ? "porucha" : "planovana",
         status: "planovana",
         place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), [obec, parts.length === 1 ? parts[0] : null].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
         obec,
@@ -2815,9 +2824,11 @@ export function parseTprerov(xml, nowLocal) {
     const rows = [];
     for (const li of html.matchAll(/<li>([\s\S]*?)<\/li>/g)) {
       const t = cellText(li[1]).replace(/\s+/g, " ").trim();
-      const a = /^(\p{Lu}[\p{L}.\s]*?\p{L})\s+(\d[\d\s,–-]*)$/u.exec(t);
+      // i „tř. 17. listopadu 4, 6, 8“ (číslo v názvu ulice, 18. 12. – celá ulice se ztrácela)
+      const a = /^(\p{L}[\p{L}.\s]*?(?:\s\d{1,2}\.\s\p{L}+)?)\s+(\d[\d\s,–-]*)$/u.exec(t);
       if (!a) continue;
-      for (const n of expandCpList(a[2].replace(/,\s*$/, ""))) rows.push({ addr: `${a[1]} ${n}`, obec: "Přerov", start, end, info: title });
+      const ulice = a[1].replace(/^tř\.\s*/i, "třída ");
+      for (const n of expandCpList(a[2].replace(/,\s*$/, ""))) rows.push({ addr: `${ulice} ${n}`, obec: "Přerov", start, end, info: title });
     }
     if (!rows.length) continue; // bez adres (celé město) nepoužijeme – nevíme, koho se týká
     for (const o of groupHeat(rows, { provider: "tprerov", company: "Teplo Přerov", sourceUrl: decode(raw("link")).replace(/\?utm_[^]*$/, "") || TPREROV_URL, orient: true })) {
@@ -3416,6 +3427,10 @@ export function parseSateza(posts, nowLocal) {
     const src = /(?:zdroj\S*|kotelny?)\s+(K\d+)\s+([^,]+?),\s*(\p{Lu}[\p{L}]+)/u.exec(text) || /\b(K\d+)\s+(\p{Lu}[\p{L}]*(?:\s+\p{Lu}[\p{L}]+)?)/u.exec(title);
     const street = src ? SATEZA_STREETS[src[2].trim()] || src[2].trim() : null;
     const obec = (src && src[3]) || (/Jeseník/.test(text) ? "Jeseník" : "Šumperk");
+    // „Jedná se o objekty na ulicích: 8. května, Jesenická“ (27. 12.) – dotčené ulice; kotelna je jen zdroj
+    const listM = /objekty\s+na\s+ulic(?:ích|i)\s*:?\s*([\s\S]*?)(?:<\/p>|$)/i.exec(p.content?.rendered || "");
+    const listed = listM ? listM[1].split(/<br\s*\/?>|,/i).map((x) => cellText(x).replace(/\s+/g, " ").trim()).filter((x) => x && x.length < 40) : [];
+    const streets = listed.length ? listed : street ? [street] : [];
     const tv = /\bTV\b|teplé vody/.test(text);
     const ut = /\bÚT\b|vytápění/.test(text);
     out.push({
@@ -3426,11 +3441,11 @@ export function parseSateza(posts, nowLocal) {
       subUtility: ut ? "teplo" : tv ? "tepla-voda" : "teplo",
       kind: /havári|poruch/i.test(text) ? "porucha" : "planovana",
       status: tm.start <= nowLocal ? "probiha" : "planovana",
-      place: [street ? `okruh kotelny ${src[1]} (${street})` : null, obec].filter(Boolean).join(" · "),
+      place: [listed.length ? listed.slice(0, 3).join(", ") + (listed.length > 3 ? " a další" : "") : street ? `okruh kotelny ${src[1]} (${street})` : null, obec].filter(Boolean).join(" · "),
       obec,
       castObce: null,
       mestskaCast: null,
-      streets: street ? [street] : [],
+      streets,
       addressesCount: 0,
       addresses: [],
       lat: null,
@@ -3441,7 +3456,7 @@ export function parseSateza(posts, nowLocal) {
       description: text.slice(0, 400),
       company: "SATEZA",
       sourceUrl: p.link || "https://www.sateza.cz/aktuality/",
-      geoQuery: street ? `${street}, ${obec}` : obec,
+      geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
     });
   }
   return out;
