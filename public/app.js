@@ -545,8 +545,16 @@ function fitAll() {
   if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 11, animate: false });
 }
 
+// druh náhradního zásobování ze zdroje (PVK, VZ) – v angličtině přeložit známé druhy, neznámé nechat v originále
+const TANKER_EN = { cisterna: "Tanker", rozvoz: "Mobile tanker round", "hydrantový nástavec": "Hydrant standpipe", vak: "Water bag", "balená voda": "Bottled water", voz: "Tanker" };
+function tankerType(t, cap) {
+  const raw = String(t.typ || "").trim();
+  const v = !raw ? T("Cisterna", "Tanker") : EN ? TANKER_EN[raw.toLowerCase()] || raw : raw;
+  return cap ? v : v.charAt(0).toLowerCase() + v.slice(1);
+}
+
 function tankerPopup(t) {
-  return `<strong>${esc(t.typ || T("Cisterna", "Tanker"))}</strong> – ${esc(t.adresa)}<br>
+  return `<strong>${esc(tankerType(t, true))}</strong> – ${esc(t.adresa)}<br>
     ${t.instalovano ? `${T("Na místě (potvrzeno", "On site (confirmed")} ${esc(t.potvrzeno || "")})` : T("Na cestě – zatím nepotvrzeno", "On the way – not confirmed yet")}<br>
     <span class="muted">${T("Havárie", "Incident")}: ${esc(t.havarie.adresa)}</span><br>
     <a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">Navigovat</a>`;
@@ -680,7 +688,7 @@ function renderTankers() {
   el.innerHTML = `<ul class="rows">${list
     .map(
       (t) => `<li class="row tank"><span class="badge-ic">${ic("truck")}</span><div class="row-main">
-        <div class="row-kind">${t.instalovano ? T("Na místě", "On site") : T("Na cestě", "On the way")} · ${esc(t.typ || T("cisterna", "tanker"))}</div>
+        <div class="row-kind">${t.instalovano ? T("Na místě", "On site") : T("Na cestě", "On the way")} · ${esc(tankerType(t, false))}</div>
         <div class="row-title">${esc(t.adresa.replace(/^P\d+,\s*/, ""))}</div>
         <div class="row-when meta">${state.home && isFinite(t.dist) ? T(`${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · `, `${fmtDist(t.dist)} away, about ${walkMin(t.dist)} min walk · `) : ""}${t.havarie.id || t.havarie.castObce ? T("havárie", "incident") + " " : ""}${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
         ${typeof t.lat === "number" ? `<div class="actions"><a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a><a href="#" data-fly="${t.lat},${t.lon}">${T("Na mapě", "On map")}</a></div>` : ""}
