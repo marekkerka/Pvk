@@ -2819,22 +2819,28 @@ export function veoliaPlace(title) {
   // „obec“, „město“ i „městys“ před názvem, i „celá obec Spytihněv.“ (24. 12.) („(ZL) město Zlín - Jižní Svahy ul. Luční“, 13. 12.)
   const t = String(title || "").replace(/^\([A-Z]+\)\s*/, "").replace(/^(?:celá\s+)?(?:obec|město|městys)(?::\s*|\s+)/i, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
   // 11. 12.: „(ZL) obec Zlín ulice Mostní a okolí.“ – „ulice“ bez čárky i bez zkratky
-  const ul = t.search(/\bul(?:\.|ice\b)\s*/i);
+  const ul = t.search(/\bul(?:\.|ice\b|ic\b)\s*/i); // i „část ulic Středová, Křiby“ (29. 12.)
   const head = (ul >= 0 ? t.slice(0, ul) : t.split(",")[0]).replace(/[,\s]+$/, "").replace(/,?\s*část$/i, "").split(",")[0]
     // 17.–18. 12.: „Sehradice okolí č. 85.“, „Lhota část obce u čp. 271“ – upřesnění místa za názvem obce
     .replace(/\s+(?:(?:v\s+)?okolí|část\s+obce)(?=[\s.,]|$).*$/i, "")
     .replace(/\s+(?:u\s+)?(?:č\.\s*p\.|čp\.?|č\.)\s*\d.*$/i, "").replace(/(\p{Ll}{2})\.+$/u, "$1").trim();
   const tail = ul >= 0 ? t.slice(ul) : t.split(",").slice(1).join(",");
   let [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
+  // „(ZL) obec Zlín, místní část Maják“; „Věrovany - část Rakodav“ (29. 12.)
+  const mc = /místní\s+část\s+([^,.(]+)/i.exec(t);
+  if (mc && !cast) cast = mc[1].trim();
+  if (cast) cast = cast.replace(/^část\s+/i, "").trim();
+  // „(OL) obec: Samotišky, Tovéř, Droždín, Dolany“ – výčet obcí a částí bez „ul.“, ne ulice
+  const placesOnly = ul < 0 && /^(?:\([A-Z]+\)\s*)?(?:celá\s+)?(?:obec|město|městys)\s*:/i.test(String(title || ""));
   // 12. 12.: „Štípa u Zlína“ = část obce Zlín (RÚIAN zná jen „Štípa“)
   const uTown = /^(.+?)\s+u\s+(Zlína|Olomouce)$/.exec(obec || "");
   // 28. 12.: „Bohuslavice u Zlína“ je samostatná obec, ne část Zlína
   if (uTown && !cast && uTown[1] !== "Bohuslavice") [obec, cast] = [{ Zlína: "Zlín", Olomouce: "Olomouc" }[uTown[2]], uTown[1]];
   // číslo domu i rozsah čísel na konci se odřízne („Kúty 1949-1963“, 14. 12.)
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
-    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:(?:-\s*)?u\s+čp|č\.?\s*p\.?|č\.(?=\s*\d)|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?(?:\s*[-–]\s*\d+[a-z]?(\/\d+)?)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
-    .filter((x) => x && x.length < 40 && /^\p{Lu}/u.test(x) && !/^(levá|pravá|strana)/i.test(x)))];
-  return { obec: obec || head, cast: cast || null, streets };
+    .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b|ic\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:(?:-\s*)?u\s+čp|č\.?\s*p\.?|č\.(?=\s*\d)|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?(?:\s*[-–]\s*\d+[a-z]?(\/\d+)?)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává
+    .filter((x) => x && x.length < 40 && /^(?:\p{Lu}|\d{1,2}\.\s+\p{L})/u.test(x) && !/^(levá|pravá|strana)/i.test(x)))]; // i „3. května“
+  return { obec: obec || head, cast: cast || null, streets: placesOnly ? [] : streets };
 }
 
 /** Seznam článků o haváriích (Vodárna Zlín, SMV) -> výpadky. */
@@ -2851,15 +2857,20 @@ export function parseVeoliaArticles(html, cfg, nowLocal) {
     const text = cellText(body.replace(/<h[23][^>]*>[\s\S]*?<\/h[23]>/, "").replace(/<time[^>]*>[\s\S]*?<\/time>/, "").replace(/<p class="date">[\s\S]*?<\/p>/, "")).replace(/\s+/g, " ").trim();
     // „V cca 8:00 hod.“, „Přibližně v 7:40 hod.“, „Přibližně od 5:00 hod.“ (12. 12.)
     const st = /\b(?:ve?|od)\s+(?:cca\s+)?(\d{1,2})[:.](\d{2})\s*hod/i.exec(text);
-    const done = /obnoven\S*\s+v\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
+    // „obnovena dnes v 13:00“, „obnovena cca v 11:45“, „ve 22.30“, „v 12 hod.“ (kontrola 29. 12. – dřív jen „obnovena v 13:00“)
+    const done = /obnoven[aáo]\S*\s+(?:dnes\s+)?(?:cca\s+)?ve?\s+(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod|h\b|\.|,|$)/i.exec(text);
     // „Předpokládané obnovení dodávky vody dnes, do 13:00 hod.“ (Zlín 14. 12.)
     const until = /(?:do\s+cca|cca\s+do|dnes,?\s+do)\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
+    // „obnovení dodávky vody zítra 19.12. do 14:00“, „zítra 18/12/26, do 14:00“ (Sehradice, Slavičín – konec dřív 23:59 téhož dne)
+    const tmr = /obnovení[^.]*?zítra,?\s+(?:\d{1,2}\s*[./]\s*\d{1,2}\.?(?:\s*[./]\s*\d{2,4})?,?\s+)?(?:cca\s+)?do\s+(\d{1,2})[:.,](\d{2})/i.exec(text);
     const multi = /obnovení\s+dodávky\s+vody\s+(?:\d{1,2}\s*[-–]\s*)?(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/i.exec(text);
     const start = `${day}T${st ? `${pad2(st[1])}:${st[2]}` : "00:00"}`;
-    const endEst = done ? `${day}T${pad2(done[1])}:${done[2]}` : until ? `${day}T${pad2(until[1])}:${until[2]}` : multi ? `${multi[3]}-${pad2(multi[2])}-${pad2(multi[1])}T23:59` : `${day}T23:59`;
+    const nextDay = new Date(Date.parse(`${day}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
+    const hhmm = (h, m) => (Number(h) >= 24 ? "23:59" : `${pad2(h)}:${m || "00"}`); // „do cca 24:00“
+    const endEst = done ? `${day}T${hhmm(done[1], done[2])}` : tmr ? `${nextDay}T${hhmm(tmr[1], tmr[2])}` : until ? `${day}T${hhmm(until[1], until[2])}` : multi ? `${multi[3]}-${pad2(multi[2])}-${pad2(multi[1])}T23:59` : `${day}T23:59`;
     if (endEst <= nowLocal) continue;
     // bez výslovného konce a starší než 3 dny = už neplatí (archiv se na stránce drží týdny)
-    if (!done && !until && !multi && Date.parse(day) < Date.parse(today) - 3 * 86400000) continue;
+    if (!done && !until && !multi && !tmr && Date.parse(day) < Date.parse(today) - 3 * 86400000) continue;
     const { obec, cast, streets } = veoliaPlace(title);
     if (!obec) continue;
     out.push(

@@ -2021,3 +2021,12 @@ test("vodárny – kontrola dat 29. 12.: Pardubice z novinek a ulice před „do
   const o = parseBvShort(`<p>Důvod odstávky: Z důvodu havárie vodovodního potrubí bude dne 29.12.2026 odstavena dodávka vody ve Valticích na ul. Sadová od č.p. 1252 po č.p. 900. Doba odstávky: 9.20 - 13.oo hod.</p><p>Vodovody a kanalizace Břeclav, a.s.</p>`, { id: 1, title: "Valtice", link: "x" }, "2026-12-29T08:00");
   assert.deepEqual([o.place, o.start, o.endEst, o.kind], ["Sadová · Valtice", "2026-12-29T09:20", "2026-12-29T13:00", "porucha"]);
 });
+
+test("weby vodáren Veolie – kontrola dat 29. 12.: místa v titulku (výčet obcí, „3. května“, „ulic“, místní část)", async () => {
+  const { veoliaPlace } = await import("../src/sources.js");
+  assert.deepEqual(veoliaPlace("(OL) obec: Samotišky, Tovéř, Droždín, Dolany").streets, []);
+  assert.deepEqual(veoliaPlace("Vizovice ul. 3. května ( od MŠ po č.p. 737 )").streets, ["3. května"]);
+  assert.deepEqual(veoliaPlace("Zlín, část ulic Středová, Křiby, Větrná").streets, ["Středová", "Křiby", "Větrná"]);
+  assert.equal(veoliaPlace("(ZL) obec Zlín, místní část Maják").cast, "Maják");
+  assert.equal(veoliaPlace("Věrovany - část Rakodav (od mlýna)").cast, "Rakodav");
+});
