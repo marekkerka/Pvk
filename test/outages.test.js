@@ -175,6 +175,11 @@ test("týdenní přehled: ISO týdny, souhrn a text ze šablony", async () => {
   assert.match(html, /<h1>Výpadky vody, proudu a tepla: 23\.&nbsp;11\.&nbsp;2026 – 29\.&nbsp;11\.&nbsp;2026<\/h1>/); // datum se v nadpisu nezalomí
   assert.match(html, /href="\/kraj\/moravskoslezsky-kraj"/);
   assert.doesNotMatch(html, /Týden ještě probíhá/);
+  assert.match(html, /href="\/prehled\/2026-t47"/);
+  // první přehled nemá na co odkázat zpět (404, kontrola webu 29. 12.)
+  const first = await digestPage({ origin: "https://vypadlo.cz", year: 2026, week: 48, rows, prevRows: [], now: new Date("2026-12-01T10:00:00Z"), hasPrev: false }).text();
+  assert.doesNotMatch(first, /předchozí týden/);
+  assert.match(first, /další týden →<\/a> · <a href="\/prehledy">/);
 });
 
 test("redakční články: stránka, rozcestník, interní odkazy vedou na existující cesty", async () => {

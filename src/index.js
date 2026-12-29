@@ -672,7 +672,8 @@ async function route(request, env, ctx) {
       const facts = digestFacts("cs", w.year, w.week, rows, prevRows, ongoing);
       aiText = (await cached(`digestAiText:${w.year}-${w.week}:${hashKey(facts)}`, 10 * 60 * 1000, 10 * 60 * 1000, async () => (await loadDigestAi(env.DB, w.year, w.week, facts))?.text || false)).value || null;
     }
-    return digestPage({ origin, lang, year: w.year, week: w.week, rows, prevRows, aiText });
+    // první přehled nemá předchozí týden (odkaz by vedl na 404)
+    return digestPage({ origin, lang, year: w.year, week: w.week, rows, prevRows, aiText, hasPrev: i < weeks.length - 1 });
   }
   // kraje: /kraje, /kraj/<slug> (+ /en/regions, /en/region/<slug>)
   if (env.DB && (path === "/kraje" || path === "/en/regions")) {
