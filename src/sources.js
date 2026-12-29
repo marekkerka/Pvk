@@ -201,9 +201,9 @@ export function parsePreLines(lines) {
     const m = /^(.+?)\s+(\d+(?:\/\d+[a-zA-Z]?)?[a-zA-Z]?(?:[\s,]+\d+(?:\/\d+[a-zA-Z]?)?[a-zA-Z]?)*)\s*,?\s*(.*)$/.exec(l);
     if (!m || /^(zbvo|znbo|sp\d|ts\b|parc|ev\.)/i.test(l) || /\d$/.test(m[1]) || NOT_STREET.test(m[1]) || /^0/.test(m[2])) {
       notes.push(l);
-      // „Modřanská parc. č. 91/5 - …“: ulice je jmenovaná, ale bez čísel domů -> jen „některá místa v ulici“
-      const ps = /^(\p{Lu}[\p{L} .-]*?)\s*:?\s+parc\b/u.exec(l);
-      if (ps && !NOT_STREET.test(ps[1].replace(/\s+parc.*$/, "")) && !partStreets.includes(ps[1].trim())) partStreets.push(ps[1].trim());
+      // „Modřanská parc. č. 91/5 - …“, „Na Folimance ZBVO č. ZM 0087“ (29. 12.): ulice je jmenovaná, ale bez čísel domů -> jen „některá místa v ulici“
+      const ps = /^(\p{Lu}[\p{L} .-]*?)\s*:?\s+(?:parc|ZBVO|ZNBO)\b/u.exec(l);
+      if (ps && !NOT_STREET.test(ps[1]) && !partStreets.includes(ps[1].trim())) partStreets.push(ps[1].trim());
       continue;
     }
     const street = m[1].replace(/[,\s]+$/, "").trim();
@@ -844,6 +844,16 @@ export function smvakAreaLines(area, ulice) {
   return lines.filter((x) => x.length < 40 && /^\p{Lu}/u.test(x) && !/\d/.test(x));
 }
 
+/**
+ * Porucha: „Dolní Lutyně:⏎K Hájence⏎K Vodojemu⏎Orlovská;⏎Lutyně:⏎Klidná“ – když je ulice z lokalizace jedním z řádků,
+ * jsou i ostatní řádky ulice (29. 12.; řádky s dvojtečkou jsou místní části). Text za středníkem je poznámka.
+ */
+export function smvakFaultLines(area, street, names = []) {
+  const lines = String(area || "").split(/\r?\n/).map((x) => x.split(";")[0].trim()).filter(Boolean);
+  if (lines.length < 2 || !street || !lines.includes(street)) return [];
+  return lines.filter((x) => x.length < 40 && /^(?:\p{Lu}|\d+\.\s+\p{L})/u.test(x) && !/[:,\d]/.test(x.replace(/^\d+\.\s/, "")) && !names.includes(x));
+}
+
 export function smvakOutage(r, { kind, oblast }) {
   // 14. 12.: „Podhradí - Krásné Pole I. a II.větev KSV“ (Oblast OOV) je větev oblastního vodovodu, ne obec – obec je
   // na začátku lokalizace („Raduň, Gudrichova č.124 - vývěr vody“)
@@ -852,7 +862,7 @@ export function smvakOutage(r, { kind, oblast }) {
   const own = kind === "porucha" ? [streetFromLocation(r["Předběžná lokalizace poruchy"], [obec, cast])].filter(Boolean) : splitStreets(r["Ulice"]);
   // jedna ulice jednou, i když ji zdroj napíše s jinou diakritikou („Bartoníčkova“ i „Bartoníčková“, kontrola 4. 12.)
   const seenStreet = new Set();
-  const streetList = [...own, ...smvakAreaStreets(r["Dotčená oblast"]), ...(kind === "porucha" ? [] : smvakAreaLines(r["Dotčená oblast#lines"], r["Ulice"]))].filter((x) => {
+  const streetList = [...own, ...smvakAreaStreets(r["Dotčená oblast"]), ...(kind === "porucha" ? smvakFaultLines(r["Dotčená oblast#lines"], own[0], [obec, cast]) : smvakAreaLines(r["Dotčená oblast#lines"], r["Ulice"]))].filter((x) => {
     const k = x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
     return !seenStreet.has(k) && seenStreet.add(k);
   });
@@ -2693,7 +2703,8 @@ export function veoliaPlace(title) {
   let [obec, cast] = head.split(/\s*-\s*/).map((x) => x.trim()).filter(Boolean);
   // 12. 12.: „Štípa u Zlína“ = část obce Zlín (RÚIAN zná jen „Štípa“)
   const uTown = /^(.+?)\s+u\s+(Zlína|Olomouce)$/.exec(obec || "");
-  if (uTown && !cast) [obec, cast] = [{ Zlína: "Zlín", Olomouce: "Olomouc" }[uTown[2]], uTown[1]];
+  // 28. 12.: „Bohuslavice u Zlína“ je samostatná obec, ne část Zlína
+  if (uTown && !cast && uTown[1] !== "Bohuslavice") [obec, cast] = [{ Zlína: "Zlín", Olomouce: "Olomouc" }[uTown[2]], uTown[1]];
   // číslo domu i rozsah čísel na konci se odřízne („Kúty 1949-1963“, 14. 12.)
   const streets = [...new Set(tail.split(/\s*,\s*|\s+a\s+/)
     .map((x) => x.replace(/^(?:část\s+)?ul(?:\.|ice\b)\s*/i, "").replace(/^část\s+/i, "").replace(/\s+(?:(?:-\s*)?u\s+čp|č\.?\s*p\.?|č\.(?=\s*\d)|od\s+čp|po\s+čp|snížení\s+tlaku|pokles\s+tlaku).*$/i, "").replace(/\s+\d+[a-z]?(\/\d+)?(?:\s*[-–]\s*\d+[a-z]?(\/\d+)?)?$/i, "").replace(/\s+[IVX]+\.\s*-\s*[IVX]+\.?$/, "").replace(/(\p{Ll})\.+$/u, "$1").trim()) // „U Rybníka.“ – tečka za větou (12. 12.), „Hradská II.“ zůstává

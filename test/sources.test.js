@@ -773,6 +773,7 @@ test("Havárie vodáren Veolia z webů (8. 12.): SVAS tabulka TIS, Vodárna Zlí
   assert.deepEqual(veoliaPlace("Obec Pozlovice č.p. 100 a 108"), { obec: "Pozlovice", cast: null, streets: [] });
   assert.deepEqual(veoliaPlace("(ZL) obec Zlín ulice Mostní a okolí."), { obec: "Zlín", cast: null, streets: ["Mostní"] });
   assert.deepEqual(veoliaPlace("(ZL) obec Štípa u Zlína ul. Kostelecká a Mariánské náměstí"), { obec: "Zlín", cast: "Štípa", streets: ["Kostelecká", "Mariánské náměstí"] }); // 12. 12.
+  assert.deepEqual(veoliaPlace("obec Bohuslavice u Zlína ( č.p. 100,292/3,258,221 )"), { obec: "Bohuslavice u Zlína", cast: null, streets: [] }); // 28. 12.: samostatná obec
   // 17.–18. 12.: upřesnění za názvem obce nepatří do obce
   assert.deepEqual(veoliaPlace("(ZL) obec Sehradice okolí č. 85."), { obec: "Sehradice", cast: null, streets: [] });
   assert.deepEqual(veoliaPlace("Lhota část obce u čp. 271"), { obec: "Lhota", cast: null, streets: [] });
@@ -1917,4 +1918,20 @@ test("Náchod 28. 12.: „Havárie -27.12.2026“, „ve Sněžném“, obec za 
   assert.deepEqual([a.obec, a.streets, a.endEst], ["Suchý Důl", [], "2026-12-28T12:00"]);
   assert.deepEqual([b.obec, b.place, b.start], ["Sněžné", "Sněžné", "2026-12-21T12:00"]);
   assert.deepEqual([c.obec, c.start, c.endEst], ["Žďár nad Metují", "2026-12-22T08:00", "2026-12-22T14:00"]);
+});
+
+test("SmVaK: porucha – dotčená oblast po řádcích s místními částmi (29. 12.)", async () => {
+  const { smvakFaultLines, smvakOutage } = await import("../src/sources.js");
+  const area = "Dolní Lutyně:\nK Hájence\nK Vodojemu\nOrlovská;\nLutyně:\nKlidná\nRolnická";
+  const row = { Číslo: "126835", Datum: "28.12.2026", Obec: "Dolní Lutyně, Dolní Lutyně", "Předběžná lokalizace poruchy": "K Vodojemu 622", "Dotčená oblast": area.replace(/\n/g, " "), "Dotčená oblast#lines": area };
+  assert.deepEqual(smvakOutage(row, { kind: "porucha", oblast: {} }).streets, ["K Vodojemu", "K Hájence", "Orlovská", "Klidná", "Rolnická"]);
+  assert.deepEqual(smvakFaultLines("17. listopadu\nMánesova\nMoskevská; 2x výměník HTS na ul. Moskevská", "Moskevská"), ["17. listopadu", "Mánesova", "Moskevská"]);
+  assert.deepEqual(smvakFaultLines("Papratná\nBartošky", "Dlouhá"), [], "ulice z lokalizace v seznamu není – mohou to být místní části");
+});
+
+test("PRE: „Na Folimance ZBVO č. ZM 0087“ – ulice bez čísel domů (29. 12.)", async () => {
+  const { parsePreLines } = await import("../src/sources.js");
+  const r = parsePreLines(["Na Folimance ZBVO č. ZM 0087"]);
+  assert.deepEqual([r.addresses, r.partStreets], [[], ["Na Folimance"]]);
+  assert.deepEqual(parsePreLines(["ZBVO č. ZM 0087"]).partStreets, []);
 });
