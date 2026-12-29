@@ -37,7 +37,7 @@ const OTHER_ZDROJE = ZDROJE.filter((z) => z !== "PVK");
  * reuseOther: události ostatních vodáren z minulého stavu (cron je mezi staženími nepřepočítává –
  * data mají ~1,5 MB a jejich zpracování je na procesor nejdražší část).
  */
-async function loadAllEvents(opts, reuseOther = null) {
+async function loadAllEvents(opts, reuseOther = null, strict = false) {
   const otherLoad = reuseOther
     ? Promise.resolve({ value: { value: Object.assign(reuseOther.events, { failed: reuseOther.failed || [] }), loadMs: 0 }, fetchedAt: reuseOther.fetchedAt, stale: false })
     : cached(
@@ -63,6 +63,12 @@ async function loadAllEvents(opts, reuseOther = null) {
     cached("events:pvk", DATA_TTL, DATA_STALE, timed(() => loadEvents(["PVK"])), opts),
     otherLoad,
   ]);
+  // cron (strict): stará hodnota z paměti isolate (stažení selhalo, cache vrátila až 30 min starou) je selhání, ne
+  // čerstvá data – jinak se chování lišilo podle isolate (ADR 0049); výpadky té části se převezmou z posledního stavu
+  if (strict) {
+    if (pvk.status === "fulfilled" && pvk.value.stale) Object.assign(pvk, { status: "rejected", reason: new Error("PVK: jen stará data v paměti") });
+    if (other.status === "fulfilled" && other.value.stale) Object.assign(other, { status: "rejected", reason: new Error("vodárny: jen stará data v paměti") });
+  }
   if (pvk.status === "rejected" && other.status === "rejected") throw pvk.reason;
   const parts = [pvk, other].filter((x) => x.status === "fulfilled").map((x) => x.value);
   const otherFailed = other.status === "fulfilled" ? other.value.value.value.failed || [] : [...OTHER_ZDROJE, ...EXTRA_WFS.map((x) => x.zdroj)];
@@ -142,7 +148,7 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
     ? loadSources({ minute, prev: extraPrev, geoBudget: minute % 6 === 0 ? 5 : 12, ctx: { cezExtra, desky, relay } }) // v těžkém běhu (vodárny Veolie) méně geokódování
     : cached("extra", OTHER_TTL * 2, DATA_STALE, () => loadSources({ prev: extraPrev }), { swrMs: DATA_STALE }).then((r) => r.value);
   const [eventsRes, havRes, planRes, extraRes] = await Promise.allSettled([
-    loadAllEvents(opts, reuseOther),
+    loadAllEvents(opts, reuseOther, fresh),
     cached("havarie", DATA_TTL, DATA_STALE, timed(loadHavarieWithCoords), opts),
     cached("planovane", PLANNED_TTL, PLANNED_STALE, timed(loadPlanned), { swrMs: PLANNED_STALE }),
     extraLoad,
@@ -206,6 +212,15 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
     sources.planovane = { ok: false, error: String(planRes.reason?.message || planRes.reason), url: PVK_PLANOVANE };
   }
 
+  // vodárny mapy Veolie, které se v tomto běhu nenačetly (failed): jejich výpadky z posledního stavu – jako u všech
+  // ostatních zdrojů (loadSources převezme prevList). Dřív z webu zmizely, i když výpadek trval (ADR 0049).
+  if (sources.events.ok && sources.events.failed?.length) {
+    const arch = await archived();
+    out.events.push(...carryFailedEvents(out.events, sources.events.failed, arch?.data?.events));
+    // kód je „převzatý“, i když minule neměl žádný výpadek – stav je pak „zastaralá data“, ne „nedostupná“
+    if (arch?.data) sources.events.carried = [...sources.events.failed];
+  }
+
   // zdroj nejde a v paměti nic není -> poslední uložený stav z D1
   if (!sources.events.ok || !sources.havarie.ok || !sources.planovane.ok) {
     const arch = await archived();
@@ -231,6 +246,13 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
 
   timing.totalMs = Date.now() - t0;
   return out;
+}
+
+/** Výpadky nenačtených vodáren mapy Veolie (failed) z posledního stavu – jen ty, které v datech nejsou a ještě platí. */
+export function carryFailedEvents(events, failed, prevEvents) {
+  const failedSet = new Set(failed || []);
+  const have = new Set((events || []).map((e) => `${e.zdroj}:${veoliaKey(e)}`));
+  return filterCurrentEvents((prevEvents || []).filter((e) => failedSet.has(e.zdroj) && !e.pvkOnly && !have.has(`${e.zdroj}:${veoliaKey(e)}`))).map((e) => ({ ...e, carried: true }));
 }
 
 /** Zdroje, které vodárna zveřejňuje i na mapě Veolie (zdroj WFS) – tam jsou přesné adresy, kopie se skryje. */
@@ -309,9 +331,11 @@ export async function getData({ budgetMs = LIVE_BUDGET_MS } = {}) {
   }
   if (!old) return budgetMs === 0 && archiveLoader ? null : buildData();
   if (budgetMs === 0) return fromSnapshot(old);
-  // jedno živé stažení na isolate; opuštěné (požadavek, který ho založil, skončil) po 3 min nahradíme
+  // jedno živé stažení na isolate; opuštěné (požadavek, který ho založil, skončil) po 3 min nahradíme.
+  // Další zdroje vycházejí ze starého stavu (extraPrev): bez něj by se stáhla jen menšina zdrojů podle rozvrhu
+  // a web by ukázal méně výpadků než starý stav (ADR 0049)
   if (!liveLoad || Date.now() - liveLoad.startedAt > 3 * 60 * 1000) {
-    const p = buildData().finally(() => liveLoad?.promise === p && (liveLoad = null));
+    const p = buildData({ extraPrev: old.data.extra || null }).finally(() => liveLoad?.promise === p && (liveLoad = null));
     liveLoad = { promise: p, startedAt: Date.now() };
     runInBackground(p);
   }

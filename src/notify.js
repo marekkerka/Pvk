@@ -755,11 +755,15 @@ export async function runNotifications(env, data, log = console.log, store = sto
   const states = await store.loadStates();
   // zdroj ze zálohy (D1) nebo jen z cache = stará data, porovnávat nemá smysl
   const live = (x) => x?.ok && !x.archived;
-  const sourcesOk = live(data.sources?.events) && live(data.sources?.havarie);
-  // dílčí zdroje vody, které se nenačetly (SčVK, mapa Veolie…) – jejich výpadky „neskončily“. Když nejde mapa
-  // vodáren nebo přehled PVK, převezmeme z minula celou jejich vodu (a cisterny PVK); elektřina, teplo a vodárny
-  // s vlastním zdrojem se ale porovnávají dál (review 14. 12.: dřív se přeskočil celý odběr)
-  const failed = new Set([...(data.sources?.events?.failed || []), ...(sourcesOk ? [] : [...ZDROJE, ...EXTRA_WFS.map((x) => x.zdroj)])]);
+  // dílčí zdroje vody, které se nenačetly (SčVK, mapa Veolie…) – jejich výpadky „neskončily“, převezmeme je z minula.
+  // Každý zdroj zvlášť (ADR 0049): nejde-li mapa vodáren, celá její voda; nejde-li přehled havárií PVK (pvk.cz),
+  // jen PVK (náhradní události PVK a cisterny) – dřív zmrazil i vodu všech ostatních vodáren Veolie v ČR.
+  // Elektřina, teplo a vodárny s vlastním zdrojem se porovnávají dál (review 14. 12.).
+  const failed = new Set([
+    ...(data.sources?.events?.failed || []),
+    ...(live(data.sources?.events) ? [] : [...ZDROJE, ...EXTRA_WFS.map((x) => x.zdroj)]),
+    ...(live(data.sources?.havarie) ? [] : ["PVK"]),
+  ]);
 
   let sent = 0;
   let gone = 0;

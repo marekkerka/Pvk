@@ -74,3 +74,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0046](0046-zakladni-funkce-bez-cekani-na-dodavatele.md) | Základní funkce webu (adresa, poloha, výpadky) nečekají na dodavatele: jistič mapy Veolie, souběžná poloha, párování podle čísla domu, hodinový test rychlosti | Přijato |
 | [0047](0047-adresa-nezavisla-na-dodavatelich.md) | Adresa je nezávislá na dodavatelích dat: hledání, výběr i poloha jen z RÚIAN (kód adresního místa), párování se zdroji až při porovnání | Přijato |
 | [0048](0048-casova-osa-bez-sumu-zdroju.md) | Časová osa výpadku bez šumu zdrojů (krátké návraty, kolísání konce, opakované sloučení) a recyklované uid po 3 dnech = nový výpadek | Přijato |
+| [0049](0049-zdroje-rovnocenne.md) | Zdroje dat jsou rovnocenné: jeden klíč a stav zdroje, snapshot v každém běhu, nenačtená vodárna mapy převezme minulá data, upozornění, API a zdraví webu po zdrojích | Přijato |

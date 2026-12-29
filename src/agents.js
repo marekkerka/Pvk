@@ -12,10 +12,19 @@ import { findAddress } from "./ruian.js";
 
 // pokrytí počítá index.js (potřebuje data a D1); nastaví se při startu, aby nevznikl cyklický import
 let coverageFn = async () => true;
-export function setCoverage(fn) {
+let coverageByFn = async () => null;
+export function setCoverage(fn, byFn = null) {
   coverageFn = fn;
+  if (byFn) coverageByFn = byFn;
+}
+/** Pokrytí a dodavatelé adresy (zdroj vody pro stav dat, ADR 0049). */
+async function withCoverage(env, addr) {
+  if (!addr) return addr;
+  const [pokryti, sluzby] = await Promise.all([addr.pokryti === undefined ? coverageFn(env, addr) : addr.pokryti, addr.sluzby === undefined ? coverageByFn(env, addr).catch(() => null) : addr.sluzby]);
+  return Object.assign(addr, { pokryti, sluzby });
 }
 import { slugify } from "./seo.js";
+import { sourceKey, sourceState, WFS_KEYS } from "./source-state.js";
 
 const VERSION = "1.0.0";
 
@@ -89,10 +98,12 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
       navigace: `https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lon}&travelmode=walking`,
     }));
 
-  // stav dat o vodě: hlášený výpadek platí vždy; „bez hlášeného výpadku“ jen když mapa vodáren v tomto běhu
-  // opravdu přišla a adresa je v pokrytí – jinak nevíme (review 14. 12.: dřív teceVoda: true i bez dat)
+  // stav dat o vodě: hlášený výpadek platí vždy; „bez hlášeného výpadku“ jen když zdroj vody pro tuto adresu
+  // v tomto běhu opravdu přišel a adresa je v pokrytí – jinak nevíme (review 14. 12.). Zdroj je ten, který adresu
+  // pokrývá (BVK v Brně, mapa Veolie ve Zlíně…), ne mapa Veolie pro celou ČR (ADR 0049).
   const ev = data.sources?.events;
-  const stavDat = ev?.ok ? (ev.stale ? "zastarala" : "aktualni") : "nedostupna";
+  const waterKey = sourceKey(addr.sluzby?.voda?.zdroj);
+  const stavDat = (waterKey && sourceState(data, waterKey)) || (ev?.ok ? (ev.stale || ev.archived ? "zastarala" : "aktualni") : "nedostupna");
   const outage = running.some((r) => r.typ === KIND_LABEL.probiha);
   const stavDodavky = outage ? "hlasen_vypadek" : addr.pokryti === false || stavDat === "nedostupna" ? "nezname" : "bez_hlaseneho_vypadku";
   return {
@@ -105,7 +116,7 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     stavDodavky,
     // aktualni | zastarala (poslední platná data, zdroj se teď nenačetl) | nedostupna
     stavDat,
-    dataK: ev?.fetchedAt || null,
+    dataK: (waterKey && !WFS_KEYS.has(waterKey) ? data.extra?.meta?.[waterKey]?.fetchedAt : ev?.fetchedAt) || null,
     // starší pole: true = žádný hlášený výpadek, false = hlášený výpadek, null = nevíme (stavDodavky „nezname“);
     // zákal / nepitná voda: voda teče, ale není k pití (viz vypadek.typ)
     teceVoda: stavDodavky === "nezname" ? null : !outage,
@@ -139,7 +150,7 @@ export async function handleStatus(url, env = {}) {
   } catch (err) {
     return json({ error: err.message }, 503);
   }
-  if (addr && addr.pokryti === undefined) addr.pokryti = await coverageFn(env, addr);
+  await withCoverage(env, addr);
   if (!addr) return json({ error: "Adresa nenalezena. Použijte tvar „Ulice číslo“, např. „Bellušova 50“." }, 404);
   const data = await getData();
   return json(addressStatus(addr, data));
@@ -353,7 +364,7 @@ async function callTool(name, args, env) {
     } catch (err) {
       return { isError: true, text: err.message };
     }
-    if (addr && addr.pokryti === undefined) addr.pokryti = await coverageFn(env, addr);
+    await withCoverage(env, addr);
     if (!addr) return { isError: true, text: "Adresa nenalezena. Použijte tvar „Ulice číslo, obec“." };
     return { data: addressStatus(addr, await getData()) };
   }

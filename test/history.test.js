@@ -106,10 +106,15 @@ test("snapshot se zapíše i bez mapy Veolie (události ze zálohy), ne když ne
   if (!db) return;
   const at = "2026-12-22T11:47:00.000Z";
   const base = { havarie: [], events: [], planovane: [], extra: { outages: [], meta: {} } };
-  const down = { ...base, sources: { havarie: { ok: false, error: "x" }, events: { ok: true, stale: true, archived: true, fetchedAt: at } } };
+  const pl = { ok: true, fetchedAt: "2026-12-23T00:00:00Z" };
+  // pvk.cz nejde a nemá ani zálohu (studený start) -> zápis by smazal poslední stav
+  const down = { ...base, sources: { havarie: { ok: false, error: "x" }, events: { ok: true, stale: true, archived: true, fetchedAt: at }, planovane: pl } };
   assert.equal((await recordHistory(db, down, new Date("2026-12-23T00:00:00Z"))).snapshot, false);
-  const partial = { ...base, sources: { havarie: { ok: true, fetchedAt: "2026-12-23T00:00:00Z" }, events: { ok: true, stale: true, archived: true, fetchedAt: at } } };
+  const partial = { ...base, sources: { havarie: { ok: true, fetchedAt: "2026-12-23T00:00:00Z" }, events: { ok: true, stale: true, archived: true, fetchedAt: at }, planovane: pl } };
   assert.equal((await recordHistory(db, partial, new Date("2026-12-23T00:00:00Z"))).snapshot, true);
+  // ADR 0049: ani mapa, ani pvk.cz nejsou čerstvé (obojí ze zálohy) -> ostatní zdroje se dál ukládají
+  const bothArchived = { ...base, sources: { havarie: { ok: true, archived: true, fetchedAt: at }, events: { ok: true, archived: true, fetchedAt: at }, planovane: pl } };
+  assert.equal((await recordHistory(db, bothArchived, new Date("2026-12-23T00:02:00Z"))).snapshot, true);
   const snap = await loadSnapshot(db);
   assert.equal(snap.data.sources.events.fetchedAt, at, "původní čas načtení mapy");
 });

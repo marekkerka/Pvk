@@ -1742,13 +1742,14 @@ test("evidence: mapa Veolie nejde, SčVK a Plzeň ano – jejich výpadky se zap
   assert.deepEqual(collectOutages({ sources: { events: { ...events, archived: true } }, events: [ev], havarie: [] }).wfsFed, []);
 });
 
-test("watchdog: nedostupná mapa Veolie je problém, i když SčVK odpovídá (22. 12.)", async () => {
+test("watchdog: každá nenačtená vodárna mapy Veolie je problém zvlášť (22. 12., ADR 0049)", async () => {
   const { sourceProblems } = await import("../src/watchdog.js");
   const now = Date.parse("2026-12-23T05:00:00Z");
   const ok = { ok: true, fetchedAt: "2026-12-23T04:59:00Z" };
   const of = (events) => sourceProblems({ sources: { events, havarie: ok, planovane: ok } }, now, []).map((p) => p.key);
-  assert.deepEqual(of({ ...ok, stale: true, partial: true, failed: ["PVK", "SCV"] }), ["events"]);
-  assert.deepEqual(of({ ...ok, failed: ["SCVK"] }), []);
+  assert.deepEqual(of({ ...ok, stale: true, partial: true, failed: ["PVK", "SCV"] }), ["wfs:PVK", "wfs:SCV"]);
+  assert.deepEqual(of({ ...ok, failed: ["SCVK"] }), ["wfs:SCVK"]);
+  assert.deepEqual(of({ ok: false, error: "timeout" }), ["events"]);
 });
 
 test("SmVaK: „u č.p. 277“, zkratka města a „naproti č.p.“ nejsou ulice (22. 12.)", async () => {

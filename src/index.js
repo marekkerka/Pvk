@@ -41,6 +41,7 @@ import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
 import { EDITORIAL, editorialPage, editorialsPage, editorialUrl, findEditorial } from "./editorial.js";
 import { findRada, radaPage, radyEnPage, publishedRady, radaUrl } from "./rady.js";
 import { digestPage, digestsPage, digestWeeks, weekRows, weekRange, parseDigestSlug, digestSlug, digestUrl, digestsUrl, digestFacts, loadDigestAi, refreshDigestAi, comparableWeek } from "./digest.js";
+import { sourceKey, sourceState, WFS_KEYS } from "./source-state.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage, apiCatalog, mcpServerCard, AGENT_LINK_HEADER } from "./agents.js";
 import { emailEnabled, emailPublic } from "./email.js";
 
@@ -153,7 +154,7 @@ export async function coverage(env, a) {
   return Boolean(row2);
 }
 
-setCoverage(coverage);
+setCoverage(coverage, coverageBy);
 
 /**
  * Pokrytí adresy po službách – co tu hlídáme a odkud: {voda, elektrina, teplo, plyn} = {kdo, castecne?} | null.
@@ -188,13 +189,14 @@ export async function coverageBy(env, a) {
       env.DB.prepare("SELECT provider FROM vypadky WHERE utility = ? AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1").bind(util, a.lat - d1, a.lat + d1, a.lon - d2, a.lon + d2).first().catch(() => null);
     if (!out.voda) {
       const r = (await q("voda", 0.09, 0.14)) || (await env.DB.prepare("SELECT 1 AS x FROM vyluky WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1").bind(a.lat - 0.09, a.lat + 0.09, a.lon - 0.14, a.lon + 0.14).first().catch(() => null));
-      // historie: výpadky mapy Veolie mají provider „veolia-vodasok“ -> zdroj VODASOK (podle něj web pozná výpadek mapy)
-      const z = r?.provider ? (/^veolia-/.test(r.provider) ? r.provider.slice(7).toUpperCase() : r.provider) : undefined;
+      // historie: provider -> klíč zdroje („veolia-vodasok“ -> VODASOK, „vakhod“ -> hod), podle něj web pozná, že zdroj
+      // teď nejde (ADR 0049: dřív se vracel poskytovatel a u ~20 zdrojů se stav nenašel)
+      const z = r?.provider ? sourceKey(r.provider) : undefined;
       if (r) out.voda = { kdo: label(r.provider) || label(z), zdroj: z };
     }
     if (!out.teplo) {
       const r = await q("teplo", 0.05, 0.075);
-      if (r) out.teplo = { kdo: label(r.provider), zdroj: r.provider || undefined };
+      if (r) out.teplo = { kdo: label(r.provider), zdroj: sourceKey(r.provider) || undefined };
     }
   }
   if (!out.elektrina) {
@@ -344,13 +346,19 @@ async function route(request, env, ctx) {
     const lastCron = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'lastCron'").first() : null;
     const rychlostRow = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'rychlost'").first().catch(() => null) : null;
     const rychlost = rychlostRow ? JSON.parse(rychlostRow.v) : null;
-    // ok = hlavní zdroje vody; stav: ok | degraded (některý další zdroj nejde, je dlouho nenačtený, nebo je web pomalý) | down (hlavní zdroje)
-    const ok = Object.values(data.sources).every((s) => s.ok && !s.archived);
-    const problemy = [...sourceProblems(data).map((p) => ({ zdroj: p.key, proc: p.why })), ...selfTestProblems(rychlost)];
+    // ok = web plní základní funkce (ADR 0049): data z cronu nejsou starší než 15 min a výběr adresy v hodinovém
+    // testu funguje. Žádný jednotlivý zdroj – ani mapa Veolie nebo pvk.cz – web „neshodí“: nejde-li, je to „degraded“
+    // se seznamem problémů, stejně pro všechny zdroje. Dřív stačila nefunkční stránka plánovaných výluk PVK na „down“.
+    const dataAgeS = Math.round((Date.now() - Date.parse(data.generatedAt)) / 1000);
+    const web = selfTestProblems(rychlost);
+    const lookupBroken = Boolean(rychlost?.at) && Date.now() - Date.parse(rychlost.at) < 3 * 3600 * 1000 && ["adresa", "poloha"].every((k) => rychlost[k] && !rychlost[k].ok);
+    const ok = dataAgeS < 15 * 60 && !lookupBroken;
+    const problemy = [...(dataAgeS >= 15 * 60 ? [{ zdroj: "cron", proc: `data jsou ${Math.round(dataAgeS / 60)} min stará` }] : []), ...sourceProblems(data).map((p) => ({ zdroj: p.key, proc: p.why })), ...web];
     return json(
       {
         ok,
         stav: !ok ? "down" : problemy.length ? "degraded" : "ok",
+        dataAgeS,
         problemy,
         // hodinový test výběru adresy a „Moje poloha“ (src/selftest.js)
         rychlost,

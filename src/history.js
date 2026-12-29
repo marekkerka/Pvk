@@ -220,7 +220,10 @@ export async function recordHistory(db, data, now = new Date()) {
   // --- poslední stav (záloha) – web a API čtou data jen odsud, proto ho zapisujeme při každém běhu (jeden řádek) ---
   // Stačí jeden čerstvý hlavní zdroj: nedostupný zdroj (mapa Veolie 22.–23. 12. přes 24 h) jde ze zálohy s původním
   // časem načtení (data.js archived) a nesmí zablokovat elektřinu, teplo a ostatní vodárny (dřív musely být čerstvé oba).
-  if (fresh(data.sources?.havarie) || fresh(data.sources?.events)) {
+  // ADR 0049: zapisuje se v každém běhu, i když nejde mapa Veolie ani pvk.cz – jejich část je pak převzatá ze zálohy
+  // (archived, s původním časem načtení) a ostatních ~60 zdrojů se nesmí zastavit. Jen když některá část nemá ani
+  // zálohu (ok: false – studený start), by zápis smazal poslední známý stav – pak ne.
+  if (["events", "havarie", "planovane"].every((k) => data.sources?.[k]?.ok)) {
     {
       const { timing, ...snap } = data;
       stmts.push(

@@ -288,7 +288,14 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
     }
     const tPrev = tankerCount(prev.relief);
     const tNow = o.relief?.cisterny?.length || 0;
-    if (tNow !== tPrev) log(prev.id, "cisterny", { count: tNow });
+    if (tNow !== tPrev) {
+      // počet se do 30 min vrátil (3 -> 0 -> 3: přehled PVK chvíli nešel) – smazat předchozí záznam, nový nezapisovat
+      const back = JSON.stringify({ count: tPrev, from: tNow });
+      const cond = `SELECT 1 FROM vypadky_log WHERE id = ${LAST} AND typ = 'cisterny' AND data = ? AND at > ?`;
+      const since = new Date(now - FLAP_MS).toISOString();
+      logUnless(prev.id, "cisterny", { count: tNow, from: tPrev }, cond, prev.id, back, since);
+      stmts.push(db.prepare(`DELETE FROM vypadky_log WHERE id = ${LAST} AND typ = 'cisterny' AND data = ? AND at > ? AND at < ?`).bind(prev.id, back, since, nowIso));
+    }
     const material = COLS.some((c) => String(prev[c] ?? "") !== String(row[c] ?? "")) || reopened;
     if (!material && now - Date.parse(prev.last_seen) < REFRESH_MS) continue;
     stmts.push(
@@ -341,6 +348,12 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
 /** Pražský místní čas „YYYY-MM-DDTHH:MM“. */
 export const pragueLocal = (date = new Date()) => pragueNow(date);
 
+/** Obohacení výpadků z mapy Veolie přehledem PVK (městská část, upřesnění, cisterny, konec z poznámky): i ze zálohy,
+ *  když pvk.cz chvíli nejde – obsah platí dál. Bez toho výpadek pvk.cz přepisoval výpadky mapy Veolie (časová osa
+ *  „změna konce“ a „cisterny 0“ a zpět, ADR 0049). Záloha starší než 6 h už se nepoužije. */
+const ENRICH_MAX_AGE_S = 6 * 3600;
+const enrichable = (s) => Boolean(s?.ok && (!s.archived || (s.ageS ?? Infinity) < ENRICH_MAX_AGE_S));
+
 /** Spustí všechny adaptéry nad daty jednoho běhu cronu. */
 export function collectOutages(data) {
   // partial: část vodáren nepřišla (jsou ve `failed`), zbytek je čerstvý – výpadek mapy Veolie 22. 12. jinak na 18 h
@@ -355,7 +368,7 @@ export function collectOutages(data) {
   const protectUids = [];
   if (fresh(data.sources?.events)) {
     // náhradní události ze seznamu adres PVK (pvkOnly) do evidence nepatří – havárie má vlastní stránku
-    const list = fromVeoliaEvents(data.events.filter((e) => !e.pvkOnly), fresh(data.sources?.havarie) ? data.havarie : []);
+    const list = fromVeoliaEvents(data.events.filter((e) => !e.pvkOnly), enrichable(data.sources?.havarie) ? data.havarie : []);
     outages.push(...list);
     // WFS stahujeme pro všechny vodárny najednou – kdo v něm chybí, nemá teď žádný výpadek. Ne ale vodárny,
     // jejichž dotaz v tomto běhu selhal (`failed`, např. mapa Veolie spadla a SčVK prošla – stale je pak false):
@@ -380,7 +393,7 @@ export function collectOutages(data) {
     if (src.key === "desky") providers.push("desky", "cezd"); // desky nesou i vodu (poskytovatel „desky“) a oznámení ČEZ
   }
   // ulice havárií, které PVK pořád hlásí s omezením dodávky (výpadek z mapy Veolie podle nich neukončíme)
-  const keepStreets = fresh(data.sources?.havarie) ? (data.havarie || []).filter((h) => h.impactsUrl || h.supplyUrl).map((h) => streetOf(h.adresa)).filter(Boolean) : [];
+  const keepStreets = enrichable(data.sources?.havarie) ? (data.havarie || []).filter((h) => h.impactsUrl || h.supplyUrl).map((h) => streetOf(h.adresa)).filter(Boolean) : [];
   const keepUids = (data.extra?.merged || []).map((o) => o.uid);
   const mergedInto = Object.fromEntries((data.extra?.merged || []).filter((o) => o.mergedInto).map((o) => [o.uid, o.mergedInto]));
   return { outages, providers: [...new Set(providers)], keepStreets, keepUids, mergedInto, protectUids, wfsFed: fresh(data.sources?.events) ? [...wfsFed] : [] };
