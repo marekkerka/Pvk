@@ -1992,7 +1992,9 @@ test("teplo – kontrola dat 29. 12.: Přerov „tř. 17. listopadu“, SATEZA d
   assert.equal(z.place, "8. května, Jesenická · Šumperk");
   assert.equal(timesFromText("15.12.2026 Předpokládaná doba je od 9.30 hod. – do 14. hod.").end, "2026-12-15T14:00");
   assert.equal(timesFromText("10.12.2026 od 7:30 do cca 11:00").end, "2026-12-10T11:00");
-  assert.equal(typeof parseDistep, "function");
+  // DISTEP: „opravy poruchy“ = porucha (dřív plánovaná), domy 274 a 275, 7:30–13:00
+  const [d] = parseDistep([{ id: 2881, link: "x", title: { rendered: "Oznámení o přerušení dodávky teplé vody" }, content: { rendered: "<p>Z důvodu provádění opravy poruchy na potrubí rozvodu teplé vody z předávací stanice PS 40 na ulici Antala Staška č.p. 3324 dojde <strong>v úterý 22. 12. 2026 </strong><strong>od 7:30 do 13:00 hodin  </strong>k přerušení <strong>dodávky teplé vody </strong>do objektů na ulici <strong>Antala Staška </strong> č.p.  274 a 275.</p>" } }], "2026-12-22T06:00");
+  assert.deepEqual([d.kind, d.start, d.endEst, d.addresses.map((a) => a.cp)], ["porucha", "2026-12-22T07:30", "2026-12-22T13:00", ["274", "275"]]);
 });
 
 test("KHP: titulek bez data (den z „Dne …“), konec „Oprava do 14h.“ a „do 20.12.2026 do 16:00“ (kontrola 29. 12.)", async () => {
