@@ -19,12 +19,13 @@ import { refreshCezExtra, obecForPoint, parseCez, CEZ_API } from "./cez.js";
 import { applyAiExtract, refreshAiExtract } from "./ai-extract.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
-import { searchAddresses, veoliaKey } from "./wfs.js";
+import { searchAddresses, veoliaKey, veoliaUp } from "./wfs.js";
 import { suggestAddresses, resolveSuggestion, addressAt } from "./ruian.js";
 import { runNotifications, who } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe, handleReconfirm, handleTestPush, pushEnabled } from "./subscribe.js";
 import { runReconfirm } from "./reconfirm.js";
 import { runWatchdog, sourceProblems } from "./watchdog.js";
+import { runSelfTest, selfTestProblems } from "./selftest.js";
 import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
@@ -247,6 +248,34 @@ function siteOrigin(env, url) {
   return env.CANONICAL_ORIGIN && !local ? env.CANONICAL_ORIGIN : url.origin;
 }
 
+/** Adresa bez názvu z mapy Veolie (nešla) nebo nenalezená: v paměti jen 5 minut, ať se po obnově zpřesní. */
+const addrTtl = (v) => (!v || v.bezVeolie ? 5 * 60 * 1000 : SEARCH_TTL);
+
+/**
+ * Načetl cron mapu Veolie naposledy? Když ne (výpadek), návštěvnické požadavky se jí vůbec neptají.
+ * Jen ze stavu uloženého cronem – nikdy nečeká na živé stažení.
+ */
+async function veoliaLooksUp() {
+  try {
+    const data = await getData({ budgetMs: 0 });
+    const s = data?.sources?.events;
+    return !s || (s.ok && !s.archived && !(s.failed || []).includes("PVK"));
+  } catch {
+    return true;
+  }
+}
+
+/** Na mapu Veolie se návštěvnické požadavky ptají, jen když ji cron naposledy načetl a jistič není vypnutý (ADR 0046). */
+const veoliaOk = async () => veoliaUp() && (await veoliaLooksUp());
+/** Výběr adresy z našeptávače (/api/address, hodinový test rychlosti). */
+export async function lookupAddress(key, text) {
+  return (await resolveSuggestion(key, text, { veolia: await veoliaOk() })) || false;
+}
+/** „Moje poloha“ (/api/reverse, hodinový test rychlosti). */
+export async function lookupPosition(lat, lon) {
+  return (await addressAt(lat, lon, (await veoliaOk()) ? {} : { veolia: null })) || false;
+}
+
 async function route(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -270,7 +299,8 @@ async function route(request, env, ctx) {
     const r = await cached(`search:${q.toLowerCase()}`, SEARCH_TTL, SEARCH_TTL, async () => {
       try {
         return await suggestAddresses(q);
-      } catch {
+      } catch (err) {
+        if (!(await veoliaOk())) throw err;
         return searchAddresses(q);
       }
     });
@@ -295,10 +325,11 @@ async function route(request, env, ctx) {
   if (path === "/api/address") {
     const key = url.searchParams.get("key") || "";
     const text = (url.searchParams.get("text") || "").slice(0, 200);
-    const r = await cached(`addr:${key}`, SEARCH_TTL, SEARCH_TTL, async () => (await resolveSuggestion(key, text)) || false);
+    const r = await cached(`addr:${key}`, SEARCH_TTL, SEARCH_TTL, () => lookupAddress(key, text), { ttlOf: addrTtl });
     if (!r.value) return json({ error: "Adresa nenalezena" }, { status: 404, maxAge: 0 });
     const [pokryti, sluzby] = await Promise.all([coverage(env, r.value), coverageBy(env, r.value).catch(() => null)]);
-    return json({ ...r.value, pokryti, sluzby }, { maxAge: 3600 });
+    const { bezVeolie, ...adresa } = r.value;
+    return json({ ...adresa, pokryti, sluzby }, { maxAge: bezVeolie ? 300 : 3600 });
   }
 
   if (path === "/api/reverse") {
@@ -306,8 +337,9 @@ async function route(request, env, ctx) {
     const lon = Number(url.searchParams.get("lon"));
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: "Chybí lat a lon" }, { status: 400, maxAge: 0 });
     const key = `rev:${lat.toFixed(4)},${lon.toFixed(4)}`;
-    const r = await cached(key, SEARCH_TTL, SEARCH_TTL, async () => (await addressAt(lat, lon)) || false);
-    return json({ adresa: r.value || null }, { maxAge: 3600 });
+    const r = await cached(key, SEARCH_TTL, SEARCH_TTL, () => lookupPosition(lat, lon), { ttlOf: addrTtl });
+    const { bezVeolie, ...adresa } = r.value || {};
+    return json({ adresa: r.value ? adresa : null }, { maxAge: bezVeolie || !r.value ? 300 : 3600 });
   }
 
   if (path === "/api/status") return handleStatus(url, env);
@@ -322,14 +354,18 @@ async function route(request, env, ctx) {
     const store = storeFor(env);
     const counts = store ? await store.count() : { total: 0, confirmed: 0 };
     const lastCron = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'lastCron'").first() : null;
-    // ok = hlavní zdroje vody; stav: ok | degraded (některý další zdroj nejde nebo je dlouho nenačtený) | down (hlavní zdroje)
+    const rychlostRow = env.DB ? await env.DB.prepare("SELECT v FROM meta WHERE k = 'rychlost'").first().catch(() => null) : null;
+    const rychlost = rychlostRow ? JSON.parse(rychlostRow.v) : null;
+    // ok = hlavní zdroje vody; stav: ok | degraded (některý další zdroj nejde, je dlouho nenačtený, nebo je web pomalý) | down (hlavní zdroje)
     const ok = Object.values(data.sources).every((s) => s.ok && !s.archived);
-    const problemy = sourceProblems(data).map((p) => ({ zdroj: p.key, proc: p.why }));
+    const problemy = [...sourceProblems(data).map((p) => ({ zdroj: p.key, proc: p.why })), ...selfTestProblems(rychlost)];
     return json(
       {
         ok,
         stav: !ok ? "down" : problemy.length ? "degraded" : "ok",
         problemy,
+        // hodinový test výběru adresy a „Moje poloha“ (src/selftest.js)
+        rychlost,
         sources: data.sources,
         // další zdroje (teplo, elektřina, vodárny s vlastním zdrojem): ok, stáří a počet výpadků
         extra: Object.fromEntries(
@@ -840,6 +876,8 @@ export default {
       if (when.getUTCHours() === 3 && when.getUTCMinutes() < 10) r.prune = await pruneDebugData(env.DB, when).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // hlídání zdrojů: e-mail provozovateli, když zdroj nejde přes 2 h (src/watchdog.js) – jednou za hodinu
       if (when.getUTCMinutes() < 10) r.watchdog = await runWatchdog(env, when.getTime(), { snapshot: snap }).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
+      // rychlost výběru adresy a „Moje poloha“ (ADR 0046) – jednou za hodinu, výsledek v /api/health
+      if (when.getUTCMinutes() < 10) r.rychlost = await runSelfTest(env, { lookupAddress, lookupPosition, now: when.getTime() }).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // roční ověření zájmu o e-mailová upozornění (ADR 0027) – jednou za hodinu
       if (when.getUTCMinutes() < 10) r.reconfirm = await runReconfirm(env, storeFor(env), when.getTime()).catch((err) => ({ error: String(err.message || err).slice(0, 120) }));
       // výstrahy ČHMÚ (CAP) – každých 30 minut, stahuje se jen nový soubor (ADR 0036)

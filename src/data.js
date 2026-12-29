@@ -1,4 +1,4 @@
-import { cached } from "./cache.js";
+import { cached, runInBackground } from "./cache.js";
 import { loadEvents, loadExtraEvents, geocodePvkAddress, filterCurrentEvents, pragueNow, ZDROJE, EXTRA_WFS, veoliaKey } from "./wfs.js";
 import { loadHavarie, loadPlanned, PVK_HAVARIE, PVK_PLANOVANE } from "./pvk.js";
 import { mapLimit } from "./http.js";
@@ -282,30 +282,51 @@ export function mergeDuplicates(extra, events = []) {
 const SNAPSHOT_TTL = 30 * 1000; // jak dlouho držet načtený stav z D1 v paměti
 const SNAPSHOT_MAX_AGE = 15 * 60 * 1000; // starší stav = cron asi neběží, stáhneme živě
 
+/** Jak dlouho smí návštěva čekat na živé stažení, když je stav z cronu starý (ADR 0046). */
+const LIVE_BUDGET_MS = 3000;
+let liveLoad = null;
+
 /**
  * Data pro návštěvy webu a API: poslední stav, který uložil cron do D1 (každé 2 minuty).
- * Návštěvy tak zdroje vůbec nestahují (rychlé a levné na procesor); když stav chybí
- * nebo je starý, stáhnou se data živě.
+ * Návštěvy tak zdroje vůbec nestahují (rychlé a levné na procesor). Když je stav starý (cron neběží
+ * nebo nejdou hlavní zdroje), stáhnou se data živě – návštěva na ně ale čeká nejvýš budgetMs, pak
+ * dostane starý stav (stáří zdrojů v něm je vidět) a stahování doběhne na pozadí. budgetMs: 0 = jen
+ * uložený stav, bez něj null. Bez uloženého stavu (lokálně, testy) se čeká na živá data.
  */
-export async function getData() {
+export async function getData({ budgetMs = LIVE_BUDGET_MS } = {}) {
+  let old = null;
   if (archiveLoader) {
     try {
       const r = await cached("snapshot", SNAPSHOT_TTL, SNAPSHOT_TTL, archiveLoader);
       const snap = r.value;
-      if (snap?.data && Date.now() - Date.parse(snap.at) < SNAPSHOT_MAX_AGE) {
-        const data = { ...snap.data, timing: { totalMs: 0, fromSnapshot: true } };
-        for (const s of Object.values(data.sources || {})) {
-          if (s.fetchedAt) s.ageS = Math.round((Date.now() - Date.parse(s.fetchedAt)) / 1000);
-        }
-        // stav uložený cronem je „živý“ – i odpovědi zálohy z buildData mají vlastní příznak archived
-        data.events = filterCurrentEvents(data.events || []);
-        return data;
+      if (snap?.data) {
+        if (Date.now() - Date.parse(snap.at) < SNAPSHOT_MAX_AGE) return fromSnapshot(snap);
+        old = snap;
       }
     } catch {
       /* zkusíme živě */
     }
   }
-  return buildData();
+  if (!old) return budgetMs === 0 && archiveLoader ? null : buildData();
+  if (budgetMs === 0) return fromSnapshot(old);
+  // jedno živé stažení na isolate; opuštěné (požadavek, který ho založil, skončil) po 3 min nahradíme
+  if (!liveLoad || Date.now() - liveLoad.startedAt > 3 * 60 * 1000) {
+    const p = buildData().finally(() => liveLoad?.promise === p && (liveLoad = null));
+    liveLoad = { promise: p, startedAt: Date.now() };
+    runInBackground(p);
+  }
+  const live = await Promise.race([liveLoad.promise.catch(() => null), new Promise((res) => setTimeout(() => res(null), budgetMs))]);
+  return live || fromSnapshot(old);
+}
+
+function fromSnapshot(snap) {
+  const data = { ...snap.data, timing: { totalMs: 0, fromSnapshot: true } };
+  for (const s of Object.values(data.sources || {})) {
+    if (s.fetchedAt) s.ageS = Math.round((Date.now() - Date.parse(s.fetchedAt)) / 1000);
+  }
+  // stav uložený cronem je „živý“ – i odpovědi zálohy z buildData mají vlastní příznak archived
+  data.events = filterCurrentEvents(data.events || []);
+  return data;
 }
 
 /** Hlavička Server-Timing pro měření v prohlížeči / curl. */

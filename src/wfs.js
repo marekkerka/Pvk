@@ -5,6 +5,32 @@ import { fetchJson } from "./http.js";
 
 const WFS = "https://mapy.veoliavoda.cz/geom/wfs";
 
+/*
+ * Jistič mapy Veolie pro požadavky návštěvníků (ADR 0046): výběr adresy, „Moje poloha“ a našeptávač na mapu
+ * nesmějí čekat. Dotaz má krátký limit a po chybě se mapa v tomto isolate 5 minut vůbec neptá – při výpadku
+ * od 22. 12. čekal každý výběr adresy 15 s (pak 4 s). Cron (stahování výpadků) jistič nepoužívá.
+ */
+export const VISITOR_TIMEOUT_MS = 1500;
+const BREAK_MS = 5 * 60 * 1000;
+let downUntil = 0;
+/** Smí se teď návštěvnický požadavek ptát mapy Veolie? */
+export const veoliaUp = (now = Date.now()) => now >= downUntil;
+export function veoliaTrip(now = Date.now()) {
+  downUntil = now + BREAK_MS;
+}
+export function veoliaReset() {
+  downUntil = 0;
+}
+async function visitorFetch(url, timeoutMs = VISITOR_TIMEOUT_MS, fetcher = fetchJson) {
+  if (!veoliaUp()) throw new Error("mapa Veolie: jistič (nedávno neodpověděla)");
+  try {
+    return await fetcher(url, { timeoutMs });
+  } catch (err) {
+    veoliaTrip();
+    throw err;
+  }
+}
+
 function xmlEscape(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
@@ -282,7 +308,8 @@ export async function searchAddresses(q, limit = 15) {
   const variants = caseVariants(prefix).map((v) => like("nazev", likeEscape(v) + "*"));
   const nameFilter = variants.length > 1 ? `<Or>${variants.join("")}</Or>` : variants[0];
   // vrstva adres pokrývá celou Veolii v ČR (Brno, Plzeň…), proto jen Praha
-  const gj = await fetchJson(wfsUrl("c_adresa", `<And>${nameFilter}${PRAHA}</And>`, truncated ? 500 : limit * 4));
+  // náhrada našeptávače RÚIAN (návštěvník čeká) – krátký limit a jistič
+  const gj = await visitorFetch(wfsUrl("c_adresa", `<And>${nameFilter}${PRAHA}</And>`, truncated ? 500 : limit * 4), 3000);
   const lower = query.toLocaleLowerCase("cs");
   const seen = new Set();
   const out = [];
@@ -337,13 +364,13 @@ export async function geocodePvkAddress(raw) {
 }
 
 /** Nejbližší adresa k poloze (do ~80 m) z adresní vrstvy Veolie, jinak null. */
-export async function nearestAddress(lat, lon) {
-  const best = (await addressesNear(lat, lon))[0];
+export async function nearestAddress(lat, lon, fetcher) {
+  const best = (await addressesNear(lat, lon, fetcher))[0];
   return best && best.dist <= 80 ? best : null;
 }
 
 /** Adresy z vrstvy Veolie v okolí bodu (~80 m), seřazené podle vzdálenosti. */
-export async function addressesNear(lat, lon) {
+export async function addressesNear(lat, lon, fetcher = fetchJson) {
   const dLat = 0.0007;
   const dLon = 0.0011;
   const p = new URLSearchParams({
@@ -355,8 +382,8 @@ export async function addressesNear(lat, lon) {
     maxFeatures: "40",
     BBOX: `${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}`,
   });
-  // na odpověď čeká návštěvník (výběr adresy, „Moje poloha“) – při výpadku mapy Veolie to dřív trvalo 15 s (29. 12.)
-  const gj = await fetchJson(`${WFS}?${p}`, { timeoutMs: 4000 });
+  // na odpověď čeká návštěvník (výběr adresy, „Moje poloha“) – krátký limit a jistič (ADR 0046)
+  const gj = await visitorFetch(`${WFS}?${p}`, VISITOR_TIMEOUT_MS, fetcher);
   const R = 6371000;
   const rad = (d) => (d * Math.PI) / 180;
   const dist = (a) => {

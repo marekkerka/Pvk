@@ -65,7 +65,7 @@ export function shortLabel(text) {
  * vrací `nazev` ve tvaru jejich dat („Dykova 2, Praha“, „Lešetice, 41“).
  * -> {nazev, label, plna, lat, lon, veolia}
  */
-export async function resolveSuggestion(key, text) {
+export async function resolveSuggestion(key, text, { veolia = true } = {}) {
   if (!/^1_\d+$/.test(key)) return null;
   const p = new URLSearchParams({ magicKey: key, SingleLine: text || "", f: "json", outSR: "4326", maxLocations: "1" });
   const r = await fetchJson(`${SOE}/findAddressCandidates?${p}`, { timeoutMs: 6000 });
@@ -74,15 +74,18 @@ export async function resolveSuggestion(key, text) {
   const full = c.address || text;
   const lat = c.location.y;
   const lon = c.location.x;
-  const v = await veoliaMatch(lat, lon, full).catch(() => ({ match: null, covered: false }));
+  // název ve tvaru Veolie jen zpřesňuje párování (stránka páruje i podle polohy a čísla domu) – při výpadku mapy
+  // nebo když neodpoví do 1,5 s se vrátí adresa z RÚIAN (ADR 0046)
+  const v = veolia ? await veoliaMatch(lat, lon, full).catch(() => null) : null;
   return {
-    nazev: v.match?.nazev || full,
+    ...(v ? {} : { bezVeolie: true }),
+    nazev: v?.match?.nazev || full,
     label: shortLabel(full),
     plna: full,
     lat,
     lon,
     // pokrytí (máme pro oblast data?) doplní index.js podle historie událostí – vrstva adres sahá dál
-    veolia: Boolean(v.match || v.covered),
+    veolia: Boolean(v?.match || v?.covered),
   };
 }
 
@@ -134,10 +137,16 @@ export async function ruianNearest(lat, lon, fetcher = fetchJson) {
   return best;
 }
 
-/** „Moje poloha“: adresa z vrstvy Veolie (názvy jako v jejich událostech), při jejím výpadku nebo mimo ni z RÚIAN. */
+/**
+ * „Moje poloha“: adresa z vrstvy Veolie (názvy jako v jejich událostech), při jejím výpadku nebo mimo ni z RÚIAN.
+ * Obě služby se ptají souběžně (dřív RÚIAN až po marném čekání na Veolii); veolia: null = mapu Veolie vynechat.
+ * Když nejde ani RÚIAN, vrací null – stránka pak páruje podle polohy („Moje poloha“), místo chyby 500.
+ */
 export async function addressAt(lat, lon, { veolia = nearestAddress, ruian = ruianNearest } = {}) {
-  const v = await veolia(lat, lon).catch(() => null);
-  return v || ruian(lat, lon);
+  const [v, r] = await Promise.allSettled([veolia ? veolia(lat, lon) : null, ruian(lat, lon)]);
+  if (v.status === "fulfilled" && v.value) return v.value;
+  if (r.status === "fulfilled" && r.value) return { ...r.value, ...(veolia && v.status === "fulfilled" ? {} : { bezVeolie: true }) };
+  return null;
 }
 
 /** Volný text („Masarykova 12 Brno“) -> nejlepší adresa (pro API a agenty). */

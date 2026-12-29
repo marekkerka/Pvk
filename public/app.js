@@ -151,7 +151,26 @@ const evOf = (nazev) => (/č\.\s*ev\.\s*(\d+)/i.exec(String(nazev || "")) || [])
 const hitsHome = (ev, h) =>
   isPoint(h)
     ? ev.addresses.some((a) => distanceM(h, a) < 40) || (ev.points || []).some((p) => distanceM(h, p) < 40)
-    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12) || (ev.points || []).some((p) => distanceM(h, p) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h)) || sameStreetTown(ev, h) || sameTown(ev, h);
+    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12 || sameVeoliaHouse(a, h)) || (ev.points || []).some((p) => distanceM(h, p) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h)) || sameStreetTown(ev, h) || sameTown(ev, h);
+/**
+ * Adresa z mapy Veolie („Sedláčkova 12, Hradec Králové“, „Milostín, 41“) je týž dům jako adresa z RÚIAN
+ * („Sedláčkova 1357/12, Pražské Předměstí, 50002 Hradec Králové“, „č.p. 41, 27004 Milostín“): stejné číslo
+ * (č. o., bez něj č. p.), ulice a obec, do 150 m. Body obou zdrojů se u některých domů liší o desítky metrů
+ * (29. 12. KHP: 25 m) – adresa vybraná bez názvu z mapy Veolie (při jejím výpadku) by shodou do 12 m dům minula (ADR 0046). Stejně jako v src/notify.js.
+ */
+function sameVeoliaHouse(a, h) {
+  if (!a || !a.adresa || typeof a.lat !== "number" || distanceM(h, a) >= 150) return false;
+  const low = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const segs = String(h.plna || h.nazev || "").split(",").map((x) => x.trim());
+  const town = low(segs[segs.length - 1].replace(/^\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, ""));
+  const m = /^(.*?)\s*(?:č\.\s*p\.\s*)?(\d+)(?:\/(\d+[a-zA-Z]?))?$/i.exec(segs[0]);
+  if (!m || segs.length < 2) return false;
+  const [, name, cp, co] = m; // name: ulice, část obce, nebo nic („č.p. 41“)
+  const v = /^(.+?)\s+(\d+[a-zA-Z]?),\s*(.+)$/.exec(a.adresa); // „Ulice číslo, Obec“
+  if (v) return low(v[1]) === low(name) && low(v[3].replace(/\s+\d+$/, "")) === town && low(v[2]) === low(co || cp);
+  const w = /^([^,]+),\s*(\d+[a-zA-Z]?)$/.exec(a.adresa); // „Obec, č. p.“ (vesnice bez ulic)
+  return Boolean(w) && !co && w[2] === cp && [town, low(name)].includes(low(w[1]));
+}
 /**
  * Voda hlášená jen pro obec / část obce („Dyje“, „Znojmo – Oblekovice“) – stejně jako townLevelHit
  * v src/notify.js (ADR 0014): místo = přesně obec, adresa v té obci (a části), do 12 km, popis neupřesňuje jinak.

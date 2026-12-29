@@ -20,19 +20,26 @@ export function drainBackground() {
   return background.splice(0);
 }
 
+/** Promise, která má doběhnout i po odpovědi návštěvníkovi (index.js ji předá ctx.waitUntil()). */
+export function runInBackground(promise) {
+  background.push(Promise.resolve(promise).catch(() => {}));
+}
+
 /**
  * @param {string} key
  * @param {number} ttlMs   jak dlouho je hodnota čerstvá
  * @param {number} staleMs jak dlouho smí být vrácena stará hodnota, když obnova selže
  * @param {() => Promise<any>} loader
- * @param {{swrMs?: number}} [opts] swrMs: do tohoto stáří vrať hned starou hodnotu a obnov na pozadí
+ * @param {{swrMs?: number, ttlOf?: (value:any) => number}} [opts] swrMs: do tohoto stáří vrať hned starou hodnotu a obnov na pozadí;
+ *   ttlOf: čerstvost podle hodnoty (adresa bez mapy Veolie jen 5 min, ADR 0046)
  * @returns {Promise<{value:any, fetchedAt:number, stale:boolean, error?:string}>}
  */
 export async function cached(key, ttlMs, staleMs, loader, opts = {}) {
   const now = Date.now();
   let entry = store.get(key);
 
-  if (entry && entry.value !== undefined && now - entry.fetchedAt < ttlMs) {
+  const ttl = entry && entry.value !== undefined && opts.ttlOf ? Math.min(ttlMs, opts.ttlOf(entry.value)) : ttlMs;
+  if (entry && entry.value !== undefined && now - entry.fetchedAt < ttl) {
     return { value: entry.value, fetchedAt: entry.fetchedAt, stale: false };
   }
 
