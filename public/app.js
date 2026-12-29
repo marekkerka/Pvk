@@ -376,6 +376,7 @@ function withHomeExtra(data) {
 function clearHomeExtra() {
   state.homeExtra = [];
   state.homeExtraAt = 0;
+  state.homeCezDown = false;
   if (state.data) state.data.events = state.data.events.filter((e) => !e._homeExtra);
 }
 /** Výstrahy ČHMÚ pro kraj adresy – nejvýš jednou za 10 minut (ADR 0036). */
@@ -459,6 +460,8 @@ async function loadHomeExtra(h) {
     const ob = j.obec;
     state.homeDist = ob ? (ob.nazev === "Roztoky" && h.lat > 50.1 && h.lon > 14.3 && h.lon < 14.45 ? "pre" : ob.cez ? "cez" : "egd") : null;
     state.homeExtra = j.outages || [];
+    // ČEZ neodpověděl: karta nenapíše „nic nehlášeno“ (ADR 0046)
+    state.homeCezDown = Boolean(j.nedostupne);
     if (state.data) {
       state.data.events = state.data.events.filter((e) => !e._homeExtra);
       withHomeExtra(state.data);
@@ -686,6 +689,22 @@ function renderTankers() {
     .join("")}</ul>`;
 }
 
+/**
+ * Zdroj služby na adrese teď nejde (ADR 0046) – karta pak místo „nic nehlášeno“ napíše, že zdroj neodpovídá.
+ * zdroj: kód mapy Veolie (PVK, KHP…) nebo klíč dalšího zdroje (data.extra.meta); ČEZ podle odpovědi /api/cez.
+ */
+function sourceDown(u, x) {
+  const d = state.data;
+  if (!x || !d) return false;
+  if (u === "elektrina" && x.kdo === "ČEZ Distribuce") return Boolean(state.homeCezDown);
+  const z = x.zdroj || (state.home && inPrague(state.home) ? { voda: "PVK", elektrina: "pre", plyn: "ppd" }[u] : null);
+  if (!z) return false;
+  const ev = d.sources?.events;
+  if (z === "PVK") return Boolean(ev && (!ev.ok || ev.archived || (ev.failed || []).includes("PVK")) && !d.sources?.havarie?.ok);
+  if (/^[A-Z]+$/.test(z)) return Boolean(ev && (!ev.ok || ev.archived || (ev.failed || []).includes(z)));
+  return d.extra?.meta?.[z]?.ok === false;
+}
+
 /** Řádek „Hlídáme tu: voda (BVK) · elektřina (ČEZ Distribuce) · teplo – v okolí nehlídáme“. */
 /** Služby na adrese jako seznam: co je tu teď hlášené, co hlídáme bez hlášení a co nehlídáme. */
 function coverageHtml(c, hits = [], part = []) {
@@ -701,6 +720,7 @@ function coverageHtml(c, hits = [], part = []) {
     else if (plan) [cls, st] = ["cov-plan", `${T("odstávka", "shutdown")} ${eventWhen(plan)}`];
     else if (part.some((e) => utilOf(e) === u)) [cls, st] = ["cov-plan", T("omezení v ulici, dům neověřen", "restriction in the street, house not confirmed")];
     else if (!x) [cls, st] = ["cov-no", T("v okolí nehlídáme", "not tracked here")];
+    else if (sourceDown(u, x)) [cls, st] = ["cov-part", T("zdroj teď neodpovídá", "source not responding")];
     else if (x.castecne) [cls, st] = ["cov-part", T("hlídáme jen částečně", "partly tracked")];
     const who = x?.kdo ? `<span class="cov-who">${esc(x.kdo)}</span>` : "";
     return `<li class="${cls}"><span class="cov-ic">${ic(UTIL[u].icon === "drop-off" ? "drop" : UTIL[u].icon)}</span><span class="cov-name">${name}${who}</span><span class="cov-st">${esc(st)}</span></li>`;

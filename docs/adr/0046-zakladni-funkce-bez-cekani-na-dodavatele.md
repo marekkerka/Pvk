@@ -34,6 +34,17 @@ z RÚIAN ležel do 12 m u 77, jedna (KHP, Sedláčkova 12) 25 m.
   stejnou cestou jako návštěvník. Výsledek je v `/api/health` (`rychlost`); nad 2 s nebo při chybě přidá
   problém `web` (stav `degraded`) a uvede ho denní kontrola.
 
+- **Výpadky ČEZ pro adresu** (`/api/cez`, karta adresy mimo Prahu): limit 4 s (dřív 8 s) a jistič (`breaker()`
+  v `src/cache.js`). Když ČEZ neodpoví, odpověď nese `nedostupne: true` a karta napíše „zdroj teď neodpovídá“
+  místo „nic nehlášeno“.
+- **Karta adresy podle stavu zdroje:** `/api/address` vrací u služby klíč zdroje (`sluzby.voda.zdroj` apod.). Když
+  ten zdroj podle stavu z cronu nejde (mapa Veolie, `data.extra.meta[zdroj].ok === false`), karta napíše
+  „zdroj teď neodpovídá“. Hlášené výpadky z posledního stavu zůstávají vidět.
+- **Přihlášení k upozorněním:** limity pro Turnstile (5 s), kontrolu domény e-mailu (3 s, při chybě projde), odeslání
+  e-mailu přes Resend (10 s) a push (10 s). Dřív bez limitu.
+- **Prověřené a v pořádku:** ostatní stránky a API berou data z D1 (statistiky, elektřina, výstrahy ČHMÚ, obce,
+  kraje). Mapové dlaždice OpenStreetMap načítá prohlížeč sám: když nejdou, zmizí jen podklad mapy, seznamy fungují.
+
 ## Důsledky
 
 - Při výpadku mapy Veolie se adresa vybere za dobu odpovědi RÚIAN (do 1 s), dřív 4–15 s.

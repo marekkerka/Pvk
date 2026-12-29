@@ -52,7 +52,7 @@ export async function subEmail(env, sub) {
 export async function domainAcceptsMail(email) {
   const domain = String(email).split("@")[1];
   const q = async (type) => {
-    const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`, { headers: { accept: "application/dns-json" } });
+    const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(3000) }); // při chybě „ano“ (níže)
     return r.json();
   };
   try {
@@ -201,6 +201,7 @@ export async function sendEmail(env, { to, subject, html, text, unsubscribeUrl }
   }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    signal: AbortSignal.timeout(10000), // potvrzovací e-mail čeká návštěvník (ADR 0046)
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject: subj, html, text, headers, ...(env.MAIL_REPLY_TO ? { reply_to: env.MAIL_REPLY_TO } : {}) }),
   });

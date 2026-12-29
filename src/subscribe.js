@@ -32,7 +32,8 @@ export async function turnstileOk(env, token, ip) {
     form.append("secret", env.TURNSTILE_SECRET);
     form.append("response", token);
     if (ip) form.append("remoteip", ip);
-    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
+    // limit: návštěvník čeká na odpověď formuláře (ADR 0046)
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form, signal: AbortSignal.timeout(5000) });
     const d = await r.json();
     return d.success === true;
   } catch {

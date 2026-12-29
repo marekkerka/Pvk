@@ -112,3 +112,43 @@ test("test rychlosti: pomalé nebo nefunkční funkce jsou problém webu", async
   assert.deepEqual(p.map((x) => x.proc), ["výběr adresy trvá 4,4 s", "„Moje poloha“: HTTP 500 (0,1 s)"]);
   assert.deepEqual(selfTestProblems({ at: new Date(now - 4 * 3600e3).toISOString(), adresa: { ms: 9000, ok: true } }, now), [], "starý výsledek se nehlásí");
 });
+
+test("jistič obecně: po chybě služba 5 minut nečeká", async () => {
+  const { breaker } = await import("../src/cache.js");
+  const b = breaker();
+  let calls = 0;
+  await assert.rejects(b.run(async () => (calls++, Promise.reject(new Error("timeout")))));
+  await assert.rejects(b.run(async () => (calls++, 1)), /jistič/);
+  assert.equal(calls, 1);
+  assert.equal(b.up(Date.now() + 5 * 60 * 1000 + 1), true);
+  b.reset();
+  assert.equal(await b.run(async () => 7), 7);
+});
+
+test("/api/cez: když ČEZ neodpovídá, odpověď to řekne (karta nenapíše „nic nehlášeno“) a podruhé nečeká", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.caches ||= { default: { match: async () => undefined, put: async () => {} } };
+  let cez = 0;
+  globalThis.fetch = async (u) => {
+    const url = String(u);
+    if (url.includes("RUIAN")) return new Response(JSON.stringify({ features: [{ attributes: { kod: 555134, nazev: "Testov", okres: 3201 } }] }));
+    if (url.includes("bezstavy")) {
+      cez++;
+      throw new Error("The operation was aborted");
+    }
+    return new Response("{}", { status: 503 });
+  };
+  try {
+    const worker = (await import("../src/index.js")).default;
+    const env = { ASSETS: { fetch: async () => new Response("") } };
+    const ctx = { waitUntil() {}, passThroughOnException() {} };
+    const j = await (await worker.fetch(new Request("https://vypadlo.cz/api/cez?lat=50.3011&lon=13.4011"), env, ctx)).json();
+    assert.equal(j.nedostupne, true, JSON.stringify(j));
+    assert.deepEqual(j.outages, []);
+    const j2 = await (await worker.fetch(new Request("https://vypadlo.cz/api/cez?lat=50.3011&lon=13.4011"), env, ctx)).json();
+    assert.equal(j2.nedostupne, true);
+    assert.equal(cez, 1, "jistič: podruhé se ČEZ neptal");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

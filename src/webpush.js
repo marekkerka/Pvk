@@ -102,6 +102,7 @@ export async function sendPush(env, subscription, msg, { ttl = 24 * 3600, urgenc
   const body = await encryptPayload(subscription, JSON.stringify(msg));
   const res = await fetch(subscription.endpoint, {
     method: "POST",
+    signal: AbortSignal.timeout(10000), // push služba prohlížeče (test z karty čeká návštěvník; rozesílání nezasekne)
     headers: {
       Authorization: await vapidAuth(subscription.endpoint, { publicKey: env.VAPID_PUBLIC_KEY, privateJwk, subject: env.CANONICAL_ORIGIN || "https://vypadlo.cz" }),
       "Content-Encoding": "aes128gcm",

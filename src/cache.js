@@ -95,3 +95,25 @@ function startLoad(entry, loader) {
   })();
   return load;
 }
+
+/**
+ * Jistič pro služby, na které čeká návštěvník (ADR 0046): po chybě se služba `ms` neptá a run() rovnou selže.
+ * Platí v rámci isolate.
+ */
+export function breaker(ms = 5 * 60 * 1000) {
+  let downUntil = 0;
+  return {
+    up: (now = Date.now()) => now >= downUntil,
+    trip: (now = Date.now()) => (downUntil = now + ms),
+    reset: () => (downUntil = 0),
+    async run(fn) {
+      if (Date.now() < downUntil) throw new Error("jistič: služba nedávno neodpověděla");
+      try {
+        return await fn();
+      } catch (err) {
+        downUntil = Date.now() + ms;
+        throw err;
+      }
+    },
+  };
+}

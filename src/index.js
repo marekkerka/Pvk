@@ -11,7 +11,7 @@ import { refreshOtePrices, loadOtePrices, pickDay } from "./ote-prices.js";
 import { refreshEntsoe, refreshEntsoeUnits, loadEntsoe, loadEntsoeUnits, latest } from "./entsoe.js";
 import { electricityPage } from "./electricity-page.js";
 import { pruneDebugData } from "./privacy.js";
-import { cached, drainBackground } from "./cache.js";
+import { cached, drainBackground, breaker } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
 import { slimStringify, compactForClient, fetchJson, subrequests, resetSubrequests } from "./http.js";
 import { hashKey } from "./sources.js";
@@ -169,16 +169,17 @@ export async function coverageBy(env, a) {
   const nearOf = (dLat, dLon) => (lat, lon) => typeof lat === "number" && Math.abs(lat - a.lat) < dLat && Math.abs(lon - a.lon) < dLon;
   const nearW = nearOf(0.09, 0.14); // ~10 km – vodárna pokrývá okolí
   const nearT = nearOf(0.05, 0.075); // ~5 km – teplárna jen ve městě
-  const out = { voda: prague ? { kdo: "PVK" } : null, elektrina: prague ? { kdo: "PREdistribuce" } : null, teplo: null, plyn: prague ? { kdo: "PPD" } : null };
+  // zdroj: klíč zdroje (kód mapy Veolie nebo klíč v data.extra.meta) – web podle něj pozná, že zdroj teď nejde (ADR 0046)
+  const out = { voda: prague ? { kdo: "PVK", zdroj: "PVK" } : null, elektrina: prague ? { kdo: "PREdistribuce", zdroj: "pre" } : null, teplo: null, plyn: prague ? { kdo: "PPD", zdroj: "ppd" } : null };
   try {
     const data = await getData();
     if (!out.voda) {
       const e = data.events.find((x) => x.centroid && nearW(x.centroid[0], x.centroid[1]));
       const o = (data.extra?.outages || []).find((x) => x.utility === "voda" && nearW(x.lat, x.lon));
-      if (e || o) out.voda = { kdo: label(e?.zdroj || o?.provider) };
+      if (e || o) out.voda = { kdo: label(e?.zdroj || o?.provider), zdroj: e?.zdroj || o?.src || undefined };
     }
     const t = (data.extra?.outages || []).find((x) => x.utility === "teplo" && nearT(x.lat, x.lon));
-    if (t) out.teplo = { kdo: label(t.provider) };
+    if (t) out.teplo = { kdo: label(t.provider), zdroj: t.src || undefined };
   } catch {
     /* jen historie */
   }
@@ -248,6 +249,9 @@ function siteOrigin(env, url) {
   return env.CANONICAL_ORIGIN && !local ? env.CANONICAL_ORIGIN : url.origin;
 }
 
+/** API ČEZ pro výpadky v obci adresy (/api/cez): po chybě 5 minut nečekat. */
+const cezBreaker = breaker();
+
 /** Adresa bez názvu z mapy Veolie (nešla) nebo nenalezená: v paměti jen 5 minut, ať se po obnově zpřesní. */
 const addrTtl = (v) => (!v || v.bezVeolie ? 5 * 60 * 1000 : SEARCH_TTL);
 
@@ -312,13 +316,15 @@ async function route(request, env, ctx) {
     const lat = Number(url.searchParams.get("lat"));
     const lon = Number(url.searchParams.get("lon"));
     if (!(lat > 48.5 && lat < 51.1 && lon > 12 && lon < 18.9)) return json({ outages: [] }, { maxAge: 3600 });
+    let obec = null;
     try {
-      const obec = await cached(`obec:${lat.toFixed(3)},${lon.toFixed(3)}`, 7 * 24 * 3600 * 1000, 7 * 24 * 3600 * 1000, async () => (await obecForPoint(lat, lon)) || false);
-      if (!obec.value?.cez) return json({ outages: [], obec: obec.value || null }, { maxAge: 3600 });
-      const r = await cached(`cezTown:${obec.value.kod}`, 5 * 60 * 1000, 15 * 60 * 1000, async () => parseCez(await fetchJson(CEZ_API + obec.value.kod, { timeoutMs: 8000 }), obec.value.kod));
-      return json({ outages: r.value.map(({ geoQuery, geoNear, qt, ...o }) => o), obec: obec.value }, { maxAge: 600, slim: true });
+      obec = (await cached(`obec:${lat.toFixed(3)},${lon.toFixed(3)}`, 7 * 24 * 3600 * 1000, 7 * 24 * 3600 * 1000, async () => (await obecForPoint(lat, lon)) || false)).value || null;
+      if (!obec?.cez) return json({ outages: [], obec }, { maxAge: 3600 });
+      // ČEZ: krátký limit a jistič (ADR 0046) – při jeho výpadku stránka napíše „zdroj teď neodpovídá“, ne „nic nehlášeno“
+      const r = await cached(`cezTown:${obec.kod}`, 5 * 60 * 1000, 15 * 60 * 1000, () => cezBreaker.run(async () => parseCez(await fetchJson(CEZ_API + obec.kod, { timeoutMs: 4000 }), obec.kod)));
+      return json({ outages: r.value.map(({ geoQuery, geoNear, qt, ...o }) => o), obec, ...(r.stale ? { nedostupne: true } : {}) }, { maxAge: r.stale ? 60 : 600, slim: true });
     } catch {
-      return json({ outages: [] }, { maxAge: 60 });
+      return json({ outages: [], obec, nedostupne: Boolean(obec?.cez) }, { maxAge: 60 });
     }
   }
 
