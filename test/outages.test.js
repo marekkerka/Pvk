@@ -492,3 +492,29 @@ test("přejmenovaný výpadek (KHP slug, Kroměříž místo) převezme nové ui
   const st = Object.fromEntries((await db.prepare("SELECT uid, status FROM vypadky").all()).results.map((x) => [x.uid, x.status]));
   assert.equal(st["km:b"], "ukoncena");
 });
+
+test("krátký výpadek zdroje nezanechá v časové ose „skončilo / znovu“ (Plzeň 2272, 22. 12.)", async (t) => {
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const o = { uid: "pltep:x", provider: "pltep", utility: "teplo", kind: "porucha", status: "probiha", place: "Božická · Plzeň", obec: "Plzeň", streets: ["Božická"], addressesCount: 1, start: "2026-12-22T08:00", endEst: "2026-12-22T18:00" };
+  const opts = { providers: ["pltep"] };
+  await recordOutages(db, [o], { ...opts, now: new Date("2026-12-22T09:00:00Z") });
+  await recordOutages(db, [], { ...opts, now: new Date("2026-12-22T17:00:00Z") }); // zdroj ho na chvíli nevrátil
+  await recordOutages(db, [o], { ...opts, now: new Date("2026-12-22T17:04:00Z") });
+  const log = async () => (await db.prepare("SELECT typ FROM vypadky_log ORDER BY at, rowid").all()).results.map((r) => r.typ);
+  assert.deepEqual(await log(), ["zacatek"], "konec do 30 min smazán, „znovu“ se nepřidá");
+  const row = await db.prepare("SELECT status, ended_at FROM vypadky WHERE uid = 'pltep:x'").first();
+  assert.equal(row.status, "probiha");
+  assert.equal(row.ended_at, null);
+  // skutečný návrat po delší době zůstane vidět
+  await recordOutages(db, [], { ...opts, now: new Date("2026-12-22T18:00:00Z") });
+  await recordOutages(db, [o], { ...opts, now: new Date("2026-12-22T19:00:00Z") });
+  assert.deepEqual(await log(), ["zacatek", "konec", "znovu"]);
+});
+
+test("časová osa skryje starší dvojice „skončilo / znovu“ do 30 min", async () => {
+  const { withoutBlips } = await import("../src/outages.js");
+  const L = (at, typ) => ({ at, typ, data: "{}" });
+  const logs = [L("2026-12-22T07:42:00Z", "zacatek"), L("2026-12-22T17:01:00Z", "konec"), L("2026-12-22T17:03:00Z", "znovu"), L("2026-12-22T17:13:00Z", "konec"), L("2026-12-22T17:17:00Z", "znovu"), L("2026-12-22T23:29:00Z", "konec"), L("2026-12-23T09:00:00Z", "znovu")];
+  assert.deepEqual(withoutBlips(logs).map((x) => x.typ), ["zacatek", "konec", "znovu"]);
+});

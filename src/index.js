@@ -30,7 +30,7 @@ import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
 import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
-import { collectOutages, recordOutages, pragueLocal } from "./outages.js";
+import { collectOutages, recordOutages, pragueLocal, withoutBlips } from "./outages.js";
 import { articleUrl, articlePage } from "./articles.js";
 import { GUIDES, utilityGuidePage } from "./guides.js";
 import { sourcesPage } from "./sources-page.js";
@@ -601,7 +601,7 @@ async function route(request, env, ctx) {
       stats: { inObec: obecCount.results[0]?.n || 0, inStreet: street ? streetCount.results[0]?.n || 0 : 0, street, avgHoursObec: avg.results[0]?.h || null },
       related: related.results,
     };
-    return articlePage({ origin, row, logs: logs.results, ctx, lang });
+    return articlePage({ origin, row, logs: withoutBlips(logs.results), ctx, lang });
   }
 
   // obce a přehledy podle služby (jednotný model výpadků)

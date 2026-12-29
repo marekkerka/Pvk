@@ -149,6 +149,27 @@ const tankerCount = (relief) => {
  * (jen u nich smíme výpadek, který zmizel, označit za ukončený).
  * Vrací {nove: [{id,uid}], ukoncene: [{id,uid}], zapsano}.
  */
+/** Návrat výpadku do této doby od konce se v časové ose nezobrazí (záznam o konci se smaže). */
+export const FLAP_MS = 30 * 60 * 1000;
+
+/**
+ * Časová osa bez krátkých výpadků zdroje: „skončilo“ a hned do 30 min „znovu“ se nezobrazí (starší záznamy
+ * z doby před FLAP_MS v recordOutages, např. Plzeň 2272 22. 12. – 54 řádků „skončilo / znovu“). Data v D1 zůstávají.
+ */
+export function withoutBlips(logs) {
+  const out = [];
+  for (let i = 0; i < logs.length; i++) {
+    const k = logs[i];
+    const z = logs[i + 1];
+    if ((k.typ === "konec" || k.typ === "zruseno") && z?.typ === "znovu" && Date.parse(z.at) - Date.parse(k.at) < FLAP_MS) {
+      i++;
+      continue;
+    }
+    out.push(k);
+  }
+  return out;
+}
+
 export async function recordOutages(db, outages, { providers, now = new Date(), keepStreets = [], keepUids = [], mergedInto = {}, protectUids = [], wfsFed = null } = {}) {
   if (!db) return { skipped: "no DB" };
   const nowIso = now.toISOString();
@@ -235,7 +256,11 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
     }
     // změny, které stojí za záznam v časové ose
     const reopened = prev.status === "ukoncena" || prev.status === "zrusena";
-    if (reopened) log(prev.id, "znovu", {});
+    // zdroj výpadek na chvíli nevrátil (výpadek zdroje, jiná stránka seznamu) a teď je zpět: do 30 min od konce
+    // jen smazat záznam o konci, ne přidat „znovu“ – jinak je časová osa plná „skončilo / znovu“ (29. 12., Plzeň 2272)
+    const blip = reopened && prev.ended_at && now - Date.parse(prev.ended_at) < FLAP_MS;
+    if (blip) stmts.push(db.prepare("DELETE FROM vypadky_log WHERE vypadek_id = ? AND typ IN ('konec', 'zruseno') AND at = ?").bind(prev.id, prev.ended_at));
+    else if (reopened) log(prev.id, "znovu", {});
     if (prev.status === "planovana" && o.status === "probiha") log(prev.id, "spusteno", { start: o.start });
     if ((prev.end_est || null) !== (o.endEst || null) && !reopened) log(prev.id, "zmena-konce", { from: prev.end_est, to: o.endEst });
     const tPrev = tankerCount(prev.relief);
