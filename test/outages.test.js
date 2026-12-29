@@ -105,6 +105,9 @@ test("stránka zdrojů", async () => {
     const html = await sourcesPage({ origin: "https://vypadlo.cz", data, lang }).text();
     assert.match(html, /PREdistribuce/);
     assert.match(html, />69</);
+    // každý zdroj má vyplněnou službu – u Pražské plynárenské byl sloupec „Služba“ prázdný (kontrola 29. 12.)
+    assert.match(html, lang === "cs" ? /plynárenská Distribuce[^<]*<\/a><\/td><td data-label="Služba">Plyn</ : /Distribuce \(gas, Prague\)<\/a><\/td><td data-label="Service">Gas</);
+    assert.doesNotMatch(html, /data-label="(?:Služba|Service)"><\/td>/);
   }
 });
 
