@@ -16,9 +16,7 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 
 ## Rozpracováno
 
-- [~] **Zdroje rovnocenné (ADR 0049)** (Claude Code, 29. 12.): krok 1 hotový (snapshot v každém běhu, stav po zdrojích
-  v upozorněních, API, kartě a zdraví webu, převzetí nenačtených vodáren mapy). Krok 2: párování adres na jednom místě
-  (server i klient), uzavírání výpadků podle kanálu. Krok 3: mapa Veolie a PVK jako běžné adaptéry vracející `Outage`.
+(nic)
 
 ## Na řadě (priorita shora)
 - [ ] **Mezery podle zpráv (kontrola 14. 12.)**: (1) **poruchy elektřiny** – 11. 12. vítr: ČEZ Distribuce ráno ~12 500 odběrných míst bez proudu (Středočeský, Ústecký, Liberecký, KHK, KV kraj), EG.D ~7 000 domácností v jižních Čechách; nemáme nic (ČEZ poruchy za reCAPTCHA – ADR 0025, EG.D robots – ke-schvaleni #11) – největší mezera webu; průzkum 14. 12.: veřejný strojový zdroj poruch ČEZ ani EG.D neexistuje (tiskové zprávy jen při kalamitě, čísla jdou jen přes ČTK); **PRE: porucha většího rozsahu z banneru stránky stavu sítě zapojena 14. 12.** (`parsePreFault`, po městských částech, bez párování upozornění); ČEZ/EG.D jen se souhlasem distributora (ke-schvaleni #5, #11); (2) **AQUA SERVIS (skupinový vodovod Dobruška)** – od 11. 12. voda nepitná pro ~4 300 lidí (Dobruška a 10 obcí, pach z nátěru vodojemu Chlum); 14. 12. zapojen zdroj `aquaservis` (web je aquark.cz, ramjet) – havárie a odstávky; **zákaz pití** ale mapa nenese, jen novinky `aquark.cz/cs/novinky/` – zvážit druh „nepitná voda“ z novinek (AI jako u desek). Voda a teplo jinak sedí (Dolní Němčí/Šumice/Březolupy, Brno Valašská, Židlochovice, PT Háje 10. 12. – vše zobrazeno)
@@ -95,6 +93,12 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):**  oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); dedup podle kódů RÚIAN místo blízkosti
 
 ## Hotovo (nejnovější nahoře)
+- [x] **Zdroje rovnocenné (ADR 0049)** (Claude Code, 29. 12.; revize architektury): snapshot v každém běhu, jeden klíč
+  a stav zdroje (`src/source-state.js`), nenačtená vodárna mapy převezme minulá data, upozornění / API / karta adresy /
+  `/api/health` po zdrojích; párování adres v jednom modulu `public/match.js` (server i prohlížeč); výpadek ukončí jen
+  jeho kanál (`vypadky.src`, migrace 0007); mapa Veolie převedená na `Outage` (`eventOutage`) a upozornění, API a
+  pokrytí nad jedním seznamem `allOutages`. Zbývá: stav zdrojů v samostatné tabulce místo snapshotu, klient a SEO
+  výpis nad `Outage` místo `data.events`, sjednocení historie `havarie`/`vyluky` s `vypadky`.
 - [x] **Pilot HTML úředních desek → celá ČR** (Claude Code, 22.–27. 12.; ADR 0042): pilot 400 desek za 5 dní bez chyb stahování, 7 použitelných oznámení navíc (3 EG.D – jiný zdroj pro EG.D nemáme), CPU a neurony zanedbatelné. 27. 12. rozšířeno na všechny obce s webem ve Wikidatech: 2 370 HTML desek (+1 986), 40 na běh po 6 souběžně, odkazy k adrese po přesměrování. Vyhodnotit znovu ~10. 1. (počet oznámení, chybné, délka běhu AI cronu).
 
 - [x] 14. 12. **Relay pro weby nedostupné z IP Cloudflare** (ADR 0040): CHEVAK Cheb a PPD (plyn, Praha) zase zapojené – stránky stahuje VM vlastníka `a1` (`scripts/relay.sh`, cron 7,37 * * * *) a posílá na `/api/relay/<klíč>` (secret `RELAY_TOKEN`); sondy `chevak` a `ppd` zrušeny, plyn v Praze zpět na kartě adresy

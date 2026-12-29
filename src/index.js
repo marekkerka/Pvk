@@ -21,7 +21,7 @@ import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { veoliaKey } from "./wfs.js";
 import { suggestAddresses, resolveSuggestion, addressAt } from "./ruian.js";
-import { runNotifications, who } from "./notify.js";
+import { runNotifications, who, allOutages } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe, handleReconfirm, handleTestPush, pushEnabled } from "./subscribe.js";
 import { runReconfirm } from "./reconfirm.js";
 import { runWatchdog, sourceProblems } from "./watchdog.js";
@@ -136,10 +136,8 @@ export async function coverage(env, a) {
   const near = (lat, lon) => Math.abs(lat - a.lat) < dLat && Math.abs(lon - a.lon) < dLon;
   try {
     const data = await getData();
-    if (data.events.some((e) => e.centroid && near(e.centroid[0], e.centroid[1]))) return true;
-    // vodárny s vlastním zdrojem (BVK…)
-    // další zdroje (vodárny, teplárny, distributor) – pro adresu pak něco sledujeme
-    if ((data.extra?.outages || []).some((o) => typeof o.lat === "number" && near(o.lat, o.lon))) return true;
+    // výpadek kteréhokoli zdroje v okolí (jeden seznam, ADR 0049) – pro adresu pak něco sledujeme
+    if (allOutages(data).some((o) => typeof o.lat === "number" && near(o.lat, o.lon))) return true;
   } catch {
     /* zkusíme historii */
   }
@@ -174,12 +172,13 @@ export async function coverageBy(env, a) {
   const out = { voda: prague ? { kdo: "PVK", zdroj: "PVK" } : null, elektrina: prague ? { kdo: "PREdistribuce", zdroj: "pre" } : null, teplo: null, plyn: prague ? { kdo: "PPD", zdroj: "ppd" } : null };
   try {
     const data = await getData();
+    // jeden seznam výpadků (mapa Veolie první – přesné adresy), zdroj = klíč zdroje (ADR 0049)
+    const all = allOutages(data);
     if (!out.voda) {
-      const e = data.events.find((x) => x.centroid && nearW(x.centroid[0], x.centroid[1]));
-      const o = (data.extra?.outages || []).find((x) => x.utility === "voda" && nearW(x.lat, x.lon));
-      if (e || o) out.voda = { kdo: label(e?.zdroj || o?.provider), zdroj: e?.zdroj || o?.src || undefined };
+      const o = all.find((x) => x.utility === "voda" && nearW(x.lat, x.lon));
+      if (o) out.voda = { kdo: label(WFS_KEYS.has(o.src) ? o.src : o.provider), zdroj: sourceKey(o.src || o.provider) || undefined };
     }
-    const t = (data.extra?.outages || []).find((x) => x.utility === "teplo" && nearT(x.lat, x.lon));
+    const t = all.find((x) => x.utility === "teplo" && nearT(x.lat, x.lon));
     if (t) out.teplo = { kdo: label(t.provider), zdroj: t.src || undefined };
   } catch {
     /* jen historie */

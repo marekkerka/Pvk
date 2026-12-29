@@ -35,10 +35,23 @@ nesouvisí (ověřeno v kódu při revizi architektury 29. 12.):
 7. **`/api/health`**: `ok` = web plní základní funkce (data z cronu do 15 min, výběr adresy funguje). Žádný zdroj web
    „neshodí“; každý nenačtený zdroj – i jednotlivá vodárna mapy Veolie (`wfs:KÓD`) – je problém v `problemy`.
 
+8. **Párování adres na jednom místě** – `public/match.js` (čistý JS bez závislostí): server ho importuje
+   (`src/notify.js`), prohlížeč ho načte jako modul s verzí v adrese. Dřív měl klient ruční kopii s jinou strukturou.
+9. **Výpadek ukončí jen jeho vlastní kanál** – sloupec `vypadky.src` (migrace 0007: kód mapy Veolie nebo klíč
+   registru); `closable` = kanál se v tomto běhu načetl. Volné převzetí uid jen při shodě ulic.
+10. **Mapa Veolie jako běžný zdroj** – `eventOutage()` v `public/match.js` převede událost mapy na `Outage` (adresy
+    jako text s polohou, body, `extent` = přesný rozsah polygonu, `quality` = zákal/nepitná voda). Upozornění
+    (`computeState`), API (`addressStatus`), pokrytí adresy a evidence (`fromVeoliaEvents`) pracují s jedním
+    seznamem `allOutages(data)`; `hitsAddress` je jen obal nad `hitsOutage`. Identita ve stavu odběru zůstává
+    (hlášenka), takže změna neposlala žádné zprávy navíc.
+
 ## Důsledky
 
 - Výpadek mapy Veolie nebo pvk.cz zhorší jen jejich vlastní data; ostatní zdroje, upozornění a stav webu jedou dál.
 - Hlídač zdrojů (`watchdog`) hlásí nenačtené vodárny mapy po jedné – první e-mail po nasazení vyjmenuje ty, které
   teď nejdou.
-- Další kroky téže revize (sjednocení párování adres, Veolie a PVK jako běžné adaptéry vracející `Outage`) jsou
-  v `docs/plan.md`.
+- Polygon mapy Veolie bez adres už nepáruje celou obec (dřív to dělal jen web, upozornění ne); se sloučenou kopií
+  z webu vodárny páruje podle ulice – dřív sloučení upozornění pro takový výpadek úplně vypnulo.
+- Zbývá (vědomě, zatím bez důvodu sahat): klient i SEO výpis vykreslují události mapy v původním tvaru
+  (`data.events` je projekce pro zobrazení), historie `vyluky` a `havarie` vedle `vypadky` (ADR 0012/0018),
+  stav zdrojů ve snapshotu místo samostatné tabulky.

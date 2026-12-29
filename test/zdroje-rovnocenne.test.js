@@ -130,3 +130,39 @@ test("evidence: volné převzetí uid jen při shodě ulic (dvě odstávky ČEZ 
   const r = await recordOutages(db, [b], { providers: ["cezd"], channels: ["cez"], now: new Date("2026-12-29T08:10:00Z") });
   assert.equal(r.nove.length, 1, "jiná ulice = nový výpadek, ne přepsaný článek");
 });
+
+test("mapa Veolie jako běžný zdroj: událost -> Outage, párování a stav odběru přes jeden model", async () => {
+  const { eventOutage, hitsAddress, hitsOutage } = await import("../public/match.js");
+  const { veoliaKey } = await import("../src/wfs.js");
+  const { computeState, allOutages } = await import("../src/notify.js");
+  const ev = { id: "x9", hlasenka: "123", zdroj: "SVAS", kind: "zakal", start: "2026-12-29T08:00", end: "2026-12-29T15:00", nzv: true, addresses: [{ adresa: "Dlouhá 5, Kladno", lat: 50.147, lon: 14.102 }], centroid: [50.147, 14.102] };
+  const o = eventOutage(ev);
+  assert.equal(o.uid, `veolia:${veoliaKey(ev)}`);
+  assert.deepEqual([o.provider, o.src, o.kind, o.quality, o.status, o.endEst], ["veolia-svas", "SVAS", "kvalita", "zakal", "probiha", "2026-12-29T15:00"]);
+  const sub = { nazev: "Dlouhá 5, Kladno", plna: "Dlouhá 1234/5, Kročehlavy, 27201 Kladno", lat: 50.147, lon: 14.102 };
+  assert.equal(hitsAddress(ev, sub), true);
+  assert.equal(hitsOutage(o, sub), true);
+  assert.equal(hitsAddress(ev, { ...sub, lat: 50.2, lon: 14.2, nazev: "Jiná 1, Kladno", plna: "Jiná 1, 27201 Kladno" }), false);
+  // stav odběru: identita = hlášenka (beze změny proti dřívějšku), zdroj = kód mapy, druh = zákal
+  const st = computeState({ id: "s", ...sub }, { events: [ev], havarie: [], extra: { outages: [] } });
+  assert.deepEqual(st.running, { id: "h123", end: "2026-12-29T15:00", nzv: true, kind: "zakal", zdroj: "SVAS" });
+  assert.equal(allOutages({ events: [ev], extra: { outages: [{ uid: "bvk:1" }] } }).length, 2);
+});
+
+test("polygon mapy Veolie bez adres nepáruje celou obec (přesný rozsah), ulice z webu vodárny ano", async () => {
+  const { hitsAddress } = await import("../public/match.js");
+  const sub = { nazev: "Lešetín I 600, Zlín", plna: "Lešetín I 600, 76001 Zlín", lat: 49.2265, lon: 17.6672 };
+  const poly = { id: "p", hlasenka: "9", zdroj: "VZ", kind: "probiha", addresses: [], obec: "Zlín", place: "Zlín", centroid: [49.2265, 17.6672] };
+  assert.equal(hitsAddress(poly, sub), false, "celá obec ne");
+  assert.equal(hitsAddress({ ...poly, webStreets: ["Lešetín I"] }, sub), true, "ulice ze sloučené kopie webu vodárny");
+});
+
+test("evidence staví na stejném Outage jako upozornění (fromVeoliaEvents)", async () => {
+  const { fromVeoliaEvents } = await import("../src/outages.js");
+  const { eventOutage } = await import("../public/match.js");
+  const ev = { id: "x", hlasenka: "55", zdroj: "PVK", kind: "probiha", start: "2026-12-29T08:00", end: "2026-12-29T15:00", nzv: false, addresses: [{ adresa: "Bellušova 50, Praha", lat: 50.04, lon: 14.32 }], centroid: [50.04, 14.32] };
+  const [o] = fromVeoliaEvents([ev]);
+  const b = eventOutage(ev);
+  for (const k of ["uid", "provider", "src", "utility", "kind", "status", "start", "endEst", "lat", "lon"]) assert.equal(o[k], b[k], k);
+  assert.equal(o.place, "Bellušova · Praha");
+});

@@ -8,6 +8,7 @@
 // utility: voda / elektrina / plyn / teplo / jine; kind: porucha / planovana / kvalita;
 // status: probiha / planovana (ukoncena / zrusena nastavuje zapisovač, když výpadek ze zdroje zmizí).
 
+import { eventOutage, providerOfZdroj } from "../public/match.js";
 import { WFS_KEYS } from "./source-state.js";
 import { SOURCES } from "./sources.js";
 import { eventPlace, splitAddress, ROMAN_PART, townLabel } from "./seo.js";
@@ -21,9 +22,8 @@ export const KIND_OF = { probiha: "porucha", planovana: "planovana", zakal: "kva
 
 // ---------- adaptér: mapa havárií a výluk Veolie (PVK a další vodárny) ----------
 
-/** Poskytovatel podle kódu `zdroj` ve WFS. */
-export const providerOf = (zdroj) =>
-  zdroj === "PVK" || !zdroj ? "pvk" : zdroj === "SCVK" ? "scvk" : zdroj === "VP" ? "vodarna-plzen" : `veolia-${String(zdroj).toLowerCase()}`;
+/** Poskytovatel podle kódu `zdroj` ve WFS (jediná definice je v public/match.js). */
+export const providerOf = providerOfZdroj;
 
 /**
  * Události z WFS -> Outage. PVK havárie (pvk.cz) doplní městskou část, upřesnění a cisterny,
@@ -66,24 +66,18 @@ export function fromVeoliaEvents(events, havarie = []) {
     // událost bez adres: ulice z webu vodárny, jejíž kopie se do události sloučila (mergeDuplicates)
     const streets = st.size ? [...st] : [...(ev.webStreets || [])];
     const towns = [...tw];
+    // základ je týž Outage, jaký adaptér mapy dává upozorněním, API i webu (public/match.js, ADR 0049); evidence doplní
+    // popisky míst a obohacení přehledem PVK. Adresy a body se do D1 neukládají (jen počet).
+    const base = eventOutage(ev);
     const o = {
-      uid: `veolia:${veoliaKey(ev)}`,
-      provider: providerOf(ev.zdroj),
-      src: ev.zdroj || "PVK", // kanál = kód mapy Veolie (ADR 0049)
-      utility: "voda",
-      kind: KIND_OF[ev.kind] || "porucha",
-      status: ev.kind === "planovana" ? "planovana" : "probiha",
+      ...base,
+      relief: base.relief ? { ...base.relief } : null,
       place: towns.length || st.size || !ev.place ? placeOf(streets, towns) : ev.place, // bez adres obec podle polohy
       obec: townObec(towns[0]) || ev.obec || null,
       castObce: townCast(towns[0]),
       mestskaCast: null,
       streets,
       addressesCount: ev.addresses.length,
-      lat: ev.centroid?.[0] ?? null,
-      lon: ev.centroid?.[1] ?? null,
-      start: ev.start || null,
-      endEst: ev.end || null,
-      relief: ev.nzv ? { nahradniZasobovani: true } : null,
       description: null,
       sourceUrl: zdrojUrl(ev.zdroj || "PVK"),
     };

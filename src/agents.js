@@ -7,7 +7,7 @@
 
 import { getData, allTankers } from "./data.js";
 import { normalizeQuery } from "./wfs.js";
-import { distanceM, hitsAddress, hitsOutage, partStreetHit, streetOf } from "./notify.js";
+import { distanceM, hitsOutage, partStreetHit, streetOf, allOutages } from "./notify.js";
 import { findAddress } from "./ruian.js";
 
 // pokrytí počítá index.js (potřebuje data a D1); nastaví se při startu, aby nevznikl cyklický import
@@ -60,22 +60,20 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
   const here = { lat: addr.lat, lon: addr.lon };
   const running = [];
   const planned = [];
-  for (const ev of data.events) {
-    if (!hitsAddress(ev, addr)) continue;
-    const item = { typ: KIND_LABEL[ev.kind] || ev.kind, provozovatel: ev.zdroj, od: ev.start, do: ev.end, nahradniZasobovani: ev.nzv, hlaseni: ev.hlasenka };
-    (ev.kind === "planovana" ? planned : running).push(item);
-  }
-  // další zdroje: vodárny s vlastním zdrojem, teplo, elektřina
+  // jeden seznam výpadků ze všech zdrojů (mapa Veolie převedená adaptérem, ADR 0049)
   const ostatniSluzby = [];
   const vUlici = []; // zdroj jmenuje ulici bez čísel domů – dopad na adresu neověřen (review 14. 12.)
-  for (const o of data.extra?.outages || []) {
+  for (const o of allOutages(data)) {
     if (!hitsOutage(o, addr)) {
       if (!o.maybe && partStreetHit(o, addr)) vUlici.push({ sluzba: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, typ: o.kind, stav: o.status, provozovatel: o.provider, misto: o.place, od: o.start, do: o.endEst, presnost: "ulice_bez_cisel", zdroj: o.sourceUrl });
       continue;
     }
-    const item = { sluzba: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, typ: o.kind, stav: o.status, provozovatel: o.provider, od: o.start, do: o.endEst, popis: o.description || null, zdroj: o.sourceUrl };
-    if (o.utility === "voda") (o.status === "planovana" ? planned : running).push({ typ: o.status === "planovana" ? KIND_LABEL.planovana : KIND_LABEL.probiha, provozovatel: o.provider, od: o.start, do: o.endEst, nahradniZasobovani: Boolean(o.relief?.nahradniZasobovani) });
-    else ostatniSluzby.push(item);
+    if (o.utility === "voda") {
+      const wfs = o.uid.startsWith("veolia:");
+      const typ = o.status === "planovana" ? KIND_LABEL.planovana : KIND_LABEL[o.quality || "probiha"];
+      // provozovatel: kód mapy Veolie (PVK, SVAS…) jako dřív, jinak poskytovatel; hlášení = číslo hlášenky mapy
+      (o.status === "planovana" ? planned : running).push({ typ, provozovatel: wfs ? o.src : o.provider, od: o.start, do: o.endEst, nahradniZasobovani: Boolean(o.relief?.nahradniZasobovani), ...(wfs && o.uid.startsWith("veolia:h") ? { hlaseni: o.uid.slice(8) } : {}) });
+    } else ostatniSluzby.push({ sluzba: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, typ: o.kind, stav: o.status, provozovatel: o.provider, od: o.start, do: o.endEst, popis: o.description || null, zdroj: o.sourceUrl });
   }
   const street = streetOf(addr.nazev);
   const streetAffected = Boolean(street) && data.events.some(

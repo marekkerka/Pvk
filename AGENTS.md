@@ -66,7 +66,9 @@ Logy: Workers Observability (telemetry query API), každý běh cronu loguje ř�
 | `src/ruian.js` | RÚIAN: našeptávač adres, souřadnice, geokódování textu |
 | `src/outages.js` | jednotný model `Outage` ([ADR 0005](docs/adr/0005-jednotny-model-outage.md)), zápis do D1 `vypadky` |
 | `src/history.js` | historie havárií a výluk, snapshot posledních dat, statistiky |
-| `src/notify.js`, `src/subscribe.js`, `src/webpush.js` | upozornění: párování adres, rozdíly stavů, odběry, Web Push |
+| `src/notify.js`, `src/subscribe.js`, `src/webpush.js` | upozornění: rozdíly stavů, odběry, Web Push |
+| `public/match.js` | **párování adresy s výpadkem** a převod události mapy Veolie na `Outage` – jediná implementace pro server i prohlížeč (ADR 0049); při změně zvyš `?v=` v importu v `public/app.js` |
+| `src/source-state.js` | jeden klíč a stav zdroje (kód mapy Veolie / poskytovatel / klíč registru), ADR 0049 |
 | `src/articles.js` | datové články ke každému výpadku (`/vypadek/…`) |
 | `src/rady.js`, `src/rady/*.js` | rady a vysvětlení v sekci Články (`/clanky/…`, `/en/articles/…`), rozvrh postupného zveřejnění ([ADR 0033](docs/adr/0033-rady-postupne-zverejneni.md)) |
 | `src/towns.js`, `src/pages.js`, `src/guides.js`, `src/sources-page.js`, `src/stats-page.js` | SEO stránky |

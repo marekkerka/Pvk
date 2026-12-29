@@ -9,7 +9,7 @@ import { sendPush } from "./webpush.js";
 import { storeFor } from "./store.js";
 import { veoliaKey, pragueNow, ZDROJE, EXTRA_WFS } from "./wfs.js";
 // párování adres: jediná implementace pro server i prohlížeč (ADR 0049)
-import { distanceM, streetOf, cpOf, evOf, partOk, coOf, streetLevelHit, partStreetHit, townLevelHit, descriptionAllows, sameStreetName, normStreet, hitsOutage, sameVeoliaHouse, hitsAddress } from "../public/match.js";
+import { eventOutage, distanceM, streetOf, cpOf, evOf, partOk, coOf, streetLevelHit, partStreetHit, townLevelHit, descriptionAllows, sameStreetName, normStreet, hitsOutage, sameVeoliaHouse, hitsAddress } from "../public/match.js";
 export { distanceM, streetOf, cpOf, evOf, partOk, coOf, streetLevelHit, partStreetHit, townLevelHit, descriptionAllows, sameStreetName, normStreet, hitsOutage, sameVeoliaHouse, hitsAddress };
 
 export const TANKER_RADIUS_M = 1500;
@@ -164,18 +164,23 @@ function boxOf(points, margin) {
   }
   return minLat === Infinity ? null : [minLat - margin, maxLat + margin, minLon - margin * 1.5, maxLon + margin * 1.5];
 }
+/**
+ * Všechny výpadky jako jeden seznam Outage (ADR 0049): mapa Veolie převedená adaptérem (public/match.js) a další
+ * zdroje. Pořadí: mapa Veolie první (u vody má přednost – přesné adresy).
+ */
+export function allOutages(data) {
+  return [...(data.events || []).map(eventOutage), ...(data.extra?.outages || [])];
+}
 function prepared(data) {
   let p = BOXES.get(data);
   if (!p) {
-    // voda z mapy Veolie: shoda do 40 m -> rezerva ~1 km
-    const events = (data.events || []).map((ev) => ({ ev, box: boxOf([...(ev.addresses || []), ...(ev.points || [])], 0.01) }));
-    // další zdroje: s adresami bez polohy nebo jen podle ulice (okruh až 12 km) -> rezerva ~15 km; bez polohy vždy
-    const extra = (data.extra?.outages || []).map((o) => {
-      const pts = [...(o.addresses || []), { lat: o.lat, lon: o.lon }];
-      const allCoords = (o.addresses || []).length > 0 && o.addresses.every((a) => typeof a.lat === "number");
+    // s polohou všech adres: shoda do 40 m -> rezerva ~1 km; bez polohy nebo jen podle ulice (okruh až 12 km) -> ~15 km
+    p = allOutages(data).map((o) => {
+      const pts = [...(o.addresses || []), ...(o.points || []), { lat: o.lat, lon: o.lon }];
+      const located = [...(o.addresses || []), ...(o.points || [])];
+      const allCoords = located.length > 0 && located.every((a) => typeof a.lat === "number");
       return { o, box: boxOf(pts, allCoords ? 0.01 : 0.14) };
     });
-    p = { events, extra };
     BOXES.set(data, p);
   }
   return p;
@@ -188,14 +193,6 @@ export function computeState(sub, data) {
 
   let running = null;
   const planned = [];
-  for (const { ev, box } of prep.events) {
-    if (!box || !inBox(box, here)) continue;
-    if (!hitsAddress(ev, sub)) continue;
-    // ID události na mapě Veolie se při přegenerování mění, hlášenka ne
-    const id = veoliaKey(ev);
-    if (ev.kind === "planovana") planned.push({ id, start: ev.start, end: ev.end, zdroj: ev.zdroj });
-    else if (!running) running = { id, end: ev.end, nzv: ev.nzv, kind: ev.kind, zdroj: ev.zdroj };
-  }
 
   const tankers = [];
   for (const h of data.havarie || []) {
@@ -213,17 +210,22 @@ export function computeState(sub, data) {
   }
   tankers.sort((a, b) => a.dist - b.dist);
 
-  // další zdroje: vodárny s vlastním zdrojem doplní vodu, ostatní služby zvlášť podle uid
+  // jeden seznam výpadků ze všech zdrojů (mapa Veolie první); voda -> running/planned, ostatní služby podle uid
   const util = {};
-  for (const { o, box } of prep.extra) {
+  for (const { o, box } of prep) {
     if (!inBox(box, here)) continue;
     if (o.maybe) continue; // možné omezení („může dojít“, nižší tlak) – na webu ano, upozornění ne
     if (!hitsOutage(o, sub)) continue;
     // jen podle ulice (zdroj neuvádí čísla domů), nebo jen podle obce („town“)
-    const approx = (o.addresses || []).length ? undefined : (o.streets || []).length ? true : "town";
+    const approx = (o.addresses || []).length || (o.points || []).length ? undefined : (o.streets || []).length ? true : "town";
     if (o.utility === "voda") {
-      if (o.status === "planovana") planned.push({ id: o.uid, start: o.start, end: o.endEst, zdroj: o.provider, approx });
-      else if (!running) running = { id: o.uid, end: o.endEst, nzv: Boolean(o.relief?.nahradniZasobovani), kind: "probiha", zdroj: o.provider, approx };
+      // identita ve stavu odběru: u mapy Veolie hlášenka („h123“, ID události se při přegenerování mění), jinak uid;
+      // zdroj: kód mapy (PVK, SVAS… – podle něj se převezme stav nenačtené vodárny), jinak poskytovatel
+      const wfs = o.uid.startsWith("veolia:");
+      const id = wfs ? o.uid.slice(7) : o.uid;
+      const zdroj = wfs ? o.src : o.provider;
+      if (o.status === "planovana") planned.push({ id, start: o.start, end: o.endEst, zdroj, ...(approx ? { approx } : {}) });
+      else if (!running) running = { id, end: o.endEst, nzv: Boolean(o.relief?.nahradniZasobovani), kind: o.quality || "probiha", zdroj, ...(approx ? { approx } : {}) };
       continue;
     }
     util[utilKey(o.uid)] = { u: o.subUtility === "tepla-voda" ? "tepla-voda" : o.utility, status: o.status, start: o.start, end: o.endEst, zdroj: o.provider, ...(approx ? { approx } : {}) };

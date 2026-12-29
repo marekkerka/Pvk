@@ -1,7 +1,7 @@
 // Párování adresy s výpadkem – jediná implementace pro server (upozornění, API) i prohlížeč (karta adresy, mapa).
 // ADR 0049: dřív měl klient vlastní ruční kopii a verze se rozcházely (web ukázal výpadek, e-mail nepřišel, nebo naopak).
 // Server importuje tento soubor (src/notify.js), prohlížeč ho dostane jako statický modul (public/app.js).
-// Jen čistý JavaScript bez závislostí – běží ve Workeru i v prohlížeči. Při změně zvyš MATCH_V v public/app.js.
+// Jen čistý JavaScript bez závislostí – běží ve Workeru i v prohlížeči. Při změně zvyš verzi v importu v public/app.js („./match.js?v=…“), jinak prohlížeč může držet starou verzi.
 
 export function distanceM(a, b) {
   const R = 6371000;
@@ -75,7 +75,8 @@ export function partStreetHit(o, sub) {
  * Výsledek je „možný výpadek“ (ADR 0014).
  */
 export function townLevelHit(o, sub) {
-  if (o.utility !== "voda" || !o.obec || (o.streets || []).length || (o.addresses || []).length || typeof o.lat !== "number") return false;
+  // extent: zdroj zná přesný rozsah (polygon mapy Veolie) – obec sama nestačí
+  if (o.extent || o.utility !== "voda" || !o.obec || (o.streets || []).length || (o.addresses || []).length || typeof o.lat !== "number") return false;
   if (!(sub.plna || sub.nazev) || !sub.nazev || sub.nazev === "Moje poloha") return false;
   const place = String(o.place || "").trim();
   const ok = o.castObce ? place === `${o.obec} – ${o.castObce}` || place === o.castObce : place === o.obec;
@@ -156,7 +157,12 @@ export function hitsOutage(o, sub) {
   const point = !sub.nazev || sub.nazev === "Moje poloha";
   const addrs = o.addresses || [];
   if (addrs.some((a) => typeof a.lat === "number" && distanceM(here, a) < (point ? 40 : 12))) return true;
+  // body bez textové adresy (mapa Veolie: ev.points) jen podle vzdálenosti
+  if ((o.points || []).some((p) => distanceM(here, p) < (point ? 40 : 12))) return true;
   if (point) return false;
+  // adresa jako text (mapa Veolie „Sedláčkova 12, Hradec Králové“): stejný název, nebo týž dům podle čísla (ADR 0046)
+  if (addrs.some((a) => a.t && (a.t === sub.nazev || sameVeoliaHouse({ adresa: a.t, lat: a.lat, lon: a.lon }, sub)))) return true;
+  if (addrs.length && addrs.every((a) => a.t && !a.cp && !a.ce && !a.co)) return false; // jen textové adresy – nic dalšího
   if (!addrs.length) return streetLevelHit(o, sub) || townLevelHit(o, sub);
   const cp = cpOf(sub.plna || sub.nazev);
   const co = coOf(sub.plna || sub.nazev);
@@ -209,9 +215,46 @@ export function sameVeoliaHouse(a, h) {
   return Boolean(w) && !co && w[2] === cp && [town, low(name)].includes(low(w[1]));
 }
 
+/** Událost mapy Veolie (tvar WFS) – páruje se stejně jako každý jiný výpadek, přes Outage (ADR 0049). */
 export function hitsAddress(ev, sub) {
-  const here = { lat: sub.lat, lon: sub.lon };
-  // body bez textové adresy (ev.points) jen podle vzdálenosti
-  if (!sub.nazev || sub.nazev === "Moje poloha") return ev.addresses.some((a) => distanceM(here, a) < 40) || (ev.points || []).some((p) => distanceM(here, p) < 40);
-  return ev.addresses.some((a) => a.adresa === sub.nazev || distanceM(here, a) < 12 || sameVeoliaHouse(a, sub)) || (ev.points || []).some((p) => distanceM(here, p) < 12);
+  return hitsOutage(eventOutage(ev), sub);
+}
+
+/** Kód mapy Veolie -> poskytovatel ve výpadku (PVK -> pvk, SCVK -> scvk, VP -> vodarna-plzen, ostatní veolia-…). */
+export const providerOfZdroj = (zdroj) =>
+  zdroj === "PVK" || !zdroj ? "pvk" : zdroj === "SCVK" ? "scvk" : zdroj === "VP" ? "vodarna-plzen" : `veolia-${String(zdroj).toLowerCase()}`;
+
+/**
+ * Událost mapy Veolie (tvar WFS) -> Outage (ADR 0005, 0049): adaptér mapy vrací stejný model jako ostatní zdroje.
+ * Adresy jako text s polohou (`t`), body bez adresy (`points`), polygon = přesný rozsah (`extent`). `quality`: zákal /
+ * nepitná voda (voda teče, ale není k pití). Popisky míst, obohacení přehledem PVK a další doplní evidence (src/outages.js).
+ * Výsledek se pamatuje k události (párování běží pro každý odběr).
+ */
+const EV_OUTAGE = new WeakMap();
+export function eventOutage(ev) {
+  let o = EV_OUTAGE.get(ev);
+  if (o) return o;
+  const zdroj = ev.zdroj || "PVK";
+  o = {
+    uid: `veolia:${ev.hlasenka ? `h${ev.hlasenka}` : `id${ev.id}`}`, // = veoliaKey ve src/wfs.js
+    provider: providerOfZdroj(zdroj),
+    src: zdroj,
+    utility: "voda",
+    kind: ev.kind === "planovana" ? "planovana" : ev.kind === "zakal" || ev.kind === "nepitna" ? "kvalita" : "porucha",
+    status: ev.kind === "planovana" ? "planovana" : "probiha",
+    quality: ev.kind === "zakal" || ev.kind === "nepitna" ? ev.kind : null,
+    start: ev.start || null,
+    endEst: ev.end || null,
+    relief: ev.nzv ? { nahradniZasobovani: true } : null,
+    addresses: (ev.addresses || []).map((a) => ({ t: a.adresa, lat: a.lat, lon: a.lon })),
+    points: ev.points || [],
+    streets: (ev.addresses || []).length ? [] : ev.webStreets || [], // bez adres: ulice z webu vodárny (sloučená kopie)
+    obec: ev.obec || null,
+    place: ev.place || null,
+    lat: ev.centroid?.[0] ?? null,
+    lon: ev.centroid?.[1] ?? null,
+    extent: true,
+  };
+  EV_OUTAGE.set(ev, o);
+  return o;
 }
