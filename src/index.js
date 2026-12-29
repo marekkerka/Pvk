@@ -42,6 +42,7 @@ import { EDITORIAL, editorialPage, editorialsPage, editorialUrl, findEditorial }
 import { findRada, radaPage, radyEnPage, publishedRady, radaUrl } from "./rady.js";
 import { digestPage, digestsPage, digestWeeks, weekRows, weekRange, parseDigestSlug, digestSlug, digestUrl, digestsUrl, digestFacts, loadDigestAi, refreshDigestAi, comparableWeek } from "./digest.js";
 import { sourceKey, sourceState, WFS_KEYS } from "./source-state.js";
+import { loadSourceState, saveSourceState } from "./source-store.js";
 import { llmsTxt, openApi, handleStatus, handleMcp, setCoverage, apiCatalog, mcpServerCard, AGENT_LINK_HEADER } from "./agents.js";
 import { emailEnabled, emailPublic } from "./email.js";
 
@@ -899,30 +900,19 @@ export default {
     // další zdroje (teplo, elektřina) mají vlastní rozvrh a mezi staženími se berou ze stavu taky
     let reuseOther = null;
     let extraPrev = null;
+    let sourceState = null;
     const minute = new Date(controller.scheduledTime || Date.now()).getUTCMinutes();
     if (env.DB) {
-      const snap = await loadSnapshot(env.DB).catch(() => null);
-      if (snap?.data && Date.now() - Date.parse(snap.at) < 15 * 60 * 1000) {
-        const ev = snap.data.sources?.events;
-        const other = (snap.data.events || []).filter((e) => e.zdroj && e.zdroj !== "PVK");
-        // události ze zálohy (mapa Veolie nešla) nepřevzít – jinak by se je běh ani nepokusil stáhnout znovu
-        if (minute % 6 !== 0 && ev?.otherFetchedAt && !ev.archived && Date.now() - Date.parse(ev.otherFetchedAt) < 15 * 60 * 1000) reuseOther = { events: other, fetchedAt: Date.parse(ev.otherFetchedAt), failed: ev.otherFailed || [] };
-      }
-      if (snap?.data?.extra) extraPrev = snap.data.extra;
-      // ČEZ se skládá postupně z minulých běhů; snapshot se nezapíše, když PVK/mapa Veolie nejsou čerstvé –
-      // pak by se obměna vracela zpět. Proto se stav ČEZ ukládá i zvlášť (meta cezState) a novější vyhrává.
-      const cs = await env.DB.prepare("SELECT v FROM meta WHERE k = 'cezState'").first().catch(() => null);
-      try {
-        const st = cs && JSON.parse(cs.v);
-        if (st && (!snap?.at || Date.parse(st.at) > Date.parse(snap.at))) {
-          extraPrev = {
-            ...(extraPrev || {}),
-            outages: [...(extraPrev?.outages || []).filter((o) => o.src !== "cez"), ...st.outages],
-            meta: { ...(extraPrev?.meta || {}), cez: st.meta },
-          };
-        }
-      } catch {
-        /* nic */
+      // minulý stav zdrojů z tabulky source_state (ADR 0049); snapshot jen při prvním spuštění, než se naplní
+      sourceState = await loadSourceState(env.DB).catch((err) => (console.log(JSON.stringify({ sourceState: String(err.message || err) })), null));
+      if (sourceState) {
+        extraPrev = sourceState.extra;
+        const o = sourceState.other;
+        // ostatní vodárny mapy (velká data) mezi staženími po 6 min převzít ze stavu
+        if (minute % 6 !== 0 && o?.fetchedAt && Date.now() - o.fetchedAt < 15 * 60 * 1000) reuseOther = { events: o.events, fetchedAt: o.fetchedAt, failed: o.failed };
+      } else {
+        const snap = await loadSnapshot(env.DB).catch(() => null);
+        if (snap?.data?.extra) extraPrev = snap.data.extra;
       }
     }
     // obce ČEZ mimo základní seznam (podle hlídaných adres), viz src/cez.js
@@ -962,11 +952,8 @@ export default {
     let history;
     try {
       history = await recordHistory(env.DB, data);
-      if (env.DB && !history?.snapshot && data.extra?.meta?.cez)
-        await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('cezState', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v")
-          .bind(JSON.stringify({ at: new Date().toISOString(), meta: data.extra.meta.cez, outages: data.extra.outages.filter((o) => o.src === "cez") }))
-          .run()
-          .catch(() => {});
+      // stav zdrojů (jen změněné řádky) – nezávisle na tom, jestli se zapsal snapshot pro web
+      if (env.DB) history.zdroje = await saveSourceState(env.DB, data, sourceState).catch((err) => String(err.message || err));
     } catch (err) {
       history = { error: String(err.message || err) };
     }

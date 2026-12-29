@@ -166,3 +166,33 @@ test("evidence staví na stejném Outage jako upozornění (fromVeoliaEvents)", 
   for (const k of ["uid", "provider", "src", "utility", "kind", "status", "start", "endEst", "lat", "lon"]) assert.equal(o[k], b[k], k);
   assert.equal(o.place, "Bellušova · Praha");
 });
+
+test("stav zdrojů v source_state: zápis jen změněných řádků, cron z něj převezme minulý stav", async (t) => {
+  const { memoryD1 } = await import("./d1.js");
+  const { loadSourceState, saveSourceState } = await import("../src/source-store.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  assert.equal(await loadSourceState(db), null);
+  const data = {
+    sources: { events: { ok: true, otherFetchedAt: "2026-12-29T10:00:00.000Z" } },
+    events: [{ zdroj: "SVAS", hlasenka: "1" }, { zdroj: "PVK", hlasenka: "2" }, { zdroj: "VZ", hlasenka: "3", carried: true }],
+    extra: {
+      outages: [{ uid: "bvk:1", src: "bvk" }, { uid: "cez:1", src: "cez" }],
+      merged: [{ uid: "khp:1", src: "khp", mergedInto: "veolia:h9" }],
+      tankers: [{ id: "nzv:1", src: "nzv" }],
+      meta: { bvk: { ok: true, fetchedAt: "a" }, cez: { ok: true, fetchedAt: "b" }, khp: { ok: true, fetchedAt: "c" }, nzv: { ok: true, fetchedAt: "d" }, novy: { ok: false, pending: true } },
+    },
+  };
+  assert.equal(await saveSourceState(db, data, null), 5); // 4 zdroje + vodárny mapy (bez „novy“)
+  const st = await loadSourceState(db);
+  assert.deepEqual(st.extra.outages.map((o) => o.uid).sort(), ["bvk:1", "cez:1"]);
+  assert.deepEqual(st.extra.merged.map((o) => o.uid), ["khp:1"]);
+  assert.deepEqual(st.extra.tankers.map((o) => o.id), ["nzv:1"]);
+  assert.deepEqual(st.other.events.map((e) => e.hlasenka), ["1"], "jen ostatní vodárny, bez převzatých a bez PVK");
+  // další běh: ČEZ převzatý podle rozvrhu (reused) a beze změny -> nic se nezapíše
+  const again = { ...data, extra: { ...data.extra, meta: { ...data.extra.meta, cez: { ok: true, fetchedAt: "b", reused: true } } } };
+  assert.equal(await saveSourceState(db, again, st), 0);
+  // BVK nově stažený -> jen jeden řádek
+  const bvk = { ...again, extra: { ...again.extra, meta: { ...again.extra.meta, bvk: { ok: true, fetchedAt: "a2" } } } };
+  assert.equal(await saveSourceState(db, bvk, await loadSourceState(db)), 1);
+});
