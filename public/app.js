@@ -1,5 +1,5 @@
 /* global L */
-import { distanceM, streetOf, cpOf, coOf, hitsOutage, hitsAddress, partStreetHit as matchPartStreet } from "./match.js?v=2026122902";
+import { distanceM, streetOf, cpOf, coOf, hitsOutage, eventOutage, partStreetHit as matchPartStreet } from "./match.js?v=2026122903";
 
 const REFRESH_MS = 60_000;
 const TANKER_MAX_M = 5000; // dál než 5 km cisternu nenabízíme
@@ -141,10 +141,9 @@ function pragueNow() {
 /** „Moje poloha“ nemá adresu – porovnáváme vzdálenost (stejně jako server, 40 m). */
 const isPoint = (h) => !h.nazev || h.nazev === "Moje poloha";
 // párování adresy s výpadkem: stejná implementace jako upozornění na serveru (public/match.js, ADR 0049).
-// Výpadek z dalších zdrojů nese původní Outage (_o) – páruje se jím, ne převedeným tvarem.
-const hitsHome = (ev, h) => (ev._o ? hitsOutage(ev._o, h) : hitsAddress(ev, h));
+const hitsHome = (o, h) => hitsOutage(o, h);
 /** Ulice jmenovaná bez čísel domů (PRE parcela, ČEZ ulice bez čísel) – na kartě zvlášť, bez upozornění. */
-const partStreetHit = (ev, h) => Boolean(ev._o) && matchPartStreet(ev._o, h);
+const partStreetHit = (o, h) => matchPartStreet(o, h);
 /** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
 
 const townOf = (h) => String(h.plna || h.nazev || "").toLowerCase().split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
@@ -210,54 +209,39 @@ const UTIL = {
   elektrina: { icon: "bolt", cs: "Elektřina", en: "Power", gen: ["elektřiny", "power"] },
   plyn: { icon: "flame", cs: "Plyn", en: "Gas", gen: ["plynu", "gas"] },
 };
-const utilOf = (ev) => ev.utility || "voda";
-/** Výpadek z dalších zdrojů (teplo, elektřina…) -> stejný tvar jako událost z mapy vodáren. */
-function extraToEvent(o) {
-  const pts = (o.addresses || []).filter((a) => typeof a.lat === "number");
-  return Object.defineProperty({
-    uid: o.uid,
-    utility: o.utility,
-    subUtility: o.subUtility,
-    kind: o.status === "planovana" ? "planovana" : "probiha",
-    srcKind: o.kind,
-    maybe: o.maybe,
-    start: o.start,
-    end: o.endEst,
-    startText: null,
-    zdroj: o.provider,
-    company: o.company,
-    description: o.description,
-    place: o.place,
-    polygons: [],
-    addresses: pts.map((a) => ({ adresa: a.t || [a.s, a.cp || a.co].filter(Boolean).join(" "), s: a.s, cp: a.cp, lat: a.lat, lon: a.lon })),
-    match: o.addresses || [],
-    streets: o.streets || [],
-    streetsPart: o.streetsPart || [],
-    geoCoarse: o.geoCoarse,
-    nzv: Boolean(o.relief?.nahradniZasobovani),
-    obec: o.obec,
-    castObce: o.castObce,
-    addressesCount: o.addressesCount,
-    centroid: typeof o.lat === "number" ? [o.lat, o.lon] : null,
-    clanek: o.clanek,
-    clanekEn: o.clanekEn,
-  }, "_o", { value: o }); // původní Outage pro párování (public/match.js), mimo JSON
+const utilOf = (o) => o.utility || "voda";
+// ---------- jeden model výpadku v prohlížeči: Outage (ADR 0005, 0049) ----------
+// Události mapy Veolie převádí adaptér eventOutage (public/match.js, stejný jako na serveru), další zdroje už Outage
+// jsou. Mapa, seznamy i karta adresy čtou jen pole Outage – dřív se naopak všechno převádělo na tvar mapy Veolie.
+const isPlanned = (o) => o.status === "planovana";
+/** Druh u vody pro popisky: plánovaná / zákal / nepitná / přerušení dodávky. */
+const waterKind = (o) => (isPlanned(o) ? "planovana" : o.quality || "probiha");
+const ctr = (o) => (typeof o.lat === "number" ? [o.lat, o.lon] : null);
+const located = (o) => (o.addresses || []).filter((a) => typeof a.lat === "number");
+const addrLabel = (a) => a.t || [a.s, a.cp || a.co].filter(Boolean).join(" ");
+/** Klíč zdroje pro odkaz a popisek: kód mapy Veolie (PVK, SCVK…), jinak poskytovatel. */
+const srcOf = (o) => (String(o.uid || "").startsWith("veolia:") ? o.src : o.provider);
+const nzvOf = (o) => Boolean(o.relief?.nahradniZasobovani);
+const countOf = (o) => o.addressesCount ?? (o.addresses || []).length;
+/** Událost mapy Veolie -> Outage s poli pro zobrazení (polygony, „Zahájeno“, článek). */
+function displayOutage(ev) {
+  return { ...eventOutage(ev), polygons: ev.polygons || [], startText: ev.startText || null, description: ev.description || null, company: ev.company, clanek: ev.clanek, clanekEn: ev.clanekEn };
 }
-/** Data ze serveru: výpadky z dalších zdrojů převedeme na stejný tvar jako události vodáren. */
+/** Data ze serveru -> data.outages (jeden seznam: mapa Veolie první, pak další zdroje). */
 function ingest(data) {
   // kompaktní adresy [adresa, lat, lon] -> objekty
   for (const ev of data.events || []) if (ev.a && !ev.addresses) ev.addresses = ev.a.map(([adresa, lat, lon]) => ({ adresa, lat, lon }));
-  data.events = [...(data.events || []), ...(data.extra?.outages || []).map(extraToEvent)];
+  data.outages = [...(data.events || []).map(displayOutage), ...(data.extra?.outages || [])];
   return withHomeExtra(data);
 }
 /** Výpadky ČEZ v obci hlídané adresy (dohledané zvlášť, /api/cez) – přidat, pokud je data ještě nemají. */
 function withHomeExtra(data) {
   if (!data || !state.homeExtra?.length) return data;
-  const have = new Set(data.events.map((e) => e.uid).filter(Boolean));
+  const have = new Set(data.outages.map((e) => e.uid).filter(Boolean));
   const now = pragueNow();
   // skončené (podle odhadu konce) už nepřidávat – seznam se obnovuje jen jednou za pár minut
-  const add = state.homeExtra.filter((o) => !have.has(o.uid) && !(o.endEst && o.endEst <= now)).map((o) => ({ ...extraToEvent(o), _homeExtra: true }));
-  data.events = data.events.concat(add);
+  const add = state.homeExtra.filter((o) => !have.has(o.uid) && !(o.endEst && o.endEst <= now)).map((o) => ({ ...o, _homeExtra: true }));
+  data.outages = data.outages.concat(add);
   return data;
 }
 /** Zahodí výpadky dohledané pro předchozí adresu (změna adresy, zavření karty). */
@@ -265,7 +249,7 @@ function clearHomeExtra() {
   state.homeExtra = [];
   state.homeExtraAt = 0;
   state.homeCezDown = false;
-  if (state.data) state.data.events = state.data.events.filter((e) => !e._homeExtra);
+  if (state.data) state.data.outages = state.data.outages.filter((e) => !e._homeExtra);
 }
 /** Výstrahy ČHMÚ pro kraj adresy – nejvýš jednou za 10 minut (ADR 0036). */
 async function loadHomeAlerts(h) {
@@ -351,7 +335,7 @@ async function loadHomeExtra(h) {
     // ČEZ neodpověděl: karta nenapíše „nic nehlášeno“ (ADR 0046)
     state.homeCezDown = Boolean(j.nedostupne);
     if (state.data) {
-      state.data.events = state.data.events.filter((e) => !e._homeExtra);
+      state.data.outages = state.data.outages.filter((e) => !e._homeExtra);
       withHomeExtra(state.data);
       renderAll();
     }
@@ -360,7 +344,7 @@ async function loadHomeExtra(h) {
   }
 }
 /** Kdo výpadek hlásí: PVK, jinak obecně vodárna. */
-const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : T("vodárna", "the water company"));
+const who = (o) => (!o || srcOf(o) === "PVK" || !srcOf(o) ? "PVK" : T("vodárna", "the water company"));
 
 function allTankers() {
   if (!state.data) return [];
@@ -377,27 +361,29 @@ function renderMap() {
   layers.tankers.clearLayers();
   if (!state.data) return;
 
-  for (const ev of state.data.events) {
-    if (state.utility !== "all" && utilOf(ev) !== state.utility) continue;
-    const planned = ev.kind === "planovana";
+  for (const o of state.data.outages) {
+    if (state.utility !== "all" && utilOf(o) !== state.utility) continue;
+    const planned = isPlanned(o);
     const color = planned ? css("--plan") || "#a35c00" : css("--out") || "#c4352b";
     const target = planned ? layers.planned : layers.events;
-    const popup = eventPopup(ev);
+    const popup = eventPopup(o);
+    const pts = located(o);
     // proud a teplo: jedna značka s ikonou služby (adresy jsou v detailu)
-    if (utilOf(ev) !== "voda") {
-      const at = ev.centroid || (ev.addresses[0] && [ev.addresses[0].lat, ev.addresses[0].lon]);
-      if (at) L.marker(at, { icon: utilIcon(utilOf(ev), planned), zIndexOffset: planned ? 0 : 500, title: `${kindLabel(ev)}: ${eventPlace(ev)}` }).bindPopup(`<strong>${esc(eventPlace(ev))}</strong><br>${popup}`).addTo(target);
+    if (utilOf(o) !== "voda") {
+      const at = ctr(o) || (pts[0] && [pts[0].lat, pts[0].lon]);
+      if (at) L.marker(at, { icon: utilIcon(utilOf(o), planned), zIndexOffset: planned ? 0 : 500, title: `${kindLabel(o)}: ${eventPlace(o)}` }).bindPopup(`<strong>${esc(eventPlace(o))}</strong><br>${popup}`).addTo(target);
       continue;
     }
-    for (const poly of ev.polygons) {
+    const polys = o.polygons || [];
+    for (const poly of polys) {
       L.polygon(poly, { color, weight: 2, fillOpacity: 0.25 }).bindPopup(popup).addTo(target);
     }
-    if (!ev.polygons.length && !ev.addresses.length && ev.centroid) {
-      L.circleMarker(ev.centroid, { radius: 6, color, weight: 1, fillOpacity: 0.85 }).bindPopup(popup).addTo(target);
+    if (!polys.length && !pts.length && ctr(o)) {
+      L.circleMarker(ctr(o), { radius: 6, color, weight: 1, fillOpacity: 0.85 }).bindPopup(popup).addTo(target);
     }
-    for (const a of ev.addresses) {
+    for (const a of pts) {
       L.circleMarker([a.lat, a.lon], { radius: 5, color, weight: 1, fillOpacity: 0.85 })
-        .bindPopup(`<strong>${esc(a.adresa)}</strong><br>${popup}`)
+        .bindPopup(`<strong>${esc(addrLabel(a))}</strong><br>${popup}`)
         .addTo(target);
     }
   }
@@ -409,8 +395,8 @@ function renderMap() {
       .addTo(layers.tankers);
   }
 
-  const nRun = state.data.events.filter((e) => e.kind !== "planovana").length;
-  const nPlan = state.data.events.filter((e) => e.kind === "planovana").length;
+  const nRun = state.data.outages.filter((e) => !isPlanned(e)).length;
+  const nPlan = state.data.outages.filter(isPlanned).length;
   const lr = $("#legendRun");
   const lp = $("#legendPlan");
   if (lr) lr.textContent = `${T("Probíhá", "Ongoing")} (${nRun})`;
@@ -419,16 +405,16 @@ function renderMap() {
   else map.removeLayer(layers.planned);
 }
 
-function eventPopup(ev) {
-  const label = kindLabel(ev);
-  return `${esc(label)}<br>${T("od", "from")} ${esc(ev.kind === "planovana" ? fmtTime(ev.start) : ev.startText === "Zahájeno" ? T("probíhá", "ongoing") : fmtTime(ev.start))}
-    ${T("do", "to")} ${esc(fmtTime(ev.end))}${ev.description ? `<br><span class="muted">${esc(ev.description.slice(0, 200))}</span>` : ""}${ev.nzv ? `<br>${T("Náhradní zásobování: ano", "Alternative supply: yes")}` : ""}${ev.clanek ? `<br><a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${T("Podrobnosti", "Details")}</a>` : ""}
-    <br><a href="${esc(zdrojUrl(ev.zdroj))}" target="_blank" rel="noopener">${T("Zdroj", "Source")}: ${srcLabel(ev.zdroj)}</a>`;
+function eventPopup(o) {
+  const label = kindLabel(o);
+  return `${esc(label)}<br>${T("od", "from")} ${esc(isPlanned(o) ? fmtTime(o.start) : o.startText === "Zahájeno" ? T("probíhá", "ongoing") : fmtTime(o.start))}
+    ${T("do", "to")} ${esc(fmtTime(o.endEst))}${o.description ? `<br><span class="muted">${esc(o.description.slice(0, 200))}</span>` : ""}${nzvOf(o) ? `<br>${T("Náhradní zásobování: ano", "Alternative supply: yes")}` : ""}${o.clanek ? `<br><a href="${esc(EN ? o.clanekEn : o.clanek)}">${T("Podrobnosti", "Details")}</a>` : ""}
+    <br><a href="${esc(zdrojUrl(srcOf(o)))}" target="_blank" rel="noopener">${T("Zdroj", "Source")}: ${srcLabel(srcOf(o))}</a>`;
 }
 
 /** Bez uložené adresy ukázat mapu přes všechny hlášené výpadky (celá ČR). */
 function fitAll() {
-  const pts = (state.data?.events || []).filter((e) => e.centroid && e.kind !== "planovana").map((e) => e.centroid);
+  const pts = (state.data?.outages || []).filter((e) => ctr(e) && !isPlanned(e)).map(ctr);
   if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 11, animate: false });
 }
 
@@ -454,11 +440,11 @@ const KIND_ROW = EN
   ? { probiha: "Supply interrupted", zakal: "Cloudy", nepitna: "Not drinkable", planovana: "Planned shutdown" }
   : { probiha: "Přerušení dodávky", zakal: "Zákal", nepitna: "Nepitná", planovana: "Plánovaná odstávka" };
 /** Popisek druhu výpadku: u vody podle mapy vodáren, jinde „Teplo – porucha“. */
-function kindLabel(ev) {
-  const u = utilOf(ev);
-  if (u === "voda") return KIND[ev.kind] || T("Výpadek", "Outage");
-  const name = ev.subUtility === "tepla-voda" ? T("Teplá voda", "Hot water") : T(UTIL[u]?.cs || "Služba", UTIL[u]?.en || "Service");
-  const k = ev.srcKind === "planovana" ? T("plánovaná odstávka", "planned shutdown") : T("porucha", "fault");
+function kindLabel(o) {
+  const u = utilOf(o);
+  if (u === "voda") return KIND[waterKind(o)] || T("Výpadek", "Outage");
+  const name = o.subUtility === "tepla-voda" ? T("Teplá voda", "Hot water") : T(UTIL[u]?.cs || "Služba", UTIL[u]?.en || "Service");
+  const k = o.kind === "planovana" ? T("plánovaná odstávka", "planned shutdown") : T("porucha", "fault");
   return `${name} – ${k}`;
 }
 /** plural(n, "adresa", "adresy", "adres", ["address", "addresses"]) */
@@ -471,12 +457,12 @@ function splitAddress(a) {
   if (!right) return { street: null, town: left.replace(/\s+(č\.\s*p\.\s*)?\d+[\w/]*$/, "").trim() || null };
   return { street: left.replace(/\s+\d+\w*$/, ""), town: right || null };
 }
-function eventPlace(ev) {
-  if (ev.place) return EN ? ev.place.replace(/ a další\b/g, " and more") : ev.place;
+function eventPlace(o) {
+  if (o.place) return EN ? o.place.replace(/ a další\b/g, " and more") : o.place;
   const streets = [];
   const towns = [];
-  for (const a of ev.addresses) {
-    const { street, town } = splitAddress(a.adresa);
+  for (const a of o.addresses || []) {
+    const { street, town } = splitAddress(addrLabel(a));
     if (street && !streets.includes(street)) streets.push(street);
     if (town && !towns.includes(town)) towns.push(town);
   }
@@ -484,26 +470,28 @@ function eventPlace(ev) {
   const tw = towns.slice(0, 2).join(", ") + (towns.length > 2 ? T(" a další", " and more") : "");
   return [st, tw].filter(Boolean).join(" · ") || T("Místo neuvedeno", "Location not given");
 }
-function eventWhen(ev) {
-  if (ev.kind === "planovana") {
+function eventWhen(o) {
+  const end = o.endEst;
+  if (isPlanned(o)) {
     // stejný den: „30. 11. 8:00–16:00“
-    if (ev.start && ev.end && ev.start.slice(0, 10) === ev.end.slice(0, 10) && ev.end.length > 11) return `${fmtTime(ev.start)}–${ev.end.slice(11, 16).replace(/^0/, "")}`;
-    return `${fmtTime(ev.start)} – ${ev.end ? fmtTime(ev.end) : "?"}`;
+    if (o.start && end && o.start.slice(0, 10) === end.slice(0, 10) && end.length > 11) return `${fmtTime(o.start)}–${end.slice(11, 16).replace(/^0/, "")}`;
+    return `${fmtTime(o.start)} – ${end ? fmtTime(end) : "?"}`;
   }
-  const start = ev.startText === "Zahájeno" || !ev.start ? T("probíhá", "ongoing") : `${T("od", "since")} ${fmtTime(ev.start)}`;
-  const passed = ev.end && ev.end < pragueNow();
-  return `${start} · ${ev.end ? (passed ? T(`odhad konce ${fmtTime(ev.end)} uplynul`, `estimated end ${fmtTime(ev.end)} has passed`) : `${T("konec", "end")} ${fmtTime(ev.end)}`) : T("konec zatím neuveden", "end not given yet")}`;
+  const start = o.startText === "Zahájeno" || !o.start ? T("probíhá", "ongoing") : `${T("od", "since")} ${fmtTime(o.start)}`;
+  const passed = end && end < pragueNow();
+  return `${start} · ${end ? (passed ? T(`odhad konce ${fmtTime(end)} uplynul`, `estimated end ${fmtTime(end)} has passed`) : `${T("konec", "end")} ${fmtTime(end)}`) : T("konec zatím neuveden", "end not given yet")}`;
 }
-function outageRow(ev) {
-  const planned = ev.kind === "planovana";
-  const n = ev.addressesCount ?? ev.addresses.length;
-  const u = utilOf(ev);
-  const where = ev.centroid ? ev.centroid.join(",") : "";
-  const d = state.home && ev.centroid ? distanceM(state.home, { lat: ev.centroid[0], lon: ev.centroid[1] }) : null;
+function outageRow(o) {
+  const planned = isPlanned(o);
+  const n = countOf(o);
+  const u = utilOf(o);
+  const c = ctr(o);
+  const where = c ? c.join(",") : "";
+  const d = state.home && c ? distanceM(state.home, o) : null;
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned && u === "voda" ? "calendar" : UTIL[u]?.icon || "alert")}</span>
-    <div class="row-main"><div class="row-kind">${esc(ev.maybe ? `${T("Voda", "Water")} – ${T("možné omezení", "possible disruption")}` : u === "voda" ? `${T("Voda", "Water")} – ${(KIND_ROW[ev.kind] || kindLabel(ev)).toLowerCase()}` : kindLabel(ev))}</div>
-    <div class="row-title">${ev.clanek ? `<a href="${esc(EN ? ev.clanekEn : ev.clanek)}">${esc(eventPlace(ev))}</a>` : esc(eventPlace(ev))}</div>
-    ${ev.description && (u === "teplo" || !(ev.match?.length || ev.addresses.length)) ? `<div class="row-note meta">${esc(ev.description.length > 140 ? ev.description.slice(0, 137) + "…" : ev.description)}</div>` : ""}<div class="row-when meta">${esc(eventWhen(ev))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${esc(srcLabel(ev.zdroj))}</div></div>
+    <div class="row-main"><div class="row-kind">${esc(o.maybe ? `${T("Voda", "Water")} – ${T("možné omezení", "possible disruption")}` : u === "voda" ? `${T("Voda", "Water")} – ${(KIND_ROW[waterKind(o)] || kindLabel(o)).toLowerCase()}` : kindLabel(o))}</div>
+    <div class="row-title">${o.clanek ? `<a href="${esc(EN ? o.clanekEn : o.clanek)}">${esc(eventPlace(o))}</a>` : esc(eventPlace(o))}</div>
+    ${o.description && (u === "teplo" || !(o.addresses || []).length) ? `<div class="row-note meta">${esc(o.description.length > 140 ? o.description.slice(0, 137) + "…" : o.description)}</div>` : ""}<div class="row-when meta">${esc(eventWhen(o))}${n ? ` · ${plural(n, "adresa", "adresy", "adres", ["address", "addresses"])}` : ""}${d != null ? ` · ${fmtDist(d)} ${T("od vás", "away")}` : ""} · ${esc(srcLabel(srcOf(o)))}</div></div>
     ${where ? `<button class="go" type="button" data-fly="${where}" aria-label="${T("Ukázat na mapě", "Show on map")}">${ic("map")}</button>` : ""}</li>`;
 }
 
@@ -511,7 +499,7 @@ const LIST_LIMIT = 12;
 function renderOutages() {
   const el = $("#outages");
   if (!state.data) return;
-  const utils = [...new Set(state.data.events.map(utilOf))];
+  const utils = [...new Set(state.data.outages.map(utilOf))];
   const uf = $("#utilFilter");
   if (uf) {
     uf.hidden = utils.length < 2;
@@ -520,15 +508,15 @@ function renderOutages() {
       .map((k) => `<button type="button" class="chip" data-util="${k}" aria-pressed="${state.utility === k}">${k === "all" ? T("Vše", "All") : `${ic(UTIL[k].icon)}${T(UTIL[k].cs, UTIL[k].en)}`}</button>`)
       .join("");
   }
-  const all = state.utility === "all" ? state.data.events : state.data.events.filter((e) => utilOf(e) === state.utility);
-  const now = all.filter((e) => e.kind !== "planovana");
-  const planned = all.filter((e) => e.kind === "planovana");
+  const all = state.utility === "all" ? state.data.outages : state.data.outages.filter((e) => utilOf(e) === state.utility);
+  const now = all.filter((e) => !isPlanned(e));
+  const planned = all.filter(isPlanned);
   $("#cNow").textContent = `(${now.length})`;
   $("#cPlan").textContent = `(${planned.length})`;
   for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
   let list = state.view === "planned" ? planned : now;
   if (state.home) {
-    const dist = (e) => (e.centroid ? distanceM(state.home, { lat: e.centroid[0], lon: e.centroid[1] }) : Infinity);
+    const dist = (e) => (ctr(e) ? distanceM(state.home, e) : Infinity);
     list = [...list].sort((a, b) => dist(a) - dist(b));
   } else if (state.view === "planned") {
     list = [...list].sort((a, b) => (a.start || "").localeCompare(b.start || ""));
@@ -607,8 +595,8 @@ function coverageHtml(c, hits = [], part = []) {
     const x = c[u];
     const name = T(UTIL[u].cs, UTIL[u].en);
     const mine = hits.filter((e) => utilOf(e) === u && !e.maybe);
-    const now = mine.find((e) => e.kind !== "planovana");
-    const plan = mine.find((e) => e.kind === "planovana");
+    const now = mine.find((e) => !isPlanned(e));
+    const plan = mine.find(isPlanned);
     let cls = "cov-yes";
     let st = T("nic nehlášeno", "nothing reported");
     if (now) [cls, st] = ["cov-bad", T("výpadek", "outage")];
@@ -670,21 +658,21 @@ function renderMine() {
   const exact = [];
   const sameStreet = [];
   const approxHits = new Set(); // shoda jen podle ulice (zdroj neuvádí čísla domů) nebo obce
-  for (const ev of state.data.events) {
-    if (hitsHome(ev, h) && ev.maybe) sameStreet.push(ev); // jen možné omezení – mezi „v okolí“, ne jako výpadek
-    else if (hitsHome(ev, h)) {
-      exact.push(ev);
-      if (!ev.addresses.length && !(ev.match || []).length && !(ev.points || []).length) approxHits.add(ev);
+  for (const o of state.data.outages) {
+    if (hitsHome(o, h) && o.maybe) sameStreet.push(o); // jen možné omezení – mezi „v okolí“, ne jako výpadek
+    else if (hitsHome(o, h)) {
+      exact.push(o);
+      if (!(o.addresses || []).length && !(o.points || []).length) approxHits.add(o);
     }
-    else if (street && ev.addresses.some((a) => streetOf(a.adresa) === street && distanceM(h, a) < 1500)) sameStreet.push(ev);
+    else if (street && located(o).some((a) => streetOf(addrLabel(a)) === street && distanceM(h, a) < 1500)) sameStreet.push(o);
   }
   const isW = (e) => utilOf(e) === "voda";
-  const otherHits = exact.filter((e) => !isW(e)).sort((a, b) => (a.kind === "planovana") - (b.kind === "planovana"));
-  const running = exact.filter((e) => isW(e) && e.kind !== "planovana");
-  const anyRunning = running.length > 0 || otherHits.some((e) => e.kind !== "planovana");
+  const otherHits = exact.filter((e) => !isW(e)).sort((a, b) => isPlanned(a) - isPlanned(b));
+  const running = exact.filter((e) => isW(e) && !isPlanned(e));
+  const anyRunning = running.length > 0 || otherHits.some((e) => !isPlanned(e));
   const runningChanged = state.homeRunning !== anyRunning;
   state.homeRunning = anyRunning;
-  const planned = exact.filter((e) => isW(e) && e.kind === "planovana");
+  const planned = exact.filter((e) => isW(e) && isPlanned(e));
   const tankers = allTankers()
     .filter((t) => typeof t.lat === "number")
     .map((t) => ({ ...t, dist: distanceM(h, t) }))
@@ -692,7 +680,7 @@ function renderMine() {
   // cisternu nabídneme jen rozumně blízko (jinak by Brnu radila cisternu v Olomouci)
   const nearest = tankers[0] && tankers[0].dist < (running.length ? TANKER_MAX_M : 1500) ? tankers[0] : null;
 
-  const partHits = state.data.events.filter((e) => !exact.includes(e) && !e.maybe && partStreetHit(e, h)).slice(0, 3);
+  const partHits = state.data.outages.filter((e) => !exact.includes(e) && !e.maybe && partStreetHit(e, h)).slice(0, 3);
   let cls = "s-ok";
   let iconName = "check";
   let verdict = T("Žádný výpadek tu teď hlášený není", "No outage is reported here right now");
@@ -701,19 +689,20 @@ function renderMine() {
 
   if (running.length) {
     const ev = running[0];
-    cls = ev.kind === "probiha" ? "s-bad" : "s-warn";
-    iconName = ev.kind === "probiha" ? "drop-off" : "alert";
+    const wk = waterKind(ev);
+    cls = wk === "probiha" ? "s-bad" : "s-warn";
+    iconName = wk === "probiha" ? "drop-off" : "alert";
     verdict =
-      ev.kind === "zakal"
+      wk === "zakal"
         ? T("Hlášený zákal vody – voda teče, ale může být zakalená", "Cloudy water reported – water flows but may be cloudy")
-        : ev.kind === "nepitna"
+        : wk === "nepitna"
           ? T("Hlášená nepitná voda – nepijte ji a nevařte z ní", "Non-drinkable water reported – do not drink or cook with it")
           : T("Tady teď neteče voda", "No water here right now");
-    const passed = ev.end && ev.end < pragueNow();
+    const passed = ev.endEst && ev.endEst < pragueNow();
     parts.push(`<div class="facts">
-      <div class="fact"><span>${passed ? T("Odhad konce uplynul", "Estimated end passed") : T("Předpokládaný konec", "Estimated end")}</span><b>${esc(ev.end ? fmtTime(ev.end) : T("neuveden", "not given"))}</b></div>
+      <div class="fact"><span>${passed ? T("Odhad konce uplynul", "Estimated end passed") : T("Předpokládaný konec", "Estimated end")}</span><b>${esc(ev.endEst ? fmtTime(ev.endEst) : T("neuveden", "not given"))}</b></div>
       <div class="fact"><span>${T("Od", "Since")}</span><b>${esc(ev.startText === "Zahájeno" || !ev.start ? T("probíhá", "ongoing") : fmtTime(ev.start))}</b></div>
-      <div class="fact"><span>${T("Náhradní voda", "Alternative supply")}</span><b>${ev.nzv ? T("zajištěna", "provided") : T("neuvedena", "not stated")}</b></div></div>`);
+      <div class="fact"><span>${T("Náhradní voda", "Alternative supply")}</span><b>${nzvOf(ev) ? T("zajištěna", "provided") : T("neuvedena", "not stated")}</b></div></div>`);
     if (passed) parts.push(`<p class="meta">${who(ev) === "PVK" ? T("PVK obnovení dodávky zatím neohlásila.", "PVK has not announced the restoration yet.") : T("Obnovení dodávky zatím ohlášené není.", "Restoration has not been announced yet.")}</p>`);
   } else if (planned.length) {
     const ev = planned[0];
@@ -724,10 +713,10 @@ function renderMine() {
   } else if (otherHits.length) {
     const o = otherHits[0];
     const u = UTIL[utilOf(o)] || UTIL.teplo;
-    cls = o.kind === "planovana" ? "s-plan" : "s-bad";
+    cls = isPlanned(o) ? "s-plan" : "s-bad";
     iconName = u.icon;
     verdict =
-      o.kind === "planovana"
+      isPlanned(o)
         ? `${kindLabel(o)} ${eventWhen(o)}`
         : o.subUtility === "tepla-voda"
           ? T("Tady teď neteče teplá voda", "No hot water here right now")
@@ -741,7 +730,7 @@ function renderMine() {
     const o = partHits[0];
     cls = "s-warn";
     iconName = (UTIL[utilOf(o)] || UTIL.elektrina).icon;
-    verdict = `${T("Omezení ve vaší ulici", "Restriction in your street")}${o.kind === "planovana" ? ` ${eventWhen(o)}` : ""} – ${T("dopad na váš dům neověřen", "impact on your house not confirmed")}`;
+    verdict = `${T("Omezení ve vaší ulici", "Restriction in your street")}${isPlanned(o) ? ` ${eventWhen(o)}` : ""} – ${T("dopad na váš dům neověřen", "impact on your house not confirmed")}`;
   } else if (state.data.sources && !state.data.sources.events?.ok && !state.data.sources.havarie?.ok) {
     // mapa vodáren ani přehled PVK se nenačetly: „nic hlášeno“ by bylo zavádějící (review 14. 12., stejně jako API stavDodavky)
     cls = "s-unknown";
@@ -769,9 +758,9 @@ function renderMine() {
     parts.push(`${running.length || planned.length ? `<p class="meta">${T("Na adrese je hlášené i:", "Also reported at this address:")}</p>` : ""}<ul class="rows">${otherHits.map(outageRow).join("")}</ul>`);
   }
   // zdroje bez seznamu adres (SmVaK, VAS…): výpadek do 1,5 km od adresy ukážeme jako „v okolí“
-  const nearbyNoAddr = state.data.events
-    .filter((e) => !exact.includes(e) && e.centroid && !e.addresses.length && !(e.points || []).length && !(e.match || []).length && !(e.polygons || []).length)
-    .map((e) => ({ e, d: distanceM(h, { lat: e.centroid[0], lon: e.centroid[1] }) }))
+  const nearbyNoAddr = state.data.outages
+    .filter((e) => !exact.includes(e) && ctr(e) && !(e.addresses || []).length && !(e.points || []).length && !(e.polygons || []).length)
+    .map((e) => ({ e, d: distanceM(h, e) }))
     .filter((x) => x.d < 1500 && !partStreetHit(x.e, h))
     .sort((a, b) => a.d - b.d)
     .slice(0, 3);
@@ -785,9 +774,9 @@ function renderMine() {
   const townName = String(h.plna || h.nazev || "").split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
   if (townName && !isPoint(h)) {
     // havárie PVK nemají obec vyplněnou – jsou vždy v Praze (jinak karta hlásila 3 výpadky a stránka obce 6)
-    const obecOf = (e) => e.obec || (e.zdroj === "PVK" ? "Praha" : "");
-    const inTownList = state.data.events.filter((e) => obecOf(e).toLowerCase() === townName.toLowerCase() && !exact.includes(e));
-    const nNow = inTownList.filter((e) => e.kind !== "planovana").length;
+    const obecOf = (e) => e.obec || (srcOf(e) === "PVK" ? "Praha" : "");
+    const inTownList = state.data.outages.filter((e) => obecOf(e).toLowerCase() === townName.toLowerCase() && !exact.includes(e));
+    const nNow = inTownList.filter((e) => !isPlanned(e)).length;
     const nPlan = inTownList.length - nNow;
     // stejné počítání jako stránka obce: „teď“ zvlášť, plánované zvlášť
     const txt = nNow
@@ -795,7 +784,7 @@ function renderMine() {
       : T(`V obci ${esc(townName)} ${nPlan === 1 ? "je ohlášená" : nPlan < 5 ? "jsou ohlášené" : "je ohlášeno"} ${plural(nPlan, "plánovaná odstávka", "plánované odstávky", "plánovaných odstávek")}`, `${plural(nPlan, "", "", "", ["planned shutdown", "planned shutdowns"])} announced in ${esc(townName)}`);
     if (inTownList.length) parts.push(`<p class="meta">${ic("map")} <a href="${EN ? "/en/town/" : "/obec/"}${slugify(townName)}">${txt} →</a></p>`);
   }
-  if (!running.length && sameStreet.some((e) => isW(e) && e.kind !== "planovana")) {
+  if (!running.length && sameStreet.some((e) => isW(e) && !isPlanned(e))) {
     parts.push(`<p class="meta">${ic("alert")} ${T("Ve vaší ulici jsou jiné adresy bez vody.", "Other addresses in your street have no water.")}</p>`);
   }
   if (nearest) {
@@ -806,7 +795,7 @@ function renderMine() {
     parts.push(
       inPrague(h)
         ? `<p class="meta">${T("PVK zatím neuvádí žádnou cisternu. Dovoz vody pro nemocné či nepohyblivé:", "PVK lists no tanker yet. Water delivery for sick or immobile people:")} <a href="tel:840111112">840 111 112</a>.</p>`
-        : `<p class="meta">${T("Náhradní zásobování řeší váš vodárenský provozovatel – kontakt je na faktuře za vodu nebo na", "Alternative supply is handled by your water company – contact details are on your water bill or on the")} <a href="${esc(zdrojUrl(running[0].zdroj))}" target="_blank" rel="noopener">${T("mapě Veolie", "Veolia map")}</a>.</p>`,
+        : `<p class="meta">${T("Náhradní zásobování řeší váš vodárenský provozovatel – kontakt je na faktuře za vodu nebo na", "Alternative supply is handled by your water company – contact details are on your water bill or on the")} <a href="${esc(zdrojUrl(srcOf(running[0])))}" target="_blank" rel="noopener">${T("mapě Veolie", "Veolia map")}</a>.</p>`,
     );
   }
   if (running.length) {
@@ -878,12 +867,12 @@ function renderStatus() {
   const live = $("#liveCounts");
   if (!state.data) return;
   const s = state.data.sources;
-  const now = state.data.events.filter((e) => e.kind !== "planovana").length;
-  const planned = state.data.events.length - now;
+  const now = state.data.outages.filter((e) => !isPlanned(e)).length;
+  const planned = state.data.outages.length - now;
   if (live) {
     // teď podle služby: „voda 21 · teplo 1 · proud 0“
     const by = {};
-    for (const e of state.data.events) if (e.kind !== "planovana") by[utilOf(e)] = (by[utilOf(e)] || 0) + 1;
+    for (const e of state.data.outages) if (!isPlanned(e)) by[utilOf(e)] = (by[utilOf(e)] || 0) + 1;
     const parts = Object.keys(UTIL)
       .filter((k) => k !== "plyn" || by[k])
       .map((k) => `${ic(UTIL[k].icon)}<strong>${by[k] || 0}</strong> ${T(UTIL[k].cs.toLowerCase(), UTIL[k].en.toLowerCase())}`);
@@ -917,7 +906,7 @@ function fitHomeAndTanker() {
     .filter((x) => typeof x.lat === "number")
     .map((x) => ({ ...x, dist: distanceM(state.home, x) }))
     .sort((a, b) => a.dist - b.dist)[0];
-  const affected = state.data.events.some((ev) => ev.kind !== "planovana" && utilOf(ev) === "voda" && hitsHome(ev, state.home));
+  const affected = state.data.outages.some((o) => !isPlanned(o) && utilOf(o) === "voda" && hitsHome(o, state.home));
   if (t && affected && t.dist < TANKER_MAX_M) {
     map.fitBounds(L.latLngBounds([[state.home.lat, state.home.lon], [t.lat, t.lon]]), { padding: [40, 40], maxZoom: 17, animate: false });
     return true;

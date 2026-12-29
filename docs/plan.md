@@ -97,8 +97,9 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
   a stav zdroje (`src/source-state.js`), nenačtená vodárna mapy převezme minulá data, upozornění / API / karta adresy /
   `/api/health` po zdrojích; párování adres v jednom modulu `public/match.js` (server i prohlížeč); výpadek ukončí jen
   jeho kanál (`vypadky.src`, migrace 0007); mapa Veolie převedená na `Outage` (`eventOutage`) a upozornění, API a
-  pokrytí nad jedním seznamem `allOutages`. Zbývá: stav zdrojů v samostatné tabulce místo snapshotu, klient a SEO
-  výpis nad `Outage` místo `data.events`, sjednocení historie `havarie`/`vyluky` s `vypadky`.
+  pokrytí nad jedním seznamem `allOutages`; stav zdrojů v tabulce `source_state` (migrace 0008, zrušen `cezState`);
+  `vyluky` se nezapisují (statistiky a pokrytí z `vypadky`), plánovaná zůstane plánovanou (287 záznamů opraveno),
+  havárie PVK navázané na výpadek (`vypadek_id`, migrace 0009); prohlížeč i SEO výpis nad `Outage`.
 - [x] **Pilot HTML úředních desek → celá ČR** (Claude Code, 22.–27. 12.; ADR 0042): pilot 400 desek za 5 dní bez chyb stahování, 7 použitelných oznámení navíc (3 EG.D – jiný zdroj pro EG.D nemáme), CPU a neurony zanedbatelné. 27. 12. rozšířeno na všechny obce s webem ve Wikidatech: 2 370 HTML desek (+1 986), 40 na běh po 6 souběžně, odkazy k adrese po přesměrování. Vyhodnotit znovu ~10. 1. (počet oznámení, chybné, délka běhu AI cronu).
 
 - [x] 14. 12. **Relay pro weby nedostupné z IP Cloudflare** (ADR 0040): CHEVAK Cheb a PPD (plyn, Praha) zase zapojené – stránky stahuje VM vlastníka `a1` (`scripts/relay.sh`, cron 7,37 * * * *) a posílá na `/api/relay/<klíč>` (secret `RELAY_TOKEN`); sondy `chevak` a `ppd` zrušeny, plyn v Praze zpět na kartě adresy

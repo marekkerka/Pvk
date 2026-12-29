@@ -53,6 +53,11 @@ nesouvisí (ověřeno v kódu při revizi architektury 29. 12.):
     rejstřík pvk.cz – většina nejsou výpadky dodávky) se navážou na výpadek (`vypadek_id`, migrace 0009, 110 zpětně);
     navázaná havárie přesměruje na článek výpadku, seznamy a mapa webu odkazují rovnou na článek.
 
+13. **Prohlížeč a výpis na webu nad `Outage`**: `public/app.js` drží jeden seznam `data.outages` (mapa Veolie převedená
+    `eventOutage` + pole pro zobrazení, další zdroje beze změny) a mapa, seznamy i karta adresy čtou jen pole Outage;
+    převod opačným směrem (`extraToEvent`) zmizel. Výpis výpadků v HTML úvodní stránky (`src/seo.js`) má jednu funkci
+    řádku pro všechny zdroje.
+
 ## Důsledky
 
 - Výpadek mapy Veolie nebo pvk.cz zhorší jen jejich vlastní data; ostatní zdroje, upozornění a stav webu jedou dál.

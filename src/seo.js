@@ -2,6 +2,7 @@
 // je vidí bez JavaScriptu), canonical/OG a strukturovaná data. Stránky míst
 // (/praha/<mc>/…) a havárií jsou v pages.js.
 
+import { eventOutage } from "../public/match.js";
 import { allTankers } from "./data.js";
 import { SPRITE, icon, siteHeader, siteFooter } from "./icons.js";
 import { fmtLocal } from "./i18n.js";
@@ -77,8 +78,8 @@ export function eventPlace(ev, lang = "cs") {
   if (ev.place) return lang === "en" ? ev.place.replace(/ a další\b/g, " and more") : ev.place;
   const streets = [];
   const towns = [];
-  for (const a of ev.addresses) {
-    const { street, town } = splitAddress(a.adresa);
+  for (const a of ev.addresses || []) {
+    const { street, town } = splitAddress(a.adresa ?? a.t);
     if (street && !streets.includes(street)) streets.push(street);
     if (town && !towns.includes(town)) towns.push(town);
   }
@@ -90,44 +91,41 @@ export function eventPlace(ev, lang = "cs") {
 
 const shortTime = (iso, lang = "cs") => fmtLocal(lang, iso);
 
-/** Řádek výpadku (stejná struktura jako v app.js). */
-export function outageRowHtml(ev, lang = "cs") {
-  const en = lang === "en";
-  const planned = ev.kind === "planovana";
-  const when = planned
-    ? `${shortTime(ev.start, lang)} – ${shortTime(ev.end, lang) || "?"}`
-    : `${ev.startText === "Zahájeno" || !ev.start ? (en ? "ongoing" : "probíhá") : `${en ? "since" : "od"} ${shortTime(ev.start, lang)}`} · ${en ? "end" : "konec"} ${shortTime(ev.end, lang) || (en ? "not given yet" : "zatím neuveden")}`;
-  const n = ev.addresses.length;
-  const who = { PVK: "PVK", SCVK: "SčVK", VP: "Vodárna Plzeň" }[ev.zdroj] || (en ? "Veolia map" : "mapa Veolie");
-  const link = en ? ev.clanekEn : ev.clanek;
-  const nTxt = n ? ` · ${en ? `${n} ${n === 1 ? "address" : "addresses"}` : `${n} ${n === 1 ? "adresa" : n < 5 ? "adresy" : "adres"}`}` : "";
-  return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${icon(planned ? "calendar" : "drop-off")}</span><div class="row-main">
-<div class="row-kind">${(en ? KIND_EN : KIND)[ev.kind] || (en ? "Outage" : "Výpadek")}</div><div class="row-title">${link ? `<a href="${esc(link)}">${esc(eventPlace(ev, lang))}</a>` : esc(eventPlace(ev, lang))}</div>
-<div class="row-when meta">${esc(when)}${nTxt} · ${who}</div></div></li>`;
-}
-
 const EXTRA_ICON = { voda: "drop-off", teplo: "flame", elektrina: "bolt", plyn: "flame" };
 const EXTRA_NAME = { voda: ["Voda", "Water"], teplo: ["Teplo", "Heating"], elektrina: ["Elektřina", "Power"], plyn: ["Plyn", "Gas"] };
 const EXTRA_WHO = { "veolia-scv": "1. SčV", vakjno: "VAK Jablonné", tsdb: "TSDB", tkopr: "TEPLO Kopřivnice", mbpk: "MěBP Kralupy", cenergy: "C-Energy", tot: "Teplárna Otrokovice", chevak: "CHEVAK", vaknb: "VaK Nymburk", vschrudim: "VS Chrudim", vhos: "VHOS", aquaservis: "AQUA SERVIS", tprerov: "Teplo Přerov", thmu: "THMÚ", vhskh: "VHS Vrchlice-Maleč", scvoda: "Středočeská voda", mevakdk: "MěVaK Dvůr Králové", pelhr: "Pelhřimovská vodárenská", vaktu: "VaK Trutnov", vakjes: "VaK Jesenicka", aquaconsult: "Aquaconsult", desky: "úřední deska", cezlds: "ČEZ ESCO", sateza: "SATEZA", tts: "TTS energo", epribram: "Energo Příbram", "veolia-svas": "Středočeské vodárny", "veolia-vz": "Vodárna Zlín", "veolia-movo": "Středomoravská vodárenská", jkot: "Jihlavské kotelny", ppd: "PPD", vakbr: "VaK Bruntál", egd: "EG.D", vakhod: "VaK Hodonín", distep: "DISTEP", etas: "Energetika Třinec", cezd: "ČEZ Distribuce", vodakva: "VODAKVA", vakhb: "VaK Havlíčkův Brod", vakbv: "VaK Břeclav", vakpce: "VAK Pardubice", spvs: "ŠPVS", vakkm: "VaK Kroměříž", vakmb: "VaK Mladá Boleslav", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", thhk: "THHK", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", vakvyskov: "VaK Vyškov", vakrk: "VaK Rychnov", vakna: "VaK Náchod", vakprerov: "VaK Přerov", pre: "PREdistribuce", ptas: "Pražská teplárenská", vecr: "Veolia Energie" };
 
-/** Řádek výpadku z dalších zdrojů (teplo, elektřina, vodárny s vlastním zdrojem). */
-export function extraRowHtml(o, lang = "cs") {
+/**
+ * Řádek výpadku – jeden pro všechny zdroje, nad modelem Outage (stejná struktura jako v app.js, ADR 0049).
+ * Mapa Veolie: převedená adaptérem eventOutage (public/match.js) s poli pro zobrazení (startText).
+ */
+export function outageRowHtml(o, lang = "cs") {
   const en = lang === "en";
   const i = en ? 1 : 0;
+  const planned = o.status === "planovana";
+  const wfs = String(o.uid || "").startsWith("veolia:");
+  const water = o.utility === "voda";
+  const when = planned
+    ? `${shortTime(o.start, lang)} – ${shortTime(o.endEst, lang) || "?"}`
+    : `${o.startText === "Zahájeno" || !o.start ? (en ? "ongoing" : "probíhá") : `${en ? "since" : "od"} ${shortTime(o.start, lang)}`} · ${en ? "end" : "konec"} ${shortTime(o.endEst, lang) || (en ? "not given yet" : "zatím neuveden")}`;
+  const n = o.addressesCount ?? (o.addresses || []).length;
+  const nTxt = n ? ` · ${en ? `${n} ${n === 1 ? "address" : "addresses"}` : `${n} ${n === 1 ? "adresa" : n < 5 ? "adresy" : "adres"}`}` : "";
+  const who = wfs ? { PVK: "PVK", SCVK: "SčVK", VP: "Vodárna Plzeň" }[o.src] || (en ? "Veolia map" : "mapa Veolie") : EXTRA_WHO[o.provider] || o.provider;
   const name = o.subUtility === "tepla-voda" ? (en ? "Hot water" : "Teplá voda") : (EXTRA_NAME[o.utility] || ["Služba", "Service"])[i];
-  const kind = o.kind === "planovana" ? (en ? "planned shutdown" : "plánovaná odstávka") : en ? "fault" : "porucha";
-  const when = `${o.start ? `${en ? "since" : "od"} ${shortTime(o.start, lang)}` : en ? "ongoing" : "probíhá"} · ${en ? "end" : "konec"} ${shortTime(o.endEst, lang) || (en ? "not given yet" : "zatím neuveden")}`;
+  const kind = water && wfs ? (en ? KIND_EN : KIND)[planned ? "planovana" : o.quality || "probiha"] || (en ? "Outage" : "Výpadek") : `${name} – ${o.kind === "planovana" ? (en ? "planned shutdown" : "plánovaná odstávka") : en ? "fault" : "porucha"}`;
   const link = en ? o.clanekEn : o.clanek;
-  return `<li class="row out"><span class="badge-ic">${icon(EXTRA_ICON[o.utility] || "alert")}</span><div class="row-main">
-<div class="row-kind">${esc(`${name} – ${kind}`)}</div><div class="row-title">${link ? `<a href="${esc(link)}">${esc(o.place || "")}</a>` : esc(o.place || "")}</div>
-<div class="row-when meta">${esc(when)} · ${esc(EXTRA_WHO[o.provider] || o.provider)}</div></div></li>`;
+  const place = eventPlace(o, lang);
+  const ico = water ? (planned ? "calendar" : "drop-off") : EXTRA_ICON[o.utility] || "alert";
+  return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${icon(ico)}</span><div class="row-main">
+<div class="row-kind">${esc(kind)}</div><div class="row-title">${link ? `<a href="${esc(link)}">${esc(place)}</a>` : esc(place)}</div>
+<div class="row-when meta">${esc(when)}${wfs ? nTxt : ""} · ${esc(who)}</div></div></li>`;
 }
 
 export function outagesListHtml(data, lang = "cs") {
-  const now = data.events.filter((e) => e.kind !== "planovana");
-  const extra = (data.extra?.outages || []).filter((o) => o.status === "probiha");
-  if (!now.length && !extra.length) return `<li class="empty">${lang === "en" ? "No outage is reported right now." : "Teď není hlášený žádný výpadek."}</li>`;
-  return now.map((e) => outageRowHtml(e, lang)).join("") + extra.map((o) => extraRowHtml(o, lang)).join("");
+  // jeden seznam výpadků (mapa Veolie první), jen probíhající
+  const now = [...(data.events || []).map((ev) => ({ ...eventOutage(ev), startText: ev.startText, clanek: ev.clanek, clanekEn: ev.clanekEn })), ...(data.extra?.outages || [])].filter((o) => o.status === "probiha");
+  if (!now.length) return `<li class="empty">${lang === "en" ? "No outage is reported right now." : "Teď není hlášený žádný výpadek."}</li>`;
+  return now.map((o) => outageRowHtml(o, lang)).join("");
 }
 
 /** Obohatí index.html o aktuální obsah. */
