@@ -1935,3 +1935,22 @@ test("PRE: „Na Folimance ZBVO č. ZM 0087“ – ulice bez čísel domů (29. 
   assert.deepEqual([r.addresses, r.partStreets], [[], ["Na Folimance"]]);
   assert.deepEqual(parsePreLines(["ZBVO č. ZM 0087"]).partStreets, []);
 });
+
+test("PRE: hrubá poloha se hledá s číslem Prahy, stará bez něj se spočítá znovu (29. 12.)", async () => {
+  const { locate } = await import("../src/sources.js");
+  const o = () => ({ uid: "pre:x", obec: "Praha", mestskaCast: "Praha 2", castObce: "Vinohrady", streets: [], streetsPart: ["Na Folimance"], addresses: [] });
+  const asked = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    asked.push(new URL(u).searchParams.get("SingleLine"));
+    return new Response(JSON.stringify({ candidates: [{ address: "Na Folimance 2119/7, Vinohrady, 12000 Praha 2", score: 100, attributes: { Type: "AdresniMisto" }, location: { x: 14.4328, y: 50.0665 } }] }));
+  };
+  try {
+    const [a] = await locate([o()], [{ ...o(), lat: 49.98, lon: 14.35, geoCoarse: true }]);
+    assert.deepEqual([asked, a.lat, a.geoCoarse], [["Na Folimance, Praha 2"], 50.0665, true]);
+    const [b] = await locate([o()], [a]);
+    assert.deepEqual([asked.length, b.lat, b.geoCoarse], [1, 50.0665, true], "nová poloha se už drží");
+  } finally {
+    globalThis.fetch = orig;
+  }
+});

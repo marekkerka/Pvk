@@ -309,7 +309,8 @@ export async function geocodeText(text, obec = null) {
  */
 export async function locate(outages, prevList, budget = 15, geo = null) {
   // geoMiss: 2 = nenalezeno i novým postupem (starší „true“ zkusíme ještě jednou)
-  const known = new Map((prevList || []).filter((o) => typeof o.lat === "number" || o.geoMiss === 2).map((o) => [o.uid, o]));
+  // geoCoarseV: 2 = hrubá poloha s číslem Prahy (29. 12.); starší hrubé polohy se spočítají jednou znovu
+  const known = new Map((prevList || []).filter((o) => (typeof o.lat === "number" && (!o.geoCoarse || o.geoCoarseV === 2)) || o.geoMiss === 2).map((o) => [o.uid, o]));
   for (const o of outages) {
     const k = known.get(o.uid);
     if (k?.geoMiss === 2) {
@@ -319,7 +320,7 @@ export async function locate(outages, prevList, budget = 15, geo = null) {
     if (k) {
       o.lat = k.lat;
       o.lon = k.lon;
-      if (k.geoCoarse) o.geoCoarse = true;
+      if (k.geoCoarse) [o.geoCoarse, o.geoCoarseV] = [true, 2];
       const i = k.geoIdx ?? 0;
       if (o.addresses[i] && k.addresses?.[i]?.lat != null) Object.assign(o.addresses[i], { lat: k.addresses[i].lat, lon: k.addresses[i].lon });
       if (k.geoIdx != null) o.geoIdx = k.geoIdx;
@@ -331,7 +332,11 @@ export async function locate(outages, prevList, budget = 15, geo = null) {
       if (o.castObce) tries.push({ q: `${a.s} ${a.cp}, ${o.castObce}, ${o.obec}`, i });
       tries.push({ q: `${a.s} ${a.cp}, ${o.obec}`, i });
     });
-    if (o.castObce) tries.push({ q: `${o.castObce}, ${o.obec}`, coarse: true });
+    // 29. 12.: „Vinohrady, Praha“ našlo ulici Vinohrady v Radotíně (10 km vedle) – hledá se s číslem Prahy a nejdřív
+    // ulice bez čísel domů („Na Folimance, Praha 2“)
+    const town = o.mestskaCast || o.obec;
+    if (o.streetsPart?.length) tries.push({ q: `${o.streetsPart[0]}, ${town}`, coarse: true });
+    if (o.castObce) tries.push({ q: `${o.castObce}, ${town}`, coarse: true });
     let found = false;
     let failed = false;
     let asked = 0;
@@ -344,7 +349,7 @@ export async function locate(outages, prevList, budget = 15, geo = null) {
         if (!g) continue;
         o.lat = g.lat;
         o.lon = g.lon;
-        if (t.coarse) o.geoCoarse = true;
+        if (t.coarse) [o.geoCoarse, o.geoCoarseV] = [true, 2];
         else {
           o.geoIdx = t.i;
           Object.assign(o.addresses[t.i], { lat: g.lat, lon: g.lon });
