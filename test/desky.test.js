@@ -200,7 +200,7 @@ test("desky LLM: sídlo EG.D z hlavičky dopisu není místo odstávky (Třebí�
   assert.doesNotMatch(noticeInput("Oznámení", text), /Stallerova|615 00 Brno|Brno, 01/);
   // obec v těle oznámení dál projde
   const brno = text.replace("ul. 9. května", "Brno, Zábrdovice, 9. května");
-  assert.deepEqual(validateNotice(x, brno).addresses.map((a) => [a.obec, a.c, a.s, a.cp || a.co]), [["Brno", "Zábrdovice", "9. května", "348"], ["Brno", "Zábrdovice", "9. května", "7"]]);
+  assert.deepEqual(validateNotice(x, brno).addresses.map((a) => [a.obec, a.c, a.s, a.cp || a.co]), [["Brno", "Zábrdovice", "9. května", "348"]]); // „348/7“ = jedna adresa cp + co (kontrola 29. 12.)
 });
 
 test("desky LLM: dopis EG.D jednomu odběrateli – patička „vedeném u Městského soudu“ není ulice (Vimperk)", async () => {
@@ -334,7 +334,8 @@ test("desky: evidenční čísla, městská část, okres a popis oblasti – š
   const x = { distributor: "egd", cislo: "260532662", od: "2026-12-08T07:15", do: "2026-12-08T14:45", popis_oblasti: "Vypnuta bude část ulice Dukelská od č.p. 704/8 pravá strana",
     mista: [{ obec: "Boskovice", okres: "Blansko", mestska_cast: null, cast_obce: null, ulice: "Dukelská", cisla_popisna: ["704"], cisla_orientacni: ["8"], cisla_evidencni: ["383", "999"] }] };
   const v = validateNotice(x, text);
-  assert.deepEqual(v.addresses.map((a) => a.cp || a.co || `e${a.ce}`), ["704", "8", "e383"]); // 999 v textu není
+  assert.deepEqual(v.addresses.map((a) => a.cp || a.co || `e${a.ce}`), ["704", "e383"]); // „Čp./Čo. 704/8“ = jedna adresa {cp, co}
+  assert.deepEqual([v.addresses[0].cp, v.addresses[0].co], ["704", "8"]); // 999 v textu není
   assert.deepEqual([v.okresy, v.area], [{ Boskovice: "Blansko" }, "Vypnuta bude část ulice Dukelská od č.p. 704/8 pravá strana"]);
   assert.equal(validateNotice({ ...x, popis_oblasti: "Vymyšlený popis celé obce bez proudu" }, text).area, undefined);
   // sken: ev. čísla a městská část bez textu

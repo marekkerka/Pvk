@@ -107,14 +107,29 @@ export function parseEgdNotice(text) {
     const addresses = [];
     for (const raw of list) {
       const parts = raw.trim().split(/\s*,\s*/).filter(Boolean);
-      if (parts.length < 3) continue;
+      if (parts.length < 2) continue; // „Doudleby, Čp. 12“ (obec bez části) je platná adresa (kontrola 29. 12.)
       const last = parts[parts.length - 1];
+      // „Čp. 12“, „Če. 5“ (číslo evidenční – chaty, zahrádky), „Čp./Čo. 2558/68“ (jedna adresa s popisným i orientačním)
       const num = /^(?:Čp|Č\.p)\.?\s*(\d+)$/i.exec(last);
-      if (!num) continue; // parcely, evidenční čísla bez adresy
-      const [obec0, c, ...rest] = parts.slice(0, -1);
+      const ev = /^(?:Če|Č\.e)\.?\s*(\d+[a-z]?)$/i.exec(last);
+      const both = /^Čp\.?\s*\/\s*Čo\.?\s*(\d+)\s*\/\s*(\d+[a-z]?)$/i.exec(last); // „131/ch“ (chata) orientační číslo nemá
+      const pcs = /^Čp\.?\s*\/\s*Čo\.?\s*(\d+)\s*\/\s*[a-z]{2,}$/i.exec(last);
+      if (!num && !ev && !both && !pcs) continue; // parcely
+      const [obec0, c, ...rest] = parts.length > 2 ? parts.slice(0, -1) : [parts[0]];
       const obec = noPageMark(obec0);
       const s = rest.join(", ") || null;
-      addresses.push({ obec, c: c && c !== obec ? c : null, s, cp: num[1] === "0" ? null : num[1] });
+      const base = { obec, c: c && c !== obec ? c : null, s };
+      if (num) {
+        if (num[1] === "0" && !s) continue; // „Čp. 0“ = celá část obce – prázdná adresa nic neurčuje
+        addresses.push({ ...base, cp: num[1] === "0" ? null : num[1] });
+      } else if (ev) addresses.push({ ...base, ce: ev[1] });
+      else if (both) {
+        const co = both[2].replace(/^0+(?=\d)/, "");
+        if (both[1] === "0") {
+          if (s && !/^0+$/.test(co)) addresses.push({ ...base, co }); // „0/0246“: bez popisného čísla
+        } else addresses.push({ ...base, cp: both[1], co: /^0+$/.test(co) ? undefined : co });
+      }
+      else addresses.push({ ...base, cp: pcs[1] });
     }
     out.push({ id, start: iso(tm[1], tm[2], tm[3], tm[4]), end: iso(tm[5], tm[6], tm[7], tm[8]), area, addresses });
   }
@@ -169,6 +184,8 @@ export function parseCezNotice(text) {
       for (const seg of m[2].split(/;\s*/)) {
         const g = /^č\.\s*([ope])v?\.\s*(.+)$/.exec(seg.trim());
         if (!g) continue;
+        // segment s dvojtečkou a textem = slepená cizí ulice („6 nám. Svobody: č. p. 4“) – čísla jen před ní
+        if (/:/.test(g[2]) && /\p{L}{2}/u.test(g[2])) g[2] = (/^((?:\d+[a-z]?(?:\s*[-–]\s*\d+[a-z]?)?\s*[,;]?\s*)+)/.exec(g[2]) || [])[1] || "";
         const key = { p: "cp", o: "co", e: "ce" }[g[1]];
         for (const n of nums(g[2])) addresses.push({ obec, s: m[1], [key]: n, ...(c ? { c } : {}), ...(mc ? { m: mc } : {}) });
         last = { obec, s: m[1], key, ...(c ? { c } : {}), ...(mc ? { m: mc } : {}) };
@@ -204,6 +221,10 @@ export function cleanPdfText(text) {
     .replace(/(\(okres [^)\n]+\))(?=[^\s])/g, "$1\n")
     .replace(/([^\s])((?:část obce|městská část)\s+\p{Lu})/gu, "$1\n$2") // „městská část Ústí nad Labem-Střekovčást obce Svádov“ (22. 12.)
     .replace(/(\d[a-z]?)(\p{Lu}[^\n:;]{1,60}:\s*č\.)/gu, "$1\n$2")
+    // ulice se zkratkou malým písmenem: „…2383nám. Svobody: č. p. 4, 6“ ([a-z]? za číslicí nesmí pohltit „n“ z „nám“)
+    .replace(/(\d[a-z]?)(?=(?:nám|nábř|tř|sídl|ul|stromořadí)\.[^\n:;]{1,60}:\s*č\.)/g, "$1\n")
+    .replace(/(\d{4})(od\s+\d)/g, "$1 $2") // „14.01.2027od 08:00“
+    .replace(/(\d{1,2}\.\d{1,2}\.\d{4})(\d{1,2}:\d{2})/g, "$1 $2") // „14.01.202713:00“
     .replace(/(\d[a-z]?)(č\.\s*(?:p|ev|e|o)\.)/g, "$1\n$2")
     .replace(/(\d[a-z]?)(kat\. území)/g, "$1\n$2")
     .replace(/([^\n])(UPOZORNĚNÍ)/g, "$1\n$2")
@@ -251,7 +272,7 @@ export function stripSenderInfo(text) {
 
 /** Text pro LLM: bez metadat PDF, právních odstavců a patiček (úspora tokenů), nejvýš 3 500 znaků. */
 export function noticeInput(title, text) {
-  const drop = /^(#|- [A-Za-z:]+=)|zákon|Sb\.|považovat|bezpečnost|Registrujte|www\.|Linka|Sídlo|IČ:|DIČ|zapsán|rejstřík|S přátelským|Děkujeme|Strana \d|Naše značka|info@|Stallerova|^\d{3} \d{2} Brno$|^Brno, \d|Provozovatelé výroben|NEJDE VÁM|TIP:|pochopení|součinnost|úřední desku|nejméně 15|Dovolujeme/i;
+  const drop = /^(#|- [A-Za-z:]+=)|zákon|Sb\.|považovat|bezpečnost|Registrujte|www\.|Linka|Sídlo|IČ:|DIČ|zapsán|rejstřík|S přátelským|Děkujeme|Strana \d|Naše značka|info@|Stallerova|^\d{3} \d{2} Brno$|^Brno, \d|Provozovatelé výroben|NEJDE VÁM|TIP:|pochopení|součinnost|úřední desku|nejméně 15|Dovolujeme|,\s*Parcela\b|^Parcela\b|^\d{1,3} ?\/ ?\d{1,3}$/i;
   const lines = stripSenderInfo(text)
     .split("\n")
     .map((l) => l.replace(/[ \t |*_]+/g, " ").trim())
@@ -289,6 +310,8 @@ export function validateNotice(x, text, title = "", boardTown = null) {
   // čísla z textu; rozsah „4-17“ rozvinout (krajní čísla musí v textu být)
   // „0“ dává model místo „bez čísla“ (celá ulice) – číslo domu 0 neexistuje
   const okNums = (arr) => (Array.isArray(arr) ? arr : []).filter((n) => !/^0+$/.test(String(n).trim()) && String(n).split(/\s*[-–]\s*/).every((p) => numsIn.has(p.toLowerCase()))).flatMap((n) => nums(String(n)));
+  const evNums = new Set();
+  for (const m of t.matchAll(/(?<![a-z0-9])(?:c\.\s*ev\.|c\.\s*e\.|ce\.)\s*((?:\d+[a-z]?(?:\s*[-–]\s*\d+[a-z]?)?\s*[,;]?\s*)+)/g)) for (const n of nums(m[1])) evNums.add(n.toLowerCase());
   const addresses = [];
   const towns = new Set();
   const okresy = {};
@@ -317,9 +340,18 @@ export function validateNotice(x, text, title = "", boardTown = null) {
     const base = { obec, s, ...(part ? { c: part } : {}), ...(mc ? { m: mc } : {}) };
     const cps = okNums(p.cisla_popisna);
     const cos = s ? okNums(p.cisla_orientacni) : []; // orientační číslo bez ulice nic neurčuje
-    const ces = okNums(p.cisla_evidencni);
-    for (const cp of cps) addresses.push({ ...base, cp });
-    for (const co of cos) addresses.push({ ...base, co });
+    // evidenční číslo musí mít v textu před sebou „č. ev.“/„č. e.“/„Če.“ („č.p. 117, 157 a 178“ model zařadil mezi evidenční)
+    const ces = [];
+    for (const ce of okNums(p.cisla_evidencni)) (evNums.has(ce.toLowerCase()) ? ces : cps).push(ce);
+    // „Čp./Čo. 2558/68“ = jedna adresa: stejný počet popisných a orientačních a v textu je „cp/co“
+    const cosAll = okNums(p.cisla_orientacni);
+    const flat = t.replace(/\s/g, "");
+    const paired = cps.length > 0 && cps.length === cosAll.length && cps.every((cp, i) => flat.includes(`${cp}/${cosAll[i]}`));
+    if (paired) cps.forEach((cp, i) => addresses.push({ ...base, cp, co: cosAll[i] }));
+    else {
+      for (const cp of cps) addresses.push({ ...base, cp });
+      for (const co of cos) addresses.push({ ...base, co });
+    }
     for (const ce of ces) addresses.push({ ...base, ce });
     if (!cps.length && !cos.length && !ces.length && s) addresses.push({ ...base, cp: null }); // celá ulice
   }
