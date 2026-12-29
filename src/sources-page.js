@@ -5,7 +5,7 @@ import { pageShell, esc } from "./shell.js";
 import { fmtIso, nf, plural } from "./i18n.js";
 import { SOURCES } from "./sources.js";
 
-const UT = { voda: ["Voda", "Water"], elektrina: ["Elektřina", "Power"], teplo: ["Teplo", "Heating"] };
+const UT = { voda: ["Voda", "Water"], elektrina: ["Elektřina", "Power"], teplo: ["Teplo", "Heating"], plyn: ["Plyn", "Gas"] };
 const BASE = [
   { name: "Pražské vodovody a kanalizace (PVK) – havárie a cisterny", key: "havarie", utility: "voda", url: "https://www.pvk.cz/aktuality/havarie/" },
   { name: "PVK – plánované výluky", key: "planovane", utility: "voda", url: "https://www.pvk.cz/aktuality/planovane-vyluky/" },
