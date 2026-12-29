@@ -196,3 +196,49 @@ test("stav zdrojů v source_state: zápis jen změněných řádků, cron z něj
   const bvk = { ...again, extra: { ...again.extra, meta: { ...again.extra.meta, bvk: { ok: true, fetchedAt: "a2" } } } };
   assert.equal(await saveSourceState(db, bvk, await loadSourceState(db)), 1);
 });
+
+test("jedna evidence: plánovaná odstávka zůstane plánovanou po začátku; statistiky mapy z vypadky", async (t) => {
+  const { memoryD1 } = await import("./d1.js");
+  const { recordOutages } = await import("../src/outages.js");
+  const { vylukaFromVypadek } = await import("../src/history.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const o = { uid: "veolia:h7", provider: "veolia-svas", src: "SVAS", utility: "voda", kind: "planovana", status: "planovana", place: "Kladno", obec: "Kladno", streets: ["Dlouhá"], addressesCount: 4, start: "2026-12-29T08:00", endEst: "2026-12-29T15:00" };
+  await recordOutages(db, [o], { providers: ["veolia-svas"], channels: ["SVAS"], now: new Date("2026-12-29T06:00:00Z") });
+  // mapa Veolie po zahájení vede odstávku jako poruchu
+  await recordOutages(db, [{ ...o, kind: "porucha", status: "probiha" }], { providers: ["veolia-svas"], channels: ["SVAS"], now: new Date("2026-12-29T07:10:00Z") });
+  const r = await db.prepare("SELECT uid, kind, status, start, end_est, addresses_count, streets, first_seen FROM vypadky").first();
+  assert.deepEqual([r.kind, r.status], ["planovana", "probiha"]);
+  const v = vylukaFromVypadek(r);
+  assert.deepEqual([v.event_id, v.planovana, v.kind, v.end, v.adres, v.ulice], ["h7", 1, "planovana", "2026-12-29T15:00", 4, '["Dlouhá"]']);
+});
+
+test("porucha, u které zdroj chvíli kolísal na „plánovanou“, zůstane poruchou (Hodonín 2260)", async (t) => {
+  const { memoryD1 } = await import("./d1.js");
+  const { recordOutages } = await import("../src/outages.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const o = { uid: "hod:1", provider: "vakhod", src: "hod", utility: "voda", kind: "porucha", status: "probiha", place: "Krumvíř", obec: "Krumvíř", streets: [], addressesCount: 0, start: "2026-12-22T00:00", endEst: "2026-12-22T12:00" };
+  const run = (x, iso) => recordOutages(db, [{ ...o, ...x }], { providers: ["vakhod"], channels: ["hod"], now: new Date(iso) });
+  await run({}, "2026-12-22T05:44:00Z");
+  await run({ kind: "planovana", status: "planovana" }, "2026-12-22T12:05:00Z");
+  await run({}, "2026-12-22T12:07:00Z");
+  assert.equal((await db.prepare("SELECT kind FROM vypadky").first()).kind, "porucha");
+});
+
+test("havárie PVK se naváže na výpadek (poslední epizoda, jen jednou) a odkaz vede na článek", async (t) => {
+  const { memoryD1 } = await import("./d1.js");
+  const { recordOutages } = await import("../src/outages.js");
+  const { havarieUrl } = await import("../src/places.js");
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  for (const fs of ["2026-11-01T08:00:00Z", "2026-12-29T08:00:00Z"])
+    await db.prepare("INSERT INTO havarie (hkey, adresa, omezeni, nzv, max_cisteren, first_seen, last_seen) VALUES ('H1', 'Bellušova', 1, 0, 0, ?, ?)").bind(fs, fs).run();
+  const o = { uid: "veolia:h5", provider: "pvk", src: "PVK", utility: "voda", kind: "porucha", status: "probiha", place: "Bellušova · Praha", obec: "Praha", streets: ["Bellušova"], addressesCount: 3, start: "2026-12-29T08:00", endEst: "2026-12-29T15:00", pvkHavarie: "H1" };
+  await recordOutages(db, [o], { providers: ["pvk"], channels: ["PVK"], now: new Date("2026-12-29T08:10:00Z") });
+  const rows = (await db.prepare("SELECT first_seen, vypadek_id FROM havarie ORDER BY first_seen").all()).results;
+  const vid = (await db.prepare("SELECT id FROM vypadky WHERE uid = 'veolia:h5'").first()).id;
+  assert.deepEqual(rows.map((r) => r.vypadek_id), [null, vid]);
+  assert.equal(havarieUrl({ id: 9, adresa: "Bellušova", vypadek_id: vid }), `/vypadek/${vid}`);
+  assert.match(havarieUrl({ id: 9, adresa: "Bellušova", mestska_cast: "Praha 13" }), /^\/udalost\/9-/);
+});

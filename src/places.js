@@ -15,6 +15,9 @@ export const castUrl = (mcSlug, coSlug, lang = "cs") => `${lang === "en" ? "/en/
 export const eventUrl = (row, lang = "cs") =>
   `${lang === "en" ? "/en/incident" : "/udalost"}/${row.id}-${slugify(`${row.mestska_cast || row.cast_obce || "praha"} ${streetLabel(row.adresa)}`).slice(0, 70)}`;
 
+/** Odkaz na havárii: navázaná na výpadek (ADR 0049) -> článek výpadku (jedna stránka pro jednu událost), jinak stránka havárie. */
+export const havarieUrl = (row, lang = "cs") => (row.vypadek_id ? `${lang === "en" ? "/en/outage" : "/vypadek"}/${row.vypadek_id}` : eventUrl(row, lang));
+
 /** „Dykova 1165/15“ -> „Dykova 1165/15“, „U Homolky 124/5; naproti“ -> „U Homolky 124/5“. */
 export function streetLabel(adresa) {
   return String(adresa || "").split(";")[0].trim();
@@ -96,10 +99,10 @@ export async function eventLinks(db, lang = "cs") {
   if (!db) return new Map();
   const r = await cached("eventLinks", 60 * 1000, 10 * 60 * 1000, async () => {
     const since = new Date(Date.now() - 7 * 86400000).toISOString();
-    const { results } = await db.prepare("SELECT id, hkey, adresa, mestska_cast, cast_obce FROM havarie WHERE last_seen >= ? ORDER BY id").bind(since).all();
+    const { results } = await db.prepare("SELECT id, hkey, adresa, mestska_cast, cast_obce, vypadek_id FROM havarie WHERE last_seen >= ? ORDER BY id").bind(since).all();
     return results;
   });
   const m = new Map();
-  for (const row of r.value) m.set(row.hkey, eventUrl(row, lang));
+  for (const row of r.value) m.set(row.hkey, havarieUrl(row, lang));
   return m;
 }

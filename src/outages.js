@@ -97,6 +97,7 @@ export function fromVeoliaEvents(events, havarie = []) {
         }
         // ne h.impactsUrl: hId v odkazu se mění při každém obnovení přehledu PVK a starý vrací „Stránka nenalezena“
         o.sourceUrl = PVK_HAVARIE_URL;
+        o.pvkHavarie = h.id; // havárie v rejstříku PVK = tento výpadek (recordOutages je propojí, ADR 0049)
       }
     }
     return o;
@@ -259,6 +260,11 @@ export async function recordOutages(db, outages, { providers, channels = null, n
     seen.add(o.uid);
     const row = toRow(o);
     const prev = byUid.get(o.uid);
+    // plánovaná odstávka zůstane plánovanou i po začátku – mapa Veolie ji po zahájení vede jako poruchu a statistiky
+    // ji pak počítaly mezi poruchy (29. 12.: 289 záznamů, ADR 0049)
+    // Jen ohlášená předem (zachycená před začátkem): zdroj, který mezi poruchou a odstávkou kolísá (22. 12. Hodonín),
+    // z poruchy odstávku neudělá.
+    if (prev && prev.kind === "planovana" && row.kind === "porucha" && (prev.status === "probiha" || (prev.start && pragueLocal(new Date(prev.first_seen)) < prev.start))) row.kind = "planovana";
     const ended = prev && (prev.status === "ukoncena" || prev.status === "zrusena");
     const reused = ended && prev.ended_at && now - Date.parse(prev.ended_at) >= REUSE_MS && (prev.start || "") !== (row.start || "");
     // starý záznam si nechá článek i časovou osu, jen uvolní uid
@@ -310,6 +316,16 @@ export async function recordOutages(db, outages, { providers, channels = null, n
       db
         .prepare(`UPDATE vypadky SET ${COLS.map((c) => `${c} = ?`).join(", ")}, ended_at = NULL, last_seen = ?, updated_at = ? WHERE id = ?`)
         .bind(...COLS.map((c) => row[c]), nowIso, material ? nowIso : prev.updated_at, prev.id),
+    );
+  }
+
+  // havárie PVK (rejstřík pvk.cz) <-> výpadek: poslední epizoda havárie dostane vypadek_id, jen jednou (IS NULL)
+  for (const o of outages) {
+    if (!o.pvkHavarie) continue;
+    stmts.push(
+      db
+        .prepare("UPDATE havarie SET vypadek_id = (SELECT id FROM vypadky WHERE uid = ?) WHERE id = (SELECT id FROM havarie WHERE hkey = ? ORDER BY first_seen DESC LIMIT 1) AND vypadek_id IS NULL")
+        .bind(o.uid, o.pvkHavarie),
     );
   }
 

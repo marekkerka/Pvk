@@ -143,7 +143,7 @@ export async function coverage(env, a) {
     /* zkusíme historii */
   }
   if (!env.DB) return false;
-  const row = await env.DB.prepare("SELECT 1 AS x FROM vyluky WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1")
+  const row = await env.DB.prepare("SELECT 1 AS x FROM vypadky WHERE utility = 'voda' AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1")
     .bind(a.lat - dLat, a.lat + dLat, a.lon - dLon, a.lon + dLon)
     .first();
   if (row) return true;
@@ -188,7 +188,7 @@ export async function coverageBy(env, a) {
     const q = (util, d1, d2) =>
       env.DB.prepare("SELECT provider FROM vypadky WHERE utility = ? AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1").bind(util, a.lat - d1, a.lat + d1, a.lon - d2, a.lon + d2).first().catch(() => null);
     if (!out.voda) {
-      const r = (await q("voda", 0.09, 0.14)) || (await env.DB.prepare("SELECT 1 AS x FROM vyluky WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1").bind(a.lat - 0.09, a.lat + 0.09, a.lon - 0.14, a.lon + 0.14).first().catch(() => null));
+      const r = await q("voda", 0.09, 0.14);
       // historie: provider -> klíč zdroje („veolia-vodasok“ -> VODASOK, „vakhod“ -> hod), podle něj web pozná, že zdroj
       // teď nejde (ADR 0049: dřív se vracel poskytovatel a u ~20 zdrojů se stav nenašel)
       const z = r?.provider ? sourceKey(r.provider) : undefined;
@@ -206,7 +206,7 @@ export async function coverageBy(env, a) {
   return out;
 }
 
-const HAV_COLS = "id, hkey, adresa, ulice, cast_obce, mestska_cast, upresneni, omezeni, nzv, max_cisteren, lat, lon, first_seen, last_seen";
+const HAV_COLS = "id, hkey, adresa, ulice, cast_obce, mestska_cast, upresneni, omezeni, nzv, max_cisteren, lat, lon, first_seen, last_seen, vypadek_id";
 
 // style.css vložený přímo do HTML úvodní stránky (o jeden blokující požadavek méně – PageSpeed)
 let CSS_CACHE = null;
@@ -482,7 +482,8 @@ async function route(request, env, ctx) {
       for (const c of h.casti.values()) urls.push({ loc: origin + castUrl(h.slug, c.slug), lastmod: (c.last || today).slice(0, 10), changefreq: "daily", priority: "0.6" });
     }
     if (env.DB) {
-      const { results } = await env.DB.prepare("SELECT id, adresa, mestska_cast, cast_obce, last_seen FROM havarie WHERE omezeni = 1 ORDER BY id DESC LIMIT 5000").all();
+      // havárie navázané na výpadek mají stránku článku (ADR 0049) – v mapě webu jen ty ostatní
+      const { results } = await env.DB.prepare("SELECT id, adresa, mestska_cast, cast_obce, last_seen FROM havarie WHERE omezeni = 1 AND vypadek_id IS NULL ORDER BY id DESC LIMIT 5000").all();
       for (const r of results) urls.push({ loc: origin + eventUrl(r), lastmod: r.last_seen.slice(0, 10), priority: "0.5" });
     }
     if (env.DB) {
@@ -564,6 +565,11 @@ async function route(request, env, ctx) {
     const lang = path.startsWith("/en/") ? "en" : "cs";
     const row = await env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE id = ?`).bind(Number(ev[1])).first();
     if (!row) return notFound(env, url);
+    // havárie navázaná na výpadek: jedna událost = jedna stránka, článek výpadku (ADR 0049)
+    if (row.vypadek_id) {
+      const v = await env.DB.prepare("SELECT * FROM vypadky WHERE id = ?").bind(row.vypadek_id).first();
+      if (v) return Response.redirect(origin + articleUrl(v, lang), 301);
+    }
     if (path !== eventUrl(row, lang)) return Response.redirect(origin + eventUrl(row, lang), 301);
     const [{ results: log }, { results: related }] = await env.DB.batch([
       env.DB.prepare("SELECT at, typ, text FROM udalosti_log WHERE havarie_id = ? ORDER BY at, id").bind(row.id),

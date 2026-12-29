@@ -7,7 +7,6 @@
 import { geocodePvkAddress, veoliaKey, pragueNow } from "./wfs.js";
 
 const REFRESH_MS = 10 * 60 * 1000; // jak často nejvýš obnovit last_seen beze změny (havárie – „probíhá“ podle něj)
-const VYLUKY_REFRESH_MS = 30 * 60 * 1000; // výluky: stačí po 30 min (párování nových hlášenek hledá do 1 h)
 const GEOCODE_PER_RUN = 10; // free plán: max. 50 požadavků ven na jeden běh Workeru
 const EPISODE_GAP_MS = 6 * 3600 * 1000; // havárie zmizí na déle -> další výskyt je nová havárie
 const UNKNOWN_START_MS = 15 * 60 * 1000; // havárie viděné hned při prvním běhu: začátek neznáme
@@ -35,11 +34,6 @@ export function streetOf(adresa) {
 /** Adresa pro geokódování: bez upřesnění za středníkem a druhé ulice křižovatky. */
 function geocodable(adresa) {
   return String(adresa || "").split(";")[0].split(" / ")[0].trim();
-}
-
-/** Ulice dotčené výlukou z adres „Dudkova 530, Praha“. */
-function eventStreets(ev) {
-  return [...new Set(ev.addresses.map((a) => a.adresa.replace(/,.*$/, "").replace(/\s+\d+\w*$/, "")))];
 }
 
 /**
@@ -131,91 +125,8 @@ export async function recordHistory(db, data, now = new Date()) {
     }
   }
 
-  // --- výluky (WFS) – všechny, i starší, které WFS ještě drží ---
-  if (fresh(data.sources?.events)) {
-    // WFS některých vodáren (VZ) drží stejnou výluku víckrát pod různými hlášenkami – necháme nejnovější
-    const bySig = new Map();
-    for (const ev of data.rawEvents || data.events) {
-      const sig = [ev.zdroj, ev.kind, ev.start, ev.end, ev.addresses.length, JSON.stringify(eventStreets(ev))].join("|");
-      const prev = bySig.get(sig);
-      if (!prev || Number(ev.hlasenka || 0) > Number(prev.hlasenka || 0)) bySig.set(sig, ev);
-    }
-    const events = [...bySig.values()];
-    // klíč = číslo hlášenky (id ve WFS se při přegenerování mění)
-    const current = new Set(data.events.map(veoliaKey));
-    const ids = [...new Set(events.map(veoliaKey))];
-    const known = new Map();
-    for (let i = 0; i < ids.length; i += 50) {
-      const chunk = ids.slice(i, i + 50);
-      const { results } = await db
-        .prepare(`SELECT event_id, kind, start, end, adres, nzv, last_seen FROM vyluky WHERE event_id IN (${chunk.map(() => "?").join(",")})`)
-        .bind(...chunk)
-        .all();
-      for (const r of results) known.set(r.event_id, r);
-    }
-    // nové číslo hlášenky u stejné výluky (VZ mění hlášenky při přegenerování) -> přejmenovat starý záznam
-    const fresh1h = new Date(now - 3600 * 1000).toISOString();
-    const unknown = events.filter((ev) => !known.has(veoliaKey(ev)) && ev.start);
-    if (unknown.length) {
-      const starts = [...new Set(unknown.map((ev) => ev.start))].slice(0, 90);
-      const { results: cand } = await db
-        .prepare(`SELECT event_id, kind, start, end, adres, nzv, last_seen FROM vyluky WHERE last_seen > ? AND start IN (${starts.map(() => "?").join(",")})`)
-        .bind(fresh1h, ...starts)
-        .all();
-      const allKeys = new Set(ids);
-      const pool = new Map();
-      for (const r of cand) if (!allKeys.has(r.event_id)) pool.set([r.kind, r.start, r.end, r.adres].join("|"), r);
-      for (const ev of unknown) {
-        const k = [ev.kind, ev.start, ev.end, ev.addresses.length].join("|");
-        const r = pool.get(k);
-        if (!r) continue;
-        pool.delete(k);
-        stmts.push(db.prepare("UPDATE vyluky SET event_id = ? WHERE event_id = ?").bind(veoliaKey(ev), r.event_id));
-        known.set(veoliaKey(ev), { ...r, event_id: veoliaKey(ev) });
-      }
-    }
-    const done = new Set();
-    for (const ev of events) {
-      const key = veoliaKey(ev);
-      if (done.has(key)) continue;
-      done.add(key);
-      const row = known.get(key);
-      const adres = ev.addresses.length;
-      if (row) {
-        const changed = row.kind !== ev.kind || row.start !== ev.start || row.end !== ev.end || row.adres !== adres || row.nzv !== (ev.nzv ? 1 : 0);
-        // last_seen obnovujeme jen u aktuálních výluk (staré WFS jen „drží“)
-        const refresh = current.has(key) && now - Date.parse(row.last_seen) >= VYLUKY_REFRESH_MS;
-        if (!changed && !refresh) continue;
-      }
-      stmts.push(
-        db
-          .prepare(
-            `INSERT INTO vyluky (event_id, hlasenka, kind, planovana, start, end, nzv, adres, ulice, lat, lon, first_seen, last_seen)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (event_id) DO UPDATE SET
-               kind = excluded.kind, planovana = MAX(planovana, excluded.planovana), start = excluded.start, end = excluded.end,
-               nzv = excluded.nzv, adres = excluded.adres, ulice = excluded.ulice, lat = excluded.lat, lon = excluded.lon,
-               hlasenka = excluded.hlasenka, last_seen = excluded.last_seen`,
-          )
-          .bind(
-            key,
-            ev.hlasenka,
-            ev.kind,
-            ev.kind === "planovana" ? 1 : 0,
-            ev.start,
-            ev.end,
-            ev.nzv ? 1 : 0,
-            adres,
-            JSON.stringify(eventStreets(ev)),
-            ev.centroid?.[0] ?? null,
-            ev.centroid?.[1] ?? null,
-            nowIso,
-            nowIso,
-          ),
-      );
-      result.vyluky++;
-    }
-  }
+  // výluky (WFS) se od 29. 12. nezapisují – stejné výpadky vede tabulka vypadky (ADR 0049); tabulka vyluky zůstává
+  // jen jako archiv, statistiky i pokrytí čtou vypadky
 
   // --- poslední stav (záloha) – web a API čtou data jen odsud, proto ho zapisujeme při každém běhu (jeden řádek) ---
   // Stačí jeden čerstvý hlavní zdroj: nedostupný zdroj (mapa Veolie 22.–23. 12. přes 24 h) jde ze zálohy s původním
@@ -458,19 +369,32 @@ export function computeOutageStats(rows, { since, now = new Date() } = {}) {
 /** Pražský místní čas „YYYY-MM-DDTHH:MM“ pro Date. */
 const pragueLocalStr = (date) => pragueNow(date);
 
+/** Řádek vypadky (mapa Veolie) -> tvar, se kterým počítá computeStats (dřív tabulka vyluky). */
+export function vylukaFromVypadek(r) {
+  let ulice = "[]";
+  try {
+    ulice = JSON.stringify(JSON.parse(r.streets || "[]"));
+  } catch {
+    /* nic */
+  }
+  const planovana = r.kind === "planovana" ? 1 : 0;
+  return { event_id: String(r.uid).replace(/^veolia:/, ""), kind: planovana ? "planovana" : r.kind === "kvalita" ? "zakal" : "probiha", planovana, start: r.start, end: r.end_est, adres: r.addresses_count || 0, ulice, first_seen: r.first_seen };
+}
+
 /** Načte řádky z D1 a spočítá statistiky za posledních `days` dní. */
 export async function loadStats(db, days, now = new Date()) {
   const since = new Date(now.getTime() - days * 86400000);
   const sinceIso = since.toISOString();
   const [hav, vyl, meta, vyp] = await db.batch([
     db.prepare("SELECT hkey, adresa, ulice, cast_obce, mestska_cast, omezeni, nzv, max_cisteren, lat, lon, first_seen, last_seen FROM havarie WHERE last_seen >= ?").bind(sinceIso),
-    db.prepare("SELECT event_id, kind, planovana, start, end, adres, ulice, first_seen FROM vyluky WHERE start >= ? OR first_seen >= ?").bind(sinceIso.slice(0, 16), sinceIso),
+    // výpadky mapy Veolie z hlavní evidence (dřív zvláštní tabulka vyluky, ADR 0049)
+    db.prepare("SELECT uid, kind, start, end_est, addresses_count, streets, first_seen FROM vypadky WHERE uid LIKE 'veolia:%' AND status != 'sloucena' AND (start >= ? OR first_seen >= ?)").bind(sinceIso.slice(0, 16), sinceIso),
     db.prepare("SELECT v FROM meta WHERE k = 'sbirani_od'"),
     db.prepare("SELECT provider, utility, kind, status, obec, start, first_seen, ended_at FROM vypadky WHERE (first_seen >= ? OR start >= ?) AND status != 'sloucena'").bind(sinceIso, sinceIso.slice(0, 16)),
   ]);
   return {
     dni: days,
-    ...computeStats({ havarie: hav.results, vyluky: vyl.results, since, now, sbiraniOd: meta.results[0]?.v }),
+    ...computeStats({ havarie: hav.results, vyluky: vyl.results.map(vylukaFromVypadek), since, now, sbiraniOd: meta.results[0]?.v }),
     vsechnySluzby: computeOutageStats(vyp.results, { since, now }),
   };
 }

@@ -5,7 +5,7 @@
 
 import { allTankers } from "./data.js";
 import { slugify } from "./seo.js";
-import { hubUrl, castUrl, eventUrl, streetLabel, plannedPlace } from "./places.js";
+import { hubUrl, castUrl, eventUrl, havarieUrl, streetLabel, plannedPlace } from "./places.js";
 import { icon } from "./icons.js";
 import { pageShell, esc } from "./shell.js";
 import { fmtIso, fmtLocal, fmtDuration, nf, plural } from "./i18n.js";
@@ -107,7 +107,7 @@ ${p.zruseno ? ` <span class="badge green">${L("zrušeno", "cancelled")}</span>` 
 function historyItem(lang, r, data) {
   const L = mkL(lang);
   const live = isLive(r, data);
-  return `<li><a href="${esc(eventUrl(r, lang))}">${esc(streetLabel(r.adresa))}</a> <span class="muted">· ${esc(fmtDate(lang, r.first_seen))}${
+  return `<li><a href="${esc(havarieUrl(r, lang))}">${esc(streetLabel(r.adresa))}</a> <span class="muted">· ${esc(fmtDate(lang, r.first_seen))}${
     r.cast_obce ? ` · ${esc(r.cast_obce)}` : ""
   }${r.omezeni ? ` · ${L("omezení dodávky", "supply affected")}` : ""}${live ? ` · ${L("probíhá", "ongoing")}` : ""}</span></li>`;
 }

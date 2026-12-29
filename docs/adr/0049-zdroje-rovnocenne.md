@@ -45,6 +45,14 @@ nesouvisí (ověřeno v kódu při revizi architektury 29. 12.):
     seznamem `allOutages(data)`; `hitsAddress` je jen obal nad `hitsOutage`. Identita ve stavu odběru zůstává
     (hlášenka), takže změna neposlala žádné zprávy navíc.
 
+11. **Stav zdrojů v tabulce `source_state`** (migrace 0008): řádek na zdroj, zápis jen při změně; cron z ní bere
+    minulý stav, snapshot je jen data pro web. Obejití `meta.cezState` zrušeno.
+12. **Jedna evidence výpadků**: tabulka `vyluky` se nezapisuje (byla duplikát výpadků mapy Veolie ve `vypadky`),
+    statistiky a pokrytí čtou `vypadky`. Plánovaná odstávka zůstane plánovanou i po začátku, když byla ohlášená
+    předem (mapa Veolie ji po zahájení vede jako poruchu – 287 záznamů opraveno 29. 12.). Havárie PVK (`havarie`,
+    rejstřík pvk.cz – většina nejsou výpadky dodávky) se navážou na výpadek (`vypadek_id`, migrace 0009, 110 zpětně);
+    navázaná havárie přesměruje na článek výpadku, seznamy a mapa webu odkazují rovnou na článek.
+
 ## Důsledky
 
 - Výpadek mapy Veolie nebo pvk.cz zhorší jen jejich vlastní data; ostatní zdroje, upozornění a stav webu jedou dál.
@@ -52,6 +60,4 @@ nesouvisí (ověřeno v kódu při revizi architektury 29. 12.):
   teď nejdou.
 - Polygon mapy Veolie bez adres už nepáruje celou obec (dřív to dělal jen web, upozornění ne); se sloučenou kopií
   z webu vodárny páruje podle ulice – dřív sloučení upozornění pro takový výpadek úplně vypnulo.
-- Zbývá (vědomě, zatím bez důvodu sahat): klient i SEO výpis vykreslují události mapy v původním tvaru
-  (`data.events` je projekce pro zobrazení), historie `vyluky` a `havarie` vedle `vypadky` (ADR 0012/0018),
-  stav zdrojů ve snapshotu místo samostatné tabulky.
+- Tabulka `vyluky` zůstává jako archiv (nezapisuje se); `havarie` zůstává jako rejstřík PVK pro pražské stránky.
