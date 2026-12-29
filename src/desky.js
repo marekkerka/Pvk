@@ -467,7 +467,8 @@ export function boardNotices(board, now = new Date()) {
   for (const i of board?.informace || []) {
     const title = i?.název?.cs || "";
     const kind = noticeKind(title);
-    const vyveseno = String(i?.vyvěšení?.datum || "").slice(0, 10);
+    // Nymburk 29. 12.: „2026-9-25“ bez nul – porovnání textem by staré oznámení bralo jako nové
+    const vyveseno = String(i?.vyvěšení?.datum || "").replace(/^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/, (_, y, m, d) => `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`).slice(0, 10);
     if (!kind || !vyveseno || vyveseno < since) continue;
     const docs = (i.dokument || []).map((d) => d?.url).filter((u) => typeof u === "string" && /^https?:/.test(u));
     const url = docs.find((u) => /\.pdf(\?|$)/i.test(u)) || docs[0] || (typeof i.url === "string" && /\.pdf(\?|$)/i.test(i.url) ? i.url : null);

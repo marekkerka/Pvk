@@ -538,3 +538,10 @@ test("desky: zkrácený název obce na vlastní desce se doplní, uid zůstává
   const [o] = await loadDeskyOutages(db, { now: new Date("2026-12-26T06:00:00Z") });
   assert.deepEqual([o.uid, o.obec, o.place], ["egd:260559982:ivanovice", "Ivanovice na Hané", "Osvoboditelů · Ivanovice na Hané – část chat"]);
 });
+
+test("boardNotices: datum vyvěšení bez nul (Nymburk 29. 12.)", async () => {
+  const { boardNotices } = await import("../src/desky.js");
+  const item = (datum) => ({ název: { cs: "Oznámení o přerušení dodávky elektrické energie" }, vyvěšení: { datum }, dokument: [{ url: `https://example.cz/${datum}.pdf` }] });
+  const out = boardNotices({ informace: [item("2026-9-25"), item("2027-1-5")] }, new Date("2027-01-06T08:00:00Z"));
+  assert.deepEqual(out.map((x) => x.vyveseno), ["2027-01-05"]);
+});
