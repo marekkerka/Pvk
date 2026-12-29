@@ -1,4 +1,5 @@
 /* global L */
+import { distanceM, streetOf, cpOf, coOf, hitsOutage, hitsAddress, partStreetHit as matchPartStreet } from "./match.js?v=2026122901";
 
 const REFRESH_MS = 60_000;
 const TANKER_MAX_M = 5000; // dál než 5 km cisternu nenabízíme
@@ -92,14 +93,6 @@ function saveHome(h) {
   }
 }
 
-function distanceM(a, b) {
-  const R = 6371000;
-  const rad = (d) => (d * Math.PI) / 180;
-  const dLat = rad(b.lat - a.lat);
-  const dLon = rad(b.lon - a.lon);
-  const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(x));
-}
 function fmtDist(m) {
   if (m < 1000) return `${Math.round(m / 10) * 10} m`;
   const km = (m / 1000).toFixed(1);
@@ -147,121 +140,14 @@ function pragueNow() {
 
 /** „Moje poloha“ nemá adresu – porovnáváme vzdálenost (stejně jako server, 40 m). */
 const isPoint = (h) => !h.nazev || h.nazev === "Moje poloha";
-const cpOf = (nazev) => (/č\.\s*ev\./i.test(String(nazev || "")) ? null : (/\s(\d+)(?:\/\d+\w*)?(?:,|$)/.exec(String(nazev || "")) || [])[1] || null);
-/** Číslo evidenční (chaty, „Staré Splavy č.ev. 211, 47163 Doksy“) – jiná řada než č. p. */
-const evOf = (nazev) => (/č\.\s*ev\.\s*(\d+)/i.exec(String(nazev || "")) || [])[1] || null;
-const hitsHome = (ev, h) =>
-  isPoint(h)
-    ? ev.addresses.some((a) => distanceM(h, a) < 40) || (ev.points || []).some((p) => distanceM(h, p) < 40)
-    : ev.addresses.some((a) => a.adresa === h.nazev || distanceM(h, a) < 12 || sameVeoliaHouse(a, h)) || (ev.points || []).some((p) => distanceM(h, p) < 12) || (ev.match || []).some((a) => sameHouse(a, ev, h)) || sameStreetTown(ev, h) || sameTown(ev, h);
-/**
- * Adresa z mapy Veolie („Sedláčkova 12, Hradec Králové“, „Milostín, 41“) je týž dům jako adresa z RÚIAN
- * („Sedláčkova 1357/12, Pražské Předměstí, 50002 Hradec Králové“, „č.p. 41, 27004 Milostín“): stejné číslo
- * (č. o., bez něj č. p.), ulice a obec, do 150 m. Body obou zdrojů se u některých domů liší o desítky metrů
- * (29. 12. KHP: 25 m) – adresa vybraná bez názvu z mapy Veolie (při jejím výpadku) by shodou do 12 m dům minula (ADR 0046). Stejně jako v src/notify.js.
- */
-function sameVeoliaHouse(a, h) {
-  if (!a || !a.adresa || typeof a.lat !== "number" || distanceM(h, a) >= 150) return false;
-  const low = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
-  const segs = String(h.plna || h.nazev || "").split(",").map((x) => x.trim());
-  const town = low(segs[segs.length - 1].replace(/^\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, ""));
-  const m = /^(.*?)\s*(?:č\.\s*p\.\s*)?(\d+)(?:\/(\d+[a-zA-Z]?))?$/i.exec(segs[0]);
-  if (!m || segs.length < 2) return false;
-  const [, name, cp, co] = m; // name: ulice, část obce, nebo nic („č.p. 41“)
-  const v = /^(.+?)\s+(\d+[a-zA-Z]?),\s*(.+)$/.exec(a.adresa); // „Ulice číslo, Obec“
-  if (v) return low(v[1]) === low(name) && low(v[3].replace(/\s+\d+$/, "")) === town && low(v[2]) === low(co || cp);
-  const w = /^([^,]+),\s*(\d+[a-zA-Z]?)$/.exec(a.adresa); // „Obec, č. p.“ (vesnice bez ulic)
-  return Boolean(w) && !co && w[2] === cp && [town, low(name)].includes(low(w[1]));
-}
-/**
- * Voda hlášená jen pro obec / část obce („Dyje“, „Znojmo – Oblekovice“) – stejně jako townLevelHit
- * v src/notify.js (ADR 0014): místo = přesně obec, adresa v té obci (a části), do 12 km, popis neupřesňuje jinak.
- */
-function sameTown(ev, h) {
-  if (utilOf(ev) !== "voda" || !ev.obec || (ev.streets || []).length || (ev.match || []).length || ev.addresses.length || !ev.centroid || isPoint(h)) return false;
-  const place = String(ev.place || "").trim();
-  if (!(ev.castObce ? place === `${ev.obec} – ${ev.castObce}` || place === ev.castObce : place === ev.obec)) return false;
-  const plna = String(h.plna || h.nazev || "").toLowerCase();
-  const segs = plna.split(",").map((x) => x.trim());
-  const town = segs[segs.length - 1].replace(/^\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
-  if (town !== ev.obec.toLowerCase()) return false;
-  const part = segs.length >= 3 ? segs[segs.length - 2] : null;
-  if (ev.castObce ? part !== ev.castObce.toLowerCase() : part && part !== town) return false;
-  if (distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) >= 12000) return false;
-  const d = String(ev.description || "").toLowerCase();
-  if (!d) return true;
-  const full = h.plna || h.nazev;
-  const cp = cpOf(full) || (/^č\.\s?p\.\s?(\d+)/i.exec(String(full)) || [])[1] || null;
-  const nums = /(?:č\.?\s?p\.?|č\.)\s*((?:\d+[a-z]?(?:\s*(?:,|a|;)\s*)?)+)/i.exec(d);
-  if (nums) return Boolean(cp) && nums[1].split(/\s*(?:,|a|;)\s*/).includes(cp);
-  let street = /^č\.\s?(p|ev)\./i.test(String(h.nazev)) ? "" : normStreet(streetOf(h.nazev));
-  if ([ev.obec, ev.castObce].filter(Boolean).some((x) => normStreet(x) === street)) street = "";
-  if (street.length >= 3 && normStreet(d).includes(street)) return true;
-  return !/\bul\.|\bulic|\bnám\.|náměstí|\btřída\b|\btř\./.test(d);
-}
-/** Zdroj bez čísel domů (SmVaK, KHP…): stejná obec a ulice, do 3 km. */
-const normStreet = (x) =>
-  String(x || "").toLowerCase().replace(/(^|\s)nám\.\s*/g, "$1náměstí ").replace(/(^|\s)tř\.\s*/g, "$1třída ").replace(/\s+/g, " ").trim();
-/** „M. Pujmanové“ = „Marie Pujmanové“ (stejně jako sameStreetName v src/notify.js). */
-function sameStreetName(src, street) {
-  const a = normStreet(src);
-  if (!a || !street) return false;
-  if (a === street) return true;
-  const m = /^(\p{L})\.\s*(.+)$/u.exec(a);
-  return Boolean(m) && street.startsWith(m[1]) && street.endsWith(" " + m[2]) && !street.slice(0, -m[2].length - 1).includes(" ");
-}
-function sameStreetTown(ev, h) {
-  const full = h.plna || h.nazev; // „Moje poloha“ přes /api/reverse má jen „Ulice č, Obec“
-  if ((ev.match || []).length || !(ev.streets || []).length || !ev.obec || !full || isPoint(h) || !ev.centroid) return false;
-  const plna = String(full).toLowerCase();
-  const street = normStreet(streetOf(h.nazev));
-  const town = plna.split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
-  if (!street || town !== ev.obec.toLowerCase() || !ev.streets.some((x) => sameStreetName(x, street))) return false;
-  if (ev.castObce && !plna.includes(ev.castObce.toLowerCase())) return false;
-  return distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < (ev.geoCoarse ? 12000 : 3000);
-}
-/**
- * Ulice jmenovaná bez čísel domů (PRE „Modřanská parc. č. 91/5“, ČEZ ulice bez čísel): týká se jen některých míst
- * v ulici – na kartě zvlášť, ne jako výpadek adresy (a bez upozornění). Stejná obec a část obce, do 3 km (Praha bez polohy).
- */
-function partStreetHit(ev, h) {
-  if (!(ev.streetsPart || []).length || !ev.obec || isPoint(h)) return false;
-  const full = h.plna || h.nazev;
-  const street = normStreet(streetOf(h.nazev));
-  if (!street || townOf(h) !== ev.obec.toLowerCase().replace(/\s+\d+$/, "") || !ev.streetsPart.some((x) => sameStreetName(x, street))) return false;
-  if (ev.castObce && !partOk(full, ev.castObce)) return false;
-  return ev.centroid ? distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 3000 : ev.obec === "Praha";
-}
+// párování adresy s výpadkem: stejná implementace jako upozornění na serveru (public/match.js, ADR 0049).
+// Výpadek z dalších zdrojů nese původní Outage (_o) – páruje se jím, ne převedeným tvarem.
+const hitsHome = (ev, h) => (ev._o ? hitsOutage(ev._o, h) : hitsAddress(ev, h));
+/** Ulice jmenovaná bez čísel domů (PRE parcela, ČEZ ulice bez čísel) – na kartě zvlášť, bez upozornění. */
+const partStreetHit = (ev, h) => Boolean(ev._o) && matchPartStreet(ev._o, h);
 /** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
+
 const townOf = (h) => String(h.plna || h.nazev || "").toLowerCase().split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
-const coOf = (nazev) => ((/\s\d+\/(\d+[a-zA-Z]?)(?:,|$)/.exec(String(nazev || "")) || [])[1] || "").toLowerCase() || null;
-/**
- * Leží adresa v části obce? Porovná celý název části (ne podřetězec: „Frýdlant“ ≠ „Frýdlant nad Ostravicí“).
- * RÚIAN: „Ulice 1/2, Část, 12345 Obec“ (část je prostřední díl), bez ulic „Část 12, 12345 Obec“.
- */
-function partOk(plna, part) {
-  if (!part || !plna) return true;
-  const segs = String(plna).split(",").map((x) => x.trim());
-  const p = String(part).toLowerCase();
-  if (segs.length >= 3) return segs.slice(1, -1).some((x) => x.toLowerCase() === p);
-  if (segs.length === 2 && /^\d{3}\s?\d{2}\s/.test(segs[1])) return segs[0].replace(/\s+(č\.\s*(p|ev)\.\s*)?\d+[\w/]*$/i, "").toLowerCase() === p;
-  return String(plna).toLowerCase().includes(p); // jiný tvar adresy (vrstva Veolie) – volnější shoda
-}
-function sameHouse(a, ev, h) {
-  // ČEZ: u ulice buď č. p., nebo jen č. o.; část obce u adresy (a.c)
-  const hn = h.plna || h.nazev;
-  if (a.cp ? a.cp !== cpOf(hn) : a.ce ? a.ce !== evOf(hn) : !(cpOf(hn) && a.co && a.s && String(a.co).toLowerCase() === coOf(hn))) return false;
-  if (!partOk(h.plna, a.c)) return false;
-  if (!a.s) {
-    // jen číslo popisné (ČEZ Teplárenská): stejná obec a do 5 km
-    return Boolean(ev.obec) && townOf(h) === ev.obec.toLowerCase() && (!ev.centroid || distanceM(h, { lat: ev.centroid[0], lon: ev.centroid[1] }) < 5000);
-  }
-  if (normStreet(streetOf(h.nazev)) !== normStreet(a.s)) return false;
-  if (typeof a.lat === "number") return distanceM(h, a) < 400;
-  if (ev.obec && ev.obec !== "Praha" && townOf(h) !== ev.obec.toLowerCase()) return false;
-  if (ev.obec === "Praha" && !inPrague(h)) return false;
-  return partOk(h.plna, ev.castObce);
-}
 const homeLabel = (h) => (h.nazev === "Moje poloha" ? T("Moje poloha", "My location") : (h.label || h.nazev || "").replace(/, Praha$/, ""));
 const inPrague = (h) => / Praha$|Praha( \d+)?$/.test(h.nazev || "") || (h.lat > 49.94 && h.lat < 50.18 && h.lon > 14.22 && h.lon < 14.71);
 const SRC_WEB = { SCVK: "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/", VP: "https://www.vodarna.cz/havarie/" };
@@ -328,7 +214,7 @@ const utilOf = (ev) => ev.utility || "voda";
 /** Výpadek z dalších zdrojů (teplo, elektřina…) -> stejný tvar jako událost z mapy vodáren. */
 function extraToEvent(o) {
   const pts = (o.addresses || []).filter((a) => typeof a.lat === "number");
-  return {
+  return Object.defineProperty({
     uid: o.uid,
     utility: o.utility,
     subUtility: o.subUtility,
@@ -355,7 +241,7 @@ function extraToEvent(o) {
     centroid: typeof o.lat === "number" ? [o.lat, o.lon] : null,
     clanek: o.clanek,
     clanekEn: o.clanekEn,
-  };
+  }, "_o", { value: o }); // původní Outage pro párování (public/match.js), mimo JSON
 }
 /** Data ze serveru: výpadky z dalších zdrojů převedeme na stejný tvar jako události vodáren. */
 function ingest(data) {
@@ -475,7 +361,6 @@ async function loadHomeExtra(h) {
 }
 /** Kdo výpadek hlásí: PVK, jinak obecně vodárna. */
 const who = (ev) => (!ev || ev.zdroj === "PVK" || !ev.zdroj ? "PVK" : T("vodárna", "the water company"));
-const streetOf = (nazev) => String(nazev || "").replace(/,.*$/, "").replace(/\s+(č\.\s*(?:p|ev)\.\s*)?\d+(\/\d+\w*)?[a-zA-Z]?$/, "").trim();
 
 function allTankers() {
   if (!state.data) return [];

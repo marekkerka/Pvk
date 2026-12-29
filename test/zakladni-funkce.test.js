@@ -64,12 +64,17 @@ test("adresa z RÚIAN = adresa mapy Veolie podle čísla domu, ulice a obce (do 
   assert.equal(sameVeoliaHouse({ adresa: "Slezská 88, Praha", lat: 50.0762, lon: 14.452 }, { nazev: "Moje poloha", lat: 50.0762, lon: 14.452 }), false);
 });
 
-test("web páruje stejně jako upozornění (kopie sameVeoliaHouse v public/app.js)", () => {
-  const body = (src) => {
-    const i = src.indexOf("function sameVeoliaHouse(");
-    return src.slice(i, src.indexOf("\n}\n", i));
-  };
-  assert.equal(body(fs.readFileSync("public/app.js", "utf8")), body(fs.readFileSync("src/notify.js", "utf8")));
+test("web páruje stejně jako upozornění: jediná implementace v public/match.js (ADR 0049)", async () => {
+  const app = fs.readFileSync("public/app.js", "utf8");
+  // klient nemá vlastní kopie párovacích funkcí, importuje sdílený modul (s verzí kvůli cache prohlížeče)
+  assert.match(app, /import \{[^}]*hitsOutage[^}]*\} from "\.\/match\.js\?v=\d+"/);
+  for (const own of ["function sameVeoliaHouse(", "function sameHouse(", "function sameTown(", "function sameStreetTown(", "const cpOf =", "function partOk("]) assert.ok(!app.includes(own), `public/app.js nemá mít vlastní ${own}`);
+  // server používá tytéž funkce
+  const notify = await import("../src/notify.js");
+  const match = await import("../public/match.js");
+  for (const n of ["hitsOutage", "hitsAddress", "sameVeoliaHouse", "partStreetHit", "streetOf", "cpOf"]) assert.equal(notify[n], match[n], n);
+  // modul nemá závislosti (běží v prohlížeči)
+  assert.ok(!/^import /m.test(fs.readFileSync("public/match.js", "utf8")));
 });
 
 test("test rychlosti: pomalé nebo nefunkční funkce jsou problém webu", async () => {
