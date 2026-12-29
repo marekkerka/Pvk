@@ -145,7 +145,8 @@ export async function ruianNearest(lat, lon, fetcher = fetchJson) {
 export async function addressAt(lat, lon, { veolia = nearestAddress, ruian = ruianNearest } = {}) {
   const [v, r] = await Promise.allSettled([veolia ? veolia(lat, lon) : null, ruian(lat, lon)]);
   if (v.status === "fulfilled" && v.value) return v.value;
-  if (r.status === "fulfilled" && r.value) return { ...r.value, ...(veolia && v.status === "fulfilled" ? {} : { bezVeolie: true }) };
+  // popisek jako u výběru z našeptávače („Řipská 15, Praha 3“), plná adresa pro párování podle části obce
+  if (r.status === "fulfilled" && r.value) return { ...r.value, label: shortLabel(r.value.nazev), plna: r.value.nazev, ...(veolia && v.status === "fulfilled" ? {} : { bezVeolie: true }) };
   return null;
 }
 

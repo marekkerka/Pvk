@@ -33,6 +33,8 @@ test("Moje poloha: RÚIAN a Veolie souběžně, bez obou null místo chyby", asy
   assert.ok(Date.now() - t0 < 280, "dotazy běží souběžně, ne za sebou");
   const bez = await addressAt(50, 14, { veolia: null, ruian });
   assert.equal(bez.bezVeolie, true, "bez mapy Veolie se pozná (kratší paměť)");
+  assert.equal(bez.label, "Slezská 88, Praha 3", "krátký popisek jako u našeptávače");
+  assert.equal(bez.plna, "Slezská 910/88, Vinohrady, 13000 Praha 3");
   assert.equal((await addressAt(50, 14, { veolia: async () => null, ruian })).bezVeolie, undefined, "mimo mapu Veolie je adresa z RÚIAN konečná");
   const chyba = async () => {
     throw new Error("x");

@@ -1448,7 +1448,7 @@ function locate() {
       let home = { nazev: "Moje poloha", lat, lon };
       try {
         const r = await (await fetch(`/api/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`)).json();
-        if (r.adresa) home = { nazev: r.adresa.nazev, lat: r.adresa.lat, lon: r.adresa.lon };
+        if (r.adresa) home = { nazev: r.adresa.nazev, label: r.adresa.label, plna: r.adresa.plna, lat: r.adresa.lat, lon: r.adresa.lon };
       } catch {
         /* zůstane „Moje poloha“ */
       }
