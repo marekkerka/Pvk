@@ -152,3 +152,21 @@ test("/api/cez: když ČEZ neodpovídá, odpověď to řekne (karta nenapíše �
     globalThis.fetch = realFetch;
   }
 });
+
+test("karta adresy: zdroj vody z historie (veolia-vodasok -> VODASOK), ať web pozná výpadek mapy", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("{}", { status: 503 });
+  try {
+    const { coverageBy } = await import("../src/index.js");
+    const { setArchiveLoader } = await import("../src/data.js");
+    const at = new Date().toISOString();
+    setArchiveLoader(async () => ({ at, data: { events: [], havarie: [], planovane: [], extra: { outages: [] }, sources: {} } }));
+    const db = { prepare: (sql) => ({ bind: () => ({ first: async () => (/utility = \?/.test(sql) ? { provider: "veolia-vodasok" } : null) }) }) };
+    const c = await coverageBy({ DB: db }, { lat: 50.17, lon: 12.66 });
+    assert.equal(c.voda.zdroj, "VODASOK");
+    assert.equal(c.voda.kdo, "VODA Sokolov");
+    setArchiveLoader(null);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

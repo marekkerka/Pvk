@@ -188,11 +188,13 @@ export async function coverageBy(env, a) {
       env.DB.prepare("SELECT provider FROM vypadky WHERE utility = ? AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1").bind(util, a.lat - d1, a.lat + d1, a.lon - d2, a.lon + d2).first().catch(() => null);
     if (!out.voda) {
       const r = (await q("voda", 0.09, 0.14)) || (await env.DB.prepare("SELECT 1 AS x FROM vyluky WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 1").bind(a.lat - 0.09, a.lat + 0.09, a.lon - 0.14, a.lon + 0.14).first().catch(() => null));
-      if (r) out.voda = { kdo: label(r.provider) };
+      // historie: výpadky mapy Veolie mají provider „veolia-vodasok“ -> zdroj VODASOK (podle něj web pozná výpadek mapy)
+      const z = r?.provider ? (/^veolia-/.test(r.provider) ? r.provider.slice(7).toUpperCase() : r.provider) : undefined;
+      if (r) out.voda = { kdo: label(r.provider) || label(z), zdroj: z };
     }
     if (!out.teplo) {
       const r = await q("teplo", 0.05, 0.075);
-      if (r) out.teplo = { kdo: label(r.provider) };
+      if (r) out.teplo = { kdo: label(r.provider), zdroj: r.provider || undefined };
     }
   }
   if (!out.elektrina) {
