@@ -151,6 +151,9 @@ const tankerCount = (relief) => {
  */
 /** Návrat výpadku do této doby od konce se v časové ose nezobrazí (záznam o konci se smaže). */
 export const FLAP_MS = 30 * 60 * 1000;
+/** Ukončený výpadek, který se vrátí po této době s jiným začátkem, je nový výpadek se stejným uid (zdroj recykluje
+ *  slug nebo číslo, např. Třebíč „malinovskeho-namesti-2“ 30. 11. a 22. 12.) – dostane nový záznam a článek. */
+export const REUSE_MS = 3 * 24 * 3600 * 1000;
 
 /**
  * Časová osa bez krátkých výpadků zdroje: „skončilo“ a hned do 30 min „znovu“ se nezobrazí (starší záznamy
@@ -196,6 +199,10 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
         ? db.prepare("INSERT INTO vypadky_log (vypadek_id, at, typ, data) VALUES (?, ?, ?, ?)").bind(idOrUid, nowIso, typ, JSON.stringify(data || {}))
         : db.prepare("INSERT INTO vypadky_log (vypadek_id, at, typ, data) SELECT id, ?, ?, ? FROM vypadky WHERE uid = ?").bind(nowIso, typ, JSON.stringify(data || {}), idOrUid),
     );
+  // zápis jen když podmínka (SQL nad vypadky_log) neplatí – proti opakovaným záznamům při kolísání zdroje
+  const logUnless = (id, typ, data, cond, ...binds) =>
+    stmts.push(db.prepare(`INSERT INTO vypadky_log (vypadek_id, at, typ, data) SELECT ?, ?, ?, ? WHERE NOT EXISTS (${cond})`).bind(id, nowIso, typ, JSON.stringify(data), ...binds));
+  const LAST = "(SELECT id FROM vypadky_log WHERE vypadek_id = ? ORDER BY at DESC, id DESC LIMIT 1)";
   const nove = [];
   const ukoncene = [];
   const seen = new Set();
@@ -244,7 +251,11 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
     seen.add(o.uid);
     const row = toRow(o);
     const prev = byUid.get(o.uid);
-    if (!prev) {
+    const ended = prev && (prev.status === "ukoncena" || prev.status === "zrusena");
+    const reused = ended && prev.ended_at && now - Date.parse(prev.ended_at) >= REUSE_MS && (prev.start || "") !== (row.start || "");
+    // starý záznam si nechá článek i časovou osu, jen uvolní uid
+    if (reused) stmts.push(db.prepare("UPDATE vypadky SET uid = uid || '~' || id WHERE id = ?").bind(prev.id));
+    if (!prev || reused) {
       stmts.push(
         db
           .prepare(`INSERT INTO vypadky (uid, ${COLS.join(", ")}, first_seen, last_seen, updated_at) VALUES (?, ${COLS.map(() => "?").join(", ")}, ?, ?, ?)`)
@@ -261,8 +272,20 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
     const blip = reopened && prev.ended_at && now - Date.parse(prev.ended_at) < FLAP_MS;
     if (blip) stmts.push(db.prepare("DELETE FROM vypadky_log WHERE vypadek_id = ? AND typ IN ('konec', 'zruseno') AND at = ?").bind(prev.id, prev.ended_at));
     else if (reopened) log(prev.id, "znovu", {});
-    if (prev.status === "planovana" && o.status === "probiha") log(prev.id, "spusteno", { start: o.start });
-    if ((prev.end_est || null) !== (o.endEst || null) && !reopened) log(prev.id, "zmena-konce", { from: prev.end_est, to: o.endEst });
+    // spuštění jen jednou (22. 12. Hodonín 2260: plánovaná/probíhá střídavě, 37× „spuštěno“)
+    if (prev.status === "planovana" && o.status === "probiha")
+      logUnless(prev.id, "spusteno", { start: o.start }, "SELECT 1 FROM vypadky_log WHERE vypadek_id = ? AND typ = 'spusteno'", prev.id);
+    const endFrom = prev.end_est || null;
+    const endTo = o.endEst || null;
+    if (endFrom !== endTo && !reopened) {
+      // konec se do 30 min vrátil na předchozí hodnotu (zdroj střídá dvě verze, 22. 12. Hodonín, Brno, Ostrava):
+      // smazat předchozí změnu a novou nezapisovat
+      const back = JSON.stringify({ from: endTo, to: endFrom });
+      const cond = `SELECT 1 FROM vypadky_log WHERE id = ${LAST} AND typ = 'zmena-konce' AND data = ? AND at > ?`;
+      const since = new Date(now - FLAP_MS).toISOString();
+      logUnless(prev.id, "zmena-konce", { from: endFrom, to: endTo }, cond, prev.id, back, since);
+      stmts.push(db.prepare(`DELETE FROM vypadky_log WHERE id = ${LAST} AND typ = 'zmena-konce' AND data = ? AND at > ? AND at < ?`).bind(prev.id, back, since, nowIso));
+    }
     const tPrev = tankerCount(prev.relief);
     const tNow = o.relief?.cisterny?.length || 0;
     if (tNow !== tPrev) log(prev.id, "cisterny", { count: tNow });
@@ -283,7 +306,9 @@ export async function recordOutages(db, outages, { providers, now = new Date(), 
     if (keepUids.includes(r.uid)) {
       if (mergedInto[r.uid]) {
         stmts.push(db.prepare("UPDATE vypadky SET status = 'sloucena', updated_at = ? WHERE id = ?").bind(nowIso, r.id));
-        log(r.id, "sloucena", { into: mergedInto[r.uid] });
+        // jen poprvé – sloučení s mapou Veolie se střídá s rozdělením, když mapa kolísá (28. 12. VaS 2384: 10× „sloučeno“)
+        const data = { into: mergedInto[r.uid] };
+        logUnless(r.id, "sloucena", data, "SELECT 1 FROM vypadky_log WHERE vypadek_id = ? AND typ = 'sloucena' AND data = ?", r.id, JSON.stringify(data));
       }
       continue;
     }

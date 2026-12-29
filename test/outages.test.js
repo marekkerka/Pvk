@@ -518,3 +518,53 @@ test("časová osa skryje starší dvojice „skončilo / znovu“ do 30 min", a
   const logs = [L("2026-12-22T07:42:00Z", "zacatek"), L("2026-12-22T17:01:00Z", "konec"), L("2026-12-22T17:03:00Z", "znovu"), L("2026-12-22T17:13:00Z", "konec"), L("2026-12-22T17:17:00Z", "znovu"), L("2026-12-22T23:29:00Z", "konec"), L("2026-12-23T09:00:00Z", "znovu")];
   assert.deepEqual(withoutBlips(logs).map((x) => x.typ), ["zacatek", "konec", "znovu"]);
 });
+
+test("kolísající zdroj nezaplní časovou osu změnami konce, spuštěním ani sloučením (22. 12., 28. 12.)", async (t) => {
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const o = { uid: "vakhod:x", provider: "vakhod", utility: "voda", kind: "planovana", status: "planovana", place: "Hodonín", obec: "Hodonín", streets: [], addressesCount: 0, start: "2026-12-22T08:00", endEst: "2026-12-22T12:00" };
+  const opts = { providers: ["vakhod"] };
+  const at = (m) => new Date(Date.parse("2026-12-22T07:00:00Z") + m * 60000);
+  await recordOutages(db, [o], { ...opts, now: at(0) });
+  const run = (x, m) => recordOutages(db, [{ ...o, ...x }], { ...opts, now: at(m) });
+  // konec 12 -> 16 -> 12 -> 16 -> 12 po dvou minutách, plánovaná/probíhá střídavě
+  await run({ endEst: "2026-12-22T16:00", status: "probiha" }, 2);
+  await run({ endEst: "2026-12-22T12:00", status: "planovana" }, 4);
+  await run({ endEst: "2026-12-22T16:00", status: "probiha" }, 6);
+  await run({ endEst: "2026-12-22T12:00", status: "planovana" }, 8);
+  const log = async () => (await db.prepare("SELECT typ, data FROM vypadky_log ORDER BY at, id").all()).results.map((r) => r.typ + (r.typ === "zmena-konce" ? JSON.parse(r.data).to.slice(11) : ""));
+  assert.deepEqual(await log(), ["zacatek", "spusteno"]);
+  // skutečná změna konce zůstane, i když se vrátí později než za 30 min
+  await run({ endEst: "2026-12-22T16:00", status: "probiha" }, 60);
+  await run({ endEst: "2026-12-22T12:00", status: "probiha" }, 120);
+  assert.deepEqual(await log(), ["zacatek", "spusteno", "zmena-konce16:00", "zmena-konce12:00"]);
+
+  // sloučení s mapou Veolie se zapíše jen jednou, i když se střídá s rozdělením
+  const s = { ...o, uid: "svash:y", provider: "veolia-svas", status: "probiha", kind: "porucha" };
+  const so = { providers: ["veolia-svas"] };
+  for (let i = 0; i < 3; i++) {
+    await recordOutages(db, [s], { ...so, now: at(200 + i * 10) });
+    await recordOutages(db, [], { ...so, keepUids: ["svash:y"], mergedInto: { "svash:y": "veolia:h1" }, now: at(205 + i * 10) });
+  }
+  const n = await db.prepare("SELECT COUNT(*) n FROM vypadky_log l JOIN vypadky v ON v.id = l.vypadek_id WHERE v.uid = 'svash:y' AND typ = 'sloucena'").first();
+  assert.equal(n.n, 1);
+});
+
+test("zdroj po týdnech použije stejné uid pro nový výpadek -> nový záznam, starý článek zůstane (Třebíč 303)", async (t) => {
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const o = { uid: "tb:malinovskeho-2", provider: "tb", utility: "voda", kind: "porucha", status: "probiha", place: "Malinovského nám. 2", obec: "Třebíč", streets: [], addressesCount: 0, start: "2026-11-30T06:00", endEst: "2026-11-30T14:00" };
+  const opts = { providers: ["tb"] };
+  await recordOutages(db, [o], { ...opts, now: new Date("2026-11-30T06:00:00Z") });
+  await recordOutages(db, [], { ...opts, now: new Date("2026-11-30T23:00:00Z") });
+  const r = await recordOutages(db, [{ ...o, start: "2026-12-22T09:00", endEst: "2026-12-22T15:00" }], { ...opts, now: new Date("2026-12-22T09:20:00Z") });
+  assert.equal(r.nove.length, 1);
+  const rows = (await db.prepare("SELECT id, uid, status, start FROM vypadky ORDER BY id").all()).results;
+  assert.deepEqual(rows.map((x) => [x.uid, x.status, x.start]), [[`tb:malinovskeho-2~${rows[0].id}`, "ukoncena", "2026-11-30T06:00"], ["tb:malinovskeho-2", "probiha", "2026-12-22T09:00"]]);
+  const typy = (await db.prepare("SELECT vypadek_id, typ FROM vypadky_log ORDER BY id").all()).results.map((x) => `${x.vypadek_id}:${x.typ}`);
+  assert.deepEqual(typy, [`${rows[0].id}:zacatek`, `${rows[0].id}:konec`, `${rows[1].id}:zacatek`]);
+  // návrat do 3 dní se stejným začátkem zůstane „znovu“ u téhož záznamu
+  await recordOutages(db, [], { ...opts, now: new Date("2026-12-22T16:00:00Z") });
+  await recordOutages(db, [{ ...o, start: "2026-12-22T09:00", endEst: "2026-12-22T15:00" }], { ...opts, now: new Date("2026-12-23T07:00:00Z") });
+  assert.equal((await db.prepare("SELECT COUNT(*) n FROM vypadky").first()).n, 2);
+});
