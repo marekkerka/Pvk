@@ -1993,3 +1993,24 @@ test("teplo – kontrola dat 29. 12.: Přerov „tř. 17. listopadu“, SATEZA d
   assert.equal(timesFromText("10.12.2026 od 7:30 do cca 11:00").end, "2026-12-10T11:00");
   assert.equal(typeof parseDistep, "function");
 });
+
+test("KHP: titulek bez data (den z „Dne …“), konec „Oprava do 14h.“ a „do 20.12.2026 do 16:00“ (kontrola 29. 12.)", async () => {
+  const { parseKhp } = await import("../src/sources.js");
+  const item = (href, title, text) => `<a href="${href}" class="item"><h2>${title}</h2><p class="date">x</p><p>${text}</p></a>`;
+  const html = item("/aktuality2/trebechovice-p-o-ul-vitouskova/", "Třebechovice p/O, ul. Vitouškova", "Dne 23.12.2026 došlo z důvodu havárie vodovodu k odstávce pitné vody. Oprava do 15:00 hod.") +
+    item("/aktuality2/hk-pod-zameckem/", "Hradec Králové, ul. Pod Zámečkem", "Dne 19.12.2026 došlo k havárii. Oprava do 20.12.2026 do 16:00 hod.") +
+    item("/aktuality2/29-12-2026-hk-u-zvonicky/", "29.12.2026 Hradec Králové, ul. U Zvoničky", "Dne 29.12.2026 došlo z důvodu havárie vodovodu k odstávce. Oprava do 14h.");
+  const out = parseKhp(html, "2026-12-19T00:00");
+  assert.deepEqual(out.map((o) => [o.obec, o.streets[0], o.start, o.endEst]), [
+    ["Třebechovice pod Orebem", "Vitouškova", "2026-12-23T00:00", "2026-12-23T15:00"],
+    ["Hradec Králové", "Pod Zámečkem", "2026-12-19T00:00", "2026-12-20T16:00"],
+    ["Hradec Králové", "U Zvoničky", "2026-12-29T00:00", "2026-12-29T14:00"],
+  ]);
+});
+
+test("vodárny – kontrola dat 29. 12.: rozpětí přes dva dny, Přerov Annín a podmíněné cisterny, zkrácení popisu", async () => {
+  const { timesFromText, prerovTowns, cutText } = await import("../src/sources.js");
+  assert.deepEqual(timesFromText("ve dnech 29.12.2026 v čase od 18:00 do 30.12.2026 do 14:00 hodin bude přerušena"), { day: "2026-12-29", start: "2026-12-29T18:00", end: "2026-12-30T14:00" });
+  assert.deepEqual(prerovTowns("bude přerušena dodávka vody v Tovačově a v Anníně"), ["Tovačov", "Annín"]);
+  assert.equal(cutText("Pokud to klimatické podmínky dovolí, budou přistaveny cisterny", 20), "Pokud to klimatické…");
+});

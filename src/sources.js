@@ -1542,8 +1542,14 @@ export function parseKhp(html, nowLocal, { planned = false } = {}) {
     const title = cellText(/<h2>([\s\S]*?)<\/h2>/.exec(m[2])?.[1] || "");
     const text = [...m[2].matchAll(/<p(?![^>]*class="date")[^>]*>([\s\S]*?)<\/p>/g)].map((x) => cellText(x[1])).join(" ");
     if (/zrušeno/i.test(title)) continue;
-    const dm = /^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(.+?)\.?$/.exec(title);
-    if (!dm) continue;
+    let dm = /^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(.+?)\.?$/.exec(title);
+    // titulek bez data („Třebechovice p/O, ul. Vitouškova“, 23. 12.) – den z textu „Dne 23.12.2026 došlo…“ (kontrola 29. 12.:
+    // tři havárie se vůbec nepřevzaly)
+    if (!dm) {
+      const d2 = /\bDne\s+(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/i.exec(text);
+      if (!d2) continue;
+      dm = [null, d2[1], d2[2], d2[3], title.replace(/\.$/, "").trim()];
+    }
     const day = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
     // obec a ulice: „Hradec Králové, ul. Na Břehách, Hradecká“; bez „ul.“ jsou za čárkou další obce
     // („Lhota pod Libčany, Roudnice“) – ty do ulic nepatří
@@ -1562,9 +1568,13 @@ export function parseKhp(html, nowLocal, { planned = false } = {}) {
     // „od 8,00 do 15,00“, „od 8 - 12 hod.“, „od 8 do 15h“, „do 15:00“, „Odstávka 8,00 - 14,00 hod.“
     const range = /od\s*(\d{1,2})(?:[:,.](\d{2}))?\s*(?:-|do)\s*(\d{1,2})(?:[:,.](\d{2}))?/.exec(text) || /(?:Odstávka|Oprava)\s+(\d{1,2})[:,.](\d{2})\s*[-–]\s*(\d{1,2})[:,.](\d{2})/.exec(text);
     const from = range ? [null, range[1], range[2]] : null;
-    const to = range ? [null, range[3], range[4]] : /do\s*(\d{1,2})[:,.](\d{2})/.exec(text);
-    const toDay = /Oprava\s+(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(text);
-    const end = to ? `${day}T${hm(to[1], to[2])}` : toDay ? `${toDay[3]}-${toDay[2].padStart(2, "0")}-${toDay[1].padStart(2, "0")}T23:59` : `${day}T23:59`;
+    // „Oprava do 20.12.2026 do 16:00 hod.“ – den i čas konce (dřív „do 20.12“ jako 20:12); „Oprava do 14h.“ bez minut
+    const toDt = /(?:Oprava|Odstávka)\s+do\s+(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\s*(?:do\s+)?(\d{1,2})(?:[:,.](\d{2}))?\s*(?:h\b|hod)/i.exec(text);
+    const to = toDt ? null : range ? [null, range[3], range[4]] : /do\s*(\d{1,2})[:,.](\d{2})(?![.\d])/.exec(text) || /do\s*(\d{1,2})()\s*(?:h\b|hod)/.exec(text);
+    const toDay = /Oprava\s+(?:do\s+)?(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(text);
+    const end = toDt
+      ? `${toDt[3]}-${toDt[2].padStart(2, "0")}-${toDt[1].padStart(2, "0")}T${hm(toDt[4], toDt[5])}`
+      : to ? `${day}T${hm(to[1], to[2])}` : toDay ? `${toDay[3]}-${toDay[2].padStart(2, "0")}-${toDay[1].padStart(2, "0")}T23:59` : `${day}T23:59`;
     if (end <= nowLocal || end.slice(0, 10) < today) continue; // starší zprávy už nejsou aktuální (vícedenní podle konce)
     out.push({
       uid: `khp:${(/\/([a-z0-9-]+)\/?$/.exec(m[1]) || [])[1] || hashKey(title)}`,
@@ -1696,6 +1706,14 @@ export async function loadCezTeplo(ctx = {}) {
 /** Z volného textu: první datum „25.11.2026“ a časy „od 8:00 do 13:00“ / „od 8 - 12 hod.“ / „do 14 hodin“. */
 export function timesFromText(text) {
   const t = String(text || "").replace(/\.{2,}/g, "."); // překlep „3.12..2026“
+  // přes dva dny: „29.12.2026 v čase od 18:00 do 30.12.2026 do 14:00 hodin“ (VHS Vrchlice-Maleč, kontrola 29. 12. – dřív
+  // „od 18:00 do 30“ jako hodiny 18–30 a konec 23:59 téhož dne)
+  const span = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\s+(?:v\s+čase\s+)?od\s*(\d{1,2})[:.](\d{2})\s*(?:hod\.?|hodin)?\s*(?:do|[-–])\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\s*(?:do\s+|v\s+|od\s+)?(\d{1,2})[:.](\d{2})/.exec(t);
+  if (span) {
+    const iso = (d, m, y) => `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    const d1 = iso(span[1], span[2], span[3]);
+    return { day: d1, start: `${d1}T${span[4].padStart(2, "0")}:${span[5]}`, end: `${iso(span[6], span[7], span[8])}T${span[9].padStart(2, "0")}:${span[10]}` };
+  }
   // rozsah dní „15.10.-12.11.2026“
   const rg = /(\d{1,2})\.\s?(\d{1,2})\.\s*[-–]\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(t);
   if (rg) {
@@ -1761,7 +1779,7 @@ export function parseVyskov(html, nowLocal) {
     const href = (/<h2>\s*<a href="([^"]+)"/.exec(body) || [])[1] || "";
     // titulek článku občas chybí (30. 11.) – pak místo z názvu přílohy „Pustiměř - porucha 1.12.2026.png“
     const att = (/title="([^"]+?)\.(?:png|jpe?g|gif|pdf)"/i.exec(body) || [])[1] || "";
-    const fromAtt = att.replace(/[\s_-]*\d{1,2}\.\s?\d{1,2}\.\s?\d{4}\s*$/, "").trim();
+    const fromAtt = att.replace(/[\s_-]*\d{1,2}\.\s?\d{1,2}\.\s?\d{4}\s*$/, "").replace(/\s*[-–]\s*(?:porucha|odstávka|havárie)\s*$/i, "").trim(); // „Nemojany-porucha“
     const title = cellText((/<h2>([\s\S]*?)<\/h2>/.exec(body) || [])[1] || "") || (fromAtt && fromAtt.charAt(0).toUpperCase() + fromAtt.slice(1));
     const times = [...body.matchAll(/<time datetime="([^"]+)"/g)].map((x) => pragueNow(new Date(x[1])));
     if (!title || !times.length) continue;
@@ -1783,7 +1801,8 @@ export function parseVyskov(html, nowLocal) {
         provider: "vakvyskov",
         src: "vyskov",
         // odkalování (/odkalovani-site/) = voda teče, jen může být kalná nebo slabší tlak – kvalita, ne odstávka (kontrola 3. 12.)
-        kind: /odkalov/.test(cat) || /odkalov/i.test(title) ? "kvalita" : /havari|porucha/.test(cat) || /porucha|havári/i.test(title) ? "porucha" : "planovana",
+        // kategorie v adrese je u všech „havarie-poruchy“ – druh podle titulku („Hamiltony: plánovaná odstávka vody“, 29. 12.)
+        kind: /odkalov/.test(cat) || /odkalov/i.test(title) ? "kvalita" : /plánovan|odstávka vody/i.test(title) && !/porucha|havári/i.test(title) ? "planovana" : /porucha|havári|poruch/i.test(`${title} ${text}`) || /havari|porucha/.test(cat) ? "porucha" : "planovana",
         place: [streets.join(", "), obec].filter(Boolean).join(" · "),
         obec: obec.trim(),
         streets,
@@ -2064,8 +2083,9 @@ export function parsePrerov(html, nowLocal) {
         streets,
         start: tm.start,
         endEst: tm.end,
-        relief: /cistern/i.test(text) && /přistaven/i.test(text) ? { nahradniZasobovani: true } : null,
-        description: text.slice(0, 400) || null,
+        // „Pokud to klimatické podmínky dovolí, budou přistaveny cisterny“ – podmíněné, ne jisté (kontrola 29. 12.)
+        relief: /cistern/i.test(text) && /přistaven/i.test(text) && !/pokud[^.]{0,60}dovol/i.test(text) ? { nahradniZasobovani: true } : null,
+        description: cutText(text, 400) || null,
         company: "Vodovody a kanalizace Přerov",
         sourceUrl: PREROV_URL,
         geoQuery: where ? (streets[0] ? `${streets[0]}, ${where}` : where) : `${rest}, okres Přerov`,
@@ -2091,14 +2111,25 @@ export function prerovTimes(text) {
   return { ...tm, start, end: end > start ? end : `${start.slice(0, 10)}T23:59` };
 }
 
+/** Text nejvýš n znaků, zkrácený na konci slova (popis se dřív usekl uprostřed slova: „Pokud to klimat“). */
+export function cutText(text, n) {
+  const t = String(text || "").trim();
+  if (t.length <= n) return t;
+  return t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+}
+
 /** Všechny obce z „v obcích Staměřice a Skoky“ / „v obcích Bochoř, Věžky a Rokytnice“ (jinak []). */
 export function prerovTowns(text) {
   const m = /v obcích\s+((?:[A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+(?:\s+(?:nad|pod|na)\s+[\p{L}]+)?(?:\s*,\s*|\s+a\s+)?)+)/u.exec(String(text || ""));
-  if (!m) return [];
+  if (!m) {
+    // „v Tovačově a v Anníně“ (kontrola 29. 12.: Annín se ztrácel) – víc známých obcí v 6. pádě
+    const loc = [...new Set([...String(text || "").matchAll(/\bve?\s+([A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+)/gu)].map((x) => PREROV_TOWNS[x[1]]).filter(Boolean))];
+    return loc.length > 1 ? loc : [];
+  }
   return m[1].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^[A-ZĚŠČŘŽÝÁÍÉÚŮ]/.test(x));
 }
 // obce v oblasti VaK Přerov v 6. pádě („v Kojetíně“) -> 1. pád
-const PREROV_TOWNS = { Přerově: "Přerov", Předmostí: "Přerov", Kojetíně: "Kojetín", Hranicích: "Hranice", Lipníku: "Lipník nad Bečvou", Lipník: "Lipník nad Bečvou", Staměřicích: "Staměřice", Tovačově: "Tovačov", Troubkách: "Troubky", Klenovicích: "Klenovice na Hané" };
+const PREROV_TOWNS = { Přerově: "Přerov", Předmostí: "Přerov", Kojetíně: "Kojetín", Hranicích: "Hranice", Lipníku: "Lipník nad Bečvou", Lipník: "Lipník nad Bečvou", Staměřicích: "Staměřice", Tovačově: "Tovačov", Troubkách: "Troubky", Klenovicích: "Klenovice na Hané", Anníně: "Annín" };
 /** Obec oznámení VaK Přerov: „v obcích X a Y“, „v Kojetíně“, začátek titulku („Tovačov a Annín“); jinak null. */
 export function prerovTown(rest, text) {
   const v = /v obc(?:i|ích)\s+([A-ZĚŠČŘŽÝÁÍÉÚŮ][\p{L}]+(?:\s+(?:nad|pod|na)\s+[\p{L}]+)?)/u.exec(text);
