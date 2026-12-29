@@ -5,32 +5,6 @@ import { fetchJson } from "./http.js";
 
 const WFS = "https://mapy.veoliavoda.cz/geom/wfs";
 
-/*
- * Jistič mapy Veolie pro požadavky návštěvníků (ADR 0046): výběr adresy, „Moje poloha“ a našeptávač na mapu
- * nesmějí čekat. Dotaz má krátký limit a po chybě se mapa v tomto isolate 5 minut vůbec neptá – při výpadku
- * od 22. 12. čekal každý výběr adresy 15 s (pak 4 s). Cron (stahování výpadků) jistič nepoužívá.
- */
-export const VISITOR_TIMEOUT_MS = 1500;
-const BREAK_MS = 5 * 60 * 1000;
-let downUntil = 0;
-/** Smí se teď návštěvnický požadavek ptát mapy Veolie? */
-export const veoliaUp = (now = Date.now()) => now >= downUntil;
-export function veoliaTrip(now = Date.now()) {
-  downUntil = now + BREAK_MS;
-}
-export function veoliaReset() {
-  downUntil = 0;
-}
-async function visitorFetch(url, timeoutMs = VISITOR_TIMEOUT_MS, fetcher = fetchJson) {
-  if (!veoliaUp()) throw new Error("mapa Veolie: jistič (nedávno neodpověděla)");
-  try {
-    return await fetcher(url, { timeoutMs });
-  } catch (err) {
-    veoliaTrip();
-    throw err;
-  }
-}
-
 function xmlEscape(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
@@ -244,33 +218,10 @@ export function filterCurrentEvents(events, now = new Date(), graceHours = 3) {
   return events.filter((ev) => (ev.end ? ev.end >= limit && !(ev.start && ev.start < longAgo && ev.end > farAhead) : !ev.start || ev.start >= staleNoEnd));
 }
 
-const PRAHA = like("nazev", "*, Praha");
-
 function addrFromFeature(f) {
   const p = f.properties || {};
   const [lon, lat] = f.geometry.coordinates;
   return { nazev: p.nazev, cp: p.cp, co: p.co, kodUlice: p.kod_ulice, lat, lon };
-}
-
-/**
- * Varianty dotazu s velkým i malým prvním písmenem u prvních dvou slov.
- * WFS porovnává citlivě na velikost písmen (matchCase nepodporuje) a názvy ulic
- * začínají velkým („Dykova“) i malým písmenem („nábřeží Edvarda Beneše“, „náměstí Míru“),
- * druhé slovo taky („U Santošky“ × „Na vršku“). Nejvýš 4 varianty – delší URL odmítá WAF.
- */
-export function caseVariants(query) {
-  const words = query.split(" ");
-  const idx = words.map((w, i) => (/^\p{L}/u.test(w) ? i : -1)).filter((i) => i >= 0).slice(0, 2);
-  const out = new Set();
-  for (let mask = 0; mask < 1 << idx.length; mask++) {
-    const w = [...words];
-    idx.forEach((i, bit) => {
-      const first = w[i].charAt(0);
-      w[i] = (mask & (1 << bit) ? first.toUpperCase() : first.toLowerCase()) + w[i].slice(1);
-    });
-    out.add(w.join(" "));
-  }
-  return [...out];
 }
 
 /** „Dykova 1165/15“ (č.p./č.o. jako v tabulkách PVK) -> „Dykova 15“; názvy adres používají č.o. */
@@ -282,46 +233,6 @@ export function normalizeQuery(q) {
     // „NÁBŘEŽÍ“ -> „nábřeží“ (varianty velikosti písmen řeší jen první písmeno)
     .replace(/\p{Lu}{2,}/gu, (w) => w.toLocaleLowerCase("cs"))
     .replace(/(\d+)\s*\/\s*(\d+[a-zA-Z]?)$/, "$2");
-}
-
-/**
- * Část dotazu pro WFS: od třetího slova s písmeny dál (např. „nábřeží edvarda | beneše 3“)
- * by velikost písmen neseděla, proto se useknou a dofiltrují až tady (bez ohledu na velikost).
- */
-export function wfsPrefix(query) {
-  const words = query.split(" ");
-  let alpha = 0;
-  for (let i = 0; i < words.length; i++) {
-    if (/^\p{L}/u.test(words[i]) && ++alpha === 3) return { prefix: words.slice(0, i).join(" "), truncated: true };
-  }
-  return { prefix: query, truncated: false };
-}
-
-/**
- * Našeptávač adres. Dotaz "Bellušova 50" -> adresy začínající "Bellušova 50",
- * dotaz "belluš" -> adresy začínající "Belluš".
- */
-export async function searchAddresses(q, limit = 15) {
-  const query = normalizeQuery(q);
-  if (query.length < 3) return [];
-  const { prefix, truncated } = wfsPrefix(query);
-  const variants = caseVariants(prefix).map((v) => like("nazev", likeEscape(v) + "*"));
-  const nameFilter = variants.length > 1 ? `<Or>${variants.join("")}</Or>` : variants[0];
-  // vrstva adres pokrývá celou Veolii v ČR (Brno, Plzeň…), proto jen Praha
-  // náhrada našeptávače RÚIAN (návštěvník čeká) – krátký limit a jistič
-  const gj = await visitorFetch(wfsUrl("c_adresa", `<And>${nameFilter}${PRAHA}</And>`, truncated ? 500 : limit * 4), 3000);
-  const lower = query.toLocaleLowerCase("cs");
-  const seen = new Set();
-  const out = [];
-  for (const f of gj.features || []) {
-    const a = addrFromFeature(f);
-    if (!a.nazev || seen.has(a.nazev)) continue;
-    if (truncated && !a.nazev.toLocaleLowerCase("cs").startsWith(lower)) continue;
-    seen.add(a.nazev);
-    out.push(a);
-  }
-  out.sort((a, b) => a.nazev.localeCompare(b.nazev, "cs", { numeric: true }));
-  return out.slice(0, limit);
 }
 
 /**
@@ -361,38 +272,4 @@ export async function geocodePvkAddress(raw) {
     exact: false,
     matched: s,
   };
-}
-
-/** Nejbližší adresa k poloze (do ~80 m) z adresní vrstvy Veolie, jinak null. */
-export async function nearestAddress(lat, lon, fetcher) {
-  const best = (await addressesNear(lat, lon, fetcher))[0];
-  return best && best.dist <= 80 ? best : null;
-}
-
-/** Adresy z vrstvy Veolie v okolí bodu (~80 m), seřazené podle vzdálenosti. */
-export async function addressesNear(lat, lon, fetcher = fetchJson) {
-  const dLat = 0.0007;
-  const dLon = 0.0011;
-  const p = new URLSearchParams({
-    service: "WFS",
-    version: "1.0.0",
-    request: "GetFeature",
-    typeName: "c_adresa",
-    outputFormat: "json",
-    maxFeatures: "40",
-    BBOX: `${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}`,
-  });
-  // na odpověď čeká návštěvník (výběr adresy, „Moje poloha“) – krátký limit a jistič (ADR 0046)
-  const gj = await visitorFetch(`${WFS}?${p}`, VISITOR_TIMEOUT_MS, fetcher);
-  const R = 6371000;
-  const rad = (d) => (d * Math.PI) / 180;
-  const dist = (a) => {
-    const x = rad(a.lon - lon) * Math.cos(rad((a.lat + lat) / 2));
-    return Math.sqrt(x * x + rad(a.lat - lat) ** 2) * R;
-  };
-  return (gj.features || [])
-    .filter((f) => f.geometry?.type === "Point")
-    .map(addrFromFeature)
-    .map((a) => ({ ...a, dist: dist(a) }))
-    .sort((a, b) => a.dist - b.dist);
 }

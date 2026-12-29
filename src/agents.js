@@ -6,7 +6,7 @@
 //   /.well-known/api-catalog, /.well-known/mcp/server-card.json, hlavička Link – objevení MCP agenty (ADR 0029)
 
 import { getData, allTankers } from "./data.js";
-import { searchAddresses, normalizeQuery } from "./wfs.js";
+import { normalizeQuery } from "./wfs.js";
 import { distanceM, hitsAddress, hitsOutage, partStreetHit, streetOf } from "./notify.js";
 import { findAddress } from "./ruian.js";
 
@@ -38,16 +38,12 @@ const MCP_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 export async function resolveAddress(q) {
   const query = normalizeQuery(q);
   if (query.length < 3) return null;
+  // jen RÚIAN – adresy nezávisí na dodavatelích dat (ADR 0047); chybu služby volající řekne zvlášť
   try {
-    const a = await findAddress(String(q).trim());
-    if (a) return a;
+    return await findAddress(String(q).trim());
   } catch {
-    /* RÚIAN nedostupný – zkusíme vrstvu Veolie */
+    throw Object.assign(new Error("Adresní služba ČÚZK teď neodpovídá, zkuste to prosím za chvíli."), { unavailable: true });
   }
-  const results = await searchAddresses(query, 15);
-  if (!results.length) return null;
-  const norm = (s) => s.toLowerCase().replace(/, praha$/, "").trim();
-  return results.find((r) => norm(r.nazev) === norm(query)) || results[0];
 }
 
 /** Stav adresy pro agenty i API. */
@@ -137,7 +133,12 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
 
 export async function handleStatus(url, env = {}) {
   const q = url.searchParams.get("adresa") || url.searchParams.get("q") || "";
-  const addr = await resolveAddress(q);
+  let addr;
+  try {
+    addr = await resolveAddress(q);
+  } catch (err) {
+    return json({ error: err.message }, 503);
+  }
   if (addr && addr.pokryti === undefined) addr.pokryti = await coverageFn(env, addr);
   if (!addr) return json({ error: "Adresa nenalezena. Použijte tvar „Ulice číslo“, např. „Bellušova 50“." }, 404);
   const data = await getData();
@@ -346,7 +347,12 @@ const MCP_TOOLS = [
 
 async function callTool(name, args, env) {
   if (name === "check_address") {
-    const addr = await resolveAddress(args?.adresa);
+    let addr;
+    try {
+      addr = await resolveAddress(args?.adresa);
+    } catch (err) {
+      return { isError: true, text: err.message };
+    }
     if (addr && addr.pokryti === undefined) addr.pokryti = await coverageFn(env, addr);
     if (!addr) return { isError: true, text: "Adresa nenalezena. Použijte tvar „Ulice číslo, obec“." };
     return { data: addressStatus(addr, await getData()) };

@@ -1,6 +1,6 @@
 # 0046. Základní funkce webu nečekají na dodavatele
 
-- Stav: Přijato (podnět vlastníka 29. 12. 2026: „výpadek jednoho dodavatele nemůže ovlivnit základní funkci stránky“)
+- Stav: Přijato, část o mapě Veolie u adres nahradilo ADR 0047 (podnět vlastníka 29. 12. 2026: „výpadek jednoho dodavatele nemůže ovlivnit základní funkci stránky“)
 - Datum: 2026-12-29
 
 ## Kontext

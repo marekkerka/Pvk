@@ -72,3 +72,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0044](0044-hlidac-zdroju-jednou-za-tyden.md) | Hlídač zdrojů: e-mail o témže zdroji nejvýš jednou za 7 dní, i když mezitím krátce naběhne (trvající problémy hlásí denní kontrola) | Přijato |
 | [0045](0045-otevrena-data-desek-a-robots.md) | Exporty otevřených dat úředních desek (OFN) čteme i při zákazu v robots.txt; HTML desky a weby robots.txt dodržují | Přijato |
 | [0046](0046-zakladni-funkce-bez-cekani-na-dodavatele.md) | Základní funkce webu (adresa, poloha, výpadky) nečekají na dodavatele: jistič mapy Veolie, souběžná poloha, párování podle čísla domu, hodinový test rychlosti | Přijato |
+| [0047](0047-adresa-nezavisla-na-dodavatelich.md) | Adresa je nezávislá na dodavatelích dat: hledání, výběr i poloha jen z RÚIAN (kód adresního místa), párování se zdroji až při porovnání | Přijato |

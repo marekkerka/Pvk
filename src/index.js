@@ -19,7 +19,7 @@ import { refreshCezExtra, obecForPoint, parseCez, CEZ_API } from "./cez.js";
 import { applyAiExtract, refreshAiExtract } from "./ai-extract.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
-import { searchAddresses, veoliaKey, veoliaUp } from "./wfs.js";
+import { veoliaKey } from "./wfs.js";
 import { suggestAddresses, resolveSuggestion, addressAt } from "./ruian.js";
 import { runNotifications, who } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe, handleReconfirm, handleTestPush, pushEnabled } from "./subscribe.js";
@@ -254,32 +254,16 @@ function siteOrigin(env, url) {
 /** API ČEZ pro výpadky v obci adresy (/api/cez): po chybě 5 minut nečekat. */
 const cezBreaker = breaker();
 
-/** Adresa bez názvu z mapy Veolie (nešla) nebo nenalezená: v paměti jen 5 minut, ať se po obnově zpřesní. */
-const addrTtl = (v) => (!v || v.bezVeolie ? 5 * 60 * 1000 : SEARCH_TTL);
+/** Nenalezená adresa (nebo RÚIAN neodpověděl): v paměti jen 5 minut. */
+const addrTtl = (v) => (v ? SEARCH_TTL : 5 * 60 * 1000);
 
-/**
- * Načetl cron mapu Veolie naposledy? Když ne (výpadek), návštěvnické požadavky se jí vůbec neptají.
- * Jen ze stavu uloženého cronem – nikdy nečeká na živé stažení.
- */
-async function veoliaLooksUp() {
-  try {
-    const data = await getData({ budgetMs: 0 });
-    const s = data?.sources?.events;
-    return !s || (s.ok && !s.archived && !(s.failed || []).includes("PVK"));
-  } catch {
-    return true;
-  }
-}
-
-/** Na mapu Veolie se návštěvnické požadavky ptají, jen když ji cron naposledy načetl a jistič není vypnutý (ADR 0046). */
-const veoliaOk = async () => veoliaUp() && (await veoliaLooksUp());
-/** Výběr adresy z našeptávače (/api/address, hodinový test rychlosti). */
+/** Výběr adresy z našeptávače (/api/address, hodinový test rychlosti) – jen RÚIAN (ADR 0047). */
 export async function lookupAddress(key, text) {
-  return (await resolveSuggestion(key, text, { veolia: await veoliaOk() })) || false;
+  return (await resolveSuggestion(key, text)) || false;
 }
-/** „Moje poloha“ (/api/reverse, hodinový test rychlosti). */
+/** „Moje poloha“ (/api/reverse, hodinový test rychlosti) – jen RÚIAN. */
 export async function lookupPosition(lat, lon) {
-  return (await addressAt(lat, lon, (await veoliaOk()) ? {} : { veolia: null })) || false;
+  return (await addressAt(lat, lon)) || false;
 }
 
 async function route(request, env, ctx) {
@@ -301,16 +285,13 @@ async function route(request, env, ctx) {
     const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
     if (q.length < 3) return json({ results: [] });
     const t0 = Date.now();
-    // celá ČR přes RÚIAN (výsledky bez souřadnic, doplní /api/address); když nejde, adresní vrstva Veolie
-    const r = await cached(`search:${q.toLowerCase()}`, SEARCH_TTL, SEARCH_TTL, async () => {
-      try {
-        return await suggestAddresses(q);
-      } catch (err) {
-        if (!(await veoliaOk())) throw err;
-        return searchAddresses(q);
-      }
-    });
-    return json({ results: r.value }, { maxAge: 3600, headers: { "Server-Timing": `search;dur=${Date.now() - t0}` } });
+    // celá ČR přes RÚIAN (výsledky bez souřadnic, doplní /api/address); adresy nezávisí na dodavatelích dat (ADR 0047)
+    try {
+      const r = await cached(`search:${q.toLowerCase()}`, SEARCH_TTL, SEARCH_TTL, () => suggestAddresses(q));
+      return json({ results: r.value }, { maxAge: 3600, headers: { "Server-Timing": `search;dur=${Date.now() - t0}` } });
+    } catch {
+      return json({ results: [], nedostupne: true }, { status: 503, maxAge: 0 });
+    }
   }
 
   // výpadky ČEZ v obci adresy (dohledání hned po výběru adresy; obec max. 1× za 15 min, ADR 0012)
@@ -333,11 +314,11 @@ async function route(request, env, ctx) {
   if (path === "/api/address") {
     const key = url.searchParams.get("key") || "";
     const text = (url.searchParams.get("text") || "").slice(0, 200);
-    const r = await cached(`addr:${key}`, SEARCH_TTL, SEARCH_TTL, () => lookupAddress(key, text), { ttlOf: addrTtl });
+    const r = await cached(`addr:${key}`, SEARCH_TTL, SEARCH_TTL, () => lookupAddress(key, text), { ttlOf: addrTtl }).catch(() => null);
+    if (!r) return json({ error: "Adresní služba ČÚZK teď neodpovídá" }, { status: 503, maxAge: 0 });
     if (!r.value) return json({ error: "Adresa nenalezena" }, { status: 404, maxAge: 0 });
     const [pokryti, sluzby] = await Promise.all([coverage(env, r.value), coverageBy(env, r.value).catch(() => null)]);
-    const { bezVeolie, ...adresa } = r.value;
-    return json({ ...adresa, pokryti, sluzby }, { maxAge: bezVeolie ? 300 : 3600 });
+    return json({ ...r.value, pokryti, sluzby }, { maxAge: 3600 });
   }
 
   if (path === "/api/reverse") {
@@ -346,8 +327,7 @@ async function route(request, env, ctx) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: "Chybí lat a lon" }, { status: 400, maxAge: 0 });
     const key = `rev:${lat.toFixed(4)},${lon.toFixed(4)}`;
     const r = await cached(key, SEARCH_TTL, SEARCH_TTL, () => lookupPosition(lat, lon), { ttlOf: addrTtl });
-    const { bezVeolie, ...adresa } = r.value || {};
-    return json({ adresa: r.value ? adresa : null }, { maxAge: bezVeolie || !r.value ? 300 : 3600 });
+    return json({ adresa: r.value || null }, { maxAge: r.value ? 3600 : 300 });
   }
 
   if (path === "/api/status") return handleStatus(url, env);

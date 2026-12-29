@@ -1,24 +1,15 @@
 // Adresy z celé ČR: veřejná vyhledávací služba ČÚZK nad daty RÚIAN (ArcGIS GeocodeSOE).
-// S daty Veolie adresu spárujeme podle polohy a čísla popisného: v okolí bodu z RÚIAN hledáme
-// ve vrstvě c_adresa adresu se stejným č. p. – její název („Dykova 2, Praha“, „Lešetice, 41“)
-// pak přesně odpovídá adresám v událostech WFS.
+// Adresa je jen z RÚIAN (kód adresního místa, plná adresa, poloha) a na dodavatelích dat nezávisí (ADR 0047):
+// s jejich výpadky se páruje až při porovnání (poloha, číslo domu, ulice – src/notify.js), takže zdroj
+// jde přidat nebo vyměnit bez změny uložených adres a odběrů.
 
 import { fetchJson } from "./http.js";
-import { addressesNear, nearestAddress } from "./wfs.js";
 
 /** Číslo popisné a orientační z textu RÚIAN: „Dykova 959/2, …“ -> {cp:"959", co:"2"}, „č.p. 41, …“ -> {cp:"41"}. */
 export function houseNumbers(text) {
   const first = String(text).split(",")[0];
   const m = /(\d+)(?:\/(\d+[a-zA-Z]?))?\s*$/.exec(first);
   return m ? { cp: m[1], co: m[2] || null } : {};
-}
-
-/** Adresa z vrstvy Veolie, která odpovídá adrese z RÚIAN (stejné č. p., do 40 m). */
-export async function veoliaMatch(lat, lon, text) {
-  const { cp, co } = houseNumbers(text);
-  const near = await addressesNear(lat, lon);
-  const same = near.find((a) => cp && String(a.cp) === cp && (!co || !a.co || String(a.co) === co) && a.dist <= 40);
-  return { match: same || null, covered: near.some((a) => a.dist <= 80) };
 }
 
 const SOE = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Vyhledavaci_sluzba_nad_daty_RUIAN/MapServer/exts/GeocodeSOE";
@@ -60,33 +51,18 @@ export function shortLabel(text) {
   return parts.length > 1 ? `${first}, ${city}` : first;
 }
 
-/**
- * Souřadnice adresy z našeptávače. Když adresa leží v oblasti, kterou pokrývá mapa Veolie,
- * vrací `nazev` ve tvaru jejich dat („Dykova 2, Praha“, „Lešetice, 41“).
- * -> {nazev, label, plna, lat, lon, veolia}
- */
-export async function resolveSuggestion(key, text, { veolia = true } = {}) {
+/** Kód adresního místa RÚIAN z klíče našeptávače („1_21761507“ -> 21761507). */
+export const kodFromKey = (key) => (/^1_(\d+)$/.exec(String(key || "")) || [])[1] * 1 || null;
+
+/** Souřadnice adresy z našeptávače -> {nazev, label, plna, lat, lon, kod}. Jen RÚIAN (ADR 0047). */
+export async function resolveSuggestion(key, text, fetcher = fetchJson) {
   if (!/^1_\d+$/.test(key)) return null;
   const p = new URLSearchParams({ magicKey: key, SingleLine: text || "", f: "json", outSR: "4326", maxLocations: "1" });
-  const r = await fetchJson(`${SOE}/findAddressCandidates?${p}`, { timeoutMs: 6000 });
+  const r = await fetcher(`${SOE}/findAddressCandidates?${p}`, { timeoutMs: 6000 });
   const c = (r.candidates || [])[0];
   if (!c) return null;
   const full = c.address || text;
-  const lat = c.location.y;
-  const lon = c.location.x;
-  // název ve tvaru Veolie jen zpřesňuje párování (stránka páruje i podle polohy a čísla domu) – při výpadku mapy
-  // nebo když neodpoví do 1,5 s se vrátí adresa z RÚIAN (ADR 0046)
-  const v = veolia ? await veoliaMatch(lat, lon, full).catch(() => null) : null;
-  return {
-    ...(v ? {} : { bezVeolie: true }),
-    nazev: v?.match?.nazev || full,
-    label: shortLabel(full),
-    plna: full,
-    lat,
-    lon,
-    // pokrytí (máme pro oblast data?) doplní index.js podle historie událostí – vrstva adres sahá dál
-    veolia: Boolean(v?.match || v?.covered),
-  };
+  return { nazev: full, label: shortLabel(full), plna: full, lat: c.location.y, lon: c.location.x, kod: kodFromKey(key) };
 }
 
 /**
@@ -121,7 +97,7 @@ export async function ruianNearest(lat, lon, fetcher = fetchJson) {
     inSR: "4326",
     outSR: "4326",
     where: "platido IS NULL",
-    outFields: "adresa",
+    outFields: "kod,adresa",
     f: "json",
   });
   const r = await fetcher(`${ADRESNI_MISTA}?${p}`, { timeoutMs: 6000 });
@@ -132,22 +108,14 @@ export async function ruianNearest(lat, lon, fetcher = fetchJson) {
     if (!nazev || !f.geometry) continue;
     const { x, y } = f.geometry;
     const dist = Math.hypot((y - lat) * 111320, (x - lon) * 111320 * Math.cos((lat * Math.PI) / 180));
-    if (dist <= 80 && (!best || dist < best.dist)) best = { nazev, lat: y, lon: x, dist };
+    if (dist <= 80 && (!best || dist < best.dist)) best = { nazev, label: shortLabel(nazev), plna: nazev, lat: y, lon: x, kod: f.attributes.kod || null, dist: Math.round(dist) };
   }
   return best;
 }
 
-/**
- * „Moje poloha“: adresa z vrstvy Veolie (názvy jako v jejich událostech), při jejím výpadku nebo mimo ni z RÚIAN.
- * Obě služby se ptají souběžně (dřív RÚIAN až po marném čekání na Veolii); veolia: null = mapu Veolie vynechat.
- * Když nejde ani RÚIAN, vrací null – stránka pak páruje podle polohy („Moje poloha“), místo chyby 500.
- */
-export async function addressAt(lat, lon, { veolia = nearestAddress, ruian = ruianNearest } = {}) {
-  const [v, r] = await Promise.allSettled([veolia ? veolia(lat, lon) : null, ruian(lat, lon)]);
-  if (v.status === "fulfilled" && v.value) return v.value;
-  // popisek jako u výběru z našeptávače („Řipská 15, Praha 3“), plná adresa pro párování podle části obce
-  if (r.status === "fulfilled" && r.value) return { ...r.value, label: shortLabel(r.value.nazev), plna: r.value.nazev, ...(veolia && v.status === "fulfilled" ? {} : { bezVeolie: true }) };
-  return null;
+/** „Moje poloha“: nejbližší adresa z RÚIAN (do 80 m), jinak null – stránka pak páruje podle polohy. */
+export async function addressAt(lat, lon, { ruian = ruianNearest } = {}) {
+  return (await ruian(lat, lon).catch(() => null)) || null;
 }
 
 /** Volný text („Masarykova 12 Brno“) -> nejlepší adresa (pro API a agenty). */

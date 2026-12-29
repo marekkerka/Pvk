@@ -155,6 +155,8 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
   const lon = Number(body.lon);
   const nazev = String(body.nazev || "").slice(0, 160);
   const plna = body.plna ? String(body.plna).slice(0, 200) : null; // plná adresa z RÚIAN (ulice, č. p., část obce)
+  // kód adresního místa RÚIAN – adresa nezávislá na dodavatelích dat (ADR 0047), pro budoucí přesné párování
+  const kod = /^\d{1,10}$/.test(String(body.kod ?? "")) ? Number(body.kod) : null;
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || !inCzechia(lat, lon) || !nazev) {
     return json({ error: "Adresa musí být v Česku." }, 400);
@@ -185,6 +187,7 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
     if (dup) {
       dup.subscription = subscription;
       if (plna) dup.plna = plna;
+      if (kod) dup.kod = kod;
       if (body.lang) dup.lang = body.lang === "en" ? "en" : "cs";
       // nový token (v D1 je jen hash, starý zpět vrátit nejde)
       dup.token = randomToken();
@@ -194,9 +197,9 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
     }
     if (mine.length >= MAX_PER_DEVICE) return json({ error: `Na jednom zařízení lze hlídat nejvýš ${MAX_PER_DEVICE} adres.` }, 400);
   }
-  if (channel === "email") return subscribeEmail(env, store, { nazev, plna, lat, lon, origin, email, lang: body.lang });
+  if (channel === "email") return subscribeEmail(env, store, { nazev, plna, kod, lat, lon, origin, email, lang: body.lang });
 
-  const sub = newSubscription({ nazev, plna, lat, lon, origin, channel, email, subscription, lang: body.lang });
+  const sub = newSubscription({ nazev, plna, kod, lat, lon, origin, channel, email, subscription, lang: body.lang });
   const rawToken = await protectToken(sub);
   await store.saveSub(sub);
 
@@ -212,7 +215,7 @@ export async function handleSubscribe(request, env, url, origin = url.origin) {
  * jestli e-mail už něco hlídá, a potvrdit odběr smí jen ten, kdo má přístup ke schránce (odkaz s
  * `confirmToken`, který jde jen e-mailem). Potvrzovacích e-mailů na jednu adresu je omezený počet.
  */
-async function subscribeEmail(env, store, { nazev, plna, lat, lon, origin, email, lang }) {
+async function subscribeEmail(env, store, { nazev, plna, kod = null, lat, lon, origin, email, lang }) {
   const reply = json({ ok: true, pending: true, channel: "email", nazev });
   if (!emailAllowed(env, email)) return reply; // beta: mimo povolené adresy nic neposíláme
   const now = Date.now();
@@ -226,7 +229,7 @@ async function subscribeEmail(env, store, { nazev, plna, lat, lon, origin, email
 
   // znovu poslat potvrzení = nový čekající odběr (nové datum pro mazání neověřených), historie odeslání zůstává
   if (dup) await store.deleteSub(dup.id);
-  const sub = newSubscription({ nazev, plna, lat, lon, origin, channel: "email", email, lang });
+  const sub = newSubscription({ nazev, plna, kod, lat, lon, origin, channel: "email", email, lang });
   try {
     Object.assign(sub, await emailFields(env, email)); // se secrety jen šifrovaně + slepý index
   } catch (err) {

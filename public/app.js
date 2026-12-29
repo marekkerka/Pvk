@@ -1033,7 +1033,7 @@ function fitHomeAndTanker() {
 // ---------- upozornění ----------
 const SUBS_KEY = "pvk-alert:odbery";
 /** Adresa k uložení u odběru (pro přepínání mezi hlídanými adresami). */
-const homeSnap = (h = state.home) => (h ? { nazev: h.nazev, label: h.label, plna: h.plna, lat: h.lat, lon: h.lon, pokryti: h.pokryti, sluzby: h.sluzby } : null);
+const homeSnap = (h = state.home) => (h ? { nazev: h.nazev, label: h.label, plna: h.plna, kod: h.kod, lat: h.lat, lon: h.lon, pokryti: h.pokryti, sluzby: h.sluzby } : null);
 /** Další hlídané adresy (s uloženou polohou) jako rychlé přepínače. */
 function watchedHtml() {
   const others = Object.entries(loadSubs()).filter(([n, v]) => v?.home && typeof v.home.lat === "number" && n !== state.home?.nazev);
@@ -1120,7 +1120,7 @@ async function postSubscribe(payload, h = state.home) {
   const res = await fetch("/api/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...payload, nazev: h.nazev, plna: h.plna, lat: h.lat, lon: h.lon, lang: LANG }),
+    body: JSON.stringify({ ...payload, nazev: h.nazev, plna: h.plna, kod: h.kod, lat: h.lat, lon: h.lon, lang: LANG }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -1393,7 +1393,7 @@ async function choose(a) {
     }
   }
   $("#mine").innerHTML = "";
-  state.home = { nazev: a.nazev, label: a.label || a.nazev, plna: a.plna, lat: a.lat, lon: a.lon, pokryti: a.pokryti !== false, sluzby: a.sluzby || null };
+  state.home = { nazev: a.nazev, label: a.label || a.nazev, plna: a.plna, kod: a.kod || null, lat: a.lat, lon: a.lon, pokryti: a.pokryti !== false, sluzby: a.sluzby || null };
   saveHome(state.home);
   input.value = homeLabel(state.home);
   renderAll();
@@ -1418,10 +1418,12 @@ input.addEventListener("input", () => {
       if (seq !== searchSeq) return;
       results = data.results || [];
       active = -1;
-      if (!results.length) track("address_not_found");
+      if (!results.length && !data.nedostupne) track("address_not_found");
       suggest.innerHTML = results.length
         ? results.map((a, i) => `<li role="option" id="sg${i}" aria-selected="false" data-i="${i}">${ic("pin")}<span>${esc(a.nazev.replace(/, Praha$/, ""))}</span></li>`).join("")
-        : `<li class="muted">${T("Nic nenalezeno – zkuste „Ulice číslo, obec“", "Nothing found – try “Street number, town”")}</li>`;
+        : data.nedostupne
+          ? `<li class="muted">${T("Hledání adres (ČÚZK) teď neodpovídá – zkuste to za chvíli, nebo použijte svou polohu", "Address search (ČÚZK) is not responding – try again shortly or use your location")}</li>`
+          : `<li class="muted">${T("Nic nenalezeno – zkuste „Ulice číslo, obec“", "Nothing found – try “Street number, town”")}</li>`;
       suggest.hidden = false;
       input.setAttribute("aria-expanded", "true");
     } catch {
@@ -1468,7 +1470,7 @@ function locate() {
       let home = { nazev: "Moje poloha", lat, lon };
       try {
         const r = await (await fetch(`/api/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`)).json();
-        if (r.adresa) home = { nazev: r.adresa.nazev, label: r.adresa.label, plna: r.adresa.plna, lat: r.adresa.lat, lon: r.adresa.lon };
+        if (r.adresa) home = { nazev: r.adresa.nazev, label: r.adresa.label, plna: r.adresa.plna, kod: r.adresa.kod || null, lat: r.adresa.lat, lon: r.adresa.lon };
       } catch {
         /* zůstane „Moje poloha“ */
       }

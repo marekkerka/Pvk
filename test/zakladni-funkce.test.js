@@ -4,45 +4,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-test("jistič: po chybě mapy Veolie se návštěvnické dotazy 5 minut neptají", async () => {
-  const { addressesNear, veoliaUp, veoliaReset } = await import("../src/wfs.js");
-  veoliaReset();
-  let calls = 0;
-  const spadla = async () => {
-    calls++;
-    throw new Error("The operation was aborted");
-  };
-  await assert.rejects(addressesNear(50.07, 14.45, spadla));
-  assert.equal(veoliaUp(), false);
-  assert.equal(veoliaUp(Date.now() + 5 * 60 * 1000 + 1), true, "po 5 minutách zase zkusí");
-  await assert.rejects(addressesNear(50.07, 14.45, spadla), /jistič/);
-  assert.equal(calls, 1, "druhý dotaz už na mapu nečekal");
-  veoliaReset();
-  const ok = async () => ({ features: [{ geometry: { type: "Point", coordinates: [14.45, 50.07] }, properties: { nazev: "Dykova 2, Praha" } }] });
-  assert.equal((await addressesNear(50.07, 14.45, ok)).length, 1);
-  assert.equal(veoliaUp(), true);
+test("adresa nezávisí na dodavatelích: výběr i poloha jen z RÚIAN, s kódem adresního místa (ADR 0047)", async () => {
+  const { resolveSuggestion, addressAt, kodFromKey } = await import("../src/ruian.js");
+  assert.equal(kodFromKey("1_21761507"), 21761507);
+  assert.equal(kodFromKey("x"), null);
+  const urls = [];
+  const fetcher = async (u) => (urls.push(u), { candidates: [{ address: "Slezská 1466/39, Vinohrady, 13000 Praha 3", location: { x: 14.452, y: 50.0761 } }] });
+  const a = await resolveSuggestion("1_21761507", "Slezská 1466/39", fetcher);
+  assert.deepEqual(a, { nazev: "Slezská 1466/39, Vinohrady, 13000 Praha 3", label: "Slezská 39, Praha 3", plna: "Slezská 1466/39, Vinohrady, 13000 Praha 3", lat: 50.0761, lon: 14.452, kod: 21761507 });
+  assert.ok(urls.every((u) => u.includes("cuzk.cz")), "jen ČÚZK");
+  const src = fs.readFileSync("src/ruian.js", "utf8");
+  assert.doesNotMatch(src, /from "\.\/wfs\.js"/, "ruian.js nesahá na mapu Veolie");
+  assert.equal(await addressAt(50, 14, { ruian: async () => null }), null);
 });
 
-test("Moje poloha: RÚIAN a Veolie souběžně, bez obou null místo chyby", async () => {
-  const { addressAt } = await import("../src/ruian.js");
-  const ruian = async () => ({ nazev: "Slezská 910/88, Vinohrady, 13000 Praha 3", lat: 50.0762, lon: 14.452 });
-  const t0 = Date.now();
-  const pomala = () => new Promise((res) => setTimeout(() => res(null), 150));
-  const pomalyRuian = () => new Promise((res) => setTimeout(() => res({ nazev: "X 1, 11000 Praha", lat: 50, lon: 14 }), 150));
-  assert.equal((await addressAt(50, 14, { veolia: pomala, ruian: pomalyRuian })).nazev, "X 1, 11000 Praha");
-  assert.ok(Date.now() - t0 < 280, "dotazy běží souběžně, ne za sebou");
-  const bez = await addressAt(50, 14, { veolia: null, ruian });
-  assert.equal(bez.bezVeolie, true, "bez mapy Veolie se pozná (kratší paměť)");
-  assert.equal(bez.label, "Slezská 88, Praha 3", "krátký popisek jako u našeptávače");
-  assert.equal(bez.plna, "Slezská 910/88, Vinohrady, 13000 Praha 3");
-  assert.equal((await addressAt(50, 14, { veolia: async () => null, ruian })).bezVeolie, undefined, "mimo mapu Veolie je adresa z RÚIAN konečná");
-  const chyba = async () => {
-    throw new Error("x");
-  };
-  assert.equal(await addressAt(50, 14, { veolia: chyba, ruian: chyba }), null);
-});
-
-test("paměť: adresa bez mapy Veolie jen 5 minut", async () => {
+test("paměť: ttlOf zkrátí čerstvost podle hodnoty", async () => {
   const { cached } = await import("../src/cache.js");
   let n = 0;
   const loader = async () => ({ n: ++n, bezVeolie: true });
