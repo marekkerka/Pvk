@@ -1541,11 +1541,12 @@ test("TSDB (10. 12.): bloky „Obec … / datum čas / Lokalita“ oddělené __
   const l = parseTsdb(readFileSync(new URL("./fixtures/tsdb.html", import.meta.url), "utf8"), "2026-10-01T00:00");
   assert.deepEqual(l.map((o) => [o.obec, o.castObce, o.streets, o.start, o.endEst]), [
     ["Dolní Břežany", "Zálepy", [], "2026-10-27T09:00", "2026-10-27T12:00"], // „12:0“ + „0“ ve dvou <strong>
+    ["Ohrobec", "Károv", [], "2026-10-27T09:00", "2026-10-27T12:00"], // víc obcí v nadpisu = výpadek na každou (29. 12.)
     ["Vrané nad Vltavou", null, ["Příčná", "U Elektrárny", "Skochovice"], "2026-11-10T09:00", "2026-11-10T11:00"],
     ["Dolní Břežany", null, ["Mezi Křižovatkami"], "2026-10-21T12:30", "2026-10-21T13:30"],
     ["Dolní Břežany", null, ["Polní", "Ke Lhotě", "Spojovací"], "2026-10-21T09:30", "2026-10-21T12:00"],
   ]); // „Možný pokles tlaku“ bez odstávky (Zvole) není výpadek
-  assert.equal(l[0].place, "Dolní Břežany – Zálepy, Ohrobec – Károv");
+  assert.deepEqual([l[0].place, l[1].place], ["Dolní Břežany – Zálepy", "Ohrobec – Károv"]);
   assert.equal(parseTsdb(readFileSync(new URL("./fixtures/tsdb.html", import.meta.url), "utf8"), "2026-12-01T00:00").length, 0);
 });
 

@@ -211,7 +211,18 @@ export function parsePreLines(lines) {
       const [cp, co] = n.split("/");
       if (!addresses.some((a) => a.s === street && a.cp === cp && (a.co || null) === (co || null))) addresses.push({ t: `${street} ${n}`, s: street, cp, co: co || null });
     }
-    if (m[3]) notes.push(`${street}: ${m[3].replace(/^[-–]\s*/, "")}`);
+    // 29. 12.: „Silurská 1001/20 - plynová kotelna, 1008/10, 1009/12“ – za poznámkou za pomlčkou další čísla téže ulice jsou adresy
+    let note = m[3];
+    const ADR = "(?:\\d+\\/\\d+[a-zA-Z]?|\\d{3,5})";
+    const tail = /^[-–]/.test(note) ? new RegExp(`,\\s*(${ADR}(?:\\s*,\\s*${ADR})*)\\s*$`).exec(note) : null;
+    if (tail) {
+      note = note.slice(0, tail.index).trim();
+      for (const n of tail[1].split(/\s*,\s*/)) {
+        const [cp, co] = n.split("/");
+        if (!addresses.some((a) => a.s === street && a.cp === cp && (a.co || null) === (co || null))) addresses.push({ t: `${street} ${n}`, s: street, cp, co: co || null });
+      }
+    }
+    if (note) notes.push(`${street}: ${note.replace(/^[-–]\s*/, "")}`);
   }
   return { addresses, notes, partStreets };
 }
@@ -263,7 +274,7 @@ export function parsePre(html) {
       start: term.start,
       endEst: term.end,
       relief: null,
-      description: notes.length ? notes.join("; ").slice(0, 400) : null,
+      description: notes.length ? cutText(notes.join("; "), 400) : null,
       company: "PREdistribuce",
       sourceUrl: PRE_URL,
     });
@@ -521,7 +532,7 @@ export function parseBvk(gj) {
       start: czDateTime(p.DATUM_ZAHAJENI),
       endEst: czDateTime(p.DATUM_UKONCENI),
       relief: cisterna ? { nahradniZasobovani: true } : null,
-      description: [cleanNote(p.UPRESNENI), cleanNote(p.POZNAMKA), /připravuje/i.test(p.NAHR_ZASOBOVANI || "") ? "Náhradní zásobování (cisterna) se připravuje." : ""].filter(Boolean).join(" – ").slice(0, 500) || null,
+      description: cutText([cleanNote(p.UPRESNENI), cleanNote(p.POZNAMKA), /připravuje/i.test(p.NAHR_ZASOBOVANI || "") ? "Náhradní zásobování (cisterna) se připravuje." : ""].filter(Boolean).join(" – "), 500) || null,
       company: "Brněnské vodárny a kanalizace",
       sourceUrl: BVK_WEB,
     });
@@ -753,7 +764,7 @@ export function streetFromLocation(text, names = []) {
   // „Frýdek- Místek, 28. října 939 - vývěr vody“: pomlčka přilepená k jednomu slovu je spojovník v názvu obce, ne oddělovač popisu
   const head = String(text || "")
     .replace(/(\p{L})-\s+(?=\p{Lu})|(\p{L})\s+-(?=\p{Lu})/gu, "$1$2-")
-    .split(/\s*-\s+|\s*:\s*/)[0];
+    .split(/\s*[-–]\s+|\s*:\s*/)[0];
   const skip = new Set(names.filter(Boolean).map((x) => x.toLowerCase()));
   const parts = head.split(/\s*,\s*/);
   // část s „ul.“ má přednost („Budišov, ul. Berounská 353“)
@@ -765,6 +776,8 @@ export function streetFromLocation(text, names = []) {
       .replace(/^(?:(?:u|v)\s+)?(?:ul\.|ulic[ei])\s*/i, "")
       // „u č. pop. 932“ (16. 12.), „Stonava, u č.p. 277“, „Cihelní naproti č.p. 1666“ (22. 12.)
       .replace(/(?:^|\s+)((?:u|naproti|vedle)\s+)?(č\.\s?p(?:op)?\.|čp\.|č\.)\s*\d.*$/i, "")
+      // „Za Humny č.parc. 698/1“ (29. 12.) – číslo parcely, ne součást názvu ulice
+      .replace(/\s+(?:č\.\s?parc\.|parc\.\s*č\.|parcela)\s*\d.*$/i, "")
       // „Obránců míru mezi 871/15 a 872/17“ (15. 12.)
       .replace(/\s+mezi\s+\d.*$/i, "")
       .replace(/\s+\d+(\/\d+\w?)?\w?$/, "")
@@ -835,7 +848,7 @@ export function smvakAreaStreets(area) {
     .filter((x) => /^\p{Lu}[\p{L}.\s]*?\s+\d+(?:\/\d+[a-z]?)?$/u.test(x.trim()));
   return [...before, ...head.slice(m.index + m[0].length).split(/\s*,\s*|\s+a\s+/)]
     // 11. 12.: „část ulice Suvorovova u TS“ – „u TS“ (trafostanice), „u č.p. 5“ upřesňují místo, nejsou součást názvu ulice
-    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/\s+u\s+(?:\p{Lu}{2,5}\b|č\.\s*p\.|čp\.).*$/u, "").replace(/\s+(?:č\.\s*p\.|čp\.|č\.)?\s*\d[\d\s,/a-z]*$/i, "").trim())
+    .map((x) => x.replace(/^(?:část\s+)?ul\.\s*/i, "").replace(/\s+u\s+(?:\p{Lu}{2,5}\b|č\.\s*p\.|čp\.).*$/u, "").replace(/\s+(?:č\.\s*p\.|čp\.|č\.\s*parc\.)\s*\d.*$/i, "").replace(/\s+(?:č\.\s*p\.|čp\.|č\.)?\s*\d[\d\s,/a-z]*$/i, "").trim())
     .filter((x) => x && x.length < 40 && /^(\d+\.\s+\p{L}|[A-ZĚŠČŘŽÝÁÍÉÚŮ]|náměstí\s|nám\.\s|třída\s)/u.test(x) && !/^\d+$/.test(x) && !/\b(TESCO|Lidl|Lídl|Albert|Nemocnice)\b/.test(x));
 }
 
@@ -874,7 +887,12 @@ export function smvakOutage(r, { kind, oblast }) {
   const street = streetList[0] || null;
   // porucha na přípojce = jeden dům: párovat podle čísla domu, ne celé ulice („Palackého, čp. 127“, „Na Olšinách 365/4“)
   const loc = r["Předběžná lokalizace poruchy"] || "";
-  const hn = kind === "porucha" && street && /přípoj/i.test(loc) ? /(?:čp\.|č\.\s?p\.)\s*(\d+)|\s(\d+)\/(\d+[a-z]?)\b/i.exec(loc) : null;
+  let hn = kind === "porucha" && street && /přípoj/i.test(loc) ? /(?:čp\.|č\.\s?p\.)\s*(\d+)|\s(\d+)\/(\d+[a-z]?)\b/i.exec(loc) : null;
+  // 29. 12.: „Sviadnov, Na drahách 434 – selhání funkce přípojkového uzávěru“ – číslo domu hned za ulicí, bez „čp.“
+  if (!hn && kind === "porucha" && street && /přípoj/i.test(loc)) {
+    const m = new RegExp(`${street.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+(\\d+[a-z]?)(?![\\w/])`, "i").exec(loc);
+    if (m) hn = [m[0], m[1]];
+  }
   const house = hn ? { t: `${street} ${hn[1] || `${hn[2]}/${hn[3]}`}`, s: street, cp: hn[1] || hn[2], co: hn[3] || null } : null;
   const nz = r["Způsob náhradního zásobování"] || "";
   const umisteni = r["Umístění náhradního zdroje pitné vody"] || "";
@@ -901,7 +919,7 @@ export function smvakOutage(r, { kind, oblast }) {
     start, // u poruchy den nahlášení (bez času)
     endEst: czDateTime(r["Plánované ukončení orientačně"] || r["Plánované ukončení"]),
     relief: cisterna ? { nahradniZasobovani: true, ...(umisteni ? { cisterny: [{ adresa: umisteni, naMiste: true }] } : {}) } : null,
-    description: [r["Předběžná lokalizace poruchy"], area, nz, r["Důvod odstávky"]].filter(Boolean).join(" – ").slice(0, 500) || null,
+    description: cutText([r["Předběžná lokalizace poruchy"], area, nz, r["Důvod odstávky"]].filter(Boolean).join(" – "), 500) || null,
     company: "Severomoravské vodovody a kanalizace",
     sourceUrl: SMVAK + (kind === "porucha" ? "TroubleView.aspx" : "PlannedShutdowns.aspx"),
     reportedOn: kind === "porucha" ? start?.slice(0, 10) : undefined,
@@ -1156,7 +1174,7 @@ function groupHeat(rows, { provider, company, sourceUrl, orient = false }) {
       start: g.start,
       endEst: g.end,
       relief: null,
-      description: g.info ? g.info.slice(0, 400) : null,
+      description: g.info ? cutText(g.info, 400) : null,
       company,
       sourceUrl,
     };
@@ -1266,7 +1284,7 @@ export function parseEtas(html, nowLocal) {
     if (end <= nowLocal) continue;
     const sm = /\bulic(?:e|i|ích)\s+(.+?)(?=\s+z\s+důvodu|[.;]\s|\.$|$)/i.exec(text);
     const streets = sm ? splitStreets(sm[1]).filter((x) => /^\p{Lu}/u.test(x)) : [];
-    const rows = (streets.length ? streets : [""]).map((addr) => ({ addr, obec: "Třinec", start, end, info: noContacts(text).slice(0, 400) }));
+    const rows = (streets.length ? streets : [""]).map((addr) => ({ addr, obec: "Třinec", start, end, info: cutText(noContacts(text), 400) }));
     for (const o of groupHeat(rows.filter((r) => r.addr), { provider: "etas", company: "Energetika Třinec", sourceUrl: ETAS_URL })) {
       o.subUtility = /dodávk\S*\s+tepla\b/i.test(all) ? "teplo" : "tepla-voda";
       o.kind = /havári|poruch/i.test(all) ? "porucha" : "planovana";
@@ -1453,7 +1471,7 @@ export function applyTbDetail(o, html) {
   const i = text.indexOf("Vážení");
   const body = (i >= 0 ? text.slice(i) : "").split(/Zákaznická\s+linka/)[0].replace(/^Vážení[^,]*,\s*/, "").trim();
   if (!body) return o;
-  o.description = (body.charAt(0).toUpperCase() + body.slice(1)).slice(0, 400);
+  o.description = cutText((body.charAt(0).toUpperCase() + body.slice(1)), 400);
   // 10. 12.: i „ode dne 10.12.2026 od 20:00 hod.“
   // čas nepovinný: „je od 27.12.2026 přerušena dodávka“ (Svitavská 4a, 24. 12. – začátek zůstal z data zveřejnění)
   const st = /(?:\bod|\bdne)\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s*(?:od\s*)?(\d{1,2}):(\d{2}))?/.exec(body);
@@ -1595,7 +1613,7 @@ export function parseKhp(html, nowLocal, { planned = false } = {}) {
       start: from ? `${day}T${hm(from[1], from[2])}` : `${day}T00:00`,
       endEst: end,
       relief: /NZV|cistern|náhradní zásobování/i.test(text) ? { nahradniZasobovani: true } : null,
-      description: text.slice(0, 400) || null,
+      description: cutText(text, 400) || null,
       company: "Královéhradecká provozní",
       sourceUrl: m[1].startsWith("http") ? m[1] : `https://www.khp.cz${m[1]}`,
       geoQuery: streets[0] ? `${streets[0]}, ${obec.trim()}` : obec.trim(),
@@ -1687,7 +1705,7 @@ export function parseCezTeplo(html) {
       endEst: `${endDay}T${dm[9].padStart(2, "0")}:${dm[10]}`,
       relief: null,
       // jen věta o odstávce, bez kontaktů
-      description: (text.split(/Za vzniklé|V případě dotazů|Kontakt/i)[0] || "").replace(/\s*Odstávka se týká objektů:.*$/i, "").trim().slice(0, 300) || null,
+      description: cutText((text.split(/Za vzniklé|V případě dotazů|Kontakt/i)[0] || "").replace(/\s*Odstávka se týká objektů:.*$/i, "").trim(), 300) || null,
       company: "ČEZ Teplárenská",
       sourceUrl: CEZT_URL,
       geoQuery: street ? `${street}, ${obec}` : obec,
@@ -1732,7 +1750,8 @@ export function timesFromText(text) {
   const hm = (h, m) => `${String(h).padStart(2, "0")}:${m || "00"}`;
   // „od 7:30 do cca 11:00“ (VAK Jablonné 10. 12.) – „cca“ mezi „do“ a časem
   // „od 9.30 hod. – do 14. hod.“ (MěBP Kralupy 15. 12.) – pomlčka i „do“ najednou, tečka za hodinou
-  const range = /od\s*(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:[-–]\s*(?:do\s+)?|do\s*)(?:cca\.?\s*)?(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
+  // „v čase cca 9:30-13:30“ (MěVaK Dvůr Králové 9. 12.) – bez „od“
+  const range = /(?:od\s*|v\s+čase\s+(?:cca\.?\s*)?)(\d{1,2})(?:[:.,](\d{2}))?\s*(?:hod\.?|hodin)?\s*(?:[-–]\s*(?:do\s+)?|do\s*)(?:cca\.?\s*)?(\d{1,2})(?:[:.,](\d{2}))?/.exec(t);
   const to = range ? null : /do\s*(?:cca\.?\s*)?(\d{1,2})[:.,](\d{2})/.exec(t) || /do\s*(?:cca\.?\s*)?(\d{1,2})\.?()\s*(?:hod|h\b)/.exec(t);
   // „po 8. hodině bude … přerušena“ (VaK Hodonín 23. 12.); ne „po 15. hodině bude dodávka obnovena“
   const from = range ? null : /od\s*(\d{1,2})[:.,](\d{2})/.exec(t) || /\bpo\s+(\d{1,2})()\.\s*hodině\s+(?:bude|dojde)\b(?=[^.]*přeruš)/.exec(t) ||
@@ -1808,7 +1827,7 @@ export function parseVyskov(html, nowLocal) {
         streets,
         start,
         endEst: end,
-        description: noContacts([what, text.replace(/^[-–]\s*/, "").replace(/\s+-\s+/g, "; ")].filter(Boolean).join(" – ")).slice(0, 400) || null,
+        description: cutText(noContacts([what, text.replace(/^[-–]\s*/, "").replace(/\s+-\s+/g, "; ")].filter(Boolean).join(" – ")), 400) || null,
         company: "Vodovody a kanalizace Vyškov",
         sourceUrl: href ? `https://vakvyskov.cz${href}` : VYSKOV_URL,
         geoQuery: streets[0] ? `${streets[0]}, ${obec.trim()}` : obec.trim(),
@@ -1854,7 +1873,7 @@ export function parseRychnov(xml, nowLocal) {
         start: tm.start,
         endEst: tm.end,
         relief: /cistern\S* s pitnou vodou (bude )?přistaven(?!a nebude)/i.test(text) && !/nebude/i.test(text) ? { nahradniZasobovani: true } : null,
-        description: text.slice(0, 400) || null,
+        description: cutText(text, 400) || null,
         company: "Vodovody a kanalizace Rychnov nad Kněžnou",
         sourceUrl: tag("link") || "https://vakrk.cz/",
         geoQuery: place && place.length < 40 ? `${place}, ${obec}` : obec,
@@ -1916,7 +1935,7 @@ export function parseNachod(html, nowLocal) {
         streets: splitStreets(streets.join(", ")),
         start: tm.start,
         endEst: tm.end,
-        description: text.slice(0, 400) || null,
+        description: cutText(text, 400) || null,
         company: "Vodovody a kanalizace Náchod",
         sourceUrl: NACHOD_URL,
         geoQuery: streets[0] ? `${streets[0]}, ${obec.trim()}` : oc ? `${oc[2]}, ${obec.trim()}` : obec.trim(),
@@ -1971,7 +1990,7 @@ export function parseHodonin(html, nowLocal) {
         start: tm.start,
         endEst: tm.end,
         relief: /náhradní(ho)? zásobování|cistern/i.test(text) ? { nahradniZasobovani: true } : null,
-        description: text.slice(0, 400) || null,
+        description: cutText(text, 400) || null,
         company: "Vodovody a kanalizace Hodonín",
         sourceUrl: href ? new URL(href, HOD_URL).href : HOD_URL,
         geoQuery: street ? `${titleStreets[0] || street}, ${obec}` : obec,
@@ -2015,7 +2034,7 @@ export function parseBruntal(html, nowLocal) {
           streets: towns.length === 1 ? streets : [],
           start,
           endEst: end,
-          description: [akce, rest].filter(Boolean).join(" – ").slice(0, 300) || null,
+          description: cutText([akce, rest].filter(Boolean).join(" – "), 300) || null,
           company: "Vodovody a kanalizace Bruntál",
           sourceUrl: VAKBR_URL,
           geoQuery: towns.length === 1 && streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -2178,7 +2197,7 @@ export function parseSpvs(list, nowLocal) {
         start,
         endEst: end,
         relief: x.nahradni_zasobovani ? { nahradniZasobovani: true } : null,
-        description: [cleanNote(x.description || ""), notes.length ? `Upřesnění: ${notes.join(", ")}` : ""].filter(Boolean).join(" – ").slice(0, 400) || null,
+        description: cutText([cleanNote(x.description || ""), notes.length ? `Upřesnění: ${notes.join(", ")}` : ""].filter(Boolean).join(" – "), 400) || null,
         company: "Šumperská provozní vodohospodářská",
         sourceUrl: SPVS_WEB,
         geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -2221,8 +2240,11 @@ export function parseKm(html, nowLocal) {
     const [first, ...rest] = place.split(/\s*,\s*/);
     const second = rest.join(", ");
     const hasNo = /\s\d+[\w/]*$/.test(second);
-    const street = hasNo ? second.replace(/\s+\d+[\w/]*$/, "").trim() : "";
-    const cast = !hasNo && second ? second : null;
+    // „Prusinovice, Podzahradí“ + poznámka „v celé ulici Podzahradí“ = ulice, ne část obce (kontrola 29. 12.)
+    const esc = second.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const noteStreet = !hasNo && second && new RegExp(`\\bul(?:ic\\p{L}*|\\.)\\s+${esc}(?![\\p{L}\\d])`, "iu").test(note);
+    const street = hasNo ? second.replace(/\s+\d+[\w/]*$/, "").trim() : noteStreet ? second : "";
+    const cast = !hasNo && !noteStreet && second ? second : null;
     // 19. 12.: „Chrášťany a Kurovice“ = dvě obce – každá vlastní výpadek (jinak obec „Chrášťany a Kurovice“ bez polohy)
     const towns = second ? [first] : first.split(/\s+a\s+(?=\p{Lu})/u);
     towns.forEach((town, k) => {
@@ -2239,7 +2261,7 @@ export function parseKm(html, nowLocal) {
         streets: street ? [street] : [],
         start: t.start,
         endEst: t.end,
-        description: [reason, note].filter(Boolean).join(" – ").slice(0, 400) || null,
+        description: cutText([reason, note].filter(Boolean).join(" – "), 400) || null,
         company: "Vodovody a kanalizace Kroměříž",
         sourceUrl: KM_URL,
         geoQuery: street ? `${street}, ${obec}` : cast ? `${cast}, ${obec}` : obec,
@@ -2285,7 +2307,7 @@ export function parseMb(html, nowLocal) {
         start,
         endEst: end,
         relief: relief ? { nahradniZasobovani: true } : null,
-        description: [reason, text].filter(Boolean).join(" – ").slice(0, 400) || null,
+        description: cutText([reason, text].filter(Boolean).join(" – "), 400) || null,
         company: "Vodovody a kanalizace Mladá Boleslav",
         sourceUrl: MB_URL,
         geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -2347,7 +2369,7 @@ export function parsePceArticle(html, path, nowLocal) {
     start: tm.start,
     endEst: tm.end,
     relief: /náhradní zásobování/i.test(text) && !/nebude\s+zajištěno|není\s+zajištěno/i.test(text) ? { nahradniZasobovani: true } : null,
-    description: text.slice(0, 400),
+    description: cutText(text, 400),
     company: "Vodovody a kanalizace Pardubice",
     sourceUrl: PCE_BASE + path,
     geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -2411,7 +2433,7 @@ export function parseBv(posts, nowLocal) {
           streets: !towns.length && street ? [street] : [],
           start: tm.start,
           endEst: tm.end,
-          description: text.slice(0, 400) || null,
+          description: cutText(text, 400) || null,
           company: "Vodovody a kanalizace Břeclav",
           sourceUrl: p.link || "https://www.vak-bv.cz/",
           geoQuery: !towns.length && street ? `${street}, ${obec}` : obec,
@@ -2612,7 +2634,7 @@ export function parseHb(html, nowLocal) {
         streets,
         start: tm.start,
         endEst: tm.end,
-        description: (text.slice(text.indexOf(heading) + heading.length).trim() || heading).slice(0, 400),
+        description: cutText((text.slice(text.indexOf(heading) + heading.length).trim() || heading), 400),
         company: "Vodovody a kanalizace Havlíčkův Brod",
         sourceUrl: HB_URL,
         geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -2664,7 +2686,7 @@ export function parseKv(html, nowLocal) {
     const castObce = partM ? partM[2] : null;
     const streets = rest
       .flatMap((x) => x.split(/\s+a\s+/))
-      .map((x) => x.replace(/^(?:části\s+|část\s+)?ul(?:ice|\.)?\s*/i, "").trim())
+      .map((x) => x.replace(/^(?:části\s+|část\s+)?ul(?:ice|\.)?\s*/i, "").replace(/\s+(?:čp\.?\s*)?\d[\d\s/až,]*$/i, "").trim()) // „Bezručova čp. 23 až 31“, „Lidická 43 až 59“ -> bez čísel
       .filter((x) => /^[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/.test(x));
     out.push(
       smallWater({
@@ -2678,7 +2700,7 @@ export function parseKv(html, nowLocal) {
         streets,
         start,
         endEst,
-        description: [reasonM ? `Důvod: ${reasonM[1].trim()}` : "", note].filter(Boolean).join(" – ").slice(0, 400) || null,
+        description: cutText([reasonM ? `Důvod: ${reasonM[1].trim()}` : "", note].filter(Boolean).join(" – "), 400) || null,
         company: "Vodárny a kanalizace Karlovy Vary",
         sourceUrl: KV_WEB,
         geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -2745,7 +2767,8 @@ export function parseSvasHavarie(html, base = SVAS_HAV_URL) {
 
 /** Ulice z detailu „Oblast s omezením …“ („Jeneč, Jeneč, Příčná“ -> „Příčná“). */
 // obec bez ulic: „Pečice, Pečice, E1“ = evidenční číslo, ne ulice
-export const svasStreets = (lines) => [...new Set((lines || []).map((l) => l.split(/\s*,\s*/).pop()).filter((x) => x && /^\p{Lu}/u.test(x) && !/^E\s?\d+$/.test(x)))];
+// „Obec, Obec, Fügnerova 678“ = ulice s číslem domu -> jen ulice (kontrola 29. 12.)
+export const svasStreets = (lines) => [...new Set((lines || []).map((l) => l.split(/\s*,\s*/).pop().replace(/\s+(?:čp\.?\s*)?\d+[\w/]*$/i, "").trim()).filter((x) => x && /^\p{Lu}/u.test(x) && !/^E\s?\d+$/.test(x)))];
 
 // území Středočeských vodáren sahá od Kladna po Mělnicko a Mladoboleslavsko – Nebužely jsou 44 km od středu (10. 12. bez polohy)
 export const SVAS_GEO = { near: [50.15, 14.1], maxKm: 80 };
@@ -2886,7 +2909,7 @@ export function parseVeoliaArticles(html, cfg, nowLocal) {
         start,
         endEst,
         relief: /náhradní zásobování (?:zajišťujeme|zajištěno)/i.test(text) ? { nahradniZasobovani: true } : null,
-        description: `${title}. ${text}`.slice(0, 400),
+        description: cutText(`${title}. ${text}`, 400),
         company: cfg.company,
         sourceUrl: href ? new URL(decode(href), cfg.url).toString() : cfg.url,
         geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -2939,7 +2962,7 @@ export function parseTprerov(xml, nowLocal) {
     for (const o of groupHeat(rows, { provider: "tprerov", company: "Teplo Přerov", sourceUrl: decode(raw("link")).replace(/\?utm_[^]*$/, "") || TPREROV_URL, orient: true })) {
       o.subUtility = /užitkov\S*\s+vod|teplé vody|TUV/i.test(title) && !/vytápění|tepla\s+(?:a|i)/i.test(title) ? "tepla-voda" : "teplo";
       o.kind = /havári|poruch/i.test(title + " " + text.slice(0, 200)) ? "porucha" : "planovana";
-      o.description = text.replace(/\s*V případě potřeby[\s\S]*$/, "").slice(0, 400);
+      o.description = cutText(text.replace(/\s*V případě potřeby[\s\S]*$/, ""), 400);
       out.push(o);
     }
   }
@@ -3010,7 +3033,7 @@ export function parseVhskh(xml, nowLocal) {
         streets,
         start: tm.start,
         endEst: tm.end,
-        description: (cps.length > 12 ? text.replace(/Dotčená\s+č\.\s*p\.[^.]+\./i, `Dotčeno ${cps.length} čísel popisných.`) : text).slice(0, 400),
+        description: cutText((cps.length > 12 ? text.replace(/Dotčená\s+č\.\s*p\.[^.]+\./i, `Dotčeno ${cps.length} čísel popisných.`) : text), 400),
         company: "Vodohospodářská společnost Vrchlice-Maleč",
         sourceUrl: decode(raw("link")) || "https://vhskh.cz/",
         geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -3138,7 +3161,7 @@ export function parseScvodaDetail(html, url, nowLocal) {
     start,
     endEst,
     relief: /cistern/i.test(text) ? { nahradniZasobovani: true } : null,
-    description: text.slice(0, 400),
+    description: cutText(text, 400),
     company: "Středočeská voda",
     sourceUrl: url,
     geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -3181,8 +3204,9 @@ export function parseMevakdk(html, path, nowLocal) {
   const tm = timesFromText(text.replace(/cca\s+/g, ""));
   if (!title || !tm || tm.end <= nowLocal) return null;
   // „… řadu ul. Rokycanova, Poděbradova“ = ulice; „… řadu Žireč“ / „Verdek - …“ = místní část
-  const ul = /\bul\.\s*(.+)$/i.exec(title) || /\bv\s+ulic(?:i|ích)\s+(.+?)(?:\.|$)/i.exec(text);
-  const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 40) : [];
+  // 29. 12.: „ul. Sadová, část R. A. Dvorského, Přímá - odstávka pitné vody“ -> bez „- odstávka …“ a bez předpony „část“
+  const ul = /\bul\.\s*(.+)$/i.exec(title.replace(/\s+[-–]\s+(?:odstávka|přerušení|havárie|porucha)\b.*$/i, "")) || /\bv\s+ulic(?:i|ích)\s+(.+?)(?:\.(?=\s|$)|$)/i.exec(text);
+  const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+/).map((x) => x.replace(/^(?:části\s+|část\s+)/i, "").trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 40) : [];
   const part = !ul ? ((/řadu\s+(\p{Lu}[\p{L}]+)/u.exec(title) || /^(\p{Lu}[\p{L}]+)\s+-\s+/u.exec(title) || [])[1] || null) : null;
   const obec = "Dvůr Králové nad Labem";
   return smallWater({
@@ -3197,7 +3221,7 @@ export function parseMevakdk(html, path, nowLocal) {
     start: tm.start,
     endEst: tm.end,
     relief: /cistern/i.test(text) ? { nahradniZasobovani: true } : null,
-    description: text.slice(0, 400),
+    description: cutText(text, 400),
     company: "Městské vodovody a kanalizace Dvůr Králové nad Labem",
     sourceUrl: MEVAKDK_BASE + path,
     geoQuery: streets[0] ? `${streets[0]}, ${obec}` : part ? `${part}, ${obec}` : obec,
@@ -3230,11 +3254,16 @@ export async function loadMevakdk(ctx = {}) {
 // skriptem. Detail: „Havárie vodovodu- Ostrovec 10.11.2026 … v místní části Ostrovec bude přerušena dodávka pitné vody cca od
 // 9:00 do 11:00 hodin“ (rozsah jen v plánku).
 export const PELHR_BASE = "https://www.pelhrimovska.cz";
-export function pelhrLinks(html) {
-  return [...String(html || "").matchAll(/<h3[^>]*>([^<]*)<\/h3>\s*(?:<p[^>]*>[^<]*<\/p>\s*)?<a href="(\/[a-z0-9-]+\/)"/g)]
+/** Odkazy z karet: úvodní stránka (`<h3>titulek</h3><p>datum</p><a href>`) i seznam /havarie/ (`<h2><span>titulek</span></h2><p>datum</p><a class="biglink">`). */
+export function pelhrList(html) {
+  return [...String(html || "").matchAll(/<h[23][^>]*>(?:<span[^>]*>)?([^<]*)(?:<\/span>)?<\/h[23]>\s*(?:<p[^>]*>([^<]*)<\/p>\s*)?<a href="(\/[a-z0-9-]+\/)"/g)]
     .filter((m) => /havári|přeruš|odstáv/i.test(cellText(m[1])))
-    .map((m) => m[2]);
+    .map((m) => {
+      const d = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(m[2] || "");
+      return { path: m[3], title: cellText(m[1]).trim(), date: d ? `${d[3]}-${pad2(d[2])}-${pad2(d[1])}` : null };
+    });
 }
+export const pelhrLinks = (html) => pelhrList(html).map((x) => x.path);
 export function parsePelhr(html, path, nowLocal) {
   const h = String(html || "");
   const title = cellText((/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(h) || [])[1] || "").trim();
@@ -3245,7 +3274,7 @@ export function parsePelhr(html, path, nowLocal) {
   const d = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(`${head} ${text}`);
   if (!title || !d) return null;
   const day = `${d[3]}-${pad2(d[2])}-${pad2(d[1])}`;
-  const tm = /od\s+(\d{1,2})[:.](\d{2})\s+do\s+(\d{1,2})[:.](\d{2})/.exec(text);
+  const tm = /od\s+(\d{1,2})[:.](\d{2})\s+do\s+(?:cca\.?\s+)?(\d{1,2})[:.](\d{2})/.exec(text); // „od 13:15 do cca 16:00 hodin“ (16. 12.)
   const start = `${day}T${tm ? `${pad2(tm[1])}:${tm[2]}` : "00:00"}`;
   let endEst = `${day}T${tm ? `${pad2(tm[3])}:${tm[4]}` : "23:59"}`;
   // noční hledání úniku „od 21:00 do 6:45“ – konec až druhý den
@@ -3253,8 +3282,9 @@ export function parsePelhr(html, path, nowLocal) {
   if (endEst <= nowLocal || !/přeruš|odstáv|omez/i.test(text)) return null;
   // „Havárie vodovodu- Ostrovec“ / „v místní části Ostrovec“ -> místní část Pelhřimova; „v ulici X“ -> ulice
   const part = (/místní\s+části?\s+(\p{Lu}[\p{L}]+(?:\s+\p{Lu}[\p{L}]+)?)/u.exec(text) || /[-–]\s*(\p{Lu}[\p{L}]+(?:\s+\p{Lu}[\p{L}]+)?)\s*$/u.exec(title) || [])[1] || null;
-  const ul = /\bv\s+ulic(?:i|ích)\s+(.+?)(?:\s+bude|\.|,|$)/i.exec(text);
-  const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+/).filter((x) => /^\p{Lu}/u.test(x)) : [];
+  // tečka ukončuje větu jen před mezerou/koncem: „v ulici F.B.Vaňka bude“ (dřív „F“) -> „F. B. Vaňka“
+  const ul = /\bv\s+ulic(?:i|ích)\s+(.+?)(?:\s+bude|\.(?=\s|$)|,\s+(?:bude|dojde)|$)/i.exec(text);
+  const streets = ul ? ul[1].split(/\s*,\s*|\s+a\s+/).map((x) => x.replace(/(\p{Lu}\.)(?=\p{L})/gu, "$1 ").trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
   const obec = "Pelhřimov";
   return smallWater({
     uid: `pelhr:${path.replace(/\//g, "")}`,
@@ -3267,7 +3297,7 @@ export function parsePelhr(html, path, nowLocal) {
     streets,
     start,
     endEst,
-    description: text.slice(0, 400),
+    description: cutText(text, 400),
     company: "Pelhřimovská vodárenská",
     sourceUrl: PELHR_BASE + path,
     geoQuery: streets[0] ? `${streets[0]}, ${obec}` : part ? `${part}, ${obec}` : obec,
@@ -3279,13 +3309,23 @@ export async function loadPelhr(ctx = {}) {
   const prev = new Map((ctx.prev?.pelhr || []).map((o) => [o.sourceUrl, o]));
   const out = [];
   let fetched = 0;
-  for (const path of pelhrLinks(await fetchText(`${PELHR_BASE}/`, { timeoutMs: 15000 }))) {
+  // úvodní stránka nese jen poslední příspěvky; úplný seznam havárií je /havarie/ (29. 12.) – z něj jen čerstvé (≤ 7 dní),
+  // ať staré příspěvky nevyčerpají limit detailů
+  const links = new Map();
+  for (const x of pelhrList(await fetchText(`${PELHR_BASE}/`, { timeoutMs: 15000 }))) links.set(x.path, x);
+  try {
+    const week = new Date(Date.parse(`${nowLocal.slice(0, 10)}T00:00:00Z`) - 7 * 864e5).toISOString().slice(0, 10);
+    for (const x of pelhrList(await fetchText(`${PELHR_BASE}/havarie/`, { timeoutMs: 15000 }))) if (!links.has(x.path) && (!x.date || x.date >= week)) links.set(x.path, x);
+  } catch {
+    // seznam /havarie/ je doplněk – bez něj zůstává úvodní stránka
+  }
+  for (const path of links.keys()) {
     const known = prev.get(PELHR_BASE + path);
     if (known) {
       if ((known.endEst || "") > nowLocal) out.push(known);
       continue;
     }
-    if (fetched >= 2) continue; // detail nejvýš 2 za běh (limit 50 požadavků)
+    if (fetched >= 3) continue; // detail nejvýš 3 za běh (limit 50 požadavků)
     fetched++;
     const o = parsePelhr(await fetchText(PELHR_BASE + path, { timeoutMs: 15000 }), path, nowLocal);
     if (o) out.push(o);
@@ -3318,7 +3358,12 @@ export function parseVaktu(html, nowLocal) {
     const obec = (/\bobec\s+(\p{Lu}[\p{L}]+(?:\s+(?:nad|pod|u)\s+\p{Lu}[\p{L}]+|\s+\p{Lu}[\p{L}]+)?)/u.exec(text) || [, "Trutnov"])[1];
     const ul = /\bul\.\s*((?:\p{L}\.\s*)*[^,.]+?)(?:,|\s+obec|\.)/iu.exec(text); // i iniciály „ul. R. A. Dvorského“
     // „ul. Horské (pěší zóna) v Trutnově“ – bez poznámky v závorce a bez „v <obci>“; tvar v 1. pádě doplní AI (ai-extract)
-    const streets = ul ? ul[1].replace(/\s*\([^)]*\)/g, "").replace(/\s+v\s+\p{Lu}[\p{L}]*\s*$/u, "").split(/\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
+    let streets = ul ? ul[1].replace(/\s*\([^)]*\)/g, "").replace(/\s+v\s+\p{Lu}[\p{L}]*\s*$/u, "").split(/\s+a\s+/).map((x) => x.trim()).filter((x) => /^\p{Lu}/u.test(x)) : [];
+    // 29. 12.: „v lokalitě Pietteho náměstí, obec Svoboda nad Úpou“ – bez „ul.“, ale náměstí/třída je místo v obci
+    if (!streets.length) {
+      const lok = /\bv\s+lokalitě\s+(\p{Lu}[^,.]*?(?:náměstí|nám\.|třída|promenáda))(?=\s*(?:,|\.|\s+obec\b|$))/u.exec(text);
+      if (lok) streets = [lok[1].trim()];
+    }
     out.push(
       smallWater({
         uid: `vaktu:${hashKey(`${day}|${text.slice(0, 120)}`)}`,
@@ -3330,7 +3375,7 @@ export function parseVaktu(html, nowLocal) {
         streets,
         start,
         endEst,
-        description: text.slice(0, 400),
+        description: cutText(text, 400),
         company: "Vodovody a kanalizace Trutnov",
         sourceUrl: VAKTU_URL,
         geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -3383,7 +3428,7 @@ export function parseVakjes(html, url, nowLocal) {
     streets,
     start,
     endEst,
-    description: text.slice(0, 400),
+    description: cutText(text, 400),
     company: "Vodovody a kanalizace Jesenicka",
     sourceUrl: url,
     geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -3413,20 +3458,24 @@ export async function loadVakjes(ctx = {}) {
 // WordPress REST; příspěvky „Oznámení o přerušení dodávky pitné vody v Líšnici 16.11. 2026“ (obce v 6. pádě – proto seznam
 // obcí, které firma provozuje), text „… dne 16.11.2026 od 9:00 do 14:00 hodin … ul. Pod Nádražím ul. Všenorská …“.
 export const AQUA_URL = "https://aquaconsult.cz/wp-json/wp/v2/posts?per_page=10&_fields=id,date,link,title,content";
-const AQUA_TOWNS = [["Dobřichovic", "Dobřichovice"], ["Černošic", "Černošice"], ["Líšnic", "Líšnice"], ["Mořin", "Mořina"], ["Trněný Újezd", "Trněný Újezd"], ["Roblín", "Roblín"], ["Kuchařík", "Kuchařík"], ["Kuchař,", "Kuchař"], ["Kostomlat", "Kostomlaty nad Labem"], ["Hronětic", "Hronětice"], ["Lány", "Lány"], ["Rozkoš", "Rozkoš"], ["Vápensk", "Vápensko"], ["Praha", "Praha"], ["Zličín", "Praha"]];
+const AQUA_TOWNS = [["Dobřichovic", "Dobřichovice"], ["Černošic", "Černošice"], ["Líšnic", "Líšnice"], ["Mořin", "Mořina"], ["Trněný Újezd", "Trněný Újezd"], ["Roblín", "Roblín"], ["Kuchařík", "Kuchařík"], ["Kuchař,", "Kuchař"], ["Kostomlat", "Kostomlaty nad Labem"], ["Hronětic", "Hronětice"], ["Lány", "Lány"], ["Rozkoš", "Rozkoš"], ["Vápensk", "Vápensko"], ["Všenory", "Všenory"], ["Všenorech", "Všenory"], ["Praha", "Praha"], ["Zličín", "Praha"]];
 export function parseAquaconsult(posts, nowLocal) {
   const out = [];
   for (const p of Array.isArray(posts) ? posts : []) {
     const title = decode(p.title?.rendered || "").trim();
-    if (!/přerušení dodávky/i.test(title)) continue;
     const text = cellText(p.content?.rendered || "").replace(/\s+/g, " ").replace(/\s*(?:Děkujeme|V případě dotazů)[\s\S]*$/, "").trim();
+    // 29. 12.: „Oznámení o opravě poruchy na vodovodním řadu Karla Majera, Všenory“ („bude omezena dodávka pitné vody“)
+    if (!/(?:přerušení|omezení) dodávky|oprav[aě] poruchy|havári|(?:přerušena|omezena) dodávka/i.test(`${title} ${text}`)) continue;
     // „vlivem poruchy je přerušena dodávka …“ bez data -> den zveřejnění
     const tm = timesFromText(text) || timesFromText(title) || (p.date ? { day: p.date.slice(0, 10), start: p.date.slice(0, 16), end: `${p.date.slice(0, 10)}T23:59` } : null);
     if (!tm) continue;
     const end = /do odstranění/i.test(text) ? `${tm.day}T23:59` : tm.end;
     if (end <= nowLocal) continue;
     const towns = [...new Set(AQUA_TOWNS.filter(([stem]) => `${title} ${text}`.includes(stem)).map(([, t]) => t))];
-    const streets = [...new Set([...text.matchAll(/\bul(?:\.|ici|icích)\s+(\p{Lu}[\p{L}]*(?:\s+\p{Lu}[\p{L}]+)?)/gu)].map((m) => m[1].trim()))].filter((x) => !AQUA_TOWNS.some(([, t]) => t === x));
+    // ulice jen z věty před „Mapový podklad … / Příloha …“ (jinak „Špačkova Mapový“); výčet „v ulici V Habřinách, Habrová a Nad Řekou v Černošicích.“
+    const sText = text.replace(/\s*(?:Mapový podklad|Příloha)[\s\S]*$/, "");
+    const list = [...sText.matchAll(/\bulic(?:i|ích)\s+(.+?)(?=\.(?:\s|$)|\s+v\s+\p{Lu}|$)/gu)].flatMap((m) => m[1].split(/\s*,\s*|\s+a\s+/)).map((x) => x.replace(/\s*\(.*$/, "").trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 30);
+    const streets = [...new Set([...[...sText.matchAll(/\bul(?:\.|ici|icích)\s+(\p{Lu}[\p{L}]*(?:\s+\p{Lu}[\p{L}]+)?)/gu)].map((m) => m[1].trim()), ...list])].filter((x) => !AQUA_TOWNS.some(([, t]) => t === x));
     for (const obec of towns.length ? towns : []) {
       const own = towns.length === 1 ? streets : [];
       out.push(
@@ -3441,7 +3490,7 @@ export function parseAquaconsult(posts, nowLocal) {
           start: tm.start,
           endEst: end,
           relief: /náhradní zásobování (?:bude|je) zajištěno/i.test(text) && !/nebude zajištěno/i.test(text) ? { nahradniZasobovani: true } : null,
-          description: text.slice(0, 400),
+          description: cutText(text, 400),
           company: "Aquaconsult",
           sourceUrl: p.link || "https://aquaconsult.cz/aktuality/",
           geoQuery: own[0] ? `${own[0]}, ${obec}` : obec,
@@ -3477,9 +3526,23 @@ export function parseCezLds(html, nowLocal) {
   for (const m of String(html || "").replace(/<[^>]+>/g, "\n").matchAll(/LDS_(\d+)\s+(.+?)\s+-\s+(\d{2})\.(\d{2})\.(\d{4})\s+od\s+(\d{1,2}):(\d{2})\s+do\s+(\d{1,2}):(\d{2})([^\n]*)/g)) {
     const [, no, rawName, d, mo, y, h1, m1, h2, m2, rest] = m;
     const name = decode(rawName).trim();
-    const day = `${y}-${mo}-${d}`;
-    const start = `${day}T${pad2(h1)}:${m1}`;
-    const endEst = `${day}T${pad2(h2)}:${m2}`;
+    let day = `${y}-${mo}-${d}`;
+    let start = `${day}T${pad2(h1)}:${m1}`;
+    let endEst = `${day}T${pad2(h2)}:${m2}`;
+    // překlep roku (29. 12.: „LDS_024 Velké Přítočno - 19.01.2026“ zveřejněno v prosinci 2026, PDF „…_2027_…“): termín v minulosti
+    // v lednu/únoru aktuálního roku, který je s rokem +1 budoucí a do 3 měsíců = pravděpodobně příští rok (maybe)
+    let maybe = false;
+    if (endEst <= nowLocal && Number(mo) <= 2 && y === nowLocal.slice(0, 4)) {
+      const nd = `${Number(y) + 1}-${mo}-${d}`;
+      const horizon = new Date(`${nowLocal.slice(0, 10)}T00:00:00Z`);
+      horizon.setUTCMonth(horizon.getUTCMonth() + 3);
+      if (`${nd}T${pad2(h2)}:${m2}` > nowLocal && nd <= horizon.toISOString().slice(0, 10)) {
+        day = nd;
+        start = `${day}T${pad2(h1)}:${m1}`;
+        endEst = `${day}T${pad2(h2)}:${m2}`;
+        maybe = true;
+      }
+    }
     const uid = `cezlds:${no}:${day}`;
     if (endEst <= nowLocal || seen.has(uid)) continue;
     seen.add(uid);
@@ -3503,7 +3566,8 @@ export function parseCezLds(html, nowLocal) {
       start,
       endEst,
       relief: null,
-      description: `Odstávka lokální distribuční soustavy ${name} (areál napájený přes ČEZ ESCO)`,
+      ...(maybe ? { maybe: true } : {}),
+      description: `Odstávka lokální distribuční soustavy ${name} (areál napájený přes ČEZ ESCO)${maybe ? " – na webu uveden rok " + y + ", zřejmě překlep" : ""}`,
       company: "ČEZ ESCO",
       sourceUrl: CEZLDS_URL,
       geoQuery: obec ? (name === obec ? obec : `${name.replace(/^(RP|OC|CTP|PZ|BD\+OC|RD|LDS|Rezidence)\s+/i, "")}`) : name.replace(/^(RP|OC|CTP|PZ|BD\+OC|RD|LDS|Rezidence)\s+/i, ""),
@@ -3558,7 +3622,7 @@ export function parseSateza(posts, nowLocal) {
       start: tm.start,
       endEst: tm.end,
       relief: null,
-      description: text.slice(0, 400),
+      description: cutText(text, 400),
       company: "SATEZA",
       sourceUrl: p.link || "https://www.sateza.cz/aktuality/",
       geoQuery: streets[0] ? `${streets[0]}, ${obec}` : obec,
@@ -3609,7 +3673,7 @@ export function parseTts(posts, nowLocal) {
       start,
       endEst,
       relief: null,
-      description: text.slice(0, 400),
+      description: cutText(text, 400),
       company: "TTS energo",
       sourceUrl: p.link || "https://www.ttsenergo.cz/home/aktuality/",
       geoQuery: streets[0] ? `${streets[0]}, Třebíč` : "Třebíč",
@@ -3665,7 +3729,7 @@ export function parseEnergoPribram(posts, nowLocal) {
       start,
       endEst,
       relief: null,
-      description: text.slice(0, 400),
+      description: cutText(text, 400),
       company: "Energo Příbram",
       sourceUrl: p.link || "https://energopribram.cz/rubrika/aktuality/",
       geoQuery: cast ? `Příbram ${cast}` : "Příbram",
@@ -3753,7 +3817,7 @@ export function parseRamjet(html, nowLocal, src) {
           lat: typeof mk.lat === "number" ? mk.lat : null,
           lon: typeof mk.lng === "number" ? mk.lng : null,
           relief: /náhradní zásobování/i.test(part) && !/náhradní zásobování (?:nebude|není)/i.test(part) ? { nahradniZasobovani: true } : null,
-          description: noContacts(note).slice(0, 400) || null,
+          description: cutText(noContacts(note), 400) || null,
           company: cfg.company,
           sourceUrl: cfg.url,
         }),
@@ -3787,10 +3851,12 @@ export function parseChevak(html, nowLocal) {
     const start = czDayTime(from);
     const end = czDayTime(to);
     if (!start || !obec || (end && end <= nowLocal)) continue;
+    // čísla domů pryč dřív než dělení: „Husova 12 a 14“ (dřív „Husova 12“ + „14“), „17. listopadu 12 a 14“ (29. 12.)
     const streets = String(ulice || "")
+      .replace(/\s+(?:č\.\s*p\.\s*)?\d+[\p{L}\d/]*(?:\s*(?:,|a|-|–)\s*\d+[\p{L}\d/]*)*(?=\s*,|\s+a\s+|$)/gu, "")
       .split(/\s*,\s*|\s+a\s+/)
       .map((s) => s.replace(/\s+(?:č\.\s*p\.\s*)?\d+[\p{L}\d/]*$/u, "").trim()) // „Petra Bezruče 31“ (7. 12.)
-      .filter((s) => /^\p{Lu}/u.test(s));
+      .filter((s) => /^(?:\d+\.\s*\p{L}|\p{Lu})/u.test(s)); // „17. listopadu“ – za číslem malé písmeno
     out.push(
       smallWater({
         uid: `chevak:${hashKey(`${obec}|${ulice}|${start.slice(0, 10)}`)}`,
@@ -3864,7 +3930,7 @@ export function parseVaknbDetail(html, item, nowLocal) {
       streets: [],
       start: tm.start,
       endEst: tm.end,
-      description: stripSignature(text.replace(/Vodovody a kanalizace Nymburk, a\.\s?s\.\s*$/, "")).slice(0, 400) || null,
+      description: cutText(stripSignature(text.replace(/Vodovody a kanalizace Nymburk, a\.\s?s\.\s*$/, "")), 400) || null,
       company: "Vodovody a kanalizace Nymburk",
       sourceUrl: item.url,
       geoQuery: obec,
@@ -3930,7 +3996,7 @@ export function parseJkot(xml, nowLocal) {
       start,
       endEst: end,
       relief: null,
-      description: title.replace(/^Upozornění\s*[-–]\s*/i, "").slice(0, 400),
+      description: cutText(title.replace(/^Upozornění\s*[-–]\s*/i, ""), 400),
       company: "Jihlavské kotelny",
       sourceUrl: tag("link").replace(/\?utm_[^]*$/, "") || "https://www.jihlavskekotelny.cz/odstavky",
       geoQuery: streets[0] ? `${streets[0]}, ${town}` : town,
@@ -4011,7 +4077,7 @@ export function parsePpdDetail(html, card, nowLocal) {
     start,
     endEst,
     relief: null,
-    description: noContacts(main).slice(0, 400) || null,
+    description: cutText(noContacts(main).replace(/\s*(?:V případě potřeby kontaktujte náš\s*)?Pohotovostní dispečink na lince\s*\d+\.?/gi, ""), 400) || null, // linka firmy není obsah oznámení (29. 12.)
     company: "Pražská plynárenská Distribuce",
     sourceUrl: card.url,
     geoQuery: streets[0] ? `${streets[0]}, Praha${part ? ` ${part}` : ""}` : part ? `Praha ${part}` : null,
@@ -4099,7 +4165,7 @@ export function parseSvkuh(actual, planned, nowLocal) {
           streets,
           start,
           endEst: end,
-          description: noContacts([lokalita, lokalita.endsWith(r[ix("popis")] || "") ? null : r[ix("popis")]].filter(Boolean).join(" – ")).slice(0, 400) || null,
+          description: cutText(noContacts([lokalita, lokalita.endsWith(r[ix("popis")] || "") ? null : r[ix("popis")]].filter(Boolean).join(" – ")), 400) || null,
           company: "Slovácké vodárny a kanalizace",
           sourceUrl: SVKUH_WEB,
           geoQuery: detail && detail !== obec ? `${detail}, ${obec}` : obec,
@@ -4204,7 +4270,7 @@ export function parseVakJno(html, nowLocal) {
       start: tm.start,
       endEst: tm.end,
       relief: null,
-      description: text.replace(/^Vážení odběratelé,?\s*/i, "").slice(0, 400),
+      description: cutText(text.replace(/^Vážení odběratelé,?\s*/i, ""), 400),
       company: "VAK Jablonné nad Orlicí",
       sourceUrl: VAKJNO_URL,
       geoQuery: streets[0] ? `${streets[0]}, ${obec}` : casti[0] ? `${casti[0]}, ${obec}` : obec,
@@ -4240,37 +4306,48 @@ export function parseTsdb(html, nowLocal) {
     const when = b.find((l) => /^\d{1,2}\.\s?\d{1,2}\.\s?\d{4}/.test(l));
     if (!head || !when) continue;
     const what = when.replace(/^[\d.\s:–-]+/, "").replace(/^[–-]\s*/, "").trim();
-    if (!/odstáv|přeruš|bez vody/i.test(what)) continue;
+    if (!/odstáv|přeruš|bez vody|havári|omezení dodávky|uzavírk/i.test(what)) continue;
     const tm = timesFromText(when.replace(/(\d{4})\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/, "$1 od $2 do $3"));
     if (!tm || tm.end <= nowLocal) continue;
-    const towns = head.split(/,\s*(?=Obec\b)|,\s*/i).map((x) => x.replace(/^Obec\s+/i, "").trim()).filter(Boolean);
-    const [obec, cast] = towns[0].split(/\s*-\s*/).map((x) => x.trim());
+    // „Obec Zvole, Ohrobec, Březová-Oleško, Vrané nad Vltavou-část nad vodojemem“, „Obec Zvole a Ohrobec“,
+    // „Obec Dolní Břežany- Zálepy, Obec Ohrobec- Károv“ -> jedna obec = jeden výpadek (kontrola 29. 12.)
+    const towns = head.replace(/^Obec\s*[–-]?\s*/, "").split(/\s*,\s*(?:Obec\s+)?|\s+a\s+(?=\p{Lu})/u).map((x) => x.trim()).filter(Boolean);
+    const townCast = (t) => {
+      const m = /^(.+?)(?:\s+-\s*|-\s+|-(?=\p{Ll}))(.+)$/u.exec(t); // „Zálepy“; „-část nad vodojemem“ není část obce
+      return m ? [m[1].trim(), /^část\b/i.test(m[2].trim()) ? null : m[2].trim()] : [t, null];
+    };
     const lok = (b.find((l) => /^Lokalita:/i.test(l)) || "").replace(/^Lokalita:\s*/i, "").trim();
-    const streets = [...new Set([...lok.matchAll(/ul\.\s*([^,]+)/g)].flatMap((m) => [m[1], ...lok.slice(m.index + m[0].length).split(/\s*,\s*/).slice(1)]).map((x) => x.replace(/\s+a\s+(?:souvisej|všechny|navazuj).*$/i, "").replace(/^ul\.\s*/, "").trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 30 && !/^(VDJ|MŠ)\b/.test(x)))];
-    out.push({
-      uid: `tsdb:${hashKey(`${head}|${tm.start}`)}`,
-      provider: "tsdb",
-      src: "tsdb",
-      utility: "voda",
-      kind: /poruch|havári/i.test(what) ? "porucha" : "planovana",
-      status: tm.start <= nowLocal ? "probiha" : "planovana",
-      place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), towns.join(", ").replace(/\s*-\s*/g, " – ")].filter(Boolean).join(" · "),
-      obec,
-      castObce: cast || null,
-      mestskaCast: null,
-      streets,
-      addressesCount: 0,
-      addresses: [],
-      lat: null,
-      lon: null,
-      start: tm.start,
-      endEst: tm.end,
-      relief: null,
-      description: [what, lok ? `Lokalita: ${lok}` : null].filter(Boolean).join(" – ").slice(0, 400),
-      company: "TSDB",
-      sourceUrl: TSDB_URL,
-      geoQuery: streets[0] ? `${streets[0]}, ${obec}` : cast ? `${cast}, ${obec}` : obec,
-      geoNear: [49.95, 14.45],
+    // havárie: „Omezení dodávky vody: ul. Šumavská, Průběžná, Duhová, Nad Lesem“
+    const om = (b.find((l) => /^Omezení dodávky vody:/i.test(l)) || "").replace(/^Omezení dodávky vody:\s*/i, "").trim();
+    const streetsOf = (txt0) => { const txt = txt0.replace(/\s+a\s+(?=ul\.)/g, ", "); return [...txt.matchAll(/ul\.\s*([^,]+)/g)].flatMap((m) => [m[1], ...txt.slice(m.index + m[0].length).split(/\s*,\s*/).slice(1)]).map((x) => x.replace(/\s+a\s+(?:souvisej|všechny|navazuj).*$/i, "").replace(/^ul\.\s*/, "").replace(/\s+(?:u\s+)?č\.\s?p\..*$/i, "").trim()).filter((x) => /^\p{Lu}/u.test(x) && x.length < 30 && !/^(VDJ|MŠ)\b/.test(x)); };
+    const streets = [...new Set([...streetsOf(lok), ...streetsOf(om)])];
+    towns.forEach((town, k) => {
+      const [obec, cast] = townCast(town);
+      out.push({
+        uid: `tsdb:${hashKey(`${head}|${tm.start}`)}${k ? `:${k}` : ""}`,
+        provider: "tsdb",
+        src: "tsdb",
+        utility: "voda",
+        kind: /poruch|havári/i.test(what) ? "porucha" : "planovana",
+        status: tm.start <= nowLocal ? "probiha" : "planovana",
+        place: [streets.slice(0, 3).join(", ") + (streets.length > 3 ? " a další" : ""), cast ? `${obec} – ${cast}` : obec].filter(Boolean).join(" · "),
+        obec,
+        castObce: cast || null,
+        mestskaCast: null,
+        streets,
+        addressesCount: 0,
+        addresses: [],
+        lat: null,
+        lon: null,
+        start: tm.start,
+        endEst: tm.end,
+        relief: null,
+        description: cutText([what, om ? `Omezení dodávky vody: ${om}` : null, lok ? `Lokalita: ${lok}` : null].filter(Boolean).join(" – "), 400),
+        company: "TSDB",
+        sourceUrl: TSDB_URL,
+        geoQuery: streets[0] ? `${streets[0]}, ${obec}` : cast ? `${cast}, ${obec}` : obec,
+        geoNear: [49.95, 14.45],
+      });
     });
   }
   return out;
@@ -4319,7 +4396,7 @@ export function parseTeploKoprivnice(posts, nowLocal) {
       start,
       endEst,
       relief: null,
-      description: text.slice(0, 400),
+      description: cutText(text, 400),
       company: "TEPLO Kopřivnice",
       sourceUrl: p.link || "https://www.teplokoprivnice.cz/",
       geoQuery: "Kopřivnice",
@@ -4372,7 +4449,7 @@ export function parseMbpKralupy(html, nowLocal) {
       start: tm.start,
       endEst: end,
       relief: null,
-      description: [title, text].join(" – ").slice(0, 400),
+      description: cutText([title, text].join(" – "), 400),
       company: "Městský bytový podnik Kralupy",
       sourceUrl: MBPK_URL,
       geoQuery: where === "Lobeček" ? "Lobeček, Kralupy nad Vltavou" : "Kralupy nad Vltavou",
@@ -4429,7 +4506,7 @@ export function parseCEnergy(html, nowLocal) {
         start,
         endEst,
         relief: null,
-        description: [title, when, desc].filter(Boolean).join(" – ").slice(0, 400),
+        description: cutText([title, when, desc].filter(Boolean).join(" – "), 400),
         company: "C-Energy Planá",
         sourceUrl: CENERGY_URL,
         geoQuery: obec,
@@ -4482,7 +4559,7 @@ export function parseTot(posts, nowLocal) {
       start,
       endEst,
       relief: null,
-      description: text.replace(/^Vážení zákazníci,?\s*/i, "").slice(0, 400),
+      description: cutText(text.replace(/^Vážení zákazníci,?\s*/i, ""), 400),
       company: "Teplárna Otrokovice",
       sourceUrl: p.link || "https://www.tot.cz/aktuality/",
       geoQuery: "Otrokovice",
