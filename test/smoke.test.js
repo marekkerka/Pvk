@@ -2,6 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+// testy nesmí sahat na síť (dřív test objevení pro agenty stahoval živá data od dodavatelů – 11 s a zátěž cizích serverů)
+const offlineFetch = async () => new Response("{}", { status: 503 });
+globalThis.fetch = offlineFetch;
+
 test("obsluha webu: stránky a API odpoví bez chyby 500", async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("{}", { status: 503 }); // žádná síť

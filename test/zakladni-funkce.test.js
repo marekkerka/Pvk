@@ -2,6 +2,9 @@
 // párování adresy z RÚIAN s adresami mapy Veolie, krátká paměť adres bez Veolie, test rychlosti.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+
+// výchozí síť testů: žádná (úlohy na pozadí po skončení testu jinak sahaly na skutečné ČEZ)
+globalThis.fetch = async () => new Response("{}", { status: 503 });
 import fs from "node:fs";
 
 test("adresa nezávisí na dodavatelích: výběr i poloha jen z RÚIAN, s kódem adresního místa (ADR 0047)", async () => {
