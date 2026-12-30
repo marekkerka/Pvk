@@ -68,6 +68,7 @@ Logy: Workers Observability (telemetry query API), každý běh cronu loguje ř�
 | `src/history.js` | historie havárií a výluk, snapshot posledních dat, statistiky |
 | `src/notify.js`, `src/subscribe.js`, `src/webpush.js` | upozornění: rozdíly stavů, odběry, Web Push |
 | `public/match.js` | **párování adresy s výpadkem** a převod události mapy Veolie na `Outage` – jediná implementace pro server i prohlížeč (ADR 0049); při změně zvyš `?v=` v importu v `public/app.js` |
+| `public/karty.js` | **zobrazovací logika karet výpadků** (popisky, čas, vzdálenost, řazení, překlad typů cisteren; bez DOM, jazyk a čas přes parametry) – testy `test/karty.test.js`; při změně zvyš `?v=` v importu v `public/app.js` |
 | `src/source-state.js` | jeden klíč a stav zdroje (kód mapy Veolie / poskytovatel / klíč registru), ADR 0049 |
 | `src/articles.js` | datové články ke každému výpadku (`/vypadek/…`) |
 | `src/rady.js`, `src/rady/*.js` | rady a vysvětlení v sekci Články (`/clanky/…`, `/en/articles/…`), rozvrh postupného zveřejnění ([ADR 0033](docs/adr/0033-rady-postupne-zverejneni.md)) |

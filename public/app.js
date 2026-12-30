@@ -1,5 +1,6 @@
 /* global L */
 import { distanceM, streetOf, cpOf, coOf, hitsOutage, eventOutage, partStreetHit as matchPartStreet } from "./match.js?v=2026122903";
+import * as K from "./karty.js?v=2026123001";
 
 const REFRESH_MS = 60_000;
 const TANKER_MAX_M = 5000; // dál než 5 km cisternu nenabízíme
@@ -93,29 +94,13 @@ function saveHome(h) {
   }
 }
 
-function fmtDist(m) {
-  if (m < 1000) return `${Math.round(m / 10) * 10} m`;
-  const km = (m / 1000).toFixed(1);
-  return `${EN ? km : km.replace(".", ",")} km`;
-}
-function walkMin(m) {
-  return Math.max(1, Math.round((m * 1.3) / 80)); // ~80 m/min, ulice nejsou vzdušnou čarou
-}
-// „168,6 km, asi 2614 min pěšky“ nedává smysl – chůzi jen do 3 km
-const WALK_MAX_M = 3000;
-function fmtTime(iso) {
-  if (!iso) return T("neuvedeno", "not given");
-  const [d, t] = iso.split("T");
-  const [y, mo, da] = d.split("-");
-  const time = t && t !== "00:00" ? t : "";
-  if (EN) return `${Number(da)} ${MONTHS_EN[Number(mo) - 1]} ${time}`.trim();
-  return `${Number(da)}. ${Number(mo)}. ${time}`.trim();
-}
+const fmtDist = (m) => K.fmtDist(m, EN);
+const { walkMin, canWalk } = K;
+const fmtTime = (iso) => K.fmtTime(iso, EN);
 function navUrl(lat, lon) {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking`;
 }
-const slugify = (s) =>
-  String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const { slugify } = K;
 /** Odkazy na stránky městské části a čtvrti. */
 function placeLinks(h) {
   if (!h.mestskaCast) return esc(h.castObce || "");
@@ -126,7 +111,6 @@ function placeLinks(h) {
 /** Pražský čas „YYYY-MM-DDTHH:MM“ (stejný formát jako konec výluky). */
 // pražský čas „YYYY-MM-DDTHH:MM“; formátovač je drahý na vytvoření a hodnota se mění jen po minutě
 let PRAGUE_FMT = null;
-const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 let DAY_FMT = null;
 let PRAGUE_NOW = { at: 0, v: "" };
 function pragueNow() {
@@ -139,94 +123,22 @@ function pragueNow() {
 }
 
 /** „Moje poloha“ nemá adresu – porovnáváme vzdálenost (stejně jako server, 40 m). */
-const isPoint = (h) => !h.nazev || h.nazev === "Moje poloha";
+const { isPoint } = K;
 // párování adresy s výpadkem: stejná implementace jako upozornění na serveru (public/match.js, ADR 0049).
 const hitsHome = (o, h) => hitsOutage(o, h);
 /** Ulice jmenovaná bez čísel domů (PRE parcela, ČEZ ulice bez čísel) – na kartě zvlášť, bez upozornění. */
 const partStreetHit = (o, h) => matchPartStreet(o, h);
 /** Dům podle ulice a č. p. (teplo, elektřina) – bez polohy ověříme aspoň část obce. */
 
-const townOf = (h) => String(h.plna || h.nazev || "").toLowerCase().split(",").pop().replace(/^\s*\d{3}\s?\d{2}\s*/, "").replace(/\s+\d+$/, "").trim();
-const homeLabel = (h) => (h.nazev === "Moje poloha" ? T("Moje poloha", "My location") : (h.label || h.nazev || "").replace(/, Praha$/, ""));
-const inPrague = (h) => / Praha$|Praha( \d+)?$/.test(h.nazev || "") || (h.lat > 49.94 && h.lat < 50.18 && h.lon > 14.22 && h.lon < 14.71);
-const SRC_WEB = { SCVK: "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/", VP: "https://www.vodarna.cz/havarie/" };
-const SRC_LABEL = { PVK: "PVK", SCVK: "SčVK", VP: "Vodárna Plzeň" };
-const zdrojUrl = (z) => SRC_WEB[z] || `https://mapy.veoliavoda.cz/udalosti/?branch=${encodeURIComponent(z || "PVK")}`;
-const srcLabel = (z) => SRC_LABEL[z] || T("mapa Veolie", "Veolia map");
-SRC_LABEL.vecr = "Veolia Energie";
-SRC_LABEL.bvk = "BVK";
-SRC_LABEL.ovak = "OVAK";
-SRC_LABEL.vas = "VAS";
-SRC_LABEL.smvak = "SmVaK";
-SRC_LABEL.pltep = "Plzeňská teplárenská";
-SRC_LABEL.eop = "EOP";
-SRC_LABEL.tb = "Teplárny Brno";
-SRC_LABEL.khp = "KHP";
-SRC_LABEL.cezt = "ČEZ Teplárenská";
-SRC_LABEL.vakvyskov = "VaK Vyškov";
-SRC_LABEL.vakrk = "VaK Rychnov";
-SRC_LABEL.vakna = "VaK Náchod";
-SRC_LABEL.vakprerov = "VaK Přerov";
-SRC_WEB.vakprerov = "https://vakprerov.cz/aktualni-provozni-informace/";
-SRC_LABEL.vodakva = "VODAKVA";
-SRC_WEB.vodakva = "https://www.vodakva.cz/cs/o-vode/preruseni-dodavky.html";
-SRC_LABEL.vakhb = "VaK Havlíčkův Brod";
-SRC_WEB.vakhb = "https://www.vakhb.cz/index.php/uvod/doporuceni/odstavky";
-SRC_LABEL.vakbv = "VaK Břeclav";
-SRC_WEB.vakbv = "https://www.vak-bv.cz/";
-SRC_LABEL.vakpce = "VAK Pardubice";
-SRC_WEB.vakpce = "https://www.vakpce.cz/havarie";
-SRC_LABEL.spvs = "ŠPVS";
-SRC_WEB.spvs = "https://www.spvs.cz/";
-SRC_LABEL.vakkm = "VaK Kroměříž";
-SRC_WEB.vakkm = "https://www.vak-km.cz/havarie-a-odstavky-vody";
-SRC_LABEL.vakmb = "VaK Mladá Boleslav";
-SRC_WEB.vakmb = "https://www.vakmb.cz/havarie-a-odstavky/";
-SRC_WEB.vakvyskov = "https://vakvyskov.cz/poruchy-a-planovane-odstavky";
-SRC_WEB.vakrk = "https://vakrk.cz/";
-SRC_WEB.vakna = "https://vakna.cz/info-centrum/poruchy-odstavky.php";
-SRC_WEB.cezt = "https://www.cezteplarenska.cz/cs/podpora/poruchy";
-SRC_WEB.khp = "https://www.khp.cz/aktuality/aktualni-havarie/";
-SRC_WEB.tb = "https://www.teplarny.cz/cs/odstavky-a-poruchy";
-SRC_WEB.pltep = "https://www.pltep.cz/odstavky/";
-SRC_WEB.eop = "https://www.eop.cz/odstavky-a-poruchy";
-SRC_WEB.smvak = "https://ps.smvak.cz/TroubleView.aspx";
-SRC_WEB.vas = "https://www.vodarenska.cz/odstavky-a-havarie";
-SRC_WEB.ovak = "https://www.ovak.cz/";
-SRC_LABEL.pre = "PREdistribuce";
-SRC_LABEL.cezd = "ČEZ Distribuce";
-SRC_LABEL.egd = "EG.D (úřední deska obce)";
-SRC_LABEL.distep = "DISTEP";
-SRC_LABEL.vakhod = "VaK Hodonín";
-SRC_LABEL.vakbr = "VaK Bruntál";
-SRC_WEB.bvk = "https://mapy.bvk.cz/havarie-odstavky/";
-SRC_WEB.pre = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
-SRC_LABEL.ptas = "Pražská teplárenská";
-SRC_WEB.vecr = SRC_WEB.ptas = "https://udalosti.vecr.cz/udalosti/";
-const UTIL = {
-  voda: { icon: "drop-off", cs: "Voda", en: "Water", gen: ["vody", "water"] },
-  teplo: { icon: "flame", cs: "Teplo", en: "Heating", gen: ["tepla", "heating"] },
-  elektrina: { icon: "bolt", cs: "Elektřina", en: "Power", gen: ["elektřiny", "power"] },
-  plyn: { icon: "flame", cs: "Plyn", en: "Gas", gen: ["plynu", "gas"] },
-};
-const utilOf = (o) => o.utility || "voda";
+const { townOf, inPrague } = K;
+const homeLabel = (h) => K.homeLabel(h, EN);
+const { zdrojUrl, UTIL, utilOf } = K;
+const srcLabel = (z) => K.srcLabel(z, EN);
 // ---------- jeden model výpadku v prohlížeči: Outage (ADR 0005, 0049) ----------
 // Události mapy Veolie převádí adaptér eventOutage (public/match.js, stejný jako na serveru), další zdroje už Outage
 // jsou. Mapa, seznamy i karta adresy čtou jen pole Outage – dřív se naopak všechno převádělo na tvar mapy Veolie.
-const isPlanned = (o) => o.status === "planovana";
-/** Druh u vody pro popisky: plánovaná / zákal / nepitná / přerušení dodávky. */
-const waterKind = (o) => (isPlanned(o) ? "planovana" : o.quality || "probiha");
-const ctr = (o) => (typeof o.lat === "number" ? [o.lat, o.lon] : null);
-const located = (o) => (o.addresses || []).filter((a) => typeof a.lat === "number");
-const addrLabel = (a) => a.t || [a.s, a.cp || a.co].filter(Boolean).join(" ");
-/** Klíč zdroje pro odkaz a popisek: kód mapy Veolie (PVK, SCVK…), jinak poskytovatel. */
-const srcOf = (o) => (String(o.uid || "").startsWith("veolia:") ? o.src : o.provider);
-const nzvOf = (o) => Boolean(o.relief?.nahradniZasobovani);
-const countOf = (o) => o.addressesCount ?? (o.addresses || []).length;
-/** Událost mapy Veolie -> Outage s poli pro zobrazení (polygony, „Zahájeno“, článek). */
-function displayOutage(ev) {
-  return { ...eventOutage(ev), polygons: ev.polygons || [], startText: ev.startText || null, description: ev.description || null, company: ev.company, clanek: ev.clanek, clanekEn: ev.clanekEn };
-}
+const { isPlanned, waterKind, ctr, located, addrLabel, srcOf, nzvOf, countOf } = K;
+const displayOutage = (ev) => K.displayOutage(ev, eventOutage);
 /** Data ze serveru -> data.outages (jeden seznam: mapa Veolie první, pak další zdroje). */
 function ingest(data) {
   // kompaktní adresy [adresa, lat, lon] -> objekty
@@ -418,13 +330,7 @@ function fitAll() {
   if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 11, animate: false });
 }
 
-// druh náhradního zásobování ze zdroje (PVK, VZ) – v angličtině přeložit známé druhy, neznámé nechat v originále
-const TANKER_EN = { cisterna: "Tanker", rozvoz: "Mobile tanker round", "hydrantový nástavec": "Hydrant standpipe", vak: "Water bag", "balená voda": "Bottled water", voz: "Tanker" };
-function tankerType(t, cap) {
-  const raw = String(t.typ || "").trim();
-  const v = !raw ? T("Cisterna", "Tanker") : EN ? TANKER_EN[raw.toLowerCase()] || raw : raw;
-  return cap ? v : v.charAt(0).toLowerCase() + v.slice(1);
-}
+const tankerType = (t, cap) => K.tankerType(t, cap, EN);
 
 function tankerPopup(t) {
   return `<strong>${esc(tankerType(t, true))}</strong> – ${esc(t.adresa)}<br>
@@ -433,54 +339,11 @@ function tankerPopup(t) {
     <a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">Navigovat</a>`;
 }
 
-const KIND = EN
-  ? { probiha: "Supply interrupted", zakal: "Cloudy water", nepitna: "Non-drinkable water", planovana: "Planned shutdown" }
-  : { probiha: "Přerušení dodávky", zakal: "Zákal vody", nepitna: "Nepitná voda", planovana: "Plánovaná odstávka" };
-const KIND_ROW = EN
-  ? { probiha: "Supply interrupted", zakal: "Cloudy", nepitna: "Not drinkable", planovana: "Planned shutdown" }
-  : { probiha: "Přerušení dodávky", zakal: "Zákal", nepitna: "Nepitná", planovana: "Plánovaná odstávka" };
-/** Popisek druhu výpadku: u vody podle mapy vodáren, jinde „Teplo – porucha“. */
-function kindLabel(o) {
-  const u = utilOf(o);
-  if (u === "voda") return KIND[waterKind(o)] || T("Výpadek", "Outage");
-  const name = o.subUtility === "tepla-voda" ? T("Teplá voda", "Hot water") : T(UTIL[u]?.cs || "Služba", UTIL[u]?.en || "Service");
-  const k = o.kind === "planovana" ? T("plánovaná odstávka", "planned shutdown") : T("porucha", "fault");
-  return `${name} – ${k}`;
-}
-/** plural(n, "adresa", "adresy", "adres", ["address", "addresses"]) */
-const plural = (n, one, few, many, en) => (EN && en ? `${n} ${n === 1 ? en[0] : en[1]}` : `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`);
-
-/** „Dudkova 530, Praha“ -> {street, town}; „Lešetice, 41“ -> {street: null, town: "Lešetice"} */
-function splitAddress(a) {
-  const [left, right = ""] = String(a).split(/,\s*/);
-  if (/^\d+\w*$/.test(right)) return { street: null, town: left };
-  if (!right) return { street: null, town: left.replace(/\s+(č\.\s*p\.\s*)?\d+[\w/]*$/, "").trim() || null };
-  return { street: left.replace(/\s+\d+\w*$/, ""), town: right || null };
-}
-function eventPlace(o) {
-  if (o.place) return EN ? o.place.replace(/ a další\b/g, " and more") : o.place;
-  const streets = [];
-  const towns = [];
-  for (const a of o.addresses || []) {
-    const { street, town } = splitAddress(addrLabel(a));
-    if (street && !streets.includes(street)) streets.push(street);
-    if (town && !towns.includes(town)) towns.push(town);
-  }
-  const st = streets.slice(0, 3).join(", ") + (streets.length > 3 ? T(" a další", " and more") : "");
-  const tw = towns.slice(0, 2).join(", ") + (towns.length > 2 ? T(" a další", " and more") : "");
-  return [st, tw].filter(Boolean).join(" · ") || T("Místo neuvedeno", "Location not given");
-}
-function eventWhen(o) {
-  const end = o.endEst;
-  if (isPlanned(o)) {
-    // stejný den: „30. 11. 8:00–16:00“
-    if (o.start && end && o.start.slice(0, 10) === end.slice(0, 10) && end.length > 11) return `${fmtTime(o.start)}–${end.slice(11, 16).replace(/^0/, "")}`;
-    return `${fmtTime(o.start)} – ${end ? fmtTime(end) : "?"}`;
-  }
-  const start = o.startText === "Zahájeno" || !o.start ? T("probíhá", "ongoing") : `${T("od", "since")} ${fmtTime(o.start)}`;
-  const passed = end && end < pragueNow();
-  return `${start} · ${end ? (passed ? T(`odhad konce ${fmtTime(end)} uplynul`, `estimated end ${fmtTime(end)} has passed`) : `${T("konec", "end")} ${fmtTime(end)}`) : T("konec zatím neuveden", "end not given yet")}`;
-}
+const kindLabel = (o) => K.kindLabel(o, EN);
+const KIND_ROW = K.KIND_ROW(EN);
+const plural = (n, one, few, many, en) => K.plural(n, one, few, many, en, EN);
+const eventPlace = (o) => K.eventPlace(o, EN);
+const eventWhen = (o) => K.eventWhen(o, EN, pragueNow());
 function outageRow(o) {
   const planned = isPlanned(o);
   const n = countOf(o);
@@ -516,10 +379,9 @@ function renderOutages() {
   for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
   let list = state.view === "planned" ? planned : now;
   if (state.home) {
-    const dist = (e) => (ctr(e) ? distanceM(state.home, e) : Infinity);
-    list = [...list].sort((a, b) => dist(a) - dist(b));
-  } else if (state.view === "planned") {
-    list = [...list].sort((a, b) => (a.start || "").localeCompare(b.start || ""));
+    list = K.sortOutages(list, state.view, (e) => (ctr(e) ? distanceM(state.home, e) : Infinity));
+  } else {
+    list = K.sortOutages(list, state.view, null);
   }
   if (!list.length) {
     el.innerHTML = `<li class="empty">${state.view === "planned" ? T("Žádné plánované odstávky nejsou ohlášené.", "No planned shutdowns are announced.") : state.utility === "all" ? T("Teď není hlášený žádný výpadek.", "No outage is reported right now.") : T(`Teď není hlášený žádný výpadek ${UTIL[state.utility].gen[0]}.`, `No ${UTIL[state.utility].gen[1]} outage is reported right now.`)}</li>`;
@@ -532,11 +394,10 @@ function renderOutages() {
   const today = pragueNow().slice(0, 10);
   const tomorrow = new Date(Date.parse(today + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);
   const dayHead = (d) => {
-    if (d === today) return T("Dnes", "Today");
-    if (d === tomorrow) return T("Zítra", "Tomorrow");
-    const dt = new Date(d + "T12:00:00Z");
-    DAY_FMT ||= new Intl.DateTimeFormat(EN ? "en-GB" : "cs-CZ", { timeZone: "UTC", weekday: "long", day: "numeric", month: EN ? "short" : "numeric" });
-    return DAY_FMT.format(dt);
+    return K.dayHeadLabel(d, today, tomorrow, EN, (dt) => {
+      DAY_FMT ||= new Intl.DateTimeFormat(EN ? "en-GB" : "cs-CZ", { timeZone: "UTC", weekday: "long", day: "numeric", month: EN ? "short" : "numeric" });
+      return DAY_FMT.format(dt);
+    });
   };
   el.innerHTML =
     shown
@@ -565,7 +426,7 @@ function renderTankers() {
       (t) => `<li class="row tank"><span class="badge-ic">${ic("truck")}</span><div class="row-main">
         <div class="row-kind">${t.instalovano ? T("Na místě", "On site") : T("Na cestě", "On the way")} · ${esc(tankerType(t, false))}</div>
         <div class="row-title">${esc(t.adresa.replace(/^P\d+,\s*/, ""))}</div>
-        <div class="row-when meta">${state.home && isFinite(t.dist) ? (t.dist <= WALK_MAX_M ? T(`${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · `, `${fmtDist(t.dist)} away, about ${walkMin(t.dist)} min walk · `) : T(`${fmtDist(t.dist)} od vás · `, `${fmtDist(t.dist)} away · `)) : ""}${t.havarie.id || t.havarie.castObce ? T("havárie", "incident") + " " : ""}${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
+        <div class="row-when meta">${state.home && isFinite(t.dist) ? (canWalk(t.dist) ? T(`${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · `, `${fmtDist(t.dist)} away, about ${walkMin(t.dist)} min walk · `) : T(`${fmtDist(t.dist)} od vás · `, `${fmtDist(t.dist)} away · `)) : ""}${t.havarie.id || t.havarie.castObce ? T("havárie", "incident") + " " : ""}${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
         ${typeof t.lat === "number" ? `<div class="actions"><a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a><a href="#" data-fly="${t.lat},${t.lon}">${T("Na mapě", "On map")}</a></div>` : ""}
       </div></li>`,
     )
@@ -789,7 +650,7 @@ function renderMine() {
   }
   if (nearest) {
     parts.push(`<div class="tanker-near">${ic("truck")}<div><strong>${esc(nearest.adresa.replace(/^P\d+,\s*/, ""))}</strong>
-      <div class="meta">${T("Cisterna", "Tanker")} ${nearest.instalovano ? T("na místě", "on site") : T("na cestě", "on the way")} · ${fmtDist(nearest.dist)}${nearest.dist <= WALK_MAX_M ? `, ${T("asi", "about")} ${walkMin(nearest.dist)} ${T("min pěšky", "min walk")}` : ""}</div></div>
+      <div class="meta">${T("Cisterna", "Tanker")} ${nearest.instalovano ? T("na místě", "on site") : T("na cestě", "on the way")} · ${fmtDist(nearest.dist)}${canWalk(nearest.dist) ? `, ${T("asi", "about")} ${walkMin(nearest.dist)} ${T("min pěšky", "min walk")}` : ""}</div></div>
       <a class="btn secondary" href="${navUrl(nearest.lat, nearest.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a></div>`);
   } else if (running.length) {
     parts.push(
