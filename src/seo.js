@@ -75,7 +75,7 @@ export const townLabel = (t) => {
 };
 
 export function eventPlace(ev, lang = "cs") {
-  if (ev.place) return lang === "en" ? ev.place.replace(/ a další\b/g, " and more") : ev.place;
+  if (ev.place) return lang === "en" ? ev.place.replace(/ a další(?!\p{L})/gu, " and more") : ev.place;
   const streets = [];
   const towns = [];
   for (const a of ev.addresses || []) {

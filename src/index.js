@@ -324,8 +324,11 @@ async function route(request, env, ctx) {
   }
 
   if (path === "/api/reverse") {
-    const lat = Number(url.searchParams.get("lat"));
-    const lon = Number(url.searchParams.get("lon"));
+    // chybějící (nebo prázdný) parametr nesmí dát 0 (Number(null) === 0) a hledat adresu na nule
+    const latS = url.searchParams.get("lat");
+    const lonS = url.searchParams.get("lon");
+    const lat = latS ? Number(latS) : NaN;
+    const lon = lonS ? Number(lonS) : NaN;
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: "Chybí lat a lon" }, { status: 400, maxAge: 0 });
     const key = `rev:${lat.toFixed(4)},${lon.toFixed(4)}`;
     const r = await cached(key, SEARCH_TTL, SEARCH_TTL, () => lookupPosition(lat, lon), { ttlOf: addrTtl });
