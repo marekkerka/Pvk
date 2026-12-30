@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCez, cezTownsDue, loadCezTowns, inCezWindow } from "../src/cez.js";
+import { parseCez, cezTownsDue, loadCezTowns, inCezWindow, CEZ_API } from "../src/cez.js";
 import { hitsOutage } from "../src/notify.js";
 import { CEZ_TOWNS } from "../src/cez-towns.js";
 
@@ -263,4 +263,240 @@ test("ČEZ: výpadek obce A (přinesený dotazem na B) zůstane, když dotaz na 
   assert.ok(kept.some((o) => o.uid === `cez:7:${A}`));
   const gone = await loadCezTowns({ prev, now, towns: [[A], [B]], fetcher: fetcher(false), gapMs: 0 });
   assert.ok(!gone.some((o) => o.uid === `cez:7:${A}`), "po platné prázdné odpovědi za A zmizí");
+});
+
+// ---- posílení (mutační kontrola): sloučení výpadků, omezení rychlosti, výběr obcí, hlídané adresy ----
+
+const okEmpty = { outages: null, outages_in_town: [] };
+const NOW_MS = Date.parse("2026-11-30T11:00:00Z");
+
+test("ČEZ: sloučení – poruchy po odhadu konce víc než 6 h / bez konce starší 48 h zmizí, plánované a čerstvé zůstanou", async () => {
+  // OSTRAVA (554821) i OLOMOUC (500496) jsou ve výchozím seznamu; dotazuje se jen na 554821
+  const base = { qt: 500496, status: "probiha", streets: [], addresses: [], lat: 50, lon: 15 };
+  const prev = [
+    { ...base, uid: "cez:a:500496", kind: "porucha", start: "2026-11-30T08:00", endEst: "2026-11-30T05:00" }, // konec před 6 h (12:00 místně - 6 h = 06:00): 05:00 < 06:00 -> pryč
+    { ...base, uid: "cez:b:500496", kind: "porucha", start: "2026-11-30T08:00", endEst: "2026-11-30T06:00" }, // přesně 6 h: zůstane
+    { ...base, uid: "cez:c:500496", kind: "porucha", start: "2026-11-30T08:00", endEst: "2026-11-30T07:00" }, // zůstane
+    { ...base, uid: "cez:d:500496", kind: "porucha", start: "2026-11-27T11:59" }, // bez konce, začátek před > 48 h: pryč
+    { ...base, uid: "cez:e:500496", kind: "porucha", start: "2026-11-28T12:00" }, // přesně 48 h: zůstane
+    { ...base, uid: "cez:f:500496", kind: "porucha" }, // bez konce i začátku: zůstane
+    { ...base, uid: "cez:g:500496", kind: "planovana", start: "2026-10-01T08:00", endEst: "2026-10-01T09:00" }, // plán se starším datem tu nezahazuje
+  ];
+  const list = await loadCezTowns({ prev, now: NOW_MS, towns: [[554821]], fetcher: async () => okEmpty, gapMs: 0 });
+  assert.deepEqual(list.map((o) => o.uid).sort(), ["cez:b:500496", "cez:c:500496", "cez:e:500496", "cez:f:500496", "cez:g:500496"]);
+});
+
+test("ČEZ: sloučení – výpadek bez polohy dostane geoNear z obce dotazu, s polohou nebo po neúspěšném geokódování ne; obec jen z hlídaných zůstane", async () => {
+  const p = { qt: 500496, kind: "planovana", status: "planovana", start: "2026-12-01T08:00", streets: [], addresses: [] };
+  const prev = [
+    { ...p, uid: "cez:a:500496", lat: null, lon: null }, // geokódovat poblíž Olomouce (49.599, 17.281)
+    { ...p, uid: "cez:b:500496", lat: null, lon: null, geoMiss: true }, // už se zkoušelo
+    { ...p, uid: "cez:c:500496", lat: 49.6, lon: 17.3 }, // poloha známa
+    { ...p, uid: "cez:d:777777", qt: 777777, lat: null, lon: null }, // jen z hlídaných adres, není v žádném seznamu
+  ];
+  const list = await loadCezTowns({ prev, now: NOW_MS, towns: [[554821]], extra: [[777777, "Hlídaná", 50.5, 15.5]], fetcher: async () => okEmpty, gapMs: 0 });
+  const by = Object.fromEntries(list.map((o) => [o.uid, o]));
+  assert.deepEqual(by["cez:a:500496"].geoNear, [49.599, 17.281]);
+  assert.equal(by["cez:b:500496"].geoNear, undefined);
+  assert.equal(by["cez:c:500496"].geoNear, undefined);
+  assert.ok(by["cez:d:777777"], "obec z hlídaných adres je známá");
+  assert.equal(by["cez:d:777777"].geoNear, undefined, "obec mimo seznam měst nemá souřadnice k doplnění");
+});
+
+test("ČEZ: čerstvé výpadky – jen v okně 72 h, hlídaná obec doplní geoNear, všechny dotazy selhaly = chyba, část selhala = ne", async () => {
+  const mk = (id, start, end) => ({ id, opened_at: start, fix_expected_at: end, addresses: { towns: [{ name: "Ostrava", code: 554821, town_districts: [{ town_parts: [{ name: "Ostrava", streets: [{ name: "Hlavní", house_nums: "1", ev_nums: "", street_nums: "" }] }] }] }] } });
+  const json = { outages: null, outages_in_town: [mk("1", "2026-12-03T10:59:00Z", "2026-12-03T12:00:00Z"), mk("2", "2026-12-03T11:01:00Z", "2026-12-03T12:00:00Z"), mk("3", "2026-11-30T09:00:00Z", "2026-11-30T14:00:00Z")] };
+  // now = 30. 11. 12:00 místně, okno do 3. 12. 12:00 místně (11:00 UTC): start 11:59 místně ještě ano, 12:01 už ne
+  const list = await loadCezTowns({ now: NOW_MS, towns: [[554821]], extra: [[554821, "Ostrava", 11.1, 22.2]], fetcher: async () => json, gapMs: 0 });
+  assert.deepEqual(list.map((o) => o.uid).sort(), ["cez:1:554821", "cez:3:554821"]);
+  const by = Object.fromEntries(list.map((o) => [o.uid, o]));
+  assert.equal(by["cez:3:554821"].status, "probiha");
+  // geoNear z parseCez (poloha obce) zůstane; doplní se jen tam, kde chybí
+  assert.deepEqual(by["cez:1:554821"].geoNear, [49.816, 18.237]);
+  const json2 = { outages: null, outages_in_town: [{ ...mk("9", "2026-12-01T10:00:00Z", "2026-12-01T12:00:00Z"), addresses: { towns: [{ name: "Neznámá", code: 1, town_districts: [{ town_parts: [{ name: "Neznámá", streets: [{ name: "X", house_nums: "1", ev_nums: "", street_nums: "" }] }] }] }] } }] };
+  const l2 = await loadCezTowns({ now: NOW_MS, towns: [[555555]], extra: [[555555, "Hlídaná", 11.1, 22.2]], fetcher: async () => json2, gapMs: 0 });
+  assert.deepEqual(l2.map((o) => o.geoNear), [[11.1, 22.2]], "obec mimo seznam měst: poloha hlídané obce");
+  const l3 = await loadCezTowns({ now: NOW_MS, towns: [[555555]], fetcher: async () => json2, gapMs: 0 });
+  assert.deepEqual(l3.map((o) => o.geoNear), [null]);
+  // všechny dotazy selhaly -> chyba s počtem; aspoň jeden uspěl -> bez chyby
+  await assert.rejects(loadCezTowns({ now: NOW_MS, towns: [[1], [2]], fetcher: async () => { throw new Error("x"); }, gapMs: 0 }), /ČEZ: nepodařilo se načíst 2 obce/);
+  const part = await loadCezTowns({ now: NOW_MS, towns: [[1], [2]], fetcher: async (u) => { if (u.endsWith("/1")) throw new Error("x"); return okEmpty; }, gapMs: 0 });
+  assert.deepEqual(part, []);
+  // jedna obec dvakrát v seznamu = jeden dotaz
+  const urls = [];
+  await loadCezTowns({ now: NOW_MS, towns: [[554821], [500496], [554821]], fetcher: async (u) => (urls.push(u), okEmpty), gapMs: 0 });
+  assert.deepEqual(urls, [CEZ_API + "554821", CEZ_API + "500496"]);
+});
+
+test("ČEZ: omezení rychlosti – jedno 429 nezastaví nic, jiné chyby se nepočítají, druhé 429 zastaví zbytek", async () => {
+  const towns = [1, 2, 3, 4, 5, 6].map((c) => [c, `o${c}`, 50, 15]);
+  const run = async (failAt, msg) => {
+    const calls = [];
+    await loadCezTowns({ prev: [], towns, gapMs: 0, fetcher: async (u) => { calls.push(u); if (failAt.includes(calls.length)) throw new Error(msg(u)); return okEmpty; } });
+    return calls.map((u) => u.slice(CEZ_API.length));
+  };
+  assert.deepEqual(await run([2], (u) => `HTTP 429 pro ${u}`), ["1", "2", "3", "4", "5", "6"], "jedno 429 – všechny obce se zkusí");
+  assert.deepEqual(await run([2, 3, 4], (u) => `HTTP 404 pro ${u}`), ["1", "2", "3", "4", "5", "6"], "jiné chyby (i HTTP 4xx) limit nespouštějí");
+  assert.deepEqual(await run([1, 4], (u) => `HTTP 429 pro ${u}`), ["1", "2", "3", "4"], "dvě 429 s odstupem – zbytek až příště");
+  // obec přeskočená kvůli limitu nezahodí svůj minulý výpadek
+  const prev = [{ uid: "cez:1:6", qt: 6, kind: "planovana", status: "planovana", start: "2026-12-01T08:00", streets: [], addresses: [], lat: 50, lon: 15 }];
+  const t6 = [[9], [1], [2], [6]].map((t) => [t[0], "x", 50, 15]);
+  const l = await loadCezTowns({ prev, now: NOW_MS, towns: t6, gapMs: 0, extra: [[6, "x", 50, 15]], fetcher: async (u) => { if (u.endsWith("/1") || u.endsWith("/2")) throw new Error("HTTP 429"); return okEmpty; } });
+  assert.deepEqual(l.map((o) => o.uid), ["cez:1:6"]);
+});
+
+test("ČEZ: po 429 se čeká (1,5 s, pak zdvojený rozestup), po druhém už ne; první obec bez čekání", async () => {
+  const t0 = Date.now();
+  await loadCezTowns({ now: NOW_MS, towns: [[554821]], gapMs: 300, fetcher: async () => okEmpty });
+  assert.ok(Date.now() - t0 < 200, "před první obcí se nečeká");
+  const t1 = Date.now();
+  let n = 0;
+  await loadCezTowns({ now: NOW_MS, towns: [[1], [2], [3], [554821]].map((t) => [t[0], "x", 50, 15]), gapMs: 1, fetcher: async () => { n++; if (n <= 2) throw new Error("HTTP 429"); return okEmpty; } }).catch(() => {});
+  const took = Date.now() - t1;
+  assert.equal(n, 2, "po druhém 429 se přestane");
+  assert.ok(took >= 2000 && took < 3000, `1,5 s po prvním 429 + rozestup 600 ms, po druhém bez čekání (${took} ms)`);
+});
+
+test("ČEZ: výpadek přinesený dotazem na obec, která je teď obnovená, ale už ho nehlásí, zmizí (i když patří jiné obci)", async () => {
+  const prev = [{ uid: "cez:7:598291", qt: 554821, kind: "planovana", status: "planovana", start: "2026-12-01T08:00", streets: [], addresses: [], lat: 50, lon: 15 }];
+  const list = await loadCezTowns({ prev, now: NOW_MS, towns: [[554821]], fetcher: async () => okEmpty, gapMs: 0 });
+  assert.deepEqual(list, []);
+});
+
+test("ČEZ: výchozí výběr obcí v běhu – hlídané, horké, ORP a ostatní bez opakování, v tomto pořadí", async () => {
+  const { cezExtraDue, cezHotDue, CEZ_PER_RUN, CEZ_ALL_PER_RUN } = await import("../src/cez.js");
+  const { CEZ_TOWNS_ALL } = await import("../src/cez-towns-all.js");
+  const now = 5 * 120000;
+  const extra = [[CEZ_TOWNS[0][0], "x", 1, 2], [777001, "y", 3, 4], [777002, "z", 5, 6]];
+  const prev = [{ uid: "cez:1:777003", qt: 777003, kind: "porucha" }, { uid: "cez:2:777004", qt: 777004, kind: "planovana" }];
+  const asked = [];
+  await loadCezTowns({ now, extra, prev, gapMs: 0, fetcher: async (u) => (asked.push(Number(u.slice(CEZ_API.length))), okEmpty) });
+  const expected = [...cezExtraDue(extra, now), ...cezHotDue(prev, now), ...cezTownsDue(now), ...cezTownsDue(now, CEZ_ALL_PER_RUN, CEZ_TOWNS_ALL)].map((t) => t[0]);
+  assert.deepEqual(asked, [...new Set(expected)]);
+  assert.equal(new Set(asked).size, asked.length);
+  assert.ok(asked.includes(777003), "obec s poruchou se dotazuje opakovaně");
+  assert.ok(!asked.includes(777004), "obec jen s plánem ne");
+  assert.equal(asked.length, new Set(expected).size);
+});
+
+test("ČEZ: výběr obcí – přesné řezy (extra po dvou, horké po dvou bez duplicit, ORP po 4)", async () => {
+  const { cezExtraDue, cezHotDue, CEZ_EXTRA_MAX } = await import("../src/cez.js");
+  const ex = [[1], [2], [3], [4], [5]];
+  assert.deepEqual([0, 1, 2, 3].map((i) => cezExtraDue(ex, i * 120000).map((t) => t[0])), [[1, 2], [3, 4], [5], [1, 2]]);
+  assert.deepEqual(cezExtraDue([[1]], 0), [[1]]);
+  assert.deepEqual(cezExtraDue([[1]], 120000), [], "jediná hlídaná obec: nejvýš jednou za 2 běhy (4 minuty)");
+  assert.deepEqual(cezExtraDue([[1]], 240000), [[1]]);
+  assert.deepEqual(cezExtraDue([], 0), []);
+  assert.deepEqual(cezExtraDue(undefined, 0), []);
+  assert.equal(CEZ_EXTRA_MAX, 40);
+  const C = await import("../src/cez.js");
+  assert.deepEqual([C.CEZ_PER_RUN, C.CEZ_ALL_PER_RUN, C.CEZ_HOT_PER_RUN, C.CEZ_AHEAD_H], [4, 8, 2, 72], "limity dotazů na běh a okno dopředu");
+  const hot = [{ qt: 30, kind: "porucha" }, { qt: 10, kind: "porucha" }, { qt: 10, kind: "porucha" }, { qt: 20, kind: "porucha" }, { qt: 40, kind: "planovana" }, { kind: "porucha" }];
+  assert.deepEqual(cezHotDue(hot, 0), [[10], [20]], "seřazené, bez duplicit, bez plánů a bez kódu");
+  assert.deepEqual(cezHotDue(hot, 120000), [[30]]);
+  assert.deepEqual(cezHotDue(hot, 240000), [[10], [20]]);
+  assert.deepEqual(cezHotDue(undefined, 0), []);
+  assert.deepEqual(cezTownsDue(0).map((t) => t[0]), CEZ_TOWNS.slice(0, 4).map((t) => t[0]));
+  assert.deepEqual(cezTownsDue(120000).map((t) => t[0]), CEZ_TOWNS.slice(4, 8).map((t) => t[0]));
+  assert.deepEqual(cezTownsDue(0, 3, [[1], [2], [3], [4], [5]]), [[1], [2], [3]]);
+  assert.deepEqual(cezTownsDue(120000, 3, [[1], [2], [3], [4], [5]]), [[4], [5]]);
+  assert.deepEqual(cezTownsDue(240000, 3, [[1], [2], [3], [4], [5]]), [[1], [2], [3]], "po posledním kole zase od začátku");
+  assert.deepEqual(cezTownsDue(119999, 3, [[1], [2], [3], [4], [5]]), [[1], [2], [3]], "kolo se mění po 2 minutách");
+});
+
+test("ČEZ: okno plánovaných vypnutí – přesně 72 h dopředu, probíhající a bez začátku vždy", () => {
+  const now = new Date("2026-11-30T11:00:00Z"); // 12:00 místně
+  assert.equal(inCezWindow({ status: "planovana", start: "2026-12-03T12:00" }, now), true, "přesně 72 h");
+  assert.equal(inCezWindow({ status: "planovana", start: "2026-12-03T12:01" }, now), false);
+  assert.equal(inCezWindow({ status: "probiha", start: "2027-01-01T00:00" }, now), true);
+  assert.equal(inCezWindow({ status: "planovana" }, now), true);
+  assert.equal(inCezWindow({ status: "planovana", start: "2026-11-01T00:00" }, now), true, "minulý začátek");
+});
+
+test("ČEZ: hlídané obce z adres – obce mimo ČEZ a bez polohy se vynechají, RÚIAN se ptá jen 3× za běh, poloha obce ze seznamu města", async () => {
+  const { refreshCezExtra, obecForPoint, CEZ_EXTRA_MAX } = await import("../src/cez.js");
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  assert.ok(db, "node:sqlite je k dispozici");
+  const ins = (id, d, conf = 1) => db.prepare("INSERT INTO odbery (id, token, channel, confirmed, created, data) VALUES (?, 't', 'push', ?, 'x', ?)").bind(id, conf, JSON.stringify(d)).run();
+  await ins("a", { nazev: "A", lat: 50.0, lon: 14.0, plna: "A 1, Praha" });
+  await ins("b", { nazev: "B", lat: 50.1, lon: 14.1, plna: "B 1", obec: { kod: 554821, nazev: "Ostrava", cez: true } });
+  await ins("c", { nazev: "C", lat: 50.2, lon: 14.2, plna: "C", obec: { kod: 111, nazev: "Mimo", cez: false } });
+  await ins("d", { nazev: "D", plna: "D", obec: { kod: 222, nazev: "Bez polohy", cez: true } });
+  await ins("e", { nazev: "E", lat: 50.3, lon: 14.3, plna: "E", obec: { kod: 888001, nazev: "Mimo seznam", cez: true } });
+  await ins("f", { nazev: "F", lat: 50.4, lon: 14.4, plna: "F", obec: { kod: 554821, nazev: "Ostrava", cez: true } }, 0); // nepotvrzený odběr
+  await ins("g", { nazev: "G", lat: 50.5, lon: 14.5, plna: "G", obec: { kod: 554821, nazev: "Ostrava", cez: true } });
+  await db.prepare("INSERT INTO odbery (id, token, channel, confirmed, created, data) VALUES ('h', 't', 'push', 1, 'x', 'není json')").run();
+  let asked = 0;
+  const fetcher = async () => (asked++, { features: [{ attributes: { kod: 598291, nazev: "Vratimov", okres: 3806 } }] });
+  const list = await refreshCezExtra(db, { fetcher });
+  assert.equal(asked, 1, "jen odběr „a“ nemá obec");
+  assert.deepEqual(list, [[554821, "Ostrava", 49.816, 18.237], [598291, "Čakovičky", 50.2334, 14.529], [888001, "Mimo seznam", 50.3, 14.3]]);
+  assert.deepEqual(JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'cezExtra'").first()).v), list, "uloženo do meta");
+  const a = JSON.parse((await db.prepare("SELECT data FROM odbery WHERE id = 'a'").first()).data);
+  assert.deepEqual(a.obec, { kod: 598291, nazev: "Vratimov", cez: true });
+  // obecForPoint: bez nálezu = null; okres mimo kraje ČEZ = cez false
+  assert.equal(await obecForPoint(50, 14, async () => ({ features: [] })), null);
+  assert.deepEqual(await obecForPoint(50, 14, async () => ({ features: [{ attributes: { kod: 1, nazev: "X", okres: 3702 } }] })), { kod: 1, nazev: "X", cez: false });
+  assert.equal(CEZ_EXTRA_MAX, 40);
+  // rozpočet dotazů na obce: 3 za běh
+  const db2 = await memoryD1();
+  for (let i = 0; i < 5; i++) await db2.prepare("INSERT INTO odbery (id, token, channel, confirmed, created, data) VALUES (?, 't', 'push', 1, 'x', ?)").bind(`z${i}`, JSON.stringify({ nazev: `N${i}`, lat: 50 + i / 10, lon: 14, plna: "x" })).run();
+  let n = 0;
+  await refreshCezExtra(db2, { fetcher: async () => (n++, { features: [] }) });
+  assert.equal(n, 3);
+  await refreshCezExtra(db2, { budget: 1, fetcher: async () => (n++, { features: [] }) });
+  assert.equal(n, 4, "po neúspěšném nálezu (obec: null) se příště neptá, ale další odběr ano");
+  // při selhání RÚIAN se do příštího běhu nic nezapíše
+  const db3 = await memoryD1();
+  await db3.prepare("INSERT INTO odbery (id, token, channel, confirmed, created, data) VALUES ('q', 't', 'push', 1, 'x', ?)").bind(JSON.stringify({ nazev: "Q", lat: 50, lon: 14, plna: "x" })).run();
+  assert.deepEqual(await refreshCezExtra(db3, { fetcher: async () => { throw new Error("RÚIAN neodpovídá"); } }), []);
+  assert.equal(JSON.parse((await db3.prepare("SELECT data FROM odbery WHERE id = 'q'").first()).data).obec, undefined);
+  // víc než CEZ_EXTRA_MAX obcí: seřazeno podle kódu, oříznuto
+  const db4 = await memoryD1();
+  for (let i = 0; i < 45; i++) await db4.prepare("INSERT INTO odbery (id, token, channel, confirmed, created, data) VALUES (?, 't', 'push', 1, 'x', ?)").bind(`m${i}`, JSON.stringify({ nazev: `M${i}`, lat: 50, lon: 14, plna: "x", obec: { kod: 900000 - i, nazev: `M${i}`, cez: true } })).run();
+  const cut = await refreshCezExtra(db4, { fetcher: async () => ({ features: [] }) });
+  assert.equal(cut.length, 40);
+  assert.deepEqual(cut.map((t) => t[0]).slice(0, 2), [899956, 899957]);
+});
+
+test("ČEZ: starší odběr bez plné adresy – doplní se jen jeden a jen v běhu bez dotazů na obce; nenalezená se příště nezkouší", async () => {
+  const { refreshCezExtra } = await import("../src/cez.js");
+  const { memoryD1 } = await import("./d1.js");
+  const db = await memoryD1();
+  const ins = (id, d) => db.prepare("INSERT INTO odbery (id, token, channel, confirmed, created, data) VALUES (?, 't', 'push', 1, 'x', ?)").bind(id, JSON.stringify(d)).run();
+  const get = async (id) => JSON.parse((await db.prepare("SELECT data FROM odbery WHERE id = ?").bind(id).first()).data);
+  const obec = { kod: 1, nazev: "X", cez: false };
+  await ins("m", { nazev: "Moje poloha", lat: 50, lon: 14, obec }); // sdílená poloha – bez RÚIAN
+  await ins("t", { nazev: "Dykova 10, Praha", lat: 50.0755, lon: 14.4489, obec, plnaTried: true }); // už se zkoušelo
+  await ins("p", { nazev: "Dykova 10, Praha", lat: 50.0755, lon: 14.4489, obec });
+  await ins("q", { nazev: "Jiná 1, Praha", lat: 50.1, lon: 14.5, obec }); // druhý v řadě – další běh
+  const asked = [];
+  const fetcher = async (url) => {
+    asked.push(url);
+    if (url.includes("/suggest")) return { suggestions: [{ type: "AdresniMisto", magicKey: "1_1", text: "Dykova 53/10, Vinohrady, 10100 Praha 10" }, { type: "Ulice", magicKey: "2_2", text: "x" }] };
+    return { candidates: [{ address: "Dykova 53/10, Vinohrady, 10100 Praha 10", location: { x: 14.44892, y: 50.07551 } }] };
+  };
+  await refreshCezExtra(db, { fetcher });
+  assert.equal((await get("p")).plna, "Dykova 53/10, Vinohrady, 10100 Praha 10");
+  assert.equal((await get("m")).plna, undefined, "„Moje poloha“ se nedoplňuje");
+  assert.equal((await get("t")).plna, undefined);
+  assert.equal((await get("q")).plna, undefined, "jen jeden odběr za běh");
+  assert.equal(asked.filter((u) => u.includes("/suggest")).length, 1);
+  // nic nenalezeno -> plnaTried, příště se neptá
+  const none = async () => ({ suggestions: [] });
+  await refreshCezExtra(db, { fetcher: none });
+  assert.equal((await get("q")).plnaTried, true);
+  assert.equal((await get("q")).plna, undefined);
+  let calls = 0;
+  await refreshCezExtra(db, { fetcher: async (...a) => (calls++, none(...a)) });
+  assert.equal(calls, 0, "vše vyřízeno");
+  // v běhu, který se ptal RÚIAN na obec, se plná adresa nedoplňuje
+  const db2 = await memoryD1();
+  await db2.prepare("INSERT INTO odbery (id, token, channel, confirmed, created, data) VALUES ('r', 't', 'push', 1, 'x', ?)").bind(JSON.stringify({ nazev: "Dykova 10, Praha", lat: 50.0755, lon: 14.4489 })).run();
+  const urls = [];
+  await refreshCezExtra(db2, { fetcher: async (u) => (urls.push(u), { features: [] }) });
+  assert.equal(urls.length, 1);
+  assert.ok(!urls[0].includes("/suggest"), "v tomto běhu jen dotaz na obec");
+  assert.equal(JSON.parse((await db2.prepare("SELECT data FROM odbery WHERE id = 'r'").first()).data).plna, undefined);
 });

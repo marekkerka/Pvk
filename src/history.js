@@ -348,7 +348,8 @@ export function computeOutageStats(rows, { since, now = new Date() } = {}) {
       hodiny[p.hour]++;
       dny[p.weekday]++;
       if (r.status === "ukoncena" && r.ended_at) {
-        const startMs = r.start && !dateOnly ? Date.parse(`${r.start}:00+01:00`) : Date.parse(r.first_seen);
+        // místní pražský čas včetně letního (dřív pevně +01:00 – v létě medián o hodinu kratší, mutační testy 30. 12.)
+        const startMs = r.start && !dateOnly ? pragueLocalToMs(r.start) : Date.parse(r.first_seen);
         const h = (Date.parse(r.ended_at) - startMs) / 3600000;
         if (h > 0 && h < 24 * 60) durations.push(h);
       }
@@ -364,6 +365,14 @@ export function computeOutageStats(rows, { since, now = new Date() } = {}) {
     dny,
     medianTrvaniPoruchHodin: durations.length ? Math.round(durations[Math.floor(durations.length / 2)] * 10) / 10 : null,
   };
+}
+
+/** Místní pražský čas „YYYY-MM-DDTHH:MM“ -> ms (letní čas podle Europe/Prague; stejné jako pragueToMs v notify.js). */
+function pragueLocalToMs(local) {
+  const winter = Date.parse(`${String(local).slice(0, 16)}:00+01:00`);
+  if (Number.isNaN(winter)) return NaN;
+  const summer = winter - 3600000;
+  return pragueNow(new Date(summer)) === String(local).slice(0, 16) ? summer : winter;
 }
 
 /** Pražský místní čas „YYYY-MM-DDTHH:MM“ pro Date. */

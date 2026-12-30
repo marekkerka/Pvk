@@ -3853,9 +3853,9 @@ export function parseChevak(html, nowLocal) {
     if (!start || !obec || (end && end <= nowLocal)) continue;
     // čísla domů pryč dřív než dělení: „Husova 12 a 14“ (dřív „Husova 12“ + „14“), „17. listopadu 12 a 14“ (29. 12.)
     const streets = String(ulice || "")
-      .replace(/\s+(?:č\.\s*p\.\s*)?\d+[\p{L}\d/]*(?:\s*(?:,|a|-|–)\s*\d+[\p{L}\d/]*)*(?=\s*,|\s+a\s+|$)/gu, "")
+      .replace(/\s+(?:č\.\s*p\.\s*|čp\.\s*)?\d+[\p{L}\d/]*(?:\s*(?:,|a|-|–)\s*\d+[\p{L}\d/]*)*(?=\s*,|\s+a\s+|$)/gu, "") // i „čp. 5“
       .split(/\s*,\s*|\s+a\s+/)
-      .map((s) => s.replace(/\s+(?:č\.\s*p\.\s*)?\d+[\p{L}\d/]*$/u, "").trim()) // „Petra Bezruče 31“ (7. 12.)
+      .map((s) => s.replace(/\s+(?:č\.\s*p\.\s*|čp\.\s*)?\d+[\p{L}\d/]*$/u, "").trim()) // „Petra Bezruče 31“ (7. 12.), „Aš čp. 5“
       .filter((s) => /^(?:\d+\.\s*\p{L}|\p{Lu})/u.test(s)); // „17. listopadu“ – za číslem malé písmeno
     out.push(
       smallWater({
@@ -4052,7 +4052,7 @@ export function parsePpdDetail(html, card, nowLocal) {
     .split(/\s*,\s*|\s+a\s+/)
     .map((s) => s.replace(/\s+\d+[\d/]*$/, "").trim())
     .filter((s) => /^\p{Lu}/u.test(s) && s.length < 40);
-  const part = (/Praha\s?(\d{1,2})\b/.exec(card.title) || /Prah[ay]\s?(\d{1,2})\b/.exec(main) || [])[1];
+  const part = (/Praha\s?(\d{1,2})\b/.exec(card.title) || /Pra(?:ha|hy|ze|hu)\s?(\d{1,2})\b/.exec(main) || [])[1]; // i „v Praze 7“
   const tm = timesFromText(main);
   const porucha = /porucha|havári|závad|poškozen|naruš|únik/i.test(`${card.title} ${main}`);
   const start = tm ? tm.start : `${card.date}T00:00`;

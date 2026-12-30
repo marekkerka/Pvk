@@ -12,7 +12,7 @@ export async function feedRows(db, { obec = null, limit = 50 } = {}) {
 }
 
 export function atomFeed({ origin, rows, lang = "cs", title, selfPath, htmlPath }) {
-  const updated = rows.reduce((m, r) => (String(r.updated_at) > m ? String(r.updated_at) : m), "") || new Date().toISOString();
+  const updated = rows.reduce((m, r) => (r.updated_at && String(r.updated_at) > m ? String(r.updated_at) : m), "") || new Date().toISOString();
   const entries = rows
     .map((r) => {
       const url = origin + articleUrl(r, lang);

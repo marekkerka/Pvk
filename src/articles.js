@@ -295,7 +295,6 @@ export function articlePage({ origin, row, logs, ctx, lang }) {
   const relief = reliefOf(row);
   const active = row.status === "probiha" || row.status === "planovana";
   const statusCls = row.status === "probiha" ? "bad" : row.status === "planovana" ? "plan" : "ok";
-  const statusIcon = row.status === "probiha" ? "drop-off" : row.status === "planovana" ? "calendar" : "check";
   const L = (cs, en) => (lang === "en" ? en : cs);
   const statusText = {
     probiha: L("Probíhá", "Ongoing"),
@@ -316,8 +315,9 @@ export function articlePage({ origin, row, logs, ctx, lang }) {
   if (s.inObec > 1 && row.obec)
     context.push(
       L(
-        `Je to ${s.inObec}. výpadek ${svc[0]} v obci ${row.obec}, který evidujeme od ${fmtIso(lang, ctx.sbiraniOd, { time: false })}.`.replace("  ", " "),
-        `This is ${svc[1] ? `${svc[1]} ` : ""}outage no. ${s.inObec} in ${row.obec} that we have recorded since ${fmtIso(lang, ctx.sbiraniOd, { time: false })}.`,
+        // bez data začátku sběru věta bez „od …“ (dřív „evidujeme od null“)
+        `Je to ${s.inObec}. výpadek ${svc[0]} v obci ${row.obec}, který evidujeme${ctx.sbiraniOd ? ` od ${fmtIso(lang, ctx.sbiraniOd, { time: false })}` : ""}.`.replace("  ", " "),
+        `This is ${svc[1] ? `${svc[1]} ` : ""}outage no. ${s.inObec} in ${row.obec} that we have recorded${ctx.sbiraniOd ? ` since ${fmtIso(lang, ctx.sbiraniOd, { time: false })}` : ""}.`,
       ),
     );
   if (s.inStreet > 1 && s.street) context.push(L(`V ulici ${s.street} jde o ${s.inStreet}. výpadek.`, `It is outage no. ${s.inStreet} in ${s.street}.`));

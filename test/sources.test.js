@@ -2033,3 +2033,293 @@ test("weby vodáren Veolie – kontrola dat 29. 12.: místa v titulku (výčet o
   assert.equal(veoliaPlace("(ZL) obec Zlín, místní část Maják").cast, "Maják");
   assert.equal(veoliaPlace("Věrovany - část Rakodav (od mlýna)").cast, "Rakodav");
 });
+
+// ---- posílení (mutační kontrola): KHP – každá větev parseKhp má vlastní přesnou kontrolu ----
+test("KHP: celý záznam, zrušené, tečka v titulku, p/O, n., čísla popisná, náměstí, časy, konec a druh", async () => {
+  const { parseKhp } = await import("../src/sources.js");
+  const it = (title, text, href = "/aktuality/x/") => `<a href="${href}" class="item"><h2>${title}</h2><p class="date">1. leden 2020</p><p>${text}</p></a>`;
+  const now = "2026-12-02T10:00";
+  const one = (title, text, opts, at = now) => parseKhp(it(title, text), at, opts)[0];
+  const T = "Dne 4.12. dojde od 8,00 do 13,00 hod. k přerušení dodávky vody.";
+  // celý záznam (včetně pevných polí zdroje); datum „1. leden 2020“ z <p class="date"> se do popisu nedostane
+  const longText = "Dne 4.12.2026 dojde od 8,00 do 13,00 hod. k přerušení dodávky vody. " + "x".repeat(500);
+  assert.deepEqual(parseKhp(it("4.12.2026 Hradec Králové, ul. Na Břehách, Hradecká", longText, "/aktuality/aktualni-havarie/4-12-2026-hk/"), now), [{
+    uid: "khp:4-12-2026-hk", provider: "khp", src: "khp", utility: "voda", kind: "planovana", status: "probiha",
+    place: "Na Břehách, Hradecká · Hradec Králové", obec: "Hradec Králové", castObce: null, mestskaCast: null,
+    streets: ["Na Břehách", "Hradecká"], addressesCount: 0, addresses: [], lat: null, lon: null,
+    start: "2026-12-04T08:00", endEst: "2026-12-04T13:00", relief: null,
+    description: parseKhp(it("4.12.2026 Hradec Králové, ul. Na Břehách, Hradecká", longText), now)[0].description,
+    company: "Královéhradecká provozní", sourceUrl: "https://www.khp.cz/aktuality/aktualni-havarie/4-12-2026-hk/",
+    geoQuery: "Na Břehách, Hradec Králové", geoNear: [50.21, 15.83],
+  }]);
+  const d = parseKhp(it("4.12.2026 Hradec Králové, ul. Foo", longText), now)[0].description;
+  assert.ok(d.startsWith("Dne 4.12.2026 dojde od 8,00 do 13,00") && !d.includes("leden"), "popis bez data z <p class=\"date\">");
+  assert.ok(d.length <= 401 && d.endsWith("…"), `popis je zkrácený na 400 znaků (${d.length})`);
+  assert.equal(parseKhp(it("4.12.2026 Hradec Králové, ul. Foo", "Oprava do 15:00 hod."), now)[0].description, "Oprava do 15:00 hod.");
+  // absolutní odkaz zůstane; uid bez adresy z názvu
+  assert.equal(parseKhp(it("4.12.2026 HK, ul. Foo", T, "https://www.khp.cz/aktuality/a/"), now)[0].sourceUrl, "https://www.khp.cz/aktuality/a/");
+  assert.match(parseKhp(it("4.12.2026 HK, ul. Foo", T, "/"), now)[0].uid, /^khp:.+/);
+  // zrušené zprávy se nepřevezmou
+  assert.equal(parseKhp(it("ZRUŠENO 4.12.2026 Hradec Králové, ul. Na Břehách", T), now).length, 0);
+  assert.equal(parseKhp(it("4.12.2026 Hradec Králové, ul. Na Břehách – zrušeno", T), now).length, 0);
+  // tečka na konci titulku, p/O, „n.“ -> „nad“
+  assert.deepEqual(one("4.12.2026 Hradec Králové, ul. Na Břehách.", T).streets, ["Na Břehách"]);
+  assert.equal(one("Třebechovice p/O, ul. Vitouškova.", "Dne 5.12.2026 došlo k havárii. Oprava do 15:00 hod.").streets[0], "Vitouškova", "tečka za titulkem bez data");
+  assert.equal(one("4.12.2026 Třebechovice p/O, ul. Foo", T).obec, "Třebechovice pod Orebem");
+  assert.equal(one("5.1.2027 Nové Město n. Metují, ul. Husova", "Dne 5.1.2027 dojde od 8,00 do 13,00 hod.", undefined, "2027-01-02T00:00").obec, "Nové Město nad Metují");
+  // jednociferný den a měsíc se doplní nulou
+  const j = one("5.1.2027 Hradec Králové, ul. Husova", "Dne 5.1.2027 dojde od 8,00 do 13,00 hod.", undefined, "2027-01-02T00:00");
+  assert.deepEqual([j.start, j.endEst], ["2027-01-05T08:00", "2027-01-05T13:00"]);
+  const j2 = one("Hradec Králové, ul. Husova", "Dne 5. 1. 2027 dojde od 8,00 do 13,00 hod.", undefined, "2027-01-02T00:00");
+  assert.equal(j2.start, "2027-01-05T08:00", "den z textu „Dne 5. 1. 2027“ s mezerami");
+  // čísla popisná: „č.p.“, „č. p.“, „čp.“ nejsou součást ulice, další ulice za čárkou zůstane
+  assert.deepEqual(one("4.12.2026 Hradec Králové, ul. Brněnská pro č.p. 12 a 13", T).streets, ["Brněnská"]);
+  assert.deepEqual(one("4.12.2026 Hradec Králové, ul. Brněnská pro č. p. 12, Hradecká", T).streets, ["Brněnská", "Hradecká"]);
+  assert.deepEqual(one("4.12.2026 Hradec Králové, ul. Brněnská čp. 12, Hradecká", T).streets, ["Brněnská", "Hradecká"]);
+  assert.equal(one("4.12.2026 Černilov č.p. 95", T).obec, "Černilov");
+  assert.equal(one("4.12.2026 Černilov od čp. 95", T).obec, "Černilov");
+  // náměstí, třída, nábřeží i zkratky za čárkou (bez „ul.“) jsou místo v obci; číslo popisné se odřízne
+  assert.deepEqual(one("4.12.2026 Hradec Králové, nám. Republiky", T).streets, ["nám. Republiky"]);
+  assert.deepEqual(one("4.12.2026 Hradec Králové, třída Karla IV. čp. 5", T).streets, ["třída Karla IV."]);
+  assert.deepEqual(one("4.12.2026 Hradec Králové, Rooseveltova třída", T).streets, ["Rooseveltova třída"]);
+  assert.deepEqual(one("4.12.2026 Hradec Králové, Pilnáčkovo nábřeží", T).streets, ["Pilnáčkovo nábřeží"]);
+  assert.deepEqual(one("4.12.2026 Hradec Králové, Pilnáčkovo tř. 5", T).streets, ["Pilnáčkovo tř. 5"]);
+  assert.deepEqual(one("4.12.2026 Hradec Králové, Lhota", T).streets, [], "obec za čárkou není ulice");
+  // „obec - ul. X“ a „obec – X“
+  assert.deepEqual([one("4.12.2026 Hradec Králové - ul. Foo", T).obec, one("4.12.2026 Hradec Králové - ul. Foo", T).streets], ["Hradec Králové", ["Foo"]]);
+  const dash = one("4.12.2026 Hradec Králové – ul. Foo, Bar", T);
+  assert.deepEqual([dash.obec, dash.streets, dash.place], ["Hradec Králové", ["Foo", "Bar"], "Foo, Bar · Hradec Králové"]);
+  assert.deepEqual([one("4.12.2026 Nová Paka - Foo", T).obec, one("4.12.2026 Nová Paka – Foo", T).obec], ["Nová Paka", "Nová Paka"]);
+  assert.equal(one("4.12.2026 Hradec Králové, ul. A, B, C, D", T).place, "A, B, C · Hradec Králové", "v místě nejvýš 3 ulice");
+  assert.equal(one("4.12.2026 Hradec Králové, ul. A, B, C, D", T).streets.length, 4);
+  assert.equal(one("4.12.2026 Nová Paka - Foo", T).geoQuery, "Nová Paka");
+  // časy: různé zápisy rozsahu i konce
+  const tm = (text) => { const o = one("4.12.2026 Hradec Králové, ul. Foo", text); return [o.start, o.endEst]; };
+  assert.deepEqual(tm("Dne 4.12.2026 dojde od 8 - 12 hod. k odstávce."), ["2026-12-04T08:00", "2026-12-04T12:00"]);
+  assert.deepEqual(tm("Dne 4.12.2026 dojde od 8 do 15h k odstávce."), ["2026-12-04T08:00", "2026-12-04T15:00"]);
+  assert.deepEqual(tm("Dne 4.12.2026 dojde od 9:30 do 15.45 hod. k odstávce."), ["2026-12-04T09:30", "2026-12-04T15:45"]);
+  assert.deepEqual(tm("Dne 4.12.2026 dojde k odstávce. Oprava do 15:00 hod."), ["2026-12-04T00:00", "2026-12-04T15:00"]);
+  assert.deepEqual(tm("Dne 4.12.2026 dojde k odstávce. Odstávka 8,00 - 14,00 hod."), ["2026-12-04T08:00", "2026-12-04T14:00"]);
+  assert.deepEqual(tm("Dne 4.12.2026 dojde k odstávce. Oprava 7:15 – 9:30 hod."), ["2026-12-04T07:15", "2026-12-04T09:30"]);
+  assert.deepEqual(tm("Dne 4.12.2026 došlo k havárii. Voda poteče do 20.12.2026."), ["2026-12-04T00:00", "2026-12-04T23:59"], "„do 20.12.“ není čas 20:12");
+  assert.deepEqual(tm("Dne 4.12.2026 došlo k havárii. Oprava do 6.12.2026."), ["2026-12-04T00:00", "2026-12-06T23:59"], "konec jen s datem = do konce dne");
+  assert.deepEqual(tm("Dne 4.12.2026 došlo k havárii. Oprava 6.12.2026."), ["2026-12-04T00:00", "2026-12-06T23:59"]);
+  assert.deepEqual(tm("Dne 4.12.2026 došlo k havárii. Oprava do 6.12.2026 do 9h."), ["2026-12-04T00:00", "2026-12-06T09:00"]);
+  assert.deepEqual(tm("Dne 4.12.2026 došlo k havárii."), ["2026-12-04T00:00", "2026-12-04T23:59"]);
+  // konec přesně v „teď“ už neplatí, minutu předtím ještě ano
+  const endAt = (n) => parseKhp(it("4.12.2026 Hradec Králové, ul. Foo", T), n).length;
+  assert.equal(endAt("2026-12-04T12:59"), 1);
+  assert.equal(endAt("2026-12-04T13:00"), 0);
+  assert.equal(endAt("2026-12-05T00:00"), 0);
+  // druh: plán/porucha
+  assert.equal(one("4.12.2026 Hradec Králové, ul. Foo", "Dne 4.12.2026 proběhne oprava. Oprava do 9:05 hod.").kind, "planovana");
+  assert.equal(one("4.12.2026 Hradec Králové, ul. Foo", "Dne 4.12.2026 dojde k opravě, jde o havárii. Oprava do 9:05 hod.").kind, "porucha");
+  assert.equal(one("4.12.2026 Hradec Králové, ul. Foo", "Prostě porucha. Oprava do 9:05 hod.").kind, "porucha");
+  assert.equal(one("4.12.2026 Hradec Králové, ul. Foo", "Prostě porucha. Oprava do 9:05 hod.", { planned: true }).kind, "planovana", "seznam plánovaných výluk");
+  assert.equal(one("4.12.2026 Hradec Králové, ul. Foo", "Dne 4.12.2026 dojde k opravě, jde o havárii. Oprava do 9:05 hod.", { planned: true }).kind, "planovana");
+  // náhradní zásobování
+  assert.deepEqual(one("4.12.2026 Hradec Králové, ul. Foo", "Dne 4.12.2026 dojde od 8 do 15h. Bude přistavena cisterna.").relief, { nahradniZasobovani: true });
+  assert.deepEqual(one("4.12.2026 Hradec Králové, ul. Foo", "Dne 4.12.2026 dojde od 8 do 15h. Zajištěno NZV.").relief, { nahradniZasobovani: true });
+  assert.equal(one("4.12.2026 Hradec Králové, ul. Foo", T).relief, null);
+  // dvě zprávy v jednom výpisu zůstanou obě, pořadí zachované
+  const two = parseKhp(it("4.12.2026 Hradec Králové, ul. A", T, "/a/") + it("4.12.2026 Hradec Králové, ul. B", T, "/b/"), now);
+  assert.deepEqual(two.map((o) => o.streets[0]), ["A", "B"]);
+});
+
+// ---- posílení (mutační kontrola): CHEVAK, VaK Nymburk, Jihlavské kotelny, PPD – hranice, větve a pole ----
+test("zdroje z průzkumu 7. 12.: CHEVAK – konec přesně v „teď“, čísla domů, druh hlášení, prázdné buňky", async () => {
+  const S = await import("../src/sources.js");
+  const table = (rows) => `<table class="aktualni-poruchy responsive"><thead><tr><td>a</td></tr></thead>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+  const NOW = "2026-12-07T10:00";
+  const one = (r, now = NOW) => S.parseChevak(table([r]), now);
+  assert.equal(one(["7.12.2026 8:00", "7.12.2026 10:00", "Cheb", "Husova 12 a 14", "havárie"]).length, 0, "konec přesně teď už neplatí");
+  const [h] = one(["7.12.2026 8:00", "7.12.2026 10:01", "Cheb", "Husova 12 a 14", "havárie"]);
+  assert.deepEqual([h.obec, h.streets, h.kind, h.start, h.endEst, h.place, h.description, h.geoQuery, h.company, h.sourceUrl], ["Cheb", ["Husova"], "porucha", "2026-12-07T08:00", "2026-12-07T10:01", "Husova · Cheb", "Druh hlášení: havárie", "Husova, Cheb", "CHEVAK Cheb", S.CHEVAK_URL]);
+  const [open] = one(["7.12.2026 8:00", "", "Cheb", "Husova 12, 14, Dlouhá", "odstávka"]);
+  assert.deepEqual([open.streets, open.endEst, open.kind, open.place], [["Husova", "Dlouhá"], null, "planovana", "Husova, Dlouhá · Cheb"], "bez konce zůstává, odstávka = plán");
+  assert.deepEqual(one(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "17. listopadu 12 a 14, malá ulice", "plánovaná odstávka"])[0].streets, ["17. listopadu"], "malé písmeno není ulice");
+  assert.deepEqual(one(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "Petra Bezruče 31", "porucha"])[0].streets, ["Petra Bezruče"]);
+  assert.deepEqual(one(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "Petra Bezruče č.p. 31", "porucha"])[0].streets, ["Petra Bezruče"]);
+  assert.equal(one(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "Husova", "poruch"])[0].kind, "porucha");
+  const noType = one(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "Husova", ""])[0];
+  assert.deepEqual([noType.kind, noType.description], ["porucha", null], "bez druhu hlášení = porucha, popis prázdný");
+  assert.equal(one(["7.12.2026 8:00", "8.12.2026 8:00", "", "Husova", "havárie"]).length, 0, "bez obce");
+  assert.equal(one(["", "8.12.2026 8:00", "Cheb", "Husova", "havárie"]).length, 0, "bez začátku");
+  const noStreet = one(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "", "havárie"])[0];
+  assert.deepEqual([noStreet.streets, noStreet.place, noStreet.geoQuery], [[], "Cheb", "Cheb"]);
+  // jedno uid na obec+ulici+den; jiný den = jiné uid
+  const uid = (r) => one(r)[0].uid;
+  assert.equal(uid(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "A", "havárie"]), uid(["7.12.2026 9:00", "8.12.2026 8:00", "Cheb", "A", "odstávka"]));
+  assert.notEqual(uid(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "A", "havárie"]), uid(["8.12.2026 8:00", "9.12.2026 8:00", "Cheb", "A", "havárie"]));
+  assert.notEqual(uid(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "A", "havárie"]), uid(["7.12.2026 8:00", "8.12.2026 8:00", "Cheb", "B", "havárie"]));
+  assert.deepEqual(S.parseChevak("<p>Aktuálně nejsou   žádné poruchy</p>", NOW), []);
+  assert.throws(() => S.parseChevak("", NOW), /nenalezena tabulka/);
+});
+
+test("zdroje z průzkumu 7. 12.: VaK Nymburk – přehled a detail (konec přesně v „teď“, opakování, druh, výčet obcí)", async () => {
+  const S = await import("../src/sources.js");
+  const L = (t, s, slug = "x") => `<div class="articleList"><a href="./${slug}"></a><a href="./${slug}"><h5>${t}</h5></a><div class="summary" id="s"> ${s} </div></div>`;
+  const S1 = "dne 5. 12. 2026 od 09:00 do 15:00 hodin";
+  assert.deepEqual(S.parseVaknbList(L("T", S1), "2026-12-05T14:59"), [{ slug: "x", title: "T", url: "https://www.vak-nymburk.cz/x" }]);
+  assert.equal(S.parseVaknbList(L("T", S1), "2026-12-05T15:00").length, 0, "konec přesně teď");
+  assert.deepEqual(S.parseVaknbList(L("  T  ", S1) + L("T2", S1) + L("T3", "dne 6. 12. 2026 od 09:00 do 15:00 hodin", "y"), "2026-12-05T08:00").map((x) => [x.slug, x.title]), [["x", "T"], ["y", "T3"]], "stejný odkaz jen jednou, titulek bez mezer");
+  assert.equal(S.parseVaknbList(L("T", "bez data"), "2026-12-05T08:00").length, 0);
+  const D = (p) => `<div class="articleDetail"><div class="articleDetailContent">${p}</div></div>`;
+  const item = { slug: "x", title: "Odstávka pitné vody", url: "https://www.vak-nymburk.cz/x" };
+  const det = (p, it = item, now = "2026-12-05T08:00") => S.parseVaknbDetail(D(p), it, now);
+  const many = det("<p>dne 5. 12. 2026 od 09:00 do 15:00 hodin bude přerušena dodávka vody v těchto obcích: Dlouhopolsko, Běrunice a Městec Králové.</p>");
+  assert.deepEqual(many.map((o) => [o.obec, o.place, o.kind, o.start, o.endEst, o.sourceUrl]), ["Dlouhopolsko", "Běrunice", "Městec Králové"].map((x) => [x, x, "planovana", "2026-12-05T09:00", "2026-12-05T15:00", "https://www.vak-nymburk.cz/x"]));
+  assert.equal(many[0].description, "dne 5. 12. 2026 od 09:00 do 15:00 hodin bude přerušena dodávka vody v těchto obcích: Dlouhopolsko, Běrunice a Městec Králové.");
+  assert.equal(new Set(many.map((o) => o.uid)).size, 3, "uid podle obce");
+  assert.deepEqual(det("<p>dne 5. 12. 2026 od 09:00 do 15:00 hodin bude přerušena dodávka vody v obci Dlouhopolsko.</p>").map((o) => o.obec), ["Dlouhopolsko"]);
+  const havarie = { ...item, title: "Havárie" };
+  assert.equal(det("<p>dne 5. 12. 2026 od 09:00 do 15:00 hodin v obci Dlouhopolsko.</p>", havarie)[0].kind, "porucha");
+  assert.equal(det("<p>Plánovaná oprava dne 5. 12. 2026 od 09:00 do 15:00 hodin v obci Dlouhopolsko.</p>", havarie)[0].kind, "planovana", "„plánovaná“ v textu");
+  assert.deepEqual(det("<p>dne 5. 12. 2026 od 09:00 do 15:00 hodin v obcích: Dlouhopolsko, malá, Dvě slova a Cokoliv velmi velmi velmi dlouhého názvu obce přes čtyřicet znaků</p>", havarie).map((o) => o.obec), ["Dlouhopolsko", "Dvě slova"], "malé písmeno a názvy přes 40 znaků se zahodí");
+  const L39 = "A" + "b".repeat(38);
+  assert.deepEqual(det(`<p>dne 5. 12. 2026 od 09:00 do 15:00 hodin v obcích: ${L39}, ${L39}b, Ok</p>`, havarie).map((o) => o.obec), [L39, "Ok"], "39 znaků ještě ano, 40 už ne");
+  assert.deepEqual(det("<p>dne 5. 12. 2026 od 09:00 do 15:00 hodin v obci Dlouhopolsko.</p>", item, "2026-12-05T15:00"), [], "konec přesně teď");
+  assert.equal(det("<p>dne 5. 12. 2026 od 09:00 do 15:00 hodin v obci Dlouhopolsko.</p>", item, "2026-12-05T14:59").length, 1);
+  assert.deepEqual(det("<p>bez data v obci Dlouhopolsko.</p>"), []);
+  assert.deepEqual(S.parseVaknbDetail("", item, "2026-12-05T08:00"), []);
+  // podpis firmy se z popisu odřízne
+  assert.ok(!det("<p>dne 5. 12. 2026 od 09:00 do 15:00 hodin v obci Dlouhopolsko. Děkujeme.</p><p>Vodovody a kanalizace Nymburk, a.s.</p>")[0].description.includes("Vodovody a kanalizace Nymburk, a.s."));
+});
+
+test("zdroje z průzkumu 7. 12.: Jihlavské kotelny – ulice, lokalita, obec, filtr titulků, konec přesně teď, uid", async () => {
+  const S = await import("../src/sources.js");
+  const rss = (title, due, end, desc = "x.pdf", link = "https://www.jihlavskekotelny.cz/odstavky/x?utm_source=a&amp;utm_medium=rss") => `<item><title>${title}</title><link>${link}</link><description>${desc}</description><dueDate>${due}</dueDate><endDate>${end}</endDate></item>`;
+  const j = (x, now = "2026-01-01T00:00") => S.parseJkot(x, now);
+  const [ul] = j(rss("Odstávka tepla v ul. Telečská - Zahradní dne 6. 8. 2026 od 6 do 18 hod.", "6. 8. 2026", "6. 8. 2026"));
+  assert.deepEqual([ul.place, ul.obec, ul.streets, ul.subUtility, ul.kind, ul.status, ul.utility, ul.start, ul.endEst, ul.sourceUrl, ul.geoQuery, ul.company], ["Telečská, Zahradní · Jihlava", "Jihlava", ["Telečská", "Zahradní"], "tepla-voda", "planovana", "planovana", "teplo", "2026-08-06T06:00", "2026-08-06T18:00", "https://www.jihlavskekotelny.cz/odstavky/x", "Telečská, Jihlava", "Jihlavské kotelny"]);
+  assert.equal(ul.description, "Odstávka tepla v ul. Telečská - Zahradní dne 6. 8. 2026 od 6 do 18 hod.");
+  const [tr] = j(rss("Havárie - přerušení dodávky tepla a teplé vody v Třešti dne 6. 8. 2026", "6. 8. 2026", "7. 8. 2026"));
+  assert.deepEqual([tr.obec, tr.place, tr.kind, tr.subUtility, tr.start, tr.endEst, tr.geoQuery], ["Třešť", "Třešť", "porucha", "teplo", "2026-08-06T00:00", "2026-08-07T23:59", "Třešť"], "jiná obec, havárie, vícedenní bez hodin");
+  // filtry titulků
+  for (const t of ["Přerušení vytápění vzhledem k vysokým venkovním teplotám", "Přerušení vytápění v době topné sezóny", "Ceny tepla", "Přerušení dodávky teplé vody - Nad Plovárnou"]) assert.equal(j(rss(t, t.includes("Nad") ? "" : "6. 8. 2026", t.includes("Nad") ? "" : "6. 8. 2026")).length, 0, t);
+  // datum jen z titulku, když chybí dueDate
+  const [fromTitle] = j(rss("Přerušení dodávky teplé vody dne 6. 8. 2026 od 6 do 18 hod.", "", ""));
+  assert.deepEqual([fromTitle.start, fromTitle.endEst, fromTitle.place], ["2026-08-06T06:00", "2026-08-06T18:00", "Jihlava"]);
+  // konec přesně teď a minutu předtím; vícedenní podle posledního dne
+  const nab = rss("Přerušení dodávky teplé vody na Březinkách dne 6. 8. 2026 od 6 do 18 hod.", "6. 8. 2026", "6. 8. 2026");
+  assert.equal(j(nab, "2026-08-06T17:59").length, 1);
+  assert.equal(j(nab, "2026-08-06T18:00").length, 0);
+  const multi = j(rss("Přerušení dodávky teplé vody na Březinkách dne 6. 8. 2026 od 6 do 18 hod.", "6. 8. 2026", "8. 8. 2026"), "2026-08-06T10:00")[0];
+  assert.deepEqual([multi.place, multi.start, multi.endEst], ["na Březinkách · Jihlava", "2026-08-06T06:00", "2026-08-08T23:59"], "hodiny z titulku platí jen pro jednodenní");
+  assert.equal(j(rss("Přerušení dodávky teplé vody dne 6. 8. 2026", "6. 8. 2026", "6. 8. 2026"), "2026-08-06T10:00")[0].endEst, "2026-08-06T23:59");
+  // den v titulku jiný než dueDate: hodiny z titulku se nepoužijí
+  const [other] = j(rss("Přerušení dodávky teplé vody dne 7. 8. 2026 od 6 do 18 hod.", "6. 8. 2026", "6. 8. 2026"));
+  assert.deepEqual([other.start, other.endEst], ["2026-08-06T00:00", "2026-08-06T23:59"]);
+  // lokalita po pomlčce, výčet ulic se spojkou, ÚT v popisu, CDATA a chybějící odkaz
+  assert.equal(j(rss("Odstávka dodávky tepla a teplé vody - Pražská", "6. 8. 2026", "6. 8. 2026", "", ""))[0].place, "Pražská · Jihlava");
+  assert.equal(j(rss("Odstávka dodávky tepla a teplé vody - Pražská", "6. 8. 2026", "6. 8. 2026", "", ""))[0].sourceUrl, "https://www.jihlavskekotelny.cz/odstavky");
+  const ut = j(rss("Přerušení dodávky vody v ul. Kosmákova a Malá dne 6. 8. 2026 od 6 do 18 hod.", "6. 8. 2026", "6. 8. 2026", "<![CDATA[ÚT přerušeno]]>", ""))[0];
+  assert.deepEqual([ut.streets, ut.subUtility, ut.sourceUrl], [["Kosmákova", "Malá"], "teplo", "https://www.jihlavskekotelny.cz/odstavky"]);
+  // uid nezávisí na velikosti písmen ani mezerách, ale na dni
+  const uidOf = (t, due) => j(rss(t, due, due))[0].uid;
+  assert.equal(uidOf("Přerušení  dodávky  Vody  na Březinkách", "6. 8. 2026"), uidOf("přerušení dodávky vody na březinkách", "6. 8. 2026"));
+  assert.notEqual(uidOf("Přerušení dodávky vody na Březinkách", "6. 8. 2026"), uidOf("Přerušení dodávky vody na Březinkách", "7. 8. 2026"));
+});
+
+test("zdroje z průzkumu 7. 12.: PPD plyn – karty, kandidáti (hranice 7 dní), detail (hranice konce, druh, ulice, část Prahy)", async () => {
+  const S = await import("../src/sources.js");
+  const card = (resolved, date, title, href, lead = "Z důvodu…") => `<div class="odstavka-item"><a href="${href}" class="news-mini"><span class="mini-ico">e</span>${resolved ? '<span class="mini-resolved">Vyřešeno</span>' : ""}<span class="odstavka-date">${date}</span><h4>${title}</h4><p>${lead}</p></a></div>`;
+  const cards = S.parsePpdList(card(false, "6. 12. 2026", "  Porucha / Praha 5 ", "/cs/a", "Úvod") + card(true, "6. 12. 2026", "X", "/cs/b") + card(false, "6. 12. 2026", "OPRAVENO / Y", "/cs/c") + card(false, "6. 12. 2026", "vyřešeno / Y", "/cs/d") + card(false, "", "Bez data", "/cs/e") +
+    '<div class="odstavka-item"><a class="x"><h4>Bez odkazu</h4></a></div>' + '<div class="odstavka-item"><a href="/cs/f"><span class="odstavka-date">1. 1. 2026</span></a></div>');
+  assert.deepEqual(cards.map((c) => [c.url, c.date, c.title, c.lead, c.resolved]), [
+    ["https://www.ppdistribuce.cz/cs/a", "2026-12-06", "Porucha / Praha 5", "Úvod", false],
+    ["https://www.ppdistribuce.cz/cs/b", "2026-12-06", "X", "Z důvodu…", true],
+    ["https://www.ppdistribuce.cz/cs/c", "2026-12-06", "OPRAVENO / Y", "Z důvodu…", true],
+    ["https://www.ppdistribuce.cz/cs/d", "2026-12-06", "vyřešeno / Y", "Z důvodu…", true],
+    ["https://www.ppdistribuce.cz/cs/e", null, "Bez data", "Z důvodu…", false],
+  ], "karta bez odkazu a bez titulku se přeskočí; „OPRAVENO/vyřešeno“ v titulku = vyřešeno");
+  const mk = (date, resolved = false) => ({ url: "u", date, title: "t", lead: "", resolved });
+  const cand = (date, days) => S.ppdCandidates([mk(date)], "2026-12-07T10:00", days).length;
+  assert.deepEqual(["2026-11-29", "2026-11-30", "2026-12-07", "2026-12-08"].map((d) => cand(d)), [0, 1, 1, 1], "výchozí okno 7 dní včetně prvního dne");
+  assert.deepEqual(["2026-12-03", "2026-12-04"].map((d) => cand(d, 3)), [0, 1]);
+  assert.equal(S.ppdCandidates([mk("2026-12-07", true), mk(null)], "2026-12-07T10:00").length, 0, "vyřešené a bez data ne");
+
+  const det = (main) => `<section class="detail-text prose reveal"><p>${main}</p></section>`;
+  const base = { url: "https://www.ppdistribuce.cz/cs/aktuality/b", date: "2026-12-06", title: "Porucha na plynárenském zařízení / Praha 5 - přerušení dodávek plynu", lead: "" };
+  const parse = (html, card = base, now = "2026-12-07T10:00") => S.parsePpdDetail(html, card, now);
+  const g = parse(det("Došlo k přerušení dodávek plynu. Dotčeny jsou ulice: Bedrnova 12, Brdlíkova, U hrušky a Wolfova."));
+  assert.deepEqual([g.kind, g.place, g.mestskaCast, g.streets, g.start, g.endEst, g.geoQuery, g.sourceUrl, g.company, g.obec], ["porucha", "Bedrnova, Brdlíkova, U hrušky a další · Praha 5", "Praha 5", ["Bedrnova", "Brdlíkova", "U hrušky", "Wolfova"], "2026-12-06T00:00", null, "Bedrnova, Praha 5", base.url, "Pražská plynárenská Distribuce", "Praha"], "víc než 3 ulice = „a další“");
+  const plan = { ...base, title: "Plánovaná odstávka" };
+  const t1 = "Došlo k přerušení dodávek plynu dne 7.12.2026 od 8:00 do 14:00 hodin. Dotčeny jsou ulice: A, B.";
+  const p1 = parse(det(t1), plan);
+  assert.deepEqual([p1.kind, p1.start, p1.endEst, p1.place, p1.mestskaCast, p1.geoQuery], ["planovana", "2026-12-07T08:00", "2026-12-07T14:00", "A, B · Praha", null, "A, Praha"]);
+  assert.notEqual(parse(det(t1), plan, "2026-12-07T13:59"), null);
+  assert.equal(parse(det(t1), plan, "2026-12-07T14:00"), null, "konec přesně teď");
+  const pf = parse(det("Porucha: přerušení dodávek plynu dne 7.12.2026 od 8:00 do 14:00 hodin. Dotčeny jsou ulice: A, B."), { ...base, title: "Praha 3" });
+  assert.deepEqual([pf.kind, pf.endEst, pf.mestskaCast], ["porucha", "2026-12-07T14:00", "Praha 3"], "porucha s uvedeným „do 14:00“ konec má");
+  assert.equal(parse(det("Porucha: přerušení dodávek plynu dne 7.12.2026 od 8:00 do 14:00 hodin."), { ...base, title: "Praha 3" }, "2026-12-07T14:00"), null);
+  const pn = parse(det("Přerušení dodávky plynu dne 7.12.2026."), plan);
+  assert.deepEqual([pn.start, pn.endEst, pn.place, pn.geoQuery], ["2026-12-07T00:00", null, "Praha", null], "bez hodin konec neznámý");
+  const pl = parse(det("Odstávka plynu dne 7.12.2026 od 8:00 do 14:00. Ulice: A, B, C, D."), { ...base, title: "Odstávka" });
+  assert.equal(pl.place, "A, B, C a další · Praha");
+  assert.equal(parse(det("Odstávka plynu dne 7.12.2026 od 8:00 do 14:00. Ulice: A, B, C."), { ...base, title: "Odstávka" }).place, "A, B, C · Praha", "přesně 3 ulice bez „a další“");
+  const S39 = "A" + "b".repeat(38);
+  assert.deepEqual(parse(det(`Přerušení dodávky plynu. Ulice: ${S39}, ${S39}b, Ok.`), { ...base, title: "Odstávka" }).streets, [S39, "Ok"], "ulice 39 znaků ano, 40 ne");
+  assert.deepEqual(parse(det("Přerušení dodávky plynu. Dotčeny jsou ulice: Dlouhá, malá, Dvě slova."), { ...base, title: "Odstávka Praha 12" }).streets, ["Dlouhá", "Dvě slova"]);
+  assert.equal(parse(det("Přerušení dodávky plynu v Praze 10. Obnovení dodávek plynu všem odběratelům."), plan), null);
+  assert.equal(parse(det("Přerušení dodávky plynu v Praze 10. Obnovení dodávek plynu zajištěno."), plan), null);
+  assert.equal(parse(det("Bez problému."), { ...base, title: "Odstávka" }), null, "bez přerušení dodávky plynu");
+  assert.equal(parse(det("Přerušení dodávky plynu. V případě potřeby kontaktujte náš Pohotovostní dispečink na lince 1239. Další text."), plan).description, "Přerušení dodávky plynu. Další text.", "linka dispečinku se z popisu odstraní");
+  const t = parse("", { ...base, title: "Přerušení dodávek plynu – Praha 11" });
+  assert.deepEqual([t.place, t.mestskaCast, t.description, t.geoQuery, t.streets], ["Praha 11", "Praha 11", null, "Praha 11", []], "prázdný detail: jen karta");
+  assert.equal(parse(det("Přerušení dodávek plynu. Dotčeny jsou ulice: A.<br>=&gt; 12:00 zahajujeme obnovení"), plan).description, "Přerušení dodávek plynu. Dotčeny jsou ulice: A.", "popis jen před první aktualizací");
+});
+
+test("VAK Jablonné nad Orlicí: titulek, části obce, ulice z textu, druh, stav a hranice konce", async () => {
+  const { parseVakJno } = await import("../src/sources.js");
+  const it = (t, x, id = 1) => `<a aria-controls="c${id}" class="collapsible-item-title-link" href="#c${id}"><span><strong>${t}</strong></span></a></h4></div><div class="panel-body collapsible-item-body"><p>${x}</p></div></div>`;
+  const NOW = "2026-12-10T08:00";
+  const T = "dne 10.12.2026 od 7:30 do 11:00 hodin";
+  const one = (t, x, now = NOW) => parseVakJno(it(t, x), now);
+  // názvy: velká písmena -> velké první, „nad“ malé, části za pomlčkou
+  const [u] = one("ÚSTÍ NAD ORLICÍ - HORNÍ - DOLNÍ, 10.12.2026", `Vážení odběratelé, ${T} nepoteče voda z důvodu plánované opravy.`);
+  assert.deepEqual([u.obec, u.castObce, u.place, u.streets, u.kind, u.status, u.geoQuery, u.provider, u.utility, u.company, u.sourceUrl], ["Ústí nad Orlicí", "Horní", "Ústí nad Orlicí – Horní, Dolní", [], "planovana", "probiha", "Horní, Ústí nad Orlicí", "vakjno", "voda", "VAK Jablonné nad Orlicí", "https://www.vak.cz/havarie-a-odstavky"]);
+  assert.equal(u.description, `${T} nepoteče voda z důvodu plánované opravy.`, "„Vážení odběratelé,“ se z popisu odřízne");
+  // ulice z textu: výčet se spojkou, malé písmeno a závorka se vynechají, víc než 3 = „a další“
+  const k = one("LETOHRAD, 10.12.2026", `${T} havárie vodovodu v ulici Komenského a Na Stráni v Letohradě.`)[0];
+  assert.deepEqual([k.streets, k.place, k.kind, k.geoQuery], [["Komenského", "Na Stráni"], "Komenského, Na Stráni · Letohrad", "porucha", "Komenského, Letohrad"]);
+  const many = one("LETOHRAD, 10.12.2026", `${T} porucha v ulicích Alfa, Beta, Gama, Delta, malá a Epsilon (u školy).`)[0];
+  assert.deepEqual([many.streets, many.place], [["Alfa", "Beta", "Gama", "Delta", "Epsilon"], "Alfa, Beta, Gama a další · Letohrad"]);
+  const three = one("LETOHRAD, 10.12.2026", `${T} porucha v ulicích Alfa, Beta a Gama.`)[0];
+  assert.equal(three.place, "Alfa, Beta, Gama · Letohrad", "přesně 3 ulice bez „a další“");
+  assert.deepEqual(one("LETOHRAD, 10.12.2026", `${T} porucha v ulici ${"Velmi".repeat(10)} v Letohradě.`)[0].streets, [], "název přes 40 znaků není ulice");
+  // stav a konec: začátek přesně teď = probíhá, před = plánovaná, konec přesně teď už ne
+  const st = (now) => one("LETOHRAD, 10.12.2026", `${T} porucha.`, now).map((o) => o.status);
+  assert.deepEqual([st("2026-12-10T07:29"), st("2026-12-10T07:30"), st("2026-12-10T10:59"), st("2026-12-10T11:00")], [["planovana"], ["probiha"], ["probiha"], []]);
+  // čas jen v titulku, titulek bez názvu, bez času vůbec
+  const t2 = one("LETOHRAD 10.12.2026 od 7:30 do 11:00", "bez času")[0];
+  assert.deepEqual([t2.obec, t2.start, t2.endEst, t2.kind], ["Letohrad", "2026-12-10T07:30", "2026-12-10T11:00", "planovana"]);
+  assert.deepEqual(one(", 10.12.2026", T), [], "bez názvu obce");
+  assert.deepEqual(one("LETOHRAD, bez data", "bez času"), []);
+  // více položek v pořadí, uid podle titulku
+  const two = parseVakJno(it("LETOHRAD - ČERVENÁ, 10.12.2026", T) + it("ČERNÁ VODA, 10.12.2026", "dne 10.12.2026 od 8:00 do 12:00 hodin havárie", 2), NOW);
+  assert.deepEqual(two.map((o) => [o.obec, o.castObce, o.place, o.start, o.endEst, o.kind]), [
+    ["Letohrad", "Červená", "Letohrad – Červená", "2026-12-10T07:30", "2026-12-10T11:00", "planovana"],
+    ["Černá Voda", null, "Černá Voda", "2026-12-10T08:00", "2026-12-10T12:00", "porucha"],
+  ]);
+  assert.equal(two[0].geoQuery, "Červená, Letohrad");
+  const uid = (t) => parseVakJno(it(t, T), NOW)[0].uid;
+  assert.equal(uid("A, 10.12.2026"), uid("A, 10.12.2026"));
+  assert.notEqual(uid("A, 10.12.2026"), uid("B, 10.12.2026"));
+  assert.deepEqual(parseVakJno("", NOW), []);
+});
+
+test("Ramjet, BVK, VAS: každá podoba odpovědi bez seznamu je chyba zdroje, jen prázdný seznam je platný stav", async () => {
+  const { parseRamjet, parseBvk, parseVas } = await import("../src/sources.js");
+  const rj = (j) => `<script data-fragment="Map.data">${JSON.stringify(j)}</script>`;
+  for (const bad of [{ data: null }, { data: {} }, { data: "x" }, {}, { map: [] }]) assert.throws(() => parseRamjet(rj(bad), "2026-12-14T10:00", "cevak"), /cevak: data mapy bez pole data/, JSON.stringify(bad));
+  assert.throws(() => parseRamjet("<html>nic</html>", "2026-12-14T10:00", "vakberoun"), /vakberoun: nenalezena data mapy/);
+  assert.throws(() => parseRamjet(null, "2026-12-14T10:00", "vhos"), /vhos: nenalezena data mapy/);
+  // jen body mimo poruchy/odstávky (jiný typ) = platný prázdný stav
+  assert.deepEqual(parseRamjet(rj({ data: [{ type: 1, lat: 50, lng: 14, shortDescription: "Adresa: Kolín, Hlavní, Od: 20. 12. 2026 08:00 Do: 20. 12. 2026 12:00 Vyřizuje: x" }] }), "2026-12-14T10:00", "cevak"), []);
+  for (const bad of [undefined, null, {}, { features: null }, { features: {} }, { features: "x" }, { type: "FeatureCollection", feature: [] }]) assert.throws(() => parseBvk(bad), /BVK: odpověď bez features/, JSON.stringify(bad));
+  for (const bad of [undefined, null, {}, { markers: null }, { markers: {} }, { markers: "x" }, { marker: [] }]) assert.throws(() => parseVas(bad), /VAS: odpověď bez markers/, JSON.stringify(bad));
+  // prázdný seznam i značky jiného typu = žádný výpadek, ne chyba
+  assert.deepEqual(parseVas({ markers: [{ type: "info", title: "x" }] }), []);
+  assert.deepEqual(parseBvk({ features: [{ properties: {} }] }), [], "prvek bez čísla akce se přeskočí");
+});
