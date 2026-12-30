@@ -1377,6 +1377,9 @@ test("SmVaK: „Frýdek- Místek, 28. října 939“ – spojovník v názvu obc
   const { streetFromLocation } = await import("../src/sources.js");
   assert.equal(streetFromLocation("Frýdek- Místek, 28. října 939 - vývěr vody", ["Frýdek-Místek", "Místek"]), "28. října");
   assert.equal(streetFromLocation("Berounská 353 - neteče voda", ["Budišov"]), "Berounská");
+  // 30. 12.: „obec-část“ na začátku není ulice
+  assert.equal(streetFromLocation("Havířov-Šumbark, Klimšova 660/5 - vývěr vody", ["Havířov", "Šumbark"]), "Klimšova");
+  assert.equal(streetFromLocation("Havířov-Šumbark - vývěr vody", ["Havířov", "Šumbark"]), null);
 });
 
 test("locateAddresses: známý okres – obec stejného jména se hledá u středu okresu (Lhota u Kladna, ne u Zlína)", async () => {

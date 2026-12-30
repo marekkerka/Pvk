@@ -788,6 +788,9 @@ export function streetFromLocation(text, names = []) {
     const desc = /^(?:porucha|havárie|únik|vývěr|oprava|výměna|skrytá)\b/iu.test(part);
     // 24. 12.: „Frenštát p. Radhoštěm, Školská Čtvrt 1382“ – zkrácený název obce, ne ulice
     if (skip.has(part.toLowerCase().replace(/\sp\.\s*/, " pod ").replace(/\sn\.\s*/, " nad "))) continue;
+    // 30. 12.: „Havířov-Šumbark, Klimšova 660/5“ – obec a její část spojené pomlčkou, ne ulice
+    const [obec, cast] = names.map((x) => String(x || "").toLowerCase());
+    if (obec && cast && part.toLowerCase().replace(/\s*[-–]\s*/g, "-") === `${obec}-${cast}`) continue;
     // 26. 12.: „Dětmarovice č.1371, teče voda z hydrantu“ – víc slov bez velkého písmena je popis poruchy (jednoslovné
     // „nádražní 109/4“ a „ul. luční“ zdroj občas píše malým, to ulice jsou)
     if (/^[^\p{Lu}\d]+$/u.test(part) && part.split(/\s+/).length > 2) continue;
