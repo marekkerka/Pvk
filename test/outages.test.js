@@ -2444,11 +2444,12 @@ test("zdroj po týdnech použije stejné uid pro nový výpadek -> nový záznam
   strong.krajof = async (t) => {
     const { krajOf, KRAJE, KRAJ_BY_SLUG } = await import("../src/kraje.js");
     const s = (x) => krajOf(x)?.slug ?? null;
-    // obec má přednost před polohou, kromě bodu uvnitř pražského obdélníku (ten vyhrává vždy)
+    // známá obec má přednost před polohou i uvnitř pražského obdélníku (zasahuje do Středočeského kraje); obdélník jen bez obce
     assert.equal(s({ obec: "Praha" }), "praha");
     assert.equal(s({ obec: "Praha", lat: 49, lon: 17 }), "praha");
     assert.equal(s({ obec: "Jeseník" }), "olomoucky-kraj");
-    assert.equal(s({ obec: "Jeseník", lat: 50.08, lon: 14.42 }), "praha");
+    assert.equal(s({ obec: "Jeseník", lat: 50.08, lon: 14.42 }), "olomoucky-kraj");
+    assert.equal(s({ obec: "Praha-západ", lat: 50.0, lon: 14.3 }), "stredocesky-kraj");
     assert.equal(s({ obec: "Vratimov", lat: 49.77, lon: 18.31 }), "moravskoslezsky-kraj");
     for (const [obec, slug] of [["Brno", "jihomoravsky-kraj"], ["Plzeň", "plzensky-kraj"], ["České Budějovice", "jihocesky-kraj"], ["Liberec", "liberecky-kraj"], ["Hradec Králové", "kralovehradecky-kraj"], ["Pardubice", "pardubicky-kraj"], ["Jihlava", "kraj-vysocina"], ["Zlín", "zlinsky-kraj"], ["Olomouc", "olomoucky-kraj"], ["Ostrava", "moravskoslezsky-kraj"], ["Ústí nad Labem", "ustecky-kraj"], ["Karlovy Vary", "karlovarsky-kraj"], ["Kladno", "stredocesky-kraj"], ["Třebíč", "kraj-vysocina"]]) assert.equal(s({ obec }), slug, obec);
     // pražský obdélník: hranice 49,94–50,18 N a 14,22–14,71 E jsou vyloučené
@@ -2480,7 +2481,7 @@ test("zdroj po týdnech použije stejné uid pro nový výpadek -> nový záznam
       const mk = (uid, obec, over = {}) => ({ uid, provider: "x", utility: "voda", kind: "porucha", status: "probiha", place: `${obec} · ${obec}`, obec, streets: [], addressesCount: 1, start: "2026-12-10T09:00", endEst: null, ...over });
       await recordOutages(db, [mk("x:1", "Jeseník"), mk("x:2", "Neznámá obec"), mk("x:3", "Brno", { lat: 50.05, lon: 14.4 })], { providers: ["x"], now: new Date("2026-12-10T10:00:00Z") });
       const rr = await regionRows(db, new Date("2026-12-10T10:00:00Z"));
-      assert.deepEqual(rr.map((r) => [r.obec, r.kraj]).sort(), [["Brno", "praha"], ["Jeseník", "olomoucky-kraj"], ["Neznámá obec", null]]);
+      assert.deepEqual(rr.map((r) => [r.obec, r.kraj]).sort(), [["Brno", "jihomoravsky-kraj"], ["Jeseník", "olomoucky-kraj"], ["Neznámá obec", null]]);
       await recordOutages(db, [], { providers: ["x"], now: new Date("2026-12-10T11:00:00Z") });
       assert.equal((await regionRows(db, new Date("2026-12-10T12:00:00Z"))).length, 3, "ukončené do 30 dní zůstávají");
       assert.equal((await regionRows(db, new Date("2027-01-20T12:00:00Z"))).length, 0, "ukončené starší než 30 dní ne");

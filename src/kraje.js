@@ -237,7 +237,11 @@ const inPrague = (lat, lon) => lat > 49.94 && lat < 50.18 && lon > 14.22 && lon 
 
 /** Kraj pro výpadek ({obec, lat, lon}) nebo null. */
 export function krajOf({ obec, lat, lon }) {
-  if (obec === "Praha" || (typeof lat === "number" && inPrague(lat, lon))) return KRAJ_BY_KOD.get(19);
+  if (obec === "Praha" || (typeof obec === "string" && /^Praha[ -](?!západ|východ)/.test(obec))) return KRAJ_BY_KOD.get(19);
+  // Obdélník Prahy zasahuje i do Středočeského kraje (Černošice, Říčany, Klecany…) – známá obec jiná než Praha má přednost
+  // (produkce 12/2026: 31 výpadků obcí mimo Prahu uvnitř obdélníku). Obdélník platí jen bez názvu obce.
+  const jinaObec = typeof obec === "string" && obec.trim() !== "";
+  if (!jinaObec && typeof lat === "number" && typeof lon === "number" && inPrague(lat, lon)) return KRAJ_BY_KOD.get(19);
   if (obec && ORP_BY_NAME.has(obec)) return KRAJ_BY_KOD.get(ORP_BY_NAME.get(obec));
   if (typeof lat !== "number" || typeof lon !== "number") return null;
   let best = null;

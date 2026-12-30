@@ -451,7 +451,17 @@ async function handleRpc(msg, env, headers) {
   }
 }
 
-/** Origin: veřejný server jen pro čtení – povolíme https weby a localhost (vývojářské nástroje), jiné odmítneme. */
+/**
+ * Origin: povolíme https weby a localhost (vývojářské nástroje), jiné odmítneme (chybějící Origin = nebrowserový klient, OK).
+ *
+ * Proč to stačí (posouzeno 12/2026): server je veřejný a vzdálený, všechny tři nástroje jsou jen pro čtení nad veřejnými
+ * daty (check_address, list_water_tankers, list_outages; annotations readOnlyHint), nic nezapisují, neodebírají, neposílají
+ * e-maily, nepoužívají tajné klíče ani AI kvótu (check_address jen dotáže veřejný RÚIAN). Žádné přihlášení ani cookies, takže
+ * není co zneužít cizí stránkou – CORS `*` je záměr. Kontrola Origin proti DNS rebindingu (spec MCP) chrání hlavně lokální
+ * servery za localhostem; tady je jen levná pojistka proti volání z nešifrovaných stránek. Není to bezpečnostní hranice
+ * (curl Origin neposílá, nebo si ho nastaví). Pokud přibude nástroj se zápisem nebo tajným klíčem, zavést allowlist
+ * a autentizaci. /api/data je přísnější záměrně (ADR 0023, jen vlastní web); MCP je veřejné rozhraní pro agenty (ADR 0029).
+ */
 function originAllowed(origin) {
   if (!origin) return true;
   try {
