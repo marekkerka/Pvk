@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { candidates, functionRange } from "./mutace-lib.mjs";
+import { candidates, functionRange, resolveDefinition } from "./mutace-lib.mjs";
 
 const [repo, testRel, triesArg = "25", listArg] = process.argv.slice(2);
 const tries = Number(triesArg) || 25;
@@ -54,7 +54,9 @@ for (const b of blocks) {
   for (const [alias, v] of topImports) if (new RegExp(`\\b${alias}\\b`).test(b.body)) used.set(alias, v);
   // + výchozí export index.js (worker.fetch) – mutovat celé obsluhy nemá smysl, přeskočit
   const ranges = [];
-  for (const { name, file } of used.values()) {
+  for (const { name, file: file0 } of used.values()) {
+    const file = resolveDefinition(src, file0, name); // i re-export (notify.js -> public/match.js)
+    if (!file) continue;
     const s = src(file);
     const r = functionRange(s, name);
     if (!r) continue;

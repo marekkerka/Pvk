@@ -130,7 +130,7 @@ export function addressStatus(addr, data, { tankerLimit = 5 } = {}) {
     stavSluzeb: Object.fromEntries(
       ["elektrina", "teplo"].map((u) => {
         const mine = ostatniSluzby.filter((x) => x.sluzba === u || (u === "teplo" && x.sluzba === "tepla-voda"));
-        const st = mine.some((x) => x.stav !== "planovana") ? "hlasen_vypadek" : mine.length ? "planovana_odstavka" : vUlici.some((x) => x.sluzba === u) ? "omezeni_v_ulici" : "bez_hlaseneho_vypadku";
+        const st = mine.some((x) => x.stav !== "planovana") ? "hlasen_vypadek" : mine.length ? "planovana_odstavka" : vUlici.some((x) => x.sluzba === u || (u === "teplo" && x.sluzba === "tepla-voda")) ? "omezeni_v_ulici" : "bez_hlaseneho_vypadku";
         return [u, st];
       }),
     ),

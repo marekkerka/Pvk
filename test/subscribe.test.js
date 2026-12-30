@@ -12,6 +12,7 @@ const place = (nazev) => ({ channel: "email", email: "obet@example.cz", nazev, l
 // testovací klíče (32 bajtů base64url pro AES, libovolné řetězce pro HMAC)
 const KEYS = { EMAIL_ENC_KEY: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", EMAIL_HASH_KEY: "hash-test", UNSUB_KEY: "unsub-test" };
 
+let ipSeq = 0; // společné počítadlo: limit na IP v isolate se pak nesčítá napříč testy
 async function setup(t, extraEnv = {}) {
   const db = await memoryD1();
   if (!db) return t.skip("node:sqlite není k dispozici");
@@ -31,11 +32,10 @@ async function setup(t, extraEnv = {}) {
     throw new Error(`neočekávaný požadavek ${url}`);
   };
   t.after(() => (globalThis.fetch = realFetch));
-  let ip = 0;
   const env = { DB: db, RESEND_API_KEY: "test", MAIL_FROM: "vypadlo.cz <upozorneni@vypadlo.cz>", ...extraEnv };
   const post = async (body) => {
     // každý pokus z jiné IP – limit na IP (v rámci isolate) tu netestujeme
-    const req = new Request(`${ORIGIN}/api/subscribe`, { method: "POST", body: JSON.stringify(body), headers: { "CF-Connecting-IP": `10.0.0.${++ip}` } });
+    const req = new Request(`${ORIGIN}/api/subscribe`, { method: "POST", body: JSON.stringify(body), headers: { "CF-Connecting-IP": `10.0.${Math.floor(++ipSeq / 250)}.${ipSeq % 250}` } });
     const res = await handleSubscribe(req, env, new URL(req.url), ORIGIN);
     return { status: res.status, body: await res.json() };
   };
@@ -284,4 +284,296 @@ test("e-mail: v produkci bez šifrovacích klíčů se adresa čitelně neulož�
   const { emailFields } = await import("../src/email.js");
   await assert.rejects(() => emailFields({ CANONICAL_ORIGIN: "https://vypadlo.cz" }, "a@b.cz"), /klíč/);
   assert.deepEqual(await emailFields({}, "a@b.cz"), { email: "a@b.cz" });
+});
+
+// ---------- omezení potvrzovacích e-mailů: přesné hranice (čas se posouvá přes Date.now) ----------
+const MIN = 60 * 1000;
+const clockOf = (t) => {
+  const c = { now: Date.now() };
+  t.mock.method(Date, "now", () => c.now);
+  return c;
+};
+const rowCount = async (db) => (await db.prepare("SELECT COUNT(*) AS n FROM odbery").first()).n;
+
+test("e-mail: opakování stejné adresy – do 10 minut ne, po 10 minutách ano a čekající odběr se nahradí", async (t) => {
+  const ctx = await setup(t);
+  if (!ctx) return;
+  const clock = clockOf(t);
+  const t0 = clock.now;
+  const same = { ok: true, pending: true, channel: "email", nazev: "Dlouhá 1, Praha" };
+  assert.deepEqual((await ctx.post(place("Dlouhá 1, Praha"))).body, same);
+  assert.equal(ctx.sent.length, 1);
+  clock.now = t0 + 10 * MIN - 1;
+  assert.deepEqual((await ctx.post(place("Dlouhá 1, Praha"))).body, same, "stejná odpověď, i když se nic neposlalo");
+  assert.equal(ctx.sent.length, 1, "o milisekundu dřív ještě ne");
+  clock.now = t0 + 10 * MIN;
+  assert.deepEqual((await ctx.post(place("Dlouhá 1, Praha"))).body, same);
+  assert.equal(ctx.sent.length, 2, "přesně po 10 minutách znovu");
+  assert.equal(await rowCount(ctx.db), 1, "starý čekající odběr nahrazen novým");
+  const oldId = ctx.confirmLink(ctx.sent[0]).searchParams.get("id");
+  assert.equal(await ctx.db.prepare("SELECT 1 FROM odbery WHERE id = ?").bind(oldId).first(), null);
+  assert.notEqual(ctx.confirmLink(ctx.sent[1]).searchParams.get("id"), oldId);
+  // starý odkaz z prvního e-mailu už neplatí, nový ano
+  const oldLink = ctx.confirmLink(ctx.sent[0]);
+  assert.equal((await handleConfirm(new Request(oldLink, { method: "POST" }), ctx.env, oldLink)).status, 404);
+  const newLink = ctx.confirmLink(ctx.sent[1]);
+  assert.equal((await handleConfirm(new Request(newLink, { method: "POST" }), ctx.env, newLink)).status, 200);
+  assert.equal((await ctx.db.prepare("SELECT confirmed FROM odbery").first()).confirmed, 1);
+});
+
+test("e-mail: nejvýš 3 potvrzovací e-maily za 24 h na adresu (okno se posouvá), jiná adresa má vlastní limit", async (t) => {
+  const ctx = await setup(t);
+  if (!ctx) return;
+  const clock = clockOf(t);
+  const t0 = clock.now;
+  const names = ["A 1, Praha", "B 2, Praha", "C 3, Praha", "D 4, Praha", "E 5, Praha"];
+  for (const [i, n] of names.slice(0, 3).entries()) {
+    clock.now = t0 + i * 11 * MIN;
+    await ctx.post(place(n));
+  }
+  assert.equal(ctx.sent.length, 3);
+  clock.now = t0 + 40 * MIN;
+  await ctx.post(place(names[3]));
+  assert.equal(ctx.sent.length, 3, "čtvrtý za den ne");
+  assert.equal(await rowCount(ctx.db), 3, "ani se neuloží");
+  // jiná schránka má vlastní počítadlo
+  await ctx.post({ ...place(names[3]), email: "jina@example.cz" });
+  assert.equal(ctx.sent.length, 4);
+  // těsně před uplynutím 24 h od prvního e-mailu pořád ne, těsně po ano
+  clock.now = t0 + 24 * 60 * MIN - 1;
+  await ctx.post(place(names[3]));
+  assert.equal(ctx.sent.length, 4);
+  clock.now = t0 + 24 * 60 * MIN;
+  await ctx.post(place(names[3]));
+  assert.equal(ctx.sent.length, 5);
+  assert.equal(ctx.sent[4].to[0], "obet@example.cz");
+  assert.match(ctx.sent[4].subject, /D 4/);
+  // ale pátý e-mail téhož dne už ne (v okně jsou 2. a 3. + nový = 3)
+  clock.now = t0 + 24 * 60 * MIN + 2000;
+  await ctx.post(place(names[4]));
+  assert.equal(ctx.sent.length, 5);
+});
+
+test("e-mail: nejvýš 5 adres na jednu schránku, opakování už hlídané adresy ale projde", async (t) => {
+  const ctx = await setup(t);
+  if (!ctx) return;
+  const clock = clockOf(t);
+  const t0 = clock.now;
+  const DAY = 24 * 60 * MIN;
+  for (const [i, n] of ["A 1, Praha", "B 2, Praha", "C 3, Praha", "D 4, Praha", "E 5, Praha"].entries()) {
+    clock.now = t0 + Math.floor(i / 3) * (DAY + MIN) + (i % 3) * 11 * MIN; // po třech se okno 24 h uvolní
+    await ctx.post(place(n));
+  }
+  assert.equal(ctx.sent.length, 5);
+  assert.equal(await rowCount(ctx.db), 5);
+  clock.now = t0 + DAY + 40 * MIN; // čekající odběry se mažou až po 48 h (new Date() v odběru se neposouvá, počítá se od t0)
+  const r = await ctx.post(place("F 6, Praha"));
+  assert.deepEqual(r.body, { ok: true, pending: true, channel: "email", nazev: "F 6, Praha" });
+  assert.equal(ctx.sent.length, 5, "šestá adresa ne");
+  assert.equal(await rowCount(ctx.db), 5);
+  await ctx.post(place("A 1, Praha")); // už hlídaná (čeká na potvrzení) – nové potvrzení
+  assert.equal(ctx.sent.length, 6);
+  assert.equal(await rowCount(ctx.db), 5);
+});
+
+test("e-mail: už potvrzený odběr zůstane potvrzený i po čase a nic se neposílá", async (t) => {
+  const ctx = await setup(t);
+  if (!ctx) return;
+  const clock = clockOf(t);
+  await ctx.post(place("Dlouhá 1, Praha"));
+  const link = ctx.confirmLink(ctx.sent[0]);
+  await handleConfirm(new Request(link, { method: "POST" }), ctx.env, link);
+  const id = link.searchParams.get("id");
+  const before = ctx.sent.length; // potvrzovací e-mail + uvítací zpráva
+  clock.now += 3 * 24 * 60 * MIN;
+  const again = await ctx.post(place("Dlouhá 1, Praha"));
+  assert.deepEqual(again.body, { ok: true, pending: true, channel: "email", nazev: "Dlouhá 1, Praha" });
+  assert.equal(ctx.sent.length, before);
+  assert.equal(await rowCount(ctx.db), 1);
+  const row = await ctx.db.prepare("SELECT id, confirmed FROM odbery").first();
+  assert.deepEqual([row.id, row.confirmed], [id, 1], "tentýž odběr, stále potvrzený");
+  // druhé kliknutí na odkaz: odběr je aktivní, nic se nemění
+  const html = await (await handleConfirm(new Request(link), ctx.env, link)).text();
+  assert.match(html, /Odběr je aktivní/);
+  assert.match(html, /Dlouhá 1, Praha/);
+});
+
+test("e-mail: předmět potvrzení bez konců řádků a celý výstup přesně", async (t) => {
+  const ctx = await setup(t);
+  if (!ctx) return;
+  await ctx.post(place("Dlouhá 1\r\nBcc: x@y.cz, Praha"));
+  assert.equal(ctx.sent[0].subject, "Potvrďte upozornění na výpadky – Dlouhá 1 Bcc: x@y.cz");
+  assert.deepEqual(ctx.sent[0].to, ["obet@example.cz"]);
+  assert.equal(ctx.sent[0].from, "vypadlo.cz <upozorneni@vypadlo.cz>");
+  const { sendEmail } = await import("../src/email.js");
+  const got = [];
+  const env = { MAIL_FROM: "a <a@b.cz>", EMAIL: { send: async (m) => got.push(m) } };
+  await sendEmail(env, { to: "x@y.cz", subject: "A\r\n\r\nB\nC\rD", html: "h", text: "t" });
+  await sendEmail(env, { to: "x@y.cz", subject: "x".repeat(300), html: "h", text: "t" });
+  assert.equal(got[0].subject, "A B C D");
+  assert.equal(got[1].subject.length, 200);
+  assert.equal(got[0].replyTo, undefined);
+  assert.equal(got[0].headers["List-Unsubscribe"], undefined);
+});
+
+test("sendEmail přes Resend: hlavičky, příjemce jako pole, chyba s kódem a začátkem odpovědi, bez konfigurace výjimka", async (t) => {
+  const { sendEmail } = await import("../src/email.js");
+  const real = globalThis.fetch;
+  t.after(() => (globalThis.fetch = real));
+  let seen;
+  let status = 200;
+  globalThis.fetch = async (url, init) => ((seen = { url, init, body: JSON.parse(init.body) }), new Response("y".repeat(400), { status }));
+  const env = { RESEND_API_KEY: "klic", MAIL_FROM: "vypadlo.cz <upozorneni@vypadlo.cz>", MAIL_REPLY_TO: "r@vypadlo.cz" };
+  await sendEmail(env, { to: "a@b.cz", subject: "Ahoj", html: "<p>h</p>", text: "t", unsubscribeUrl: "https://vypadlo.cz/u" });
+  assert.equal(seen.url, "https://api.resend.com/emails");
+  assert.equal(seen.init.method, "POST");
+  assert.equal(seen.init.headers.Authorization, "Bearer klic");
+  assert.equal(seen.init.headers["Content-Type"], "application/json");
+  assert.deepEqual(seen.body, { from: "vypadlo.cz <upozorneni@vypadlo.cz>", to: ["a@b.cz"], subject: "Ahoj", html: "<p>h</p>", text: "t", headers: { "Auto-Submitted": "auto-generated", "List-Unsubscribe": "<https://vypadlo.cz/u>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }, reply_to: "r@vypadlo.cz" });
+  await sendEmail({ ...env, MAIL_REPLY_TO: undefined }, { to: "a@b.cz", subject: "Ahoj", html: "h", text: "t" });
+  assert.equal("reply_to" in seen.body, false);
+  assert.equal("List-Unsubscribe" in seen.body.headers, false);
+  status = 500;
+  await assert.rejects(sendEmail(env, { to: "a@b.cz", subject: "x", html: "h", text: "t" }), (e) => e.message === `Resend 500: ${"y".repeat(200)}`);
+  await assert.rejects(sendEmail({}, { to: "a@b.cz", subject: "x", html: "h", text: "t" }), /E-mail není nastavený/);
+  // Email Service: chyba nese kód, přesný text a příznak zrušeného odběru
+  const failing = (e) => ({ MAIL_FROM: "a <a@b.cz>", EMAIL: { send: async () => Promise.reject(e) } });
+  const msg = { to: "x@y.cz", subject: "s", html: "h", text: "t" };
+  await assert.rejects(sendEmail(failing(Object.assign(new Error("denní limit"), { code: "E_DAILY_LIMIT_EXCEEDED" })), msg), (e) => e.message === "Email Service E_DAILY_LIMIT_EXCEEDED: denní limit" && e.code === "E_DAILY_LIMIT_EXCEEDED" && e.gone === false);
+  await assert.rejects(sendEmail(failing(new Error("bez kódu")), msg), (e) => e.message === "Email Service : bez kódu" && e.code === undefined && e.gone === false);
+  await assert.rejects(sendEmail(failing(Object.assign(new Error("x".repeat(300)), { code: "E_X" })), msg), (e) => e.message === `Email Service E_X: ${"x".repeat(200)}`);
+  await assert.rejects(sendEmail(failing(Object.assign(new Error("potlačeno"), { code: "E_RECIPIENT_SUPPRESSED" })), msg), (e) => e.gone === true);
+  await assert.rejects(sendEmail(failing("holý text"), msg), (e) => e.message === "Email Service : holý text");
+});
+
+test("sameToken: shodné neprázdné řetězce, jinak ne (délka, jeden znak, předpona, prázdné, čísla)", () => {
+  assert.equal(sameToken("abc", "abc"), true);
+  assert.equal(sameToken("h:Zm9vYmFy", "h:Zm9vYmFy"), true);
+  assert.equal(sameToken("ěščř", "ěščř"), true);
+  assert.equal(sameToken("abc", "abd"), false);
+  assert.equal(sameToken("abc", "xbc"), false, "liší se první znak");
+  assert.equal(sameToken("abc", "abx"), false, "liší se poslední znak");
+  assert.equal(sameToken("abc", "abcd"), false);
+  assert.equal(sameToken("abcd", "abc"), false);
+  assert.equal(sameToken("abc", "ab"), false, "předpona");
+  assert.equal(sameToken("abc", "ABC"), false);
+  assert.equal(sameToken("", ""), false);
+  assert.equal(sameToken("", "x"), false);
+  assert.equal(sameToken("x", ""), false);
+  assert.equal(sameToken(undefined, undefined), false);
+  assert.equal(sameToken(null, "null"), false);
+  assert.equal(sameToken(undefined, "x"), false);
+  assert.equal(sameToken(0, "0"), false, "0 je prázdná hodnota");
+  assert.equal(sameToken(123, "123"), true);
+  assert.equal(sameToken("a".repeat(500), "a".repeat(499) + "b"), false);
+});
+
+test("doména bez pošty: NXDOMAIN, bez MX i A, „null MX“ se odmítne; MX nebo jen A projde; chyba DNS neblokuje", async (t) => {
+  const { domainAcceptsMail } = await import("../src/email.js");
+  const real = globalThis.fetch;
+  t.after(() => (globalThis.fetch = real));
+  const urls = [];
+  let dns;
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    const u = new URL(url);
+    const r = dns(u.searchParams.get("name"), u.searchParams.get("type"));
+    if (r instanceof Error) throw r;
+    return Response.json(r);
+  };
+  const mx = (data) => ({ Status: 0, Answer: [{ type: 15, data }] });
+  dns = (name, type) => (name === "nx.example" ? { Status: 3 } : name === "mx.example" ? (type === "MX" ? mx("10 mail.example.") : { Status: 0 }) : name === "nullmx.example" ? mx("0 .") : name === "nullmx2.example" ? mx("0 ") : name === "onlya.example" ? (type === "MX" ? { Status: 0 } : { Status: 0, Answer: [{ type: 1, data: "1.2.3.4" }] }) : name === "cname.example" ? (type === "MX" ? { Status: 0 } : { Status: 0, Answer: [{ type: 5, data: "x." }] }) : name === "mixed.example" ? { Status: 0, Answer: [{ type: 15, data: "0 ." }, { type: 15, data: "10 m.example." }] } : name === "err.example" ? new Error("DNS padlo") : { Status: 0 });
+  assert.equal(await domainAcceptsMail("a@nx.example"), false);
+  assert.equal(await domainAcceptsMail("a@mx.example"), true);
+  assert.equal(await domainAcceptsMail("a@onlya.example"), true, "bez MX stačí A záznam");
+  assert.equal(await domainAcceptsMail("a@nullmx.example"), false, "null MX = „nepřijímáme poštu“");
+  assert.equal(await domainAcceptsMail("a@mixed.example"), true, "null MX vedle skutečného MX");
+  assert.equal(await domainAcceptsMail("a@nic.example"), false, "bez MX a bez A");
+  assert.equal(await domainAcceptsMail("a@cname.example"), false, "jen CNAME bez A není adresa");
+  assert.equal(await domainAcceptsMail("a@err.example"), true, "chyba DNS: kontrola je jen proti překlepům");
+  assert.ok(urls[0].startsWith("https://cloudflare-dns.com/dns-query?name=nx.example&type=MX"));
+  assert.ok(urls.some((u) => u.includes("name=onlya.example&type=A")));
+  assert.ok(!urls.some((u) => u.includes("name=mx.example&type=A")), "s MX se na A neptá");
+});
+
+test("e-mail na doménu bez pošty: chyba 400 s vysvětlením, nic se neuloží ani neodešle", async (t) => {
+  const ctx = await setup(t);
+  if (!ctx) return;
+  const r = await ctx.post({ ...place("Dlouhá 1, Praha"), email: "nekdo@neexistuje.invalid" });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.error, "Na tuto doménu nejde doručit e-mail – zkontrolujte prosím překlep.");
+  assert.equal(ctx.sent.length, 0);
+  assert.equal(await rowCount(ctx.db), 0);
+  const bad = await ctx.post({ ...place("Dlouhá 1, Praha"), email: "bez-zavinace" });
+  assert.deepEqual([bad.status, bad.body.error], [400, "Zadejte platný e-mail."]);
+  const ok = await ctx.post({ ...place("Dlouhá 1, Praha"), email: "  Velke@Example.CZ " });
+  assert.equal(ok.status, 200);
+  assert.equal(ctx.sent[0].to[0], "velke@example.cz", "e-mail se ořízne a převede na malá písmena");
+});
+
+test("turnstileOk: neplatný token se ani neověřuje, ověření posílá tajný klíč, token a IP; chyba = zamítnuto", async (t) => {
+  const { turnstileOk } = await import("../src/subscribe.js");
+  const real = globalThis.fetch;
+  t.after(() => (globalThis.fetch = real));
+  let calls = [];
+  let reply = { success: true };
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), form: Object.fromEntries(init.body.entries()), method: init.method });
+    if (reply instanceof Error) throw reply;
+    return typeof reply === "string" ? new Response(reply) : Response.json(reply);
+  };
+  const env = { TURNSTILE_SECRET: "tajne" };
+  assert.equal(await turnstileOk(env, "tok", "1.2.3.4"), true);
+  assert.deepEqual(calls[0], { url: "https://challenges.cloudflare.com/turnstile/v0/siteverify", method: "POST", form: { secret: "tajne", response: "tok", remoteip: "1.2.3.4" } });
+  await turnstileOk(env, "tok", null);
+  assert.deepEqual(calls[1].form, { secret: "tajne", response: "tok" }, "bez IP se remoteip neposílá");
+  calls = [];
+  for (const bad of [undefined, null, "", 123, {}, "x".repeat(2049)]) assert.equal(await turnstileOk(env, bad, "1.2.3.4"), false, String(bad).slice(0, 10));
+  assert.equal(calls.length, 0, "neplatný token se neposílá Cloudflare");
+  assert.equal(await turnstileOk(env, "x".repeat(2048), null), true, "2048 znaků je ještě v pořádku");
+  reply = { success: false };
+  assert.equal(await turnstileOk(env, "tok", null), false);
+  reply = { success: "true" };
+  assert.equal(await turnstileOk(env, "tok", null), false, "jen booleovské true");
+  reply = {};
+  assert.equal(await turnstileOk(env, "tok", null), false);
+  reply = "ne-json";
+  assert.equal(await turnstileOk(env, "tok", null), false);
+  reply = new Error("síť");
+  assert.equal(await turnstileOk(env, "tok", null), false);
+});
+
+test("Turnstile: odpověď s vysvětlením, bez klíče v prostředí se neověřuje, ověření dostane IP návštěvníka", async (t) => {
+  const ctx = await setup(t, { TURNSTILE_SECRET: "ts-secret" });
+  if (!ctx) return;
+  const real = globalThis.fetch;
+  const forms = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("turnstile/v0/siteverify")) return (forms.push(Object.fromEntries(init.body.entries())), Response.json({ success: init.body.get("response") === "dobry" }));
+    return real(url, init);
+  };
+  const r1 = await ctx.post({ ...place("Dlouhá 1, Praha"), turnstile: "spatny" });
+  assert.deepEqual([r1.status, r1.body.error], [400, "Ověření, že nejste robot, se nepovedlo. Zkuste to prosím znovu."]);
+  const r2 = await ctx.post(place("Dlouhá 1, Praha"));
+  assert.equal(r2.status, 400);
+  assert.equal(forms.length, 1, "bez tokenu se Cloudflare ani neptá");
+  assert.equal(await rowCount(ctx.db), 0);
+  const r3 = await ctx.post({ ...place("Dlouhá 1, Praha"), turnstile: "dobry" });
+  assert.equal(r3.status, 200);
+  assert.match(forms[1].remoteip, /^10\.0\.\d+\.\d+$/, "IP z hlavičky CF-Connecting-IP");
+  assert.equal(forms[1].secret, "ts-secret");
+  // bez TURNSTILE_SECRET se kontrola nespouští
+  const plain = await setup(t);
+  const r4 = await plain.post(place("Krátká 2, Praha"));
+  assert.equal(r4.status, 200);
+  assert.equal(forms.length, 2);
+});
+
+test("pushEnabled: potřeba oba klíče VAPID", async () => {
+  const { pushEnabled } = await import("../src/subscribe.js");
+  assert.equal(pushEnabled({ VAPID_PUBLIC_KEY: "a", VAPID_PRIVATE_JWK: "b" }), true);
+  assert.equal(pushEnabled({ VAPID_PUBLIC_KEY: "a" }), false);
+  assert.equal(pushEnabled({ VAPID_PRIVATE_JWK: "b" }), false);
+  assert.equal(pushEnabled({}), false);
+  assert.equal(pushEnabled({ VAPID_PUBLIC_KEY: "", VAPID_PRIVATE_JWK: "b" }), false);
 });

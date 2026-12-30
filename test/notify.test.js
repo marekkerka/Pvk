@@ -168,19 +168,23 @@ async function harness(subs, states = {}) {
   const { memoryStore } = await import("../src/store.js");
   const store = memoryStore(subs.map(asEmail), states);
   const sent = [];
+  const mails = [];
   let fail = null;
+  let attempts = 0;
   const env = {
     MAIL_FROM: "vypadlo.cz <upozorneni@vypadlo.cz>",
     EMAIL: {
       send: async (m) => {
+        attempts++;
         if (fail) throw new Error(fail);
         sent.push(m.subject);
+        mails.push(m);
         return { messageId: "x" };
       },
     },
   };
   const run = (d, opts) => runNotifications(env, d, () => {}, store, opts);
-  return { store, sent, run, setFail: (f) => (fail = f) };
+  return { store, sent, mails, run, setFail: (f) => (fail = f), attempts: () => attempts };
 }
 const live = (events, extra = {}) => ({ ...data(events), sources: { events: { ok: true, ...extra }, havarie: { ok: true } } });
 
@@ -222,9 +226,20 @@ test("výpadek push služby: zpráva se zkusí znovu (nejvýš MAX_RETRY×)", as
   assert.deepEqual(h.sent, ["Bez vody: Bellušova 50"]);
   assert.equal(h.store._states.s1.retry, undefined);
   // trvalá chyba: po MAX_RETRY pokusech zprávu zahodíme a uložíme nový stav
+  assert.equal(MAX_RETRY, 3);
   h.setFail("Email Service E_VALIDATION_ERROR");
-  for (let i = 0; i <= MAX_RETRY; i++) await h.run(live([]));
-  assert.equal(h.store._states.s1.running, null);
+  const before = h.attempts();
+  const retries = [];
+  for (let i = 0; i <= MAX_RETRY; i++) {
+    const r = await h.run(live([]));
+    retries.push([h.store._states.s1.retry, h.store._states.s1.running === null, r.deferred]);
+  }
+  assert.deepEqual(retries, [[1, false, 1], [2, false, 1], [3, false, 1], [undefined, true, undefined]], "3× znovu, pak zahodit a uložit nový stav");
+  assert.equal(h.attempts() - before, MAX_RETRY + 1, "první pokus + MAX_RETRY opakování, pak už ne");
+  // po zahození se stejná zpráva neposílá donekonečna
+  await h.run(live([]));
+  assert.equal(h.attempts() - before, MAX_RETRY + 1);
+  assert.deepEqual(h.sent, ["Bez vody: Bellušova 50"]);
 });
 
 test("nenačtený dílčí zdroj (SčVK) neukončí výpadek ani neohlásí znovu výluku", async () => {
@@ -458,4 +473,197 @@ test("přejmenovaný výpadek tepla (nové uid, stejný začátek) nepošle „o
   h.sent.length = 0;
   await h.run(d("vecr:b"));
   assert.deepEqual(h.sent, []);
+});
+
+// ---------- přesnější scénáře (hranice a opačné případy) ----------
+const ADDR = { ...sub, plna: "Bellušova 1805/50, Stodůlky, 15500 Praha 5" };
+const heatOut = (uid, over = {}) => ({ uid, provider: "vecr", src: "vecr", utility: "teplo", kind: "porucha", status: "probiha", obec: "Praha", start: "2026-12-14T08:00", endEst: "2099-12-14T14:00", lat: 50.04107, lon: 14.32321, addresses: [{ s: "Bellušova", cp: "1805", lat: 50.04107, lon: 14.32321 }], ...over });
+const withOutages = (...outs) => ({ ...live([]), extra: { outages: outs, meta: { vecr: { ok: true }, pre: { ok: true } } } });
+
+test("přejmenovaný výpadek: jen když je nové uid jediný kandidát se stejným zdrojem, službou a začátkem", async () => {
+  // výsledek: [došla zpráva o novém výpadku, došla zpráva, že starý skončil] (zprávy jednoho běhu jsou v jednom e-mailu)
+  const scenario = async (before, after) => {
+    const h = await harness([ADDR]);
+    await h.run(withOutages(...before));
+    await h.run(withOutages(...before));
+    h.mails.length = 0;
+    await h.run(withOutages(...after));
+    const text = h.mails.map((m) => m.text).join("\n");
+    return [/hlásí přerušení dodávky/.test(text), /Výpadek už není v přehledu/.test(text)];
+  };
+  assert.deepEqual(await scenario([heatOut("vecr:a")], [heatOut("vecr:b")]), [false, false], "stejný začátek = totéž");
+  assert.deepEqual(await scenario([heatOut("vecr:a")], [heatOut("vecr:b", { start: "2026-12-15T08:00" })]), [true, true], "jiný začátek: starý skončil, nový začal");
+  assert.deepEqual(await scenario([heatOut("vecr:a")], [heatOut("pte:b", { provider: "pte", src: "pte" })]), [true, true], "jiný zdroj se nepárují");
+  assert.deepEqual(await scenario([heatOut("vecr:a")], [heatOut("pre:b", { provider: "pre", src: "pre", utility: "elektrina" })]), [true, true], "jiná služba");
+  assert.deepEqual(await scenario([heatOut("vecr:a")], [heatOut("vecr:b", { utility: "elektrina" })]), [true, true], "stejný zdroj a začátek, ale jiná služba");
+  assert.deepEqual(await scenario([heatOut("vecr:a"), heatOut("vecr:a2")], [heatOut("vecr:b")]), [true, true], "nejednoznačné = žádné spojování");
+  assert.deepEqual(await scenario([heatOut("vecr:a", { start: null })], [heatOut("vecr:b", { start: null })]), [true, true], "bez začátku se nepáruje");
+  assert.deepEqual(await scenario([heatOut("vecr:a")], [heatOut("vecr:a"), heatOut("vecr:b")]), [true, false], "první trvá, takže druhé uid je skutečně další výpadek");
+  assert.deepEqual(await scenario([heatOut("vecr:a")], [heatOut("vecr:a"), heatOut("vecr:b", { start: "2026-12-14T09:00" })]), [true, false], "druhý výpadek s jiným začátkem se hlásí");
+});
+
+test("starý tvar stavu a nový odběr: jen uložit výchozí stav; nepotvrzené a smazané odběry se ze stavů uklidí", async () => {
+  const { STATE_V } = await import("../src/notify.js");
+  const p1 = ev({ id: "p1", hlasenka: 5, kind: "planovana", start: "2099-12-02T08:00", end: "2099-12-02T15:00" });
+  for (const prev of [{ v: STATE_V - 1, running: null, planned: [], tankers: [], util: {} }, { running: null, planned: [], tankers: [], util: {} }, { v: undefined }, { v: "2" }]) {
+    const h = await harness([sub], { s1: prev });
+    const r = await h.run(live([p1, ev()]));
+    assert.deepEqual(h.sent, [], JSON.stringify(prev));
+    assert.equal(r.wrote, 1);
+    assert.equal(h.store._states.s1.v, STATE_V);
+    assert.ok(h.store._states.s1.running, "uložený je současný stav (výpadek už běží)");
+    // a příští běh už se stavem pracuje: stejná data = nic, změna = zpráva
+    await h.run(live([p1, ev()]));
+    assert.deepEqual(h.sent, []);
+    await h.run(live([p1]));
+    assert.deepEqual(h.sent, ["Voda by měla téct: Bellušova 50"]);
+  }
+  // odběr bez stavu: výchozí stav, žádná zpráva
+  const h2 = await harness([sub]);
+  const r2 = await h2.run(live([ev()]));
+  assert.deepEqual([h2.sent, r2.wrote, r2.sent], [[], 1, 0]);
+  // nepotvrzený odběr a jiný kanál než e-mail se neřeší a jejich stavy se smažou
+  const { memoryStore } = await import("../src/store.js");
+  const { runNotifications } = await import("../src/notify.js");
+  const store = memoryStore([asEmail({ ...sub, id: "ok" }), { ...asEmail({ ...sub, id: "nepot" }), confirmed: false }], { nepot: { v: STATE_V }, zrusen: { v: STATE_V } });
+  const env = { MAIL_FROM: "a <a@b.cz>", EMAIL: { send: async () => ({}) } };
+  const r = await runNotifications(env, live([]), () => {}, store);
+  assert.deepEqual(Object.keys(store._states).sort(), ["ok"]);
+  assert.equal(r.subs, 2);
+  assert.equal(r.wrote, 1 + 2, "uložený nový stav + dva smazané");
+});
+
+test("rozpočet požadavků: přesné hranice a pořadí; nulový rozpočet neodešle nic, nic se neztratí", async () => {
+  const subs = ["s1", "s2", "s3"].map((id) => ({ ...sub, id }));
+  const mk = async () => {
+    const h = await harness(subs);
+    await h.run(live([]));
+    return h;
+  };
+  const d = live([ev()]);
+  const h0 = await mk();
+  const r0 = await h0.run(d, { budget: 0 });
+  assert.deepEqual([r0.sent, r0.deferred, h0.sent.length], [0, 3, 0]);
+  assert.equal(r0.wrote, 0, "nic se neuložilo – zprávy zůstávají k odeslání");
+  const h2 = await mk();
+  const r2 = await h2.run(d, { budget: 2 });
+  assert.deepEqual([r2.sent, r2.deferred, h2.sent.length], [2, 1, 2]);
+  assert.deepEqual(Object.keys(h2.store._states).filter((id) => h2.store._states[id].running).sort(), ["s1", "s2"], "stav posunut jen odběrům, kterým zpráva odešla");
+  const r2b = await h2.run(d, { budget: 1 });
+  assert.deepEqual([r2b.sent, r2b.deferred], [1, undefined]);
+  assert.equal(h2.sent.length, 3);
+  const r2c = await h2.run(d, { budget: 5 });
+  assert.deepEqual([r2c.sent, h2.sent.length], [0, 3]);
+  const h3 = await mk();
+  const r3 = await h3.run(d, { budget: 3 });
+  assert.deepEqual([r3.sent, r3.deferred], [3, undefined], "rozpočet přesně na všechny");
+  // odběr s dvěma zprávami (výpadek + cisterna) se do e-mailu sloučí, takže stojí jeden požadavek
+  const h4 = await harness([sub]);
+  await h4.run(live([]));
+  const r4 = await h4.run({ ...data([ev()], [tanker()]), sources: { events: { ok: true }, havarie: { ok: true } } }, { budget: 1 });
+  assert.deepEqual([r4.sent, r4.deferred, h4.sent.length], [1, undefined, 1]);
+  assert.match(h4.mails[0].text, /Hábova 1518\/26/);
+});
+
+test("nenačtený dílčí zdroj: ukončení a nová hlášení se přebírají z minula jen pro ten zdroj", async () => {
+  const mk = () => ({ scvk: ev({ id: "a", zdroj: "SCVK", hlasenka: 77 }), pvk: ev({ id: "b", hlasenka: 78 }), plan: ev({ id: "p", zdroj: "SCVK", hlasenka: 79, kind: "planovana", start: "2099-12-02T08:00", end: "2099-12-02T15:00" }) });
+  // 1) SčVK nejde a výpadek skončil u PVK: „voda teče“ se neposílá jen pro SčVK; výpadek PVK skončil
+  {
+    const h = await harness([sub]);
+    const { scvk, pvk } = mk();
+    await h.run(live([]));
+    await h.run(live([pvk]));
+    h.sent.length = 0;
+    await h.run(live([], { failed: ["SCVK"] }));
+    assert.deepEqual(h.sent, ["Voda by měla téct: Bellušova 50"], "výpadek PVK skončil, SčVK se netýká");
+    void scvk;
+  }
+  // 2) výpadek SčVK trvá a zdroj nejde: stav drží, žádná zpráva; teprve po jeho návratu bez výpadku „voda teče“
+  {
+    const h = await harness([sub]);
+    const { scvk } = mk();
+    await h.run(live([]));
+    await h.run(live([scvk]));
+    h.sent.length = 0;
+    await h.run(live([], { failed: ["SCVK"] }));
+    await h.run(live([], { failed: ["SCVK"] }));
+    assert.deepEqual(h.sent, []);
+    assert.ok(h.store._states.s1.running, "výpadek zůstává v uloženém stavu");
+    await h.run(live([]));
+    assert.deepEqual(h.sent, ["Voda by měla téct: Bellušova 50"]);
+  }
+  // 3) plánovaná výluka SčVK se při výpadku zdroje nezapomene a po návratu se neohlásí podruhé; zrušená se po návratu ztratí bez zprávy o výpadku
+  {
+    const h = await harness([sub]);
+    const { plan } = mk();
+    await h.run(live([]));
+    await h.run(live([plan]));
+    assert.equal(h.sent.length, 1);
+    await h.run(live([], { failed: ["SCVK"] }));
+    assert.equal(h.store._states.s1.planned.length, 1, "výluka zůstala ve stavu");
+    await h.run(live([plan]));
+    assert.equal(h.sent.length, 1, "nová výluka se nehlásí");
+  }
+  // 3b) plánovaná výluka PVK zmizela (zrušena), selhal jen SčVK: zrušená se nepřebírá; výluka přítomná v datech se nezdvojí
+  {
+    const h = await harness([sub]);
+    const { plan } = mk();
+    const pvkPlan = { ...plan, id: "pp", zdroj: undefined, hlasenka: 80 };
+    await h.run(live([]));
+    await h.run(live([plan, pvkPlan]));
+    assert.equal(h.store._states.s1.planned.length, 2);
+    await h.run(live([plan], { failed: ["SCVK"] })); // výluka PVK je pryč, SčVK nejde (ale jeho výluka je v datech převzatá)
+    assert.deepEqual(h.store._states.s1.planned.map((x) => x.id), ["h79"], "ani ztracená PVK výluka, ani zdvojená SčVK");
+    await h.run(live([], { failed: ["SCVK"] }));
+    assert.deepEqual(h.store._states.s1.planned.map((x) => x.id), ["h79"], "výluka nenačteného zdroje zůstává");
+    await h.run(live([]));
+    assert.deepEqual(h.store._states.s1.planned, [], "po návratu zdroje bez výluky zmizí");
+  }
+  // 4) selhal jiný zdroj než ten, z něhož výpadek je: výpadek skončil doopravdy
+  {
+    const h = await harness([sub]);
+    const { scvk } = mk();
+    await h.run(live([]));
+    await h.run(live([scvk]));
+    h.sent.length = 0;
+    await h.run(live([], { failed: ["VP"] }));
+    assert.deepEqual(h.sent, ["Voda by měla téct: Bellušova 50"]);
+  }
+});
+
+test("nedostupné zdroje: mapa vodáren zmrazí všechnu vodu, přehled PVK jen vodu PVK, elektřina a teplo se hlásí vždy", async () => {
+  const pre = { uid: "pre:x", provider: "pre", src: "pre", utility: "elektrina", kind: "porucha", status: "probiha", obec: "Praha", start: "2026-12-14T08:00", endEst: "2099-12-14T14:00", lat: 50.04107, lon: 14.32321, addresses: [{ s: "Bellušova", cp: "1805", lat: 50.04107, lon: 14.32321 }] };
+  const sources = (events, havarie) => ({ events, havarie });
+  const noWater = (src, extra = {}) => ({ events: [], havarie: [], sources: src, extra: { outages: [], meta: {}, ...extra } });
+  const mapDown = sources({ ok: false }, { ok: true });
+  const pvkDown = sources({ ok: true }, { ok: false });
+  const archived = sources({ ok: true, archived: true }, { ok: true });
+  const allUp = sources({ ok: true }, { ok: true });
+  const cases = [
+    ["mapa vodáren nejde, PVK výpadek", mapDown, undefined, false],
+    ["mapa vodáren nejde, výpadek jiné vodárny", mapDown, "SVAS", false],
+    ["přehled PVK nejde, výpadek PVK", pvkDown, undefined, false],
+    ["přehled PVK nejde, výpadek jiné vodárny (ten skončil doopravdy)", pvkDown, "SVAS", true],
+    ["data jen ze zálohy (archived), výpadek PVK", archived, undefined, false],
+    ["vše jde, výpadek skončil", allUp, undefined, true],
+  ];
+  for (const [name, src, zdroj, expectBack] of cases) {
+    const h = await harness([ADDR]);
+    await h.run(live([ev(zdroj ? { zdroj } : {})]));
+    h.sent.length = 0;
+    await h.run(noWater(src));
+    assert.equal(h.sent.some((x) => /Voda by měla téct/.test(x)), expectBack, `${name}: ${h.sent}`);
+  }
+  // elektřina se ohlásí i bez vodních zdrojů a podruhé už ne
+  const h = await harness([ADDR]);
+  await h.run(noWater(mapDown, { outages: [], meta: { pre: { ok: true } } }));
+  await h.run(noWater(mapDown, { outages: [pre], meta: { pre: { ok: true } } }));
+  assert.equal(h.sent.length, 1);
+  assert.match(h.sent[0], /Bez proudu: Bellušova 50/);
+  await h.run(noWater(mapDown, { outages: [pre], meta: { pre: { ok: true } } }));
+  assert.equal(h.sent.length, 1);
+  // ukončení: zdroj elektřiny běží a výpadek v seznamu už není
+  await h.run(noWater(mapDown, { outages: [], meta: { pre: { ok: true } } }));
+  assert.equal(h.sent.length, 2);
+  assert.match(h.sent[1], /Proud by měl být zpět/);
 });

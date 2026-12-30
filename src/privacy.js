@@ -4,7 +4,8 @@
 
 export const DEBUG_DAYS = 14;
 
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+// i diakritika v adrese („jméno.příjmení@…“ – dřív zůstala čitelná část jména, mutační testy 30. 12.)
+const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 // +420 / 00420 a 9 číslic, nebo 9 číslic po trojicích s oddělovačem (602 123 456, 602-123-456)
 const PHONE = /(?:\+|00)420[\s-]?\d{3}[\s-]?\d{3}[\s-]?\d{3}\b|\b[2-9]\d{2}[\s.-]\d{3}[\s.-]\d{3}\b/g;
 const TEL_HREF = /(?:tel|mailto):[^"'\s>]*/gi;

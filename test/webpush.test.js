@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { encryptPayload, vapidAuth, b64uDecode, b64uEncode, isValidSubscription } from "../src/webpush.js";
+import { encryptPayload, vapidAuth, b64uDecode, b64uEncode, isValidSubscription, sendPush } from "../src/webpush.js";
 
 const subtle = globalThis.crypto.subtle;
 const ecJwk = (pubB64u, dB64u) => {
@@ -70,4 +70,72 @@ test("odběr jen od známých push služeb", () => {
   assert.ok(!isValidSubscription({ endpoint: "https://evil.example.com/x", keys }));
   assert.ok(!isValidSubscription({ endpoint: "http://fcm.googleapis.com/x", keys }));
   assert.ok(!isValidSubscription({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "abc", auth: V.auth } }));
+});
+
+test("VAPID: hlavička ES256, platnost 12 h v sekundách, předmět a služba z endpointu", async () => {
+  const kp = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const privateJwk = await subtle.exportKey("jwk", kp.privateKey);
+  const t0 = Math.floor(Date.now() / 1000);
+  const h = await vapidAuth("https://updates.push.services.mozilla.com:443/wpush/v2/x", { publicKey: "PUB", privateJwk, subject: "https://vypadlo.cz" });
+  const m = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=PUB$/.exec(h);
+  assert.ok(m);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(b64uDecode(m[1]))), { typ: "JWT", alg: "ES256" });
+  const claims = JSON.parse(new TextDecoder().decode(b64uDecode(m[2])));
+  assert.equal(claims.aud, "https://updates.push.services.mozilla.com");
+  assert.equal(claims.sub, "https://vypadlo.cz");
+  assert.ok(claims.exp >= t0 + 12 * 3600 && claims.exp <= t0 + 12 * 3600 + 5, `exp ${claims.exp - t0}`);
+  assert.equal(b64uDecode(m[3]).length, 64); // r||s
+});
+
+test("isValidSubscription: každá povolená push služba a délka klíčů přesně", () => {
+  const keys = { p256dh: V.uaPublic, auth: V.auth };
+  for (const host of ["updates.push.services.mozilla.com", "autopush.mozaws.net", "a.push.apple.com", "db5.notify.windows.com", "fcm.googleapis.com"])
+    assert.ok(isValidSubscription({ endpoint: `https://${host}/x`, keys }), host);
+  for (const host of ["googleapis.com.evil.example", "evilgoogleapis.com", "mozilla.com.evil.cz", "evil.example"])
+    assert.ok(!isValidSubscription({ endpoint: `https://${host}/x`, keys }), host);
+  const k64 = b64uEncode(new Uint8Array(64)), k66 = b64uEncode(new Uint8Array(66));
+  assert.ok(!isValidSubscription({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: k64, auth: V.auth } }));
+  assert.ok(!isValidSubscription({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: k66, auth: V.auth } }));
+  assert.ok(!isValidSubscription({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: V.uaPublic, auth: b64uEncode(new Uint8Array(15)) } }));
+  assert.ok(!isValidSubscription({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: V.uaPublic, auth: b64uEncode(new Uint8Array(17)) } }));
+  assert.ok(!isValidSubscription({ endpoint: "https://fcm.googleapis.com/x" }));
+  assert.ok(!isValidSubscription(null));
+});
+
+test("sendPush: hlavičky, 404/410 = odběr zrušen, jiná chyba vyhodí výjimku s kódem a začátkem těla", async () => {
+  const kp = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const privateJwk = await subtle.exportKey("jwk", kp.privateKey);
+  const ua = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: b64uEncode(new Uint8Array(await subtle.exportKey("raw", ua.publicKey))), auth: V.auth } };
+  const env = { VAPID_PUBLIC_KEY: "PUB", VAPID_PRIVATE_JWK: JSON.stringify(privateJwk) };
+  const origFetch = globalThis.fetch;
+  let seen, status = 201, text = "";
+  globalThis.fetch = async (url, init) => { seen = { url, init }; return new Response(text, { status }); };
+  try {
+    assert.deepEqual(await sendPush(env, sub, { title: "x" }), { ok: true });
+    assert.equal(seen.url, sub.endpoint);
+    assert.equal(seen.init.method, "POST");
+    assert.equal(seen.init.headers["Content-Encoding"], "aes128gcm");
+    assert.equal(seen.init.headers["Content-Type"], "application/octet-stream");
+    assert.equal(seen.init.headers.TTL, String(24 * 3600));
+    assert.equal(seen.init.headers.Urgency, "high");
+    assert.match(seen.init.headers.Authorization, /^vapid t=.+, k=PUB$/);
+    const claims = JSON.parse(new TextDecoder().decode(b64uDecode(seen.init.headers.Authorization.split(" ")[1].split(".")[1])));
+    assert.equal(claims.sub, "https://vypadlo.cz");
+    assert.ok(seen.init.body instanceof Uint8Array && seen.init.body.length > 86);
+    // vlastní TTL/urgency a JWK jako objekt, vlastní původ
+    await sendPush({ ...env, VAPID_PRIVATE_JWK: privateJwk, CANONICAL_ORIGIN: "https://test.example" }, sub, {}, { ttl: 60, urgency: "low" });
+    assert.equal(seen.init.headers.TTL, "60");
+    assert.equal(seen.init.headers.Urgency, "low");
+    assert.equal(JSON.parse(new TextDecoder().decode(b64uDecode(seen.init.headers.Authorization.split(" ")[1].split(".")[1]))).sub, "https://test.example");
+    for (status of [404, 410]) assert.deepEqual(await sendPush(env, sub, {}), { ok: false, gone: true });
+    status = 500; text = "x".repeat(500);
+    await assert.rejects(sendPush(env, sub, {}), (e) => /^Error: push 500: x{200}$/.test(String(e)));
+    status = 429; text = "";
+    await assert.rejects(sendPush(env, sub, {}), /push 429/);
+    await assert.rejects(sendPush({ VAPID_PUBLIC_KEY: "PUB" }, sub, {}), /VAPID/);
+    await assert.rejects(sendPush({ VAPID_PRIVATE_JWK: "{}" }, sub, {}), /VAPID/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

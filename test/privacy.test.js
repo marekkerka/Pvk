@@ -41,3 +41,40 @@ test("pruneDebugData: staré poznámky a vzorky pryč, data zůstanou", async (t
   assert.equal(await db.prepare("SELECT 1 FROM meta WHERE k = 'probe:x:prvni'").first(), null);
   assert.ok(JSON.parse((await db.prepare("SELECT v FROM meta WHERE k = 'probe:y'").first()).v).sample);
 });
+
+test("scrubPii: přesný výstup – telefony ve všech zápisech, e-maily, odkazy, popisky kontaktů", () => {
+  assert.equal(scrubPii("volejte 602 123 456 teď"), "volejte [telefon] teď");
+  assert.equal(scrubPii("pražská linka 222 333 444 a 999 888 777"), "pražská linka [telefon] a [telefon]");
+  assert.equal(scrubPii("volejte 602-123-456 a 602.123.456 teď"), "volejte [telefon] a [telefon] teď");
+  assert.equal(scrubPii("00420 602 123 456 a +420-602-123-456 a +420602123456"), "[telefon] a [telefon] a [telefon]");
+  assert.equal(scrubPii("pište jan.novak@example.cz, a+b@x-y.co.uk."), "pište [e-mail], [e-mail].");
+  assert.equal(scrubPii('<a href="mailto:a@b.cz">psát</a>'), '<a href="mailto:[skryto]">psát</a>');
+  // číslo, které není telefon (málo číslic, začíná 1, PSČ + číslo domu), zůstane
+  assert.equal(scrubPii("bez čísla 12 345 678 nebo 123 456 789 0"), "bez čísla 12 345 678 nebo 123 456 789 0");
+  assert.equal(scrubPii("PSČ 370 01, č. 123"), "PSČ 370 01, č. 123");
+  // každý popisek kontaktu: zbytek řádku pryč, další řádek zůstane
+  assert.equal(scrubPii("Kontakt: a\nOdpovědný pracovník: X\nTelefon : 123"), "Kontakt: [skryto]\nOdpovědný pracovník: [skryto]\nTelefon: [skryto]");
+  assert.equal(scrubPii("Zpracoval. Karel\nZpracovala: Eva\nMobil: 777"), "Zpracoval: [skryto]\nZpracovala: [skryto]\nMobil: [skryto]");
+  assert.equal(scrubPii("podepsáno: Karel\nDalší řádek"), "podepsáno: [skryto]\nDalší řádek");
+  assert.equal(scrubPii("Podepsána: Eva"), "Podepsána: [skryto]");
+  assert.equal(scrubPii("Odpovědná osoba: Z\nPodpis: Q"), "Odpovědná osoba: [skryto]\nPodpis: [skryto]");
+  assert.equal(scrubPii("Kontaktní osoba: K"), "Kontaktní osoba: [skryto]");
+  // jen slovo bez dvojtečky/tečky a slovo uvnitř jiného slova se nemaže
+  assert.equal(scrubPii("NEVYŘIZUJE x, kontakty jsou na webu"), "NEVYŘIZUJE x, kontakty jsou na webu");
+  assert.equal(scrubPii("nevyřizuje: Z"), "nevyřizuje: Z", "popisek jen na hranici slova");
+  assert.equal(scrubPii("Podepsán: A\nPodepsáno: B\nPodepsána: C"), "Podepsán: [skryto]\nPodepsáno: [skryto]\nPodepsána: [skryto]");
+  // limit 120 znaků za popiskem
+  assert.equal(scrubPii("vyřizuje: " + "x".repeat(130)), "vyřizuje: [skryto]" + "x".repeat(10));
+  assert.equal(scrubPii(""), "");
+  assert.equal(scrubPii(undefined), undefined);
+  assert.equal(scrubPii(12345), "12345");
+});
+
+test("storedSample: skripty, styly, komentáře a SVG pryč, mezery sloučené, odkazy tel:/mailto: bez cíle", () => {
+  const s = storedSample('<a href="tel:+420602123456">volejte</a> <a href="mailto:a@b.cz">psát</a><script>x</script><style>a{}</style><!-- c --> a    b <svg><g/></svg>ok\n\n\nkonec');
+  assert.doesNotMatch(s, /602|a@b|script|style|svg|<!--/);
+  assert.match(s, /mailto:\[skryto\]/);
+  assert.match(s, / a b ok konec$/);
+  assert.equal(storedSample(null), "");
+  assert.equal(storedSample("x".repeat(70000)).length, 60000);
+});
