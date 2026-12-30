@@ -46,7 +46,7 @@ function parseCzDate(s) {
   if (!s) return null;
   const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(s.trim());
   if (!m) return null;
-  const [, d, mo, y, h = "0", mi = "0"] = m;
+  const [, d, mo, y, h = "0", mi = "00"] = m;
   return `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}T${h.padStart(2, "0")}:${mi}`;
 }
 
