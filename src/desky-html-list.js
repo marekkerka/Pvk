@@ -415,7 +415,8 @@ export const DESKY_HTML = [
   { u: "https://slapsko.cz/urad/uredni-deska/", obec: "Slapsko" },
   { u: "https://kratosice.webnode.cz/verejna-deska/", obec: "Krátošice" },
   { u: "https://www.habri.cz/category/dokumenty_uredni_deska/", obec: "Habří" },
-  { u: "https://www.novaolesna.cz/obecni-urad/uredni-deska/", obec: "Nová Olešná" },
+  { u: "https://www.mestolysa.cz/cs/mesto-a-urad/uredni-deska.html", obec: "Lysá nad Labem" }, // 30. 12.: export ud.mestolysa.cz zrušen
+  { u: "https://www.novaolesna.cz/urad/uredni-deska.html", obec: "Nová Olešná" },
   { u: "https://www.ponedraz.cz/uredni-deska.html", obec: "Ponědraž" },
   { u: "https://www.dobronice.cz/urad/uredni-deska/", obec: "Dobronice u Bechyně" },
   { u: "https://www.triklasovice-psarov.cz/urad/uredni-deska/", obec: "Psárov" },

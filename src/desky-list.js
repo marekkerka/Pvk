@@ -18,7 +18,6 @@ export const DESKY = [
 "https://www.kutnahora.cz/data/582",
 "https://www.neratovice.cz/opendata-uredni-deska",
 "https://www.mb-net.cz/opendata-uredni-deska",
-"https://ud.mestolysa.cz/od/ODTURD02.json",
 "https://www.pocernice.cz/eDeska/opendata",
 "https://deska.kamenice.cz/wab/eud/ODExportData.action",
 "https://www.mestodobris.cz/opendata-uredni-deska",
@@ -99,7 +98,7 @@ export const DESKY = [
 "https://www.mesto-beroun.cz/api/open-data/ofn62022b6cc2969",
 "https://portalobcana.meuslany.cz/wab/eud/ODExportData.action", // Slaný, 14. 12.: nová adresa (NKOD má starou)
 "https://www.mestokralupy.cz/eud/odt_kralupy_int.json",
-"https://opendeska.mesto-nymburk.cz/",
+"https://opendeska.mesto-nymburk.cz/pub/opendata", // 30. 12.: kořen webu je jen stránka, ne export
 "https://sportal.odolenavoda.cz/wab/eud/ODExportData.action",
 "https://www.ricany.cz/wp-content/uploads/open-data/uredni-deska.jsonld",
 "https://www.mestocernosice.cz/api/open-data/ofn620ce6a0cf2c5",
