@@ -35,7 +35,9 @@ const daily = (s) => {
 
 /**
  * ČEZ Distribuce: pásma NT pro odběrná místa s průběhovým měřením (PDF „Pásma platnosti vysokého a nízkého tarifu“,
- * verze z 5. 1. 2026). Jen varianty pro domácnosti a menší odběry – chlazení stadionů, závlahy a malé vodní elektrárny ne.
+ * vytvořeno 18. 12. 2025, upraveno 5. 1. 2026; https://www.cezdistribuce.cz/file/edee/distribuce/cezdistribuce_pasmaplatnostintavt_prubehove_mereni.pdf,
+ * ověřeno proti PDF 30. 12. 2026). Pozn.: PDF u tepelného čerpadla píše „operativní NT 22 h, od 1. 1. 2026 20 h“, ale pásmo TČV1 v tabulce
+ * zůstává 10–12 a 13–09 (= 22 h) – přebíráme tabulku tak, jak je. Jen varianty pro domácnosti a menší odběry – chlazení stadionů, závlahy a malé vodní elektrárny ne.
  */
 export const CEZ_BANDS = [
   { group: { cs: "Akumulace 8 h (ohřev vody, akumulační kamna)", en: "Storage 8 h (water heating, storage heaters)" }, variants: [
@@ -50,7 +52,7 @@ export const CEZ_BANDS = [
   { group: { cs: "Elektrické vytápění (20 h)", en: "Electric heating (20 h)" }, variants: [
     ["EVV1", "07.00–09.00 10.00–13.00 14.00–16.00 17.00–06.00"], ["EVV2", "09.00–12.00 13.00–15.00 16.00–19.00 20.00–08.00"],
     ["EVV3", "11.00–12.00 13.00–14.00 15.00–17.00 18.00–10.00"] ] },
-  { group: { cs: "Tepelné čerpadlo (20 h)", en: "Heat pump (20 h)" }, variants: [
+  { group: { cs: "Tepelné čerpadlo (20–22 h)", en: "Heat pump (20–22 h)" }, variants: [
     ["TČV1", "10.00–12.00 13.00–09.00"], ["TČV2", "02.00–09.00 10.00–12.00 13.00–22.00 23.00–01.00"] ] },
 ].map((g) => ({ ...g, variants: g.variants.map(([id, s]) => ({ id, week: daily(s) })) }));
 // víkendová sazba: NT od pátku 12:00 do neděle 22:00

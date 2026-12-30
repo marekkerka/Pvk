@@ -121,7 +121,7 @@ test("pásma ČEZ: každá varianta přesně podle PDF (součet hodin, přes pů
   for (const id of ["AKU8V1", "AKU8V2", "AKU8V3", "AKU8V4", "AKU8V5", "AKU8V6", "EMOV1"]) assert.equal(hrs(id), 8, id);
   assert.equal(hrs("AKU16V1"), 16);
   for (const id of ["AKU20V1", "PTV1", "PTV2", "PTV3", "PTV4", "EVV1", "EVV2", "EVV3", "TČV2"]) assert.equal(hrs(id), 20, id);
-  // pozor: skupina je v kódu nadepsaná „20 h“, ale TČV1 (10–12, 13–9) dává 22 h NT – ověřit proti PDF ČEZ Distribuce
+  // pozor: skupina je v kódu nadepsaná „20 h“, ale TČV1 (10–12, 13–9) dává 22 h NT – tak je to i v PDF ČEZ Distribuce (ověřeno 30. 12. 2026; poznámka v PDF „od 1. 1. 2026 20 h“, tabulka neaktualizována)
   assert.equal(hrs("TČV1"), 22);
   // „22.00–06.00“ se rozdělí na dva úseky a půlnoc spojí (NT trvá do 6:00)
   assert.deepEqual(tariffNow(all.AKU8V4.week, { ymd: "2026-12-14", dow: 0, min: 23 * 60 }), { nt: true, until: { day: 1, min: 360 } });
