@@ -353,7 +353,10 @@ export async function recordOutages(db, outages, { providers, channels = null, n
       } catch {
         /* nic */
       }
-      if (st.some((x) => keepStreets.includes(x))) continue;
+      // ulici už pokrývá jiná aktuální porucha PVK (nová hlášenka téže havárie) -> starý záznam ukončit,
+      // jinak by zůstaly dva (30. 12.: Moldavská ve Vršovicích)
+      const covered = new Set(outages.filter((o) => o.provider === "pvk" && o.kind !== "planovana" && o.uid !== r.uid).flatMap((o) => o.streets || []));
+      if (st.some((x) => keepStreets.includes(x) && !covered.has(x))) continue;
     }
     const cancelled = r.status === "planovana" && r.start && r.start > nowLocal;
     const status = cancelled ? "zrusena" : "ukoncena";

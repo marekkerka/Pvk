@@ -92,14 +92,16 @@ async function eventFor(h) {
 
 /** Náhradní události pro havárie bez protějšku na mapě Veolie (nejvýš PVK_ONLY_MAX, chyby tiše přeskočí). */
 export async function pvkOnlyEvents(havarie, events) {
-  const out = [];
-  for (const h of havarieWithoutEvent(havarie, events).slice(0, PVK_ONLY_MAX)) {
-    try {
-      const ev = await eventFor(h);
-      if (ev) out.push(ev);
-    } catch (err) {
-      console.log(JSON.stringify({ source: "pvkImpacts", havarie: h.id, error: String(err.message || err) }));
-    }
-  }
-  return out;
+  // souběžně: když mapa Veolie neodpovídá, čeká se na limit jednou, ne za každou havárii zvlášť (30. 12.: běh cronu až 86 s)
+  const out = await Promise.all(
+    havarieWithoutEvent(havarie, events).slice(0, PVK_ONLY_MAX).map(async (h) => {
+      try {
+        return await eventFor(h);
+      } catch (err) {
+        console.log(JSON.stringify({ source: "pvkImpacts", havarie: h.id, error: String(err.message || err) }));
+        return null;
+      }
+    }),
+  );
+  return out.filter(Boolean);
 }

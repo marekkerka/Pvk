@@ -32,3 +32,26 @@ test("PVK: dotčené adresy havárie bez události na mapě Veolie", () => {
   assert.equal(endFromNote("předpoklad do 17:00", "2026-11-30T18:00"), null, "prošlý odhad");
   assert.equal(endFromNote("", "2026-11-30T15:00"), null);
 });
+
+test("PVK: havárie bez události na mapě se stahují souběžně, chyba jedné nezruší druhou (30. 12.)", async (t) => {
+  const { pvkOnlyEvents } = await import("../src/pvk-impacts.js");
+  const orig = globalThis.fetch;
+  const log = console.log;
+  t.after(() => ((globalThis.fetch = orig), (console.log = log)));
+  console.log = () => {};
+  const asked = [];
+  let release;
+  const both = new Promise((r) => (release = r));
+  globalThis.fetch = async (u) => {
+    asked.push(String(u));
+    if (asked.length === 2) release();
+    await Promise.race([both, new Promise((r) => setTimeout(r, 1000))]);
+    if (String(u).includes("pad")) throw new Error("The operation was aborted");
+    return new Response("<html></html>");
+  };
+  const h = (id) => ({ id: `soubezne-${id}`, adresa: `Ulice${id} 1`, impactsUrl: `https://example.org/${id}` });
+  const t0 = Date.now();
+  assert.deepEqual(await pvkOnlyEvents([h("pad"), h("ok"), h("treti")], []), []);
+  assert.ok(Date.now() - t0 < 900, "druhý dotaz nečeká na první");
+  assert.deepEqual(asked, ["https://example.org/pad", "https://example.org/ok"], "nejvýš PVK_ONLY_MAX");
+});

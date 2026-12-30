@@ -144,6 +144,19 @@ test("PVK výpadek mimo mapu Veolie, ale s havárií v přehledu PVK, se neukon�
   await strong.keep(t);
 });
 
+test("PVK: nová hlášenka na téže ulici ukončí starý záznam, i když havárie trvá (30. 12., Moldavská)", async (t) => {
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  const o = (uid, over) => ({ uid, provider: "pvk", utility: "voda", kind: "porucha", status: "probiha", place: "Arménská, Moldavská · Praha", obec: "Praha", streets: ["Arménská", "Moldavská"], addressesCount: 9, start: "2026-12-29T10:39", endEst: "2026-12-29T18:00", ...over });
+  const opts = { providers: ["pvk"], keepStreets: ["Moldavská"] };
+  await recordOutages(db, [o("veolia:h1")], { ...opts, now: new Date("2026-12-29T10:00:00Z") });
+  // plánovaná odstávka ani jiná ulice havárii nenahrazují
+  const other = [o("veolia:h3", { streets: ["Jiná"], place: "Jiná · Praha", start: "2026-12-29T16:00" }), o("veolia:h4", { kind: "planovana", start: "2026-12-29T16:30" })];
+  assert.deepEqual((await recordOutages(db, other, { ...opts, now: new Date("2026-12-29T16:10:00Z") })).ukoncene, []);
+  const r = await recordOutages(db, [...other, o("veolia:h2", { start: "2026-12-29T16:59", endEst: "2026-12-30T15:00" })], { ...opts, now: new Date("2026-12-29T16:20:00Z") });
+  assert.deepEqual(r.ukoncene.map((x) => x.uid), ["veolia:h1"]);
+});
+
 test("otisk dat nezávisí na ID událostí mapy Veolie (mění se při přegenerování)", async () => {
   const { notifyFingerprint } = await import("../src/index.js");
   const ev = (id) => ({ id, zdroj: "SCVK", kind: "probiha", start: "2026-11-30T08:00", end: null, addresses: [{ adresa: "Hlavní 1, Děčín", lat: 50.7, lon: 14.2 }], polygons: [] });
