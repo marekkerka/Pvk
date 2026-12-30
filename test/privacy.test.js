@@ -5,9 +5,10 @@ import { storedSample } from "../src/probes.js";
 import { memoryD1 } from "./d1.js";
 
 test("scrubPii: e-maily, telefony a kontaktní osoby pryč, adresy a termíny zůstanou", () => {
-  const t = "Vyřizuje: Jan Novák\nInfo na tel. 602 123 456 nebo +420602123456, jan.novak@example.cz\nČeská 12, č. p. 345, 1.12.2026 7:30–15:00, PSČ 370 01";
+  const t = "Vyřizuje: Jan Novák\nInfo na tel. 602 123 456 nebo +420602123456, jan.novak@example.cz\nČeská 12, č. p. 345, 1.12.2026 7:30–15:00, PSČ 370 01\nDotazy posílejte na petra.svobodova@obec-test.cz, děkujeme.";
   const s = scrubPii(t);
-  assert.doesNotMatch(s, /Novák|602|example/);
+  assert.doesNotMatch(s, /Novák|602|example|svobodova|obec-test/);
+  assert.match(s, /Dotazy posílejte na \[e-mail\], děkujeme\./); // e-mail bez popisku kontaktu (samostatné pravidlo)
   assert.match(s, /Česká 12, č\. p\. 345, 1\.12\.2026 7:30–15:00, PSČ 370 01/);
   assert.match(s, /Vyřizuje: \[skryto\]/);
   assert.equal(scrubPii(null), null);

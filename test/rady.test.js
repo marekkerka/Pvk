@@ -90,6 +90,12 @@ test("rady: menu Články a přehledy fungují i bez zveřejněných textů", as
   assert.ok(cs.includes("Souhrny z dat"));
   const en = await radyEnPage({ origin: "https://vypadlo.cz", now: 0 }).text();
   assert.match(en, /<a href="\/en\/articles" aria-current="page">Articles<\/a>/);
+  // před termínem zveřejnění se žádný text nesmí ukázat (ani v přehledu, ani odkazem)
+  const { ALL: rady, radaUrl } = await import("../src/rady.js");
+  for (const p of rady) {
+    assert.ok(!cs.includes(`href="${radaUrl(p, "cs")}"`), `nezveřejněná rada ${p.id} v přehledu`);
+    assert.ok(!en.includes(`href="${radaUrl(p, "en")}"`), `nezveřejněná rada ${p.id} v anglickém přehledu`);
+  }
 });
 
 // ---- posílení (mutační kontrola): rozvrh, kategorie, letní čas, stránka článku ----

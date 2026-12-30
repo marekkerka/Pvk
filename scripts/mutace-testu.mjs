@@ -24,6 +24,29 @@ for (const m of testSrc.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']\.\.\/((?:sr
     if (orig) topImports.set((alias || orig).trim(), { name: orig.trim(), file: m[2] });
   }
 
+// jmenné prostory: const M = await import("../src/x.js") / import * as M from "../src/x.js" -> M.funkce
+const namespaces = new Map();
+for (const m of testSrc.matchAll(/(?:const\s+(\w+)\s*=\s*await\s+import\(\s*|import\s*\*\s*as\s+(\w+)\s+from\s*)["']\.\.\/((?:src|public)\/[\w-]+\.js)["']/g)) namespaces.set(m[1] || m[2], m[3]);
+// pomocné funkce a konstanty testu na nejvyšší úrovni (harness, data…) – jejich těla se počítají k testu, který je volá
+const helpers = new Map();
+{
+  const hs = [...testSrc.matchAll(/^(?:async\s+)?(?:function\s+(\w+)\s*\(|const\s+(\w+)\s*=)/gm)].map((m) => ({ name: m[1] || m[2], at: m.index }));
+  hs.forEach((h, i) => {
+    const end = Math.min(i + 1 < hs.length ? hs[i + 1].at : testSrc.length, (testSrc.indexOf("\ntest(", h.at) + 1 || testSrc.length + 1) - 1);
+    helpers.set(h.name, testSrc.slice(h.at, end));
+  });
+}
+const expandBody = (body) => {
+  let out = body;
+  const seen = new Set();
+  for (let d = 0; d < 2; d++)
+    for (const [n, txt] of helpers) if (!seen.has(n) && new RegExp(`\\b${n}\\b`).test(out) && !namespaces.has(n)) {
+      seen.add(n);
+      out += "\n" + txt;
+    }
+  return out;
+};
+
 // bloky testů
 const blocks = [];
 const re = /^test\(\s*"([^"]+)"/gm;
@@ -46,12 +69,14 @@ for (const b of blocks) {
   if (only && !only.has(b.name)) continue;
   // funkce volané v testu: importy v těle (const { a, b } = await import("../src/x.js")) + importy souboru použité v těle
   const used = new Map();
-  for (const m of b.body.matchAll(/const\s*\{([^}]+)\}\s*=\s*await\s+import\(\s*["']\.\.\/((?:src|public)\/[\w-]+\.js)["']\s*\)/g))
+  const body = expandBody(b.body);
+  for (const [ns, file] of namespaces) for (const m of body.matchAll(new RegExp(`\\b${ns}\\.(\\w+)`, "g"))) used.set(`${ns}.${m[1]}`, { name: m[1], file });
+  for (const m of body.matchAll(/const\s*\{([^}]+)\}\s*=\s*await\s+import\(\s*["']\.\.\/((?:src|public)\/[\w-]+\.js)["']\s*\)/g))
     for (const part of m[1].split(",")) {
       const [orig, alias] = part.trim().split(/\s*:\s*/);
       if (orig && /^\w+$/.test(orig.trim())) used.set((alias || orig).trim(), { name: orig.trim(), file: m[2] });
     }
-  for (const [alias, v] of topImports) if (new RegExp(`\\b${alias}\\b`).test(b.body)) used.set(alias, v);
+  for (const [alias, v] of topImports) if (new RegExp(`\\b${alias}\\b`).test(body)) used.set(alias, v);
   // + výchozí export index.js (worker.fetch) – mutovat celé obsluhy nemá smysl, přeskočit
   const ranges = [];
   for (const { name, file: file0 } of used.values()) {
