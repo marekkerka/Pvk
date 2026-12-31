@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALL, SCHEDULE, CATEGORIES, publishedRady, findRada, radaPage, radyEnPage, resolveLinks, radaUrl, pragueIso, isPublished } from "../src/rady.js";
+import { ALL, SCHEDULE, CATEGORIES, publishedRady, findRada, radaPage, radyEnPage, radyHome, resolveLinks, radaUrl, pragueIso, isPublished } from "../src/rady.js";
 import { POSTS } from "../src/rady/index.js";
 import { EDITORIAL, editorialsPage } from "../src/editorial.js";
 
@@ -270,4 +270,14 @@ test("rady: přehled /clanky a /en/articles – jen zveřejněné, nejnovější
   assert.doesNotMatch(none, /Rady a vysvětlení/);
   assert.match(none, /<h2>Souhrny z dat<\/h2>/);
   assert.doesNotMatch(await radyEnPage({ origin, now: 0 }).text(), /class="row-title"/);
+});
+
+test("rady: úvodní stránka – nejvýš 5 nejnovějších zveřejněných, přímé odkazy v daném jazyce", () => {
+  const now = Date.parse("2026-12-31T12:00:00+01:00");
+  for (const lang of ["cs", "en"]) {
+    const links = [...radyHome(lang, now).matchAll(/<a href="([^"]+)">/g)].map((m) => m[1]);
+    assert.deepEqual(links, publishedRady(now).slice(0, 5).map((p) => radaUrl(p, lang)));
+    assert.equal(links.length, 5);
+  }
+  assert.equal(radyHome("cs", Date.parse("2026-12-01T00:00:00Z")), "", "před prvním termínem nic");
 });

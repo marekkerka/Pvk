@@ -93,6 +93,14 @@ export function radyList(lang = "cs", now = Date.now()) {
   return publishedRady(now).map((p) => row(p, lang)).join("");
 }
 
+/** Nejnovější rady na úvodní stránce (přímé odkazy, ať se k článkům dostanou lidé i vyhledávače). */
+export function radyHome(lang = "cs", now = Date.now(), limit = 5) {
+  return publishedRady(now)
+    .slice(0, limit)
+    .map((p) => `<li class="row"><div class="row-main"><div class="row-title"><a href="${radaUrl(p, lang)}">${esc(p[lang].h1)}</a></div><div class="row-when meta">${esc(CATEGORIES[p.category][lang === "en" ? 1 : 0])} · ${fmtDate(p.published, lang)}</div></div></li>`)
+    .join("");
+}
+
 /** /clanky/<slug> a /en/articles/<slug> */
 export function radaPage({ origin, rada: p, lang = "cs", now = Date.now() }) {
   const t = L(lang);

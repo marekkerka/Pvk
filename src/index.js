@@ -39,7 +39,7 @@ import { feedRows, atomFeed } from "./feed.js";
 import { loadTowns, townRows, utilityRows, townPage, utilityPage, townsPage, townUrl, townsUrl, townWidget, UTIL_PAGES, regionRows, regionPage, regionsPage } from "./towns.js";
 import { KRAJE, KRAJ_BY_SLUG, krajOf, krajUrl, krajeUrl } from "./kraje.js";
 import { EDITORIAL, editorialPage, editorialsPage, editorialUrl, findEditorial } from "./editorial.js";
-import { findRada, radaPage, radyEnPage, publishedRady, radaUrl } from "./rady.js";
+import { findRada, radaPage, radyEnPage, radyHome, publishedRady, radaUrl } from "./rady.js";
 import { digestPage, digestsPage, digestWeeks, weekRows, weekRange, parseDigestSlug, digestSlug, digestUrl, digestsUrl, digestFacts, loadDigestAi, refreshDigestAi, comparableWeek } from "./digest.js";
 import { sourceKey, sourceState, WFS_KEYS } from "./source-state.js";
 import { loadSourceState, saveSourceState } from "./source-store.js";
@@ -767,7 +767,7 @@ async function route(request, env, ctx) {
     if (data) data = (await dataWithLinks(env, data)).data;
     const towns = env.DB ? await townsCached(env.DB).catch(() => []) : [];
     const css = await inlineCss(env, url);
-    return enhanceIndex(assetRes, { origin, data, env, lang, towns, css, initialJson });
+    return enhanceIndex(assetRes, { origin, data, env, lang, towns, css, initialJson, articles: radyHome(lang) });
   }
 
   return env.ASSETS.fetch(request);

@@ -93,6 +93,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):**  oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); dedup podle kódů RÚIAN místo blízkosti
 
 ## Hotovo (nejnovější nahoře)
+- [x] **SEO: články z úvodní stránky a `nofollow` na `?q=`** (Claude Code, 31. 12.): Search Console – `/clanky` a články „Discovered, not crawled“,
+  ~800 adres `/?q=…` v procházení. Úvodní stránka má 5 nejnovějších rad (`radyHome`), odkazy na vyhledání adresy ve výpadcích `rel="nofollow"`.
 - [x] **SčVK z webu jako záloha** (31. 12.): zdroj `scvkweb` čte `www.scvk.cz` (havárie a plánované odstávky, ulice z detailu
   „Upřesnění místa“, nejvýš 4 detaily za běh), okres z nadpisu jako střed hledání (Malé Březno – Most vs. Ústí n. L.). Po návratu
   mapy SčVK se kopie sloučí s událostí mapy (stejný den, do 3 km – `DAY_DUP` v `src/data.js`) a plánovaná odstávka se v upozorněních

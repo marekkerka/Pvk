@@ -369,14 +369,14 @@ ${isWater ? `<div><dt>${L("Náhradní voda", "Alternative supply")}</dt><dd>${ta
 </dl>
 
 <div class="pg-actions">
-${ctaText ? `<a class="btn cta" href="${home}?q=${mapQ}">${icon("bell")}${ctaText}</a>` : ""}
+${ctaText ? `<a class="btn cta" rel="nofollow" href="${home}?q=${mapQ}">${icon("bell")}${ctaText}</a>` : ""}
 <div class="pg-actions-2">
-${row.lat ? `<a class="btn soft" href="${home}?q=${mapQ}">${icon("map")}${L("Na mapě", "On the map")}</a>` : ""}
+${row.lat ? `<a class="btn soft" rel="nofollow" href="${home}?q=${mapQ}">${icon("map")}${L("Na mapě", "On the map")}</a>` : ""}
 <button class="btn soft" type="button" data-share="${esc(title)}" data-copied="${L("Odkaz zkopírován", "Link copied")}">${icon("share")}<span>${t(lang, "share")}</span></button>
 </div></div>
 
 ${streets.length ? `<section class="pg-sec"><h2>${L("Dotčené ulice", "Affected streets")}</h2>
-<div class="chips">${streets.slice(0, 40).map((x) => `<a href="${home}?q=${encodeURIComponent([x, row.obec].filter(Boolean).join(", "))}">${esc(x)}</a>`).join("")}</div>
+<div class="chips">${streets.slice(0, 40).map((x) => `<a rel="nofollow" href="${home}?q=${encodeURIComponent([x, row.obec].filter(Boolean).join(", "))}">${esc(x)}</a>`).join("")}</div>
 <p class="meta">${L("Klepněte na ulici a zadejte číslo domu – ukážeme, jestli se výpadek týká přímo vás.", "Tap a street and add your house number – we will show whether the outage affects you.")}</p></section>` : ""}
 
 ${timeline.length ? `<section class="pg-sec"><h2>${L("Průběh", "Timeline")}</h2><ol class="timeline">${timeline.map((l) => `<li><time datetime="${esc(l.at)}">${esc(fmtIso(lang, l.at))}</time> ${esc(logText(l, lang, row))}</li>`).join("")}</ol></section>` : ""}

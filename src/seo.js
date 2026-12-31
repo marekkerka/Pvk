@@ -165,7 +165,7 @@ const HOME = {
   },
 };
 
-export function enhanceIndex(response, { origin, data, env, lang = "cs", towns = [], css = null, initialJson = null }) {
+export function enhanceIndex(response, { origin, data, env, lang = "cs", towns = [], css = null, initialJson = null, articles = "" }) {
   const H = HOME[lang];
   const self = lang === "en" ? `${origin}/en/` : `${origin}/`;
   // ověření ve vyhledávačích (Google Search Console, Seznam Webmaster, Bing) – kódy z proměnných Workeru
@@ -225,6 +225,7 @@ export function enhanceIndex(response, { origin, data, env, lang = "cs", towns =
       .join(" ");
     rw = rw.on("#townChips", new SetHtml(`${chips} <a href="${lang === "en" ? "/en/towns" : "/obce"}">${lang === "en" ? "All towns" : "Všechny obce"} →</a>`));
   }
+  if (articles) rw = rw.on("#homeArticles", new SetHtml(articles));
   if (data) {
     rw = rw
       .on("#tankers", new SetHtml(tankersListHtml(data, lang)))

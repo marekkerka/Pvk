@@ -369,14 +369,14 @@ export function eventPage({ origin, row, log, data, related, links, lang = "cs" 
 <p class="verdict" style="margin-top:4px"><strong>${esc(status)}</strong></p></div></div>
 <p class="meta">${L("Poprvé v přehledu PVK", "First listed by PVK")} ${esc(fmtDateTime(lang, row.first_seen))}${live ? "" : ` · ${L("trvala asi", "lasted about")} ${esc(fmtDuration(lang, hours))}`}${row.upresneni ? ` · ${esc(row.upresneni)}` : ""}</p>
 ${current?.impactsUrl ? `<p><a href="${esc(current.impactsUrl)}" rel="noopener">${L("Dotčené adresy na pvk.cz", "Affected addresses on pvk.cz (Czech)")}</a></p>` : ""}
-<div class="actions-row">${live ? `<a class="btn" href="${HOME(lang)}?q=${encodeURIComponent(street.replace(/\s+\d.*$/, ""))}">${L("Zkontrolovat moji adresu a zapnout upozornění", "Check my address and get alerts")}</a>` : ""}
+<div class="actions-row">${live ? `<a class="btn" rel="nofollow" href="${HOME(lang)}?q=${encodeURIComponent(street.replace(/\s+\d.*$/, ""))}">${L("Zkontrolovat moji adresu a zapnout upozornění", "Check my address and get alerts")}</a>` : ""}
 ${shareButton(lang, `${street}: ${status}`)}</div>
 </section>
 ${tankers.length ? `<section class="card"><h2>${L("Cisterny s pitnou vodou", "Drinking-water tankers")}</h2><ul>${tankers.map((t) => `<li>${esc(String(t.adresa).replace(/^P\d+,\s*/, ""))} – ${t.instalovano ? L("na místě", "on site") : L("na cestě", "on the way")}${typeof t.lat === "number" ? ` · <a href="${navLink(t)}" rel="noopener">${L("navigovat", "directions")}</a>` : ""}</li>`).join("")}</ul><p class="meta">${L("Vezměte si čisté nádoby. Cisterna typu „Rozvoz“ objíždí okolí, adresa je orientační.", "Bring clean containers. A “Rozvoz” tanker drives around the area; the address is approximate.")}</p></section>` : ""}
 <section class="card"><h2>${L("Průběh", "Timeline")}</h2><ol class="timeline">${timeline.map((t) => `<li><time datetime="${esc(t.at)}">${esc(fmtDateTime(lang, t.at))}</time> ${esc(t.text)}</li>`).join("")}</ol>
 <p class="meta">${L("Časy jsou podle toho, kdy se změna objevila v přehledu PVK (obnovuje se zhruba každých 30–60 minut).", "Times reflect when the change appeared in the PVK list (updated roughly every 30–60 minutes).")}</p></section>
 ${live ? `<section class="card"><h2>${L("Co dělat teď", "What to do now")}</h2><ul><li>${L("Natočte si zásobu vody, jakmile začne znovu téct.", "Store some water as soon as it flows again.")}</li><li>${L("Pitnou vodu berte z cisterny, vlastní čisté nádoby s sebou.", "Get drinking water from a tanker; bring clean containers.")}</li><li>${L("Po obnovení nechte vodu chvíli odtéct, může být zakalená.", "After restoration, let the water run for a while – it may be cloudy.")}</li><li>${L("Dovoz vody pro nemocné či nepohyblivé: PVK", "Water delivery for sick or immobile people: PVK")} ${PVK_TEL}.</li></ul></section>` : ""}
-${row.lat ? `<p><a href="${HOME(lang)}?q=${encodeURIComponent(street)}">${L("Zobrazit na mapě", "Show on the map")}</a></p>` : ""}
+${row.lat ? `<p><a rel="nofollow" href="${HOME(lang)}?q=${encodeURIComponent(street)}">${L("Zobrazit na mapě", "Show on the map")}</a></p>` : ""}
 ${relatedSection(lang, row, related, data, mcSlug)}`;
 
   return pageShell({

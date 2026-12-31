@@ -612,3 +612,19 @@ test("eventLinks: bez DB prázdná mapa; s DB hkey -> odkaz, dotaz za posledníc
   assert.equal(en.get("k1"), "/en/incident/1-praha-10-dykova-1");
   assert.equal(en.get("k2"), "/en/outage/veolia:h2");
 });
+
+test("enhanceIndex: články na úvodní stránce se vloží do #homeArticles", async () => {
+  const page = INDEX.replace('<div id="ftr">', '<ul id="homeArticles"></ul><div id="ftr">');
+  const res = enhanceIndex(new Response(page, { headers: { "Content-Type": "text/html" } }), { origin: "https://vypadlo.cz", articles: '<li><a href="/clanky/x">X</a></li>' });
+  assert.match(await res.text(), /<ul id="homeArticles"><li><a href="\/clanky\/x">X<\/a><\/li><\/ul>/);
+});
+
+test("odkazy na vyhledání adresy (?q=) mají v šablonách nofollow", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const f of ["articles.js", "pages.js"]) {
+    const src = await readFile(new URL(`../src/${f}`, import.meta.url), "utf8");
+    const links = src.match(/<a [^>]*\?q=/g) || [];
+    assert.ok(links.length, f);
+    for (const l of links) assert.match(l, /rel="nofollow"/, `${f}: ${l}`);
+  }
+});

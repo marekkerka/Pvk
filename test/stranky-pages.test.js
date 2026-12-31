@@ -452,7 +452,7 @@ test("eventPage CS: vyřešená havárie – titulek, popis, status, časová os
   const ld = ldOf(html);
   assert.deepEqual(ld.find((n) => n["@type"] === "BreadcrumbList").itemListElement.map((i) => i.name), ["Mapa", "Praha", "Praha 13", "Stodůlky", "Bellušova 1800"]);
   assert.equal(ld[0].dateModified, "2010-11-10T12:00:00Z".replace("2010", "2026"));
-  assert.match(html, /<a href="\/\?q=Bellu%C5%A1ova%201800">Zobrazit na mapě<\/a>/);
+  assert.match(html, /<a rel="nofollow" href="\/\?q=Bellu%C5%A1ova%201800">Zobrazit na mapě<\/a>/);
 });
 
 test("eventPage: robots noindex pro havárii bez omezení; vyřešená bez max_cisteren nemá 'Cisterny:' v popisu", async () => {
@@ -474,7 +474,7 @@ test("eventPage CS: probíhající s omezením – cisterny z aktuálních dat, 
   assert.match(html, / · Oprava &lt;řadu&gt;<\/p>/);
   assert.doesNotMatch(html, /trvala asi/);
   assert.match(html, /<a href="https:\/\/pvk\.cz\/dotcene\?a=1&amp;b=2" rel="noopener">Dotčené adresy na pvk\.cz<\/a>/);
-  assert.match(html, /<a class="btn" href="\/\?q=Bellu%C5%A1ova">Zkontrolovat moji adresu a zapnout upozornění<\/a>/);
+  assert.match(html, /<a class="btn" rel="nofollow" href="\/\?q=Bellu%C5%A1ova">Zkontrolovat moji adresu a zapnout upozornění<\/a>/);
   assert.match(html, /<li>Mohylová 5 – na cestě · <a href="https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=50\.1,14\.3&travelmode=walking" rel="noopener">navigovat<\/a><\/li><li>Bez gps 2 – na místě<\/li>/);
   assert.match(html, /<h2>Co dělat teď<\/h2>/);
   assert.match(html, /data-share="Bellušova 1800: Probíhá – PVK hlásí omezení dodávky vody"/);
@@ -537,7 +537,7 @@ test("eventPage EN: překlad časové osy podle typu, upřesnění, stavy, Pragu
   ]);
   assert.equal(canonOf(html), "https://vypadlo.cz/en/incident/42-praha-13-bellusova-1800");
   assert.match(html, /<a href="\/en\/prague\/praha-13\/">Prague 13<\/a>/);
-  assert.match(html, /<a href="\/en\/\?q=Bellu%C5%A1ova%201800">Show on the map<\/a>/);
+  assert.match(html, /<a rel="nofollow" href="\/en\/\?q=Bellu%C5%A1ova%201800">Show on the map<\/a>/);
   const liveEn = await event({ lang: "en", row: evRow({ last_seen: iso(1000), max_cisteren: 1 }), data: data0({ havarie: [hav({ impactsUrl: "https://x", cisterny: [{ typ: "x", adresa: "A 1", instalovano: true }] })] }) });
   assert.match(liveEn, /<strong>Ongoing – PVK reports the water supply is affected<\/strong>/);
   assert.match(liveEn, /Still ongoing\. Tankers: 1\. Timeline/);
