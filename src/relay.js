@@ -6,12 +6,12 @@
 //   POST /api/relay/ppd                          tělo = HTML seznamu PPD; odpověď {want: [URL detailů ke stažení]}
 //   POST /api/relay/ppd-detail?url=<URL detailu>  tělo = HTML detailu (jen URL z posledního `want`)
 //
-// Od 31. 12. 2026 (ADR 0040, doplněk) i JSON zdroje Veolie, které neodpovídají IP adresám Cloudflare ani Oracle Cloud;
-// posílá je počítač vlastníka z domácího připojení. Worker je použije jen, když přímé stažení selže (viaRelay).
+// Od 31. 12. 2026 (ADR 0040, doplněk) i JSON zdroje Veolie a BVK, které neodpovídají IP adresám mimo ČR (Cloudflare, Oracle Cloud);
+// posílá je Orange Pi vlastníka z domácího připojení. Worker je použije jen, když přímé stažení selže (viaRelay).
 //   GET  /api/relay/plan                         {items: [{key, url}]} – co stáhnout (URL drží Worker, ne skript)
 //   POST /api/relay/<klíč JSON>                  tělo = odpověď zdroje (JSON), uloží se rozparsovaná
 
-import { hashKey, ppdWanted, CHEVAK_URL, PPD_URL, VECR_URL, NZV_URL } from "./sources.js";
+import { hashKey, ppdWanted, CHEVAK_URL, PPD_URL, VECR_URL, NZV_URL, BVK_URL } from "./sources.js";
 import { eventsUrl, extraWfsUrl, EXTRA_WFS } from "./wfs.js";
 
 const MAX_BODY = 600 * 1024;
@@ -22,6 +22,7 @@ export const JSON_KEYS = {
   "wfs-scvk": extraWfsUrl(EXTRA_WFS.find((x) => x.zdroj === "SCVK")),
   nzv: NZV_URL,
   vecr: VECR_URL,
+  bvk: BVK_URL,
 };
 
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });

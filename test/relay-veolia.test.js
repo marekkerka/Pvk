@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { memoryD1 } from "./d1.js";
 import { handleRelay, loadRelay, JSON_KEYS } from "../src/relay.js";
 import { viaRelay, RELAY_FRESH, loadEvents, loadExtraEvents, eventsUrl, parseEventFeatures } from "../src/wfs.js";
-import { loadVecr, loadNzv, parseVecr, parseNzv, VECR_URL, NZV_URL } from "../src/sources.js";
+import { loadVecr, loadNzv, loadBvk, parseVecr, parseNzv, parseBvk, VECR_URL, NZV_URL, BVK_URL } from "../src/sources.js";
 
 const realFetch = globalThis.fetch;
 const down = async () => {
@@ -32,14 +32,15 @@ test("relay plán: jen GET s tokenem, vrací klíče a URL zdrojů Veolie (URL d
   assert.deepEqual(await j(await handleRelay(rq("/api/relay/plan", "x"), env, "plan")), [405, { error: "Jen GET" }]);
   const [st, body] = await j(await handleRelay(rq("/api/relay/plan", null, { method: "GET" }), env, "plan"));
   assert.equal(st, 200);
-  assert.deepEqual(body.items.map((i) => i.key), ["wfs-pvk", "wfs-scvk", "nzv", "vecr"]);
+  assert.deepEqual(body.items.map((i) => i.key), ["wfs-pvk", "wfs-scvk", "nzv", "vecr", "bvk"]);
   const by = Object.fromEntries(body.items.map((i) => [i.key, i.url]));
   assert.equal(by["wfs-pvk"], eventsUrl(["PVK"]));
   assert.match(new URL(by["wfs-pvk"]).searchParams.get("FILTER"), /<Literal>PVK<\/Literal>/);
   assert.match(by["wfs-scvk"], /^https:\/\/uap\.scvk\.cz\/geom\/wfs\?.*typeName=PPU_PU_OM/);
   assert.equal(by.nzv, NZV_URL);
   assert.equal(by.vecr, VECR_URL);
-  assert.ok(!("bvk" in JSON_KEYS), "BVK nejde ani z domova – relay ho nespraví");
+  assert.equal(by.bvk, BVK_URL);
+  assert.equal(Object.keys(JSON_KEYS).length, 5);
 });
 
 test("relay JSON: uloží rozparsované, ne-JSON a skalár odmítne (poslední dobrá data zůstanou), limit 1,5 MB", async (t) => {
@@ -124,4 +125,13 @@ test("loadExtraEvents: SčVK z relay (pole na malá, zdroj doplněn), Plzeň bez
   assert.equal(list[0].hlasenka, "S1");
   assert.equal(list[0].kind, "zakal");
   await assert.rejects(loadExtraEvents(), /aborted/);
+});
+
+test("loadBvk: z Workeru neodpovídá -> data z relay; staré nebo žádné = chyba zdroje", async () => {
+  mock.method(console, "log", () => {});
+  const gj = { features: [pt({ CISLO: "B1", TYP: "Havárie", ULICE: "Lidická", OBEC: "Brno", DATUM_ZAHAJENI: "2026-12-31T08:00:00", DATUM_UKONCENI: "2026-12-31T16:00:00" }, 16.6, 49.2)] };
+  assert.deepEqual(await loadBvk({ relay: { bvk: fresh(gj) } }), parseBvk(gj));
+  assert.deepEqual(await loadBvk({ relay: { bvk: fresh({ features: [] }) } }), [], "prázdný seznam = nic nehlásí");
+  await assert.rejects(loadBvk({ relay: { bvk: fresh(gj, RELAY_FRESH + 60_000) } }), /aborted/);
+  await assert.rejects(loadBvk(), /aborted/);
 });

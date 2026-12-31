@@ -2,8 +2,8 @@
 # Relay (ADR 0040): stáhne stránky, které neodpovídají IP adresám Cloudflare, a pošle je Workeru.
 #   relay.sh          CHEVAK, PPD – server vlastníka (Oracle), cron po 30 min:
 #                     7,37 * * * *  $HOME/vypadlo-relay.sh >> $HOME/vypadlo-relay.log 2>&1
-#   relay.sh veolia   mapa Veolie (PVK), SčVK, cisterny NZV, teplo VECR – jen z domácího připojení v ČR
-#                     (z Oracle ani z Cloudflare neodpovídají), cron po 5 min:
+#   relay.sh veolia   mapa Veolie (PVK), SčVK, cisterny NZV, teplo VECR, BVK Brno – jen z domácího připojení v ČR
+#                     (ze zahraničí neodpovídají), Orange Pi, cron po 5 min:
 #                     */5 * * * *  $HOME/vypadlo-relay.sh veolia >> $HOME/vypadlo-relay.log 2>&1
 #                     Co stáhnout (klíče a URL) určuje Worker: GET /api/relay/plan.
 # Token: soubor ~/.vypadlo-relay (jen řádek s tokenem, chmod 600) = secret RELAY_TOKEN Workeru.

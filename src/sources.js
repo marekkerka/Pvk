@@ -540,8 +540,8 @@ export function parseBvk(gj) {
   return out;
 }
 
-export async function loadBvk() {
-  return parseBvk(await fetchJson(BVK_URL, { timeoutMs: 15000 }));
+export async function loadBvk(ctx = {}) {
+  return parseBvk(await viaRelay(() => fetchJson(BVK_URL, { timeoutMs: 15000 }), ctx.relay, "bvk"));
 }
 
 // ---------- voda: Ostravské vodárny a kanalizace (OVAK) ----------

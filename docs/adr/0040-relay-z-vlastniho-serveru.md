@@ -32,8 +32,8 @@ za 0,2–1,2 s, robots.txt cesty povoluje, parsery data přečetly.
 
 - **Kontext:** mapa Veolie (`mapy.veoliavoda.cz`: události PVK, cisterny NZV), WFS SčVK (`uap.scvk.cz`) a výluky
   tepla Veolie Energie (`udalosti.vecr.cz`) z Workeru visí do timeoutu. Test 31. 12.: neodpovídají ani z VM `a1`
-  (Oracle Cloud, IP ve Velké Británii), z domácího připojení vlastníka v ČR ano. BVK (`mapy.bvk.cz`) nejde ani
-  z domova – to je výpadek u provozovatele, relay ho neřeší.
+  (Oracle Cloud, IP ve Velké Británii), z domácího připojení vlastníka v ČR ano. BVK (`mapy.bvk.cz`) při prvním testu
+  nešlo ani z domova, později už ano (viz níže).
 - **Rozhodnutí:** vlastník schválil relay i pro tyto čtyři zdroje. Stahuje je jeho počítač doma
   (`scripts/relay.sh veolia`, cron po 5 min) se stejným User-Agentem; co stáhnout, určuje Worker
   (`GET /api/relay/plan`, jen s tokenem). Odpověď (JSON) jde na `POST /api/relay/<klíč>`
@@ -43,3 +43,7 @@ za 0,2–1,2 s, robots.txt cesty povoluje, parsery data přečetly.
   přestane používat sám.
 - **Zamítnuto:** rezidenční proxy a Apify (placené, a hlavně rotující cizí domácí IP adresy skrývají, odkud
   dotazy jdou – to je obcházení ochrany, které ADR 0002 vylučuje).
+- **BVK a Orange Pi (31. 12. odpoledne):** `mapy.bvk.cz` z českého připojení odpovídá, ze 7 měřicích bodů v DE, AT, FR a NL
+  se k němu ani k `vecr` a mapě Veolie nejde připojit (Plzeň `mapy.vodarna.cz` ano) – servery zřejmě pouštějí jen adresy z ČR.
+  Vlastník schválil i BVK (klíč `bvk`). Stahuje Orange Pi doma (uživatel `marek`, cron po 5 min). Překladač Tailscale na něm
+  nefunguje, proto `~/.curlrc` s `doh-url = "https://1.1.1.1/dns-query"`.
