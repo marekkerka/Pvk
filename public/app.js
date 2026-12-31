@@ -1,6 +1,6 @@
 /* global L */
 import { distanceM, streetOf, cpOf, coOf, hitsOutage, eventOutage, partStreetHit as matchPartStreet } from "./match.js?v=2026122903";
-import * as K from "./karty.js?v=2026123101";
+import * as K from "./karty.js?v=2026123102";
 
 const REFRESH_MS = 60_000;
 const TANKER_MAX_M = 5000; // dál než 5 km cisternu nenabízíme
@@ -344,13 +344,15 @@ const KIND_ROW = K.KIND_ROW(EN);
 const plural = (n, one, few, many, en) => K.plural(n, one, few, many, en, EN);
 const eventPlace = (o) => K.eventPlace(o, EN);
 const eventWhen = (o) => K.eventWhen(o, EN, pragueNow());
-function outageRow(o) {
+const outageRow = (o) => outageRowFrom(o, state.home);
+/** Řádek výpadku; `from` = bod pro „x km od vás“ (karta obce bez adresy: null). */
+function outageRowFrom(o, from) {
   const planned = isPlanned(o);
   const n = countOf(o);
   const u = utilOf(o);
   const c = ctr(o);
   const where = c ? c.join(",") : "";
-  const d = state.home && c ? distanceM(state.home, o) : null;
+  const d = from && c ? distanceM(from, o) : null;
   return `<li class="row ${planned ? "plan" : "out"}"><span class="badge-ic">${ic(planned && u === "voda" ? "calendar" : UTIL[u]?.icon || "alert")}</span>
     <div class="row-main"><div class="row-kind">${esc(o.maybe ? `${T("Voda", "Water")} – ${T("možné omezení", "possible disruption")}` : u === "voda" ? `${T("Voda", "Water")} – ${(KIND_ROW[waterKind(o)] || kindLabel(o)).toLowerCase()}` : kindLabel(o))}</div>
     <div class="row-title">${o.clanek ? `<a href="${esc(EN ? o.clanekEn : o.clanek)}">${esc(eventPlace(o))}</a>` : esc(eventPlace(o))}</div>
@@ -758,6 +760,7 @@ function renderStatus() {
 function renderAll() {
   renderMap();
   renderMine();
+  renderPlace();
   renderOutages();
   renderTankers();
   renderHavarie();
@@ -1129,6 +1132,7 @@ async function choose(a) {
   input.blur();
   closeSuggest();
   if (a.typ) return choosePlace(a);
+  closePlace();
   if (a.key && typeof a.lat !== "number") {
     input.value = a.nazev;
     try {
@@ -1153,23 +1157,85 @@ async function choose(a) {
   $("#mine").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-/** Obec nebo část obce z našeptávače: posunout mapu, hlídat jde jen konkrétní adresu. */
+/** Obec nebo část obce z našeptávače: karta s tím, co se v obci děje; hlídat jde jen konkrétní adresu. */
 async function choosePlace(a) {
-  const el = $("#status");
-  input.value = a.nazev.replace(/\s*\([^)]*\)$/, "");
+  const name = a.nazev.replace(/\s*\([^)]*\)$/, "");
+  input.value = name;
+  const seq = (state.placeSeq = (state.placeSeq || 0) + 1);
+  state.place = { nazev: name, typ: a.typ, loading: true };
+  renderPlace();
   try {
     const r = await fetch(`/api/address?key=${encodeURIComponent(a.key)}&text=${encodeURIComponent(a.nazev)}`);
     if (!r.ok) throw new Error();
     const p = await r.json();
+    if (seq !== state.placeSeq) return;
+    state.place = { ...p, nazev: name, extra: [], cezLoading: true };
     map.setView([p.lat, p.lon], p.typ === "obec" ? 13 : 14);
-    $("#map").scrollIntoView({ behavior: "smooth", block: "nearest" });
-    el.className = "status muted";
-    el.textContent = T(`${input.value} na mapě. Pro upozornění napište konkrétní adresu (ulice a číslo).`, `${input.value} on the map. For alerts, type a specific address (street and number).`);
-    track("place_select", { typ: p.typ });
+    renderPlace();
+    $("#place").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    track("place_select", { typ: p.typ, hits: placeHitsNow().now.length });
+    // výpadky ČEZ v obci (data je mají jen pro obce s hlídanými adresami)
+    try {
+      const j = await (await fetch(`/api/cez?lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}`)).json();
+      if (seq !== state.placeSeq) return;
+      Object.assign(state.place, { extra: j.outages || [], cezDown: Boolean(j.nedostupne), obec: state.place.obec || j.obec?.nazev || null });
+    } catch {
+      /* jen bez ČEZ */
+    }
+    state.place.cezLoading = false;
+    renderPlace();
   } catch {
-    el.className = "status warn";
-    el.textContent = T("Místo se nepodařilo načíst, zkuste to prosím znovu.", "Could not load the place, please try again.");
+    if (seq !== state.placeSeq) return;
+    state.place = { nazev: name, typ: a.typ, error: true };
+    renderPlace();
   }
+}
+function closePlace() {
+  state.place = null;
+  state.placeSeq = (state.placeSeq || 0) + 1;
+  renderPlace();
+}
+const placeHitsNow = () => K.placeHits(state.data?.outages || [], state.place, distanceM, state.place?.extra || []);
+
+function renderPlace() {
+  const el = $("#place");
+  const p = state.place;
+  if (!p) {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
+  }
+  el.hidden = false;
+  const kind = p.typ === "obec" ? T("obec", "town") : `${T("část obce", "part of")} ${p.obec || ""}`.trim();
+  const close = `<button class="close" type="button" data-place-close title="${T("Zavřít", "Close")}" aria-label="${T("Zavřít", "Close")}">${ic("x")}</button>`;
+  const head = (icon, verdict) => `<div class="result-head">${resultHead(icon, `${p.nazev} · ${kind}`, verdict)}${close}</div>`;
+  if (p.loading || !state.data) {
+    el.className = "card result s-unknown";
+    el.innerHTML = head("info", T("Načítám…", "Loading…"));
+    return;
+  }
+  if (p.error) {
+    el.className = "card result s-unknown";
+    el.innerHTML = head("info", T("Místo se nepodařilo načíst, zkuste to prosím znovu.", "Could not load the place, please try again."));
+    return;
+  }
+  const { now, planned } = placeHitsNow();
+  const where = p.typ === "obec" ? T("v obci", "in the town") : T("v této části obce", "in this part of town");
+  const verdict = now.length
+    ? T(`Teď ${plural(now.length, "hlášený výpadek", "hlášené výpadky", "hlášených výpadků", ["reported outage", "reported outages"])} ${where} a okolí`, `${now.length} ${now.length === 1 ? "outage" : "outages"} reported ${where} and around`)
+    : planned.length
+      ? T(`Teď nic neprobíhá, ${plural(planned.length, "plánovaná odstávka", "plánované odstávky", "plánovaných odstávek", ["planned shutdown", "planned shutdowns"])}`, `Nothing ongoing, ${planned.length} planned`)
+      : T(`Teď tu nic hlášeného ani plánovaného nemáme`, "Nothing reported or planned here");
+  el.className = `card result ${now.length ? "s-bad" : planned.length ? "s-plan" : "s-ok"}`;
+  const rows = [...now, ...planned].slice(0, 10);
+  const parts = [];
+  if (p.sluzby) parts.push(coverageHtml(p.sluzby, [...now, ...planned]));
+  if (rows.length) parts.push(`<ul class="rows">${rows.map((o) => outageRowFrom(o, null)).join("")}</ul>${now.length + planned.length > rows.length ? `<p class="meta">${T(`a ${now.length + planned.length - rows.length} dalších`, `and ${now.length + planned.length - rows.length} more`)}</p>` : ""}`);
+  if (p.cezLoading) parts.push(`<p class="meta">${T("Dohledávám výpadky elektřiny…", "Looking up power outages…")}</p>`);
+  else if (p.cezDown) parts.push(`<p class="meta">${ic("info")} ${T("Výpadky ČEZ teď nejdou načíst.", "ČEZ outages cannot be loaded right now.")}</p>`);
+  if (p.stranka) parts.push(`<p class="meta">${ic("map")} <a href="${esc(EN ? p.stranka.replace(/^\/obec\//, "/en/town/") : p.stranka)}">${T(`Výpadky a odstávky v obci ${p.obec} – i proběhlé`, `Outages in ${p.obec} – including past ones`)} →</a></p>`);
+  parts.push(`<p class="meta">${ic("bell")} ${T(`Upozornění posíláme na konkrétní adresu – napište do hledání ulici a číslo domu (${p.obec || p.nazev}).`, `Alerts are sent for a specific address – type a street and house number (${p.obec || p.nazev}).`)}</p>`);
+  el.innerHTML = `${head(now.length ? "alert" : planned.length ? "calendar" : "check", verdict)}<div class="result-body"><div style="display:grid;gap:14px">${parts.join("")}</div></div>`;
 }
 
 input.addEventListener("input", () => {
@@ -1320,6 +1386,7 @@ $("#showPlanned").addEventListener("change", (e) => {
 });
 
 document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-place-close]")) return closePlace();
   const a = e.target.closest("[data-fly]");
   if (!a) return;
   e.preventDefault();

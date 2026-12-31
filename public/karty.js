@@ -185,3 +185,30 @@ export function dayHeadLabel(d, today, tomorrow, en, fmt) {
   if (d === tomorrow) return T(en, "Zítra", "Tomorrow");
   return fmt(new Date(d + "T12:00:00Z"));
 }
+
+/**
+ * Výpadky pro vybranou obec / část obce (našeptávač, bez konkrétní adresy): stejná obec podle zdroje, nebo střed
+ * do `radius` m (obec 3 km, část 1,5 km); v Praze všechno pražské (havárie PVK obec nemají). `extra` = výpadky
+ * ČEZ v obci (/api/cez), bez duplicit podle uid. dist(place, {lat, lon}) -> m. -> {now, planned} (běžící nejbližší první)
+ */
+export function placeHits(outages, place, dist, extra = []) {
+  const norm = (s) => String(s || "").trim().toLowerCase();
+  const obec = norm(place.obec);
+  const radius = place.typ === "obec" ? 3000 : 1500;
+  const prague = obec === "praha";
+  const seen = new Set();
+  const out = [];
+  for (const o of [...(outages || []), ...(extra || [])]) {
+    if (o.uid && seen.has(o.uid)) continue;
+    const c = ctr(o);
+    const d = c ? dist(place, { lat: c[0], lon: c[1] }) : Infinity;
+    // stejný název obce jen do 25 km (Lhot a Nových Vsí je v Česku desítky); bez polohy věříme názvu
+    const same = obec && ((norm(o.obec) === obec && (!c || d <= 25000)) || (prague && c && inPrague({ lat: c[0], lon: c[1] })));
+    if (!same && !(d <= radius)) continue;
+    if (o.uid) seen.add(o.uid);
+    out.push({ o, d });
+  }
+  out.sort((a, b) => a.d - b.d);
+  const list = out.map((x) => x.o);
+  return { now: list.filter((o) => !isPlanned(o)), planned: sortOutages(list.filter(isPlanned), "planned", null) };
+}

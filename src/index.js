@@ -324,7 +324,13 @@ async function route(request, env, ctx) {
       const p = await cached(`place:${key}`, SEARCH_TTL, SEARCH_TTL, async () => (await resolvePlace(key, text)) || false, { ttlOf: addrTtl }).catch(() => null);
       if (!p) return json({ error: "Adresní služba ČÚZK teď neodpovídá" }, { status: 503, maxAge: 0 });
       if (!p.value) return json({ error: "Místo nenalezeno" }, { status: 404, maxAge: 0 });
-      return json(p.value, { maxAge: 3600 });
+      const v = p.value;
+      // obec (u části obce podle středu z RÚIAN), kdo ji pokrývá a stránka obce, pokud o ní něco evidujeme
+      const obecR = v.typ === "obec" ? null : await cached(`obec:${v.lat.toFixed(3)},${v.lon.toFixed(3)}`, 7 * 864e5, 7 * 864e5, async () => (await obecForPoint(v.lat, v.lon)) || false).catch(() => null);
+      const obec = v.typ === "obec" ? v.nazev : obecR?.value?.nazev || null;
+      const [sluzby, towns] = await Promise.all([coverageBy(env, v).catch(() => null), env.DB ? townsCached(env.DB).catch(() => []) : []]);
+      const town = obec ? towns.find((t) => t.slug === slugify(obec)) : null;
+      return json({ ...v, obec, sluzby, stranka: town ? townUrl(town.slug) : null }, { maxAge: 600 });
     }
     const r = await cached(`addr:${key}`, SEARCH_TTL, SEARCH_TTL, () => lookupAddress(key, text), { ttlOf: addrTtl }).catch(() => null);
     if (!r) return json({ error: "Adresní služba ČÚZK teď neodpovídá" }, { status: 503, maxAge: 0 });

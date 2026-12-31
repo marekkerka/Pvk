@@ -356,3 +356,32 @@ test("dayHeadLabel: Dnes / Zítra / formátovaný den", () => {
   assert.equal(K.dayHeadLabel("2026-12-03", "2026-12-02", "2026-12-03", true, fmt), "Tomorrow");
   assert.equal(K.dayHeadLabel("2026-12-05", "2026-12-02", "2026-12-03", false, fmt), "F:2026-12-05T12:00:00.000Z");
 });
+
+test("placeHits: obec podle názvu (do 25 km) i středu, Praha bez obce, ČEZ bez duplicit, běžící nejbližší první", async () => {
+  const { placeHits } = await import("../public/karty.js");
+  const { distanceM } = await import("../public/match.js");
+  const vimperk = { obec: "Vimperk", typ: "obec", lat: 49.0457, lon: 13.7627 };
+  const o = (uid, extra) => ({ uid, status: "probiha", ...extra });
+  const list = [
+    o("a", { obec: "Vimperk", lat: 49.06, lon: 13.78 }), // název, ~2 km
+    o("b", { obec: "Lipka", lat: 49.05, lon: 13.77 }), // jiná obec, ale do 3 km
+    o("c", { obec: "Vimperk", lat: 50.5, lon: 15.0 }), // stejný název, daleko
+    o("d", { obec: "vimperk " }), // bez polohy – věří se názvu
+    o("e", { obec: "Prachatice", lat: 49.01, lon: 14.0 }), // ~18 km
+    o("p2", { obec: "Vimperk", status: "planovana", start: "2027-01-05T08:00", lat: 49.05, lon: 13.76 }),
+    o("p1", { obec: "Vimperk", status: "planovana", start: "2027-01-02T08:00", lat: 49.05, lon: 13.76 }),
+  ];
+  const r = placeHits(list, vimperk, distanceM, [o("b", { obec: "Lipka", lat: 49.05, lon: 13.77 }), o("cez1", { obec: "Vimperk", lat: 49.04, lon: 13.76 })]);
+  assert.deepEqual(r.now.map((x) => x.uid), ["cez1", "b", "a", "d"]);
+  assert.deepEqual(r.planned.map((x) => x.uid), ["p1", "p2"]);
+  // část obce: menší okruh (1,5 km), název obce platí dál
+  const cast = { obec: "Vimperk", typ: "cast", lat: 49.0457, lon: 13.7627 };
+  assert.deepEqual(placeHits([o("b", { obec: "Lipka", lat: 49.06, lon: 13.78 })], cast, distanceM).now, []);
+  assert.deepEqual(placeHits([o("b", { obec: "Lipka", lat: 49.05, lon: 13.77 })], cast, distanceM).now.length, 1);
+  // Praha: havárie PVK bez obce, ale v Praze
+  const praha = { obec: "Praha", typ: "obec", lat: 50.08, lon: 14.42 };
+  assert.deepEqual(placeHits([o("pvk", { lat: 50.03, lon: 14.3 }), o("x", { lat: 49.9, lon: 14.3 })], praha, distanceM).now.map((x) => x.uid), ["pvk"]);
+  // bez obce (část obce, obec neznámá): jen okruh
+  assert.deepEqual(placeHits([o("a", { obec: "Vimperk", lat: 49.2, lon: 13.9 })], { typ: "obec", lat: 49.0457, lon: 13.7627 }, distanceM).now, []);
+  assert.deepEqual(placeHits(null, vimperk, distanceM, null), { now: [], planned: [] });
+});
