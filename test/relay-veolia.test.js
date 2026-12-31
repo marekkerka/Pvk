@@ -4,7 +4,7 @@ import { test, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { memoryD1 } from "./d1.js";
 import { handleRelay, loadRelay, JSON_KEYS } from "../src/relay.js";
-import { viaRelay, RELAY_FRESH, loadEvents, loadExtraEvents, eventsUrl, parseEventFeatures } from "../src/wfs.js";
+import { viaRelay, RELAY_FRESH, ZDROJE, loadEvents, loadExtraEvents, eventsUrl, parseEventFeatures } from "../src/wfs.js";
 import { loadVecr, loadNzv, loadBvk, parseVecr, parseNzv, parseBvk, VECR_URL, NZV_URL, BVK_URL } from "../src/sources.js";
 
 const realFetch = globalThis.fetch;
@@ -32,7 +32,7 @@ test("relay plán: jen GET s tokenem, vrací klíče a URL zdrojů Veolie (URL d
   assert.deepEqual(await j(await handleRelay(rq("/api/relay/plan", "x"), env, "plan")), [405, { error: "Jen GET" }]);
   const [st, body] = await j(await handleRelay(rq("/api/relay/plan", null, { method: "GET" }), env, "plan"));
   assert.equal(st, 200);
-  assert.deepEqual(body.items.map((i) => i.key), ["wfs-pvk", "wfs-scvk", "nzv", "vecr", "bvk"]);
+  assert.deepEqual(body.items.map((i) => i.key), ["wfs-pvk", "wfs-scvk", "nzv", "vecr", "bvk", "wfs-other"]);
   const by = Object.fromEntries(body.items.map((i) => [i.key, i.url]));
   assert.equal(by["wfs-pvk"], eventsUrl(["PVK"]));
   assert.match(new URL(by["wfs-pvk"]).searchParams.get("FILTER"), /<Literal>PVK<\/Literal>/);
@@ -40,7 +40,7 @@ test("relay plán: jen GET s tokenem, vrací klíče a URL zdrojů Veolie (URL d
   assert.equal(by.nzv, NZV_URL);
   assert.equal(by.vecr, VECR_URL);
   assert.equal(by.bvk, BVK_URL);
-  assert.equal(Object.keys(JSON_KEYS).length, 5);
+  assert.equal(Object.keys(JSON_KEYS).length, 6);
 });
 
 test("relay JSON: uloží rozparsované, ne-JSON a skalár odmítne (poslední dobrá data zůstanou), limit 1,5 MB", async (t) => {
@@ -108,7 +108,7 @@ test("loadEvents PVK: relay klíč wfs-pvk při chybě; ostatní vodárny (více
   const list = await loadEvents(["PVK"], { "wfs-pvk": fresh(gj) });
   assert.deepEqual(list, parseEventFeatures(gj.features));
   assert.equal(list[0].hlasenka, "H7");
-  await assert.rejects(loadEvents(["SCV", "SVAS"], { "wfs-pvk": fresh(gj) }), /aborted/);
+  await assert.rejects(loadEvents(["SCV", "SVAS"], { "wfs-pvk": fresh(gj) }), /aborted/, "klíč PVK neslouží ostatním");
   await assert.rejects(loadEvents(["PVK"]), /aborted/);
   // přímé stažení funguje -> relay se nepoužije
   globalThis.fetch = async () => new Response(JSON.stringify({ features: [] }), { status: 200 });
@@ -134,4 +134,38 @@ test("loadBvk: z Workeru neodpovídá -> data z relay; staré nebo žádné = ch
   assert.deepEqual(await loadBvk({ relay: { bvk: fresh({ features: [] }) } }), [], "prázdný seznam = nic nehlásí");
   await assert.rejects(loadBvk({ relay: { bvk: fresh(gj, RELAY_FRESH + 60_000) } }), /aborted/);
   await assert.rejects(loadBvk(), /aborted/);
+});
+
+test("relay wfs-other: rozdělí odpověď podle vodárny, loadEvents ji složí jen když jsou čerstvé všechny", async (t) => {
+  const db = await memoryD1();
+  if (!db) return t.skip("node:sqlite není k dispozici");
+  mock.method(console, "log", () => {});
+  const env = { DB: db, RELAY_TOKEN: "tajny" };
+  const other = ZDROJE.filter((z) => z !== "PVK");
+  const [st, plan] = await j(await handleRelay(rq("/api/relay/plan", null, { method: "GET" }), env, "plan"));
+  assert.equal(st, 200);
+  const url = plan.items.find((i) => i.key === "wfs-other").url;
+  assert.equal(url, eventsUrl(other));
+  assert.ok(!new URL(url).searchParams.get("FILTER").includes("<Literal>PVK</Literal>"));
+  const gj = { features: [pt({ id: 1, hlasenka: "A", zdroj: "SCV", typ: "Prob" }), pt({ id: 2, hlasenka: "B", zdroj: "KHP", typ: "Prob" }), pt({ id: 3, hlasenka: "C", zdroj: "CIZI" })] };
+  assert.deepEqual(await j(await handleRelay(rq("/api/relay/wfs-other", "<html/>"), env, "wfs-other")), [400, { error: "Tělo není JSON" }]);
+  assert.deepEqual(await j(await handleRelay(rq("/api/relay/wfs-other", "{}"), env, "wfs-other")), [400, { error: "Odpověď bez features" }]);
+  const big = JSON.stringify({ features: [], pad: "x".repeat(3 * 1024 * 1024) });
+  assert.equal((await handleRelay(rq("/api/relay/wfs-other", big), env, "wfs-other")).status, 200, "celá odpověď (MB) projde");
+  const [s2, b2] = await j(await handleRelay(rq("/api/relay/wfs-other", JSON.stringify(gj)), env, "wfs-other", new Date()));
+  assert.equal(s2, 200);
+  assert.equal(b2.counts.SCV, 1);
+  assert.equal(b2.counts.KHP, 1);
+  assert.equal(b2.counts.MOVO, 0);
+  assert.equal(Object.keys(b2.counts).length, other.length);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM meta WHERE k = 'relay:wfs-other'").first()).n, 0, "celek se neukládá");
+  const relay = await loadRelay(db);
+  for (const z of other) assert.ok(Array.isArray(relay[`wfs-${z.toLowerCase()}`].json.features), z);
+  const list = await loadEvents(other, relay);
+  assert.deepEqual(list.map((e) => e.hlasenka).sort(), ["A", "B"], "cizí kód se zahodí");
+  // jedna vodárna stará -> celé selhání (jinak by její výpadky „skončily“)
+  const stale = { ...relay, "wfs-khp": { ...relay["wfs-khp"], at: new Date(Date.now() - RELAY_FRESH - 1000).toISOString() } };
+  await assert.rejects(loadEvents(other, stale), /aborted/);
+  const { ["wfs-movo"]: _, ...missing } = relay;
+  await assert.rejects(loadEvents(other, missing), /aborted/);
 });

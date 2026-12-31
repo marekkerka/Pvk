@@ -100,9 +100,17 @@ export async function viaRelay(direct, relay, key, now = Date.now()) {
   }
 }
 
+function joinRelay(err, zdroje, relay, now = Date.now()) {
+  const parts = zdroje.map((z) => relay?.[`wfs-${z.toLowerCase()}`]);
+  if (!parts.every((r) => Array.isArray(r?.json?.features) && now - Date.parse(r.at) <= RELAY_FRESH)) throw err;
+  console.log(JSON.stringify({ relay: "wfs-other", at: parts.map((r) => r.at).sort()[0], direct: String(err?.message || err) }));
+  return { features: parts.flatMap((r) => r.json.features) };
+}
+
 export async function loadEvents(zdroje = ZDROJE, relay = null) {
   const direct = () => fetchJson(eventsUrl(zdroje), { timeoutMs: 25000 });
-  const gj = zdroje.length === 1 ? await viaRelay(direct, relay, `wfs-${zdroje[0].toLowerCase()}`) : await direct();
+  // víc vodáren: z relay jen když jsou čerstvé všechny (chybějící vodárna by jinak vypadala, že nic nemá)
+  const gj = zdroje.length === 1 ? await viaRelay(direct, relay, `wfs-${zdroje[0].toLowerCase()}`) : await direct().catch((e) => joinRelay(e, zdroje, relay));
   return parseEventFeatures(gj?.features || []);
 }
 

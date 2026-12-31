@@ -47,3 +47,7 @@ za 0,2–1,2 s, robots.txt cesty povoluje, parsery data přečetly.
   se k němu ani k `vecr` a mapě Veolie nejde připojit (Plzeň `mapy.vodarna.cz` ano) – servery zřejmě pouštějí jen adresy z ČR.
   Vlastník schválil i BVK (klíč `bvk`). Stahuje Orange Pi doma (uživatel `marek`, cron po 5 min). Překladač Tailscale na něm
   nefunguje, proto `~/.curlrc` s `doh-url = "https://1.1.1.1/dns-query"`.
+- Ostatní vodárny na mapě Veolie (SCV, SVAS, VODASOK, PRIBRAM, VZ, VOSROK, RAVOS, MOVO, KHP) jdou jedním dotazem
+  `wfs-other` (~1,5 MB, stejně jako z Workeru). Worker odpověď rozdělí podle pole `zdroj` do `relay:wfs-<kód>`
+  (řádek D1 má limit 2 MB) a použije ji jen, když jsou čerstvé všechny vodárny – chybějící by jinak vypadala,
+  že nic nehlásí, a její výpadky by „skončily“.
