@@ -308,7 +308,15 @@ MB, Jablonecká energetická; nepoužitelné Liberec a Děčín (Anubis), TEPO K
 (Olomouc a Prostějov – SMV, Otrokovice – Vodárna Zlín, Kutná Hora, Trutnov, Jeseník, Svitavy a Moravská Třebová – VHOS).
 **ČEVAK** (jižní Čechy ~600 tis.: Č. Budějovice, Písek, Strakonice, J. Hradec, Prachatice) vrátil od zapojení 3. 12. **nulu**:
 mapa ramjet nese 1 673 bodů, ale typy 6/7/8 (uzavírky) žádné – typy 20–22 jsou pítka a mlžítka, ne výpadky (parser je
-správně ignoruje). **Oprava 31. 12.:** havárie a odstávky ČEVAK píše volným textem do záhlaví stránek obcí – od 31. 12. zdroj `cevakweb`
+správně ignoruje). **Kontrola 1. 1. 2027 – píšou jiné vodárny oznámení podobně?** Ostatní weby platformy ramjet (VAK Beroun 104 obcí,
+Energie AG Kolín 40, VS Chrudim 79, VHOS 76, AQUA SERVIS 35 – záhlaví všech stránek obcí): oznámení o výpadcích
+nepíše nikdo; VAK Beroun tam má jen stálé texty (ceník, „vodné účtuje obec“, výzva k šetření vodou), jeho výpadky jdou
+mapou. Zdroje bez výpadku za prosinec (rychnov, tsdb, scvoda, pelhr, vakjes, aqua, vaknb): jiný kanál nemají; dvě
+oznámení parsery zahodily a jsou opravené – VaK Rychnov 8. 12. „Omezení dodávky vody … snížení tlaku“ (teď možné
+omezení) a Středočeská voda Horoměřice 16. 12. (čárka za obcí v textu). Pelhřimov, Jesenicko a Aquaconsult v prosinci
+po jednom oznámení měly a parsery je čtou; TSDB a VaK Nymburk nic nezveřejnily.
+
+**Oprava 31. 12.:** havárie a odstávky ČEVAK píše volným textem do záhlaví stránek obcí – od 31. 12. zdroj `cevakweb`
 ([ADR 0052](adr/0052-cevak-oznameni-obci.md)). Dřívější závěr „havárie jen jako zpětné tiskové novinky“ byl mylný: Havárie ČEVAK zveřejňuje jen jako zpětné tiskové novinky („Porucha přívodního vodovodního řadu na sídlišti
 Vltava … bez dodávek byli odběratelé v ulicích Labská, části Krčínova a Otavská“) – pro živá data nízký užitek, nanejvýš jako
 ukončené výpadky do historie (AI čtení). Energie AG Kolín: 4 body typu 6, všechny z listopadu (správně přeskočeny).

@@ -1861,7 +1861,9 @@ export function parseRychnov(xml, nowLocal) {
     return called.some((x) => x.obec === obec && re.test(x.title + " " + x.text));
   };
   for (const { it, tag, title, cats, obec, text } of items) {
-    if (!/odstávk|havári|přerušen/i.test(title + " " + text) || /odklád|odlož|zruš/i.test(title + " " + text)) continue;
+    // „Omezení dodávky vody … může dojít ke snížení tlaku“ (8. 12.) = jen možné omezení (maybe, bez upozornění)
+    const strong = /odstávk|havári|přerušen/i.test(title + " " + text);
+    if ((!strong && !/omezení dodáv|snížení tlaku/i.test(title + " " + text)) || /odklád|odlož|zruš/i.test(title + " " + text)) continue;
     const tm = timesFromText(text);
     if (!tm || tm.end <= nowLocal || calledOff(obec, tm.day)) continue;
     let place = title.replace(/^(plánovaná\s+)?(odstávka|havárie)\s+(vodovodu|vodovod|vody)\s*/i, "").replace(/^[\s–-]+/, "").trim();
@@ -1869,6 +1871,7 @@ export function parseRychnov(xml, nowLocal) {
     out.push(
       smallWater({
         uid: `rychnov:${hashKey((/<guid[^>]*>([\s\S]*?)<\/guid>/.exec(it) || [])[1] || title + tm.day)}`,
+        ...(strong ? {} : { maybe: true }),
         provider: "vakrk",
         src: "rychnov",
         kind: /havári/i.test(title + " " + cats.join(" ")) ? "porucha" : "planovana",
@@ -3401,8 +3404,9 @@ export function parseScvodaDetail(html, url, nowLocal) {
   const obec = d[1].trim();
   const day = `${d[4]}-${pad2(d[3])}-${pad2(d[2])}`;
   const t = cellText(h.replace(/<(script|style|nav|header|footer)[\s\S]*?<\/\1>/g, " ")).replace(/\s+/g, " ");
-  const i = t.indexOf(`${title} –`);
-  const text = (i >= 0 ? t.slice(i + title.length + 2) : "").replace(/\s*(?:Děkujeme|Aktuality a novinky)[\s\S]*$/, "").trim();
+  // „Horoměřice 16. 12. 2026 – …“, v textu i s čárkou „Horoměřice, 16. 12. 2026 – …“ (16. 12. se kvůli ní zahodilo)
+  const head = new RegExp(`${obec.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")},?\\s+${d[2]}\\.\\s*${d[3]}\\.\\s*${d[4]}\\s*[–-]\\s*`).exec(t);
+  const text = (head ? t.slice(head.index + head[0].length) : "").replace(/\s*(?:Děkujeme|Aktuality a novinky)[\s\S]*$/, "").trim();
   if (!/přeruš|omez|odstáv/i.test(text)) return null;
   const from = /od\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:hod|h\b)/i.exec(text);
   const to = /do\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:hod|h\b)/i.exec(text);
