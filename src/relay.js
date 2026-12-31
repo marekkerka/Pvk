@@ -31,7 +31,7 @@ const put = (db, k, v) => db.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON C
 
 export async function handleRelay(request, env, key, now = new Date()) {
   if (request.method !== "POST") return reply({ error: "Jen POST" }, 405);
-  if (!(key in KEYS)) return reply({ error: "Neznámý zdroj" }, 404);
+  if (!Object.hasOwn(KEYS, key)) return reply({ error: "Neznámý zdroj" }, 404);
   if (!env.DB || !(await tokenOk(env, request.headers.get("Authorization")))) return reply({ error: "Neautorizováno" }, 401);
   const body = await request.text();
   if (!body || body.length > MAX_BODY) return reply({ error: "Prázdné nebo příliš velké tělo" }, 413);
