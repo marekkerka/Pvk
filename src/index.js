@@ -29,6 +29,7 @@ import { runSelfTest, selfTestProblems } from "./selftest.js";
 import { storeFor } from "./store.js";
 import { enhanceIndex, robotsTxt, sitemapXml, slugify } from "./seo.js";
 import { loadIndex, eventLinks, eventUrl, hubUrl, castUrl } from "./places.js";
+import { DISTRICT_SERVICES, pragueServiceRows, serviceDistricts, serviceOfPath, serviceUrl, districtServicePage, districtLinks, districtsOf, quarterSlugs } from "./prague-services.js";
 import { placePage, prahaPage, eventPage, guidePage } from "./pages.js";
 import { collectOutages, recordOutages, pragueLocal, withoutBlips } from "./outages.js";
 import { articleUrl, articlePage } from "./articles.js";
@@ -484,6 +485,9 @@ async function route(request, env, ctx) {
       urls.push({ loc: origin + hubUrl(h.slug, "en"), lastmod: today, changefreq: "hourly", priority: "0.5" });
       for (const c of h.casti.values()) urls.push({ loc: origin + castUrl(h.slug, c.slug), lastmod: (c.last || today).slice(0, 10), changefreq: "daily", priority: "0.6" });
     }
+    for (const [u, slugs] of Object.entries(serviceDistricts(await pragueServiceRows(env.DB).catch(() => [])))) {
+      for (const s of slugs) urls.push({ loc: origin + serviceUrl(s, u), lastmod: today, changefreq: "daily", priority: "0.7" }, { loc: origin + serviceUrl(s, u, "en"), lastmod: today, changefreq: "daily", priority: "0.4" });
+    }
     if (env.DB) {
       // havárie navázané na výpadek mají stránku článku (ADR 0049) – v mapě webu jen ty ostatní
       const { results } = await env.DB.prepare("SELECT id, adresa, mestska_cast, cast_obce, last_seen FROM havarie WHERE omezeni = 1 AND vypadek_id IS NULL ORDER BY id DESC LIMIT 5000").all();
@@ -539,9 +543,13 @@ async function route(request, env, ctx) {
     place.splice(1, 1); // place[1] = městská část, place[2] = čtvrť
     const { data, links } = await dataWithLinks(env, await getData(), lang);
     const index = await loadIndex(env.DB, data.havarie);
-    if (!place[1]) return prahaPage({ origin, index, data, links, lang });
+    const svcRows = await pragueServiceRows(env.DB).catch(() => []);
+    const services = serviceDistricts(svcRows);
+    if (!place[1]) return prahaPage({ origin, index, data, links, lang, services });
     const hub = index.hubs.get(place[1]);
     if (!hub) return notFound(env, url);
+    const service = place[2] && /^praha-\d+$/.test(hub.slug) ? serviceOfPath(place[2], lang) : null;
+    if (service) return districtServicePage({ origin, lang, slug: hub.slug, utility: service, rows: await pragueServiceRows(env.DB) });
     const cast = place[2] ? hub.casti.get(place[2]) : null;
     if (place[2] && !cast) return notFound(env, url);
     let rows = [];
@@ -553,13 +561,12 @@ async function route(request, env, ctx) {
         : env.DB.prepare(`SELECT ${HAV_COLS} FROM havarie WHERE mestska_cast = ? ORDER BY first_seen DESC LIMIT 300`).bind(hub.name);
       rows = (await q.all()).results;
       since = await sbiraniOd(env.DB);
-      // proud a teplo v městské části (PRE uvádí „Praha 9“, teplárny část obce)
-      const oq = cast
-        ? env.DB.prepare("SELECT id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, first_seen, addresses_count FROM vypadky WHERE utility != 'voda' AND status IN ('probiha','planovana') AND obec = 'Praha' AND cast_obce = ? ORDER BY start LIMIT 40").bind(cast.name)
-        : env.DB.prepare("SELECT id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, first_seen, addresses_count FROM vypadky WHERE utility != 'voda' AND status IN ('probiha','planovana') AND (mestska_cast = ? OR (obec = 'Praha' AND cast_obce IN (SELECT value FROM json_each(?)))) ORDER BY start LIMIT 40").bind(hub.name, JSON.stringify([...hub.casti.values()].map((c) => c.name)));
-      otherRows = (await oq.all()).results;
+      // proud a teplo: městská část podle čtvrti i starého obvodu (ADR 0051), čtvrť podle názvu
+      const quarters = new Set(cast ? [cast.slug] : [...hub.casti.keys()]);
+      const inHub = /^praha-\d+$/.test(hub.slug) && !cast ? (r) => districtsOf(r).includes(hub.slug) : (r) => quarterSlugs(r).some((q) => quarters.has(q));
+      otherRows = svcRows.filter((r) => r.status !== "ukoncena" && inHub(r)).sort((a, b) => String(a.start || "").localeCompare(String(b.start || ""))).slice(0, 40);
     }
-    return placePage({ origin, hub, cast, index, data, rows, sbiraniOd: since, links, lang, otherRows });
+    return placePage({ origin, hub, cast, index, data, rows, sbiraniOd: since, links, lang, otherRows, services });
   }
 
   const ev = /^\/(?:udalost|en\/incident)\/(\d{1,9})(?:-[a-z0-9-]*)?$/.exec(path);
@@ -708,7 +715,8 @@ async function route(request, env, ctx) {
   if (env.DB && utilKey) {
     const lang = path.startsWith("/en/") ? "en" : "cs";
     const r = await cached(`util:${utilKey}`, 60 * 1000, 10 * 60 * 1000, () => utilityRows(env.DB, utilKey));
-    return utilityPage({ origin, lang, utility: utilKey, rows: r.value });
+    const districts = DISTRICT_SERVICES[utilKey] ? districtLinks(serviceDistricts(await pragueServiceRows(env.DB).catch(() => []))[utilKey], utilKey, lang) : "";
+    return utilityPage({ origin, lang, utility: utilKey, rows: r.value, districts });
   }
 
   if (env.DB && (path === "/feed.xml" || path === "/en/feed.xml")) {

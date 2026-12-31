@@ -21,7 +21,7 @@ export const townUrl = (slug, lang = "cs") => (lang === "en" ? `/en/town/${slug}
 export const townsUrl = (lang = "cs") => (lang === "en" ? "/en/towns" : "/obce");
 const mkL = (lang) => (cs, en) => (lang === "en" ? en : cs);
 const HOME = (lang) => (lang === "en" ? "/en/" : "/");
-const COLS = "id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, ended_at, first_seen, addresses_count, streets, lat, lon";
+export const OUTAGE_COLS = "id, uid, provider, utility, kind, status, place, obec, cast_obce, mestska_cast, start, end_est, ended_at, first_seen, addresses_count, streets, lat, lon";
 const ACTIVE = "status IN ('probiha', 'planovana')";
 
 /** Seznam obcí s počty výpadků: [{obec, slug, n, active, util: {voda: n…}}] */
@@ -44,7 +44,7 @@ export async function loadTowns(db) {
 
 export async function townRows(db, obec) {
   const { results } = await db
-    .prepare(`SELECT ${COLS} FROM vypadky WHERE obec = ? AND status NOT IN ('zrusena', 'sloucena') ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 300`)
+    .prepare(`SELECT ${OUTAGE_COLS} FROM vypadky WHERE obec = ? AND status NOT IN ('zrusena', 'sloucena') ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 300`)
     .bind(obec)
     .all();
   return results;
@@ -53,14 +53,14 @@ export async function townRows(db, obec) {
 export async function utilityRows(db, utility, now = new Date()) {
   const since = new Date(now - 30 * 86400 * 1000).toISOString();
   const { results } = await db
-    .prepare(`SELECT ${COLS} FROM vypadky WHERE utility = ? AND (${ACTIVE} OR (status = 'ukoncena' AND ended_at > ?)) ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 600`)
+    .prepare(`SELECT ${OUTAGE_COLS} FROM vypadky WHERE utility = ? AND (${ACTIVE} OR (status = 'ukoncena' AND ended_at > ?)) ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 600`)
     .bind(utility, since)
     .all();
   return results;
 }
 
 /** Rozdělí řádky: probíhá / plánováno / skončilo. */
-function split(rows) {
+export function split(rows) {
   const running = rows.filter((r) => r.status === "probiha").sort((a, b) => String(b.start || b.first_seen).localeCompare(String(a.start || a.first_seen)));
   const planned = rows.filter((r) => r.status === "planovana").sort((a, b) => String(a.start || "").localeCompare(String(b.start || "")));
   const ended = rows.filter((r) => r.status === "ukoncena").sort((a, b) => String(b.ended_at || "").localeCompare(String(a.ended_at || "")));
@@ -89,11 +89,11 @@ function rowItem(lang, r, { showTown = false } = {}) {
 <div class="row-when meta">${esc(when)}${n}${showTown && r.obec ? ` · <a href="${esc(townUrl(slugify(r.obec), lang))}">${esc(r.obec)}</a>` : ""}</div></div></li>`;
 }
 
-const list = (lang, rows, empty, opts) => (rows.length ? `<ul class="rows">${rows.map((r) => rowItem(lang, r, opts)).join("")}</ul>` : `<p class="muted">${empty}</p>`);
+export const list = (lang, rows, empty, opts) => (rows.length ? `<ul class="rows">${rows.map((r) => rowItem(lang, r, opts)).join("")}</ul>` : `<p class="muted">${empty}</p>`);
 
 let DAY_FMT = {};
 /** Plánované odstávky po dnech: „Dnes“, „Zítra“, „středa 2. 12.“ (lidé hledají „odstávka … zítra“). */
-function listByDay(lang, rows, empty, opts) {
+export function listByDay(lang, rows, empty, opts) {
   if (!rows.length) return `<p class="muted">${empty}</p>`;
   const L = mkL(lang);
   const today = pragueLocal().slice(0, 10);
@@ -111,7 +111,7 @@ function listByDay(lang, rows, empty, opts) {
     .join("");
 }
 
-function crumbs(origin, lang, items) {
+export function crumbs(origin, lang, items) {
   return {
     html: `<nav class="crumbs" aria-label="${lang === "en" ? "Breadcrumb" : "Drobečková navigace"}">${items
       .map((it, i) => (i < items.length - 1 ? `<a href="${esc(it.url)}">${esc(it.name)}</a>` : `<span aria-current="page">${esc(it.name)}</span>`))
@@ -120,7 +120,7 @@ function crumbs(origin, lang, items) {
   };
 }
 
-const searchForm = (lang) => {
+export const searchForm = (lang) => {
   const L = mkL(lang);
   return `<form class="search-mini" action="${HOME(lang)}" method="get" role="search"><label for="q2" class="visually-hidden">${L("Adresa", "Address")}</label>
 <input id="q2" name="q" type="search" placeholder="${L("Ulice a číslo, obec", "Street and number, town")}" autocomplete="off" required>
@@ -225,7 +225,7 @@ ${ended.length > 6 ? `<details class="more-ended"><summary>${L(`Starší skonče
 }
 
 /** /odstavky-vody, /vypadky-proudu, /vypadky-tepla */
-export function utilityPage({ origin, lang = "cs", utility, rows }) {
+export function utilityPage({ origin, lang = "cs", utility, rows, districts = "" }) {
   const L = mkL(lang);
   const other = lang === "en" ? "cs" : "en";
   const u = UTIL_PAGES[utility];
@@ -274,7 +274,8 @@ ${towns.length ? `<p class="links">${towns.slice(0, 40).map(([t, n]) => `<a href
 <section class="card"><h2>${L("Probíhá teď", "Ongoing now")}</h2>${list(lang, running, L(`Teď není hlášený žádný výpadek ${g}.`, `No ${g} outage is reported right now.`), { showTown: true })}</section>
 <section class="card"><h2>${L("Plánované odstávky", "Planned shutdowns")}${todayPlanned.length ? ` <span class="muted">(${L("dnes", "today")} ${todayPlanned.length})</span>` : ""}</h2>${listByDay(lang, planned.slice(0, 150), L("Žádná plánovaná odstávka není ohlášená.", "No planned shutdown is announced."), { showTown: true })}</section>
 <section class="card"><h2>${L("Skončilo za posledních 30 dní", "Ended in the last 30 days")}</h2>${list(lang, ended.slice(0, 60), L("Zatím nic.", "Nothing yet."), { showTown: true })}</section>
-<section class="card"><h2>${L("Další služby", "Other services")}</h2>${utilLinks(lang)}</section>`;
+${districts ? `<section class="card"><h2>${L("Praha podle městských částí", "Prague by district")}</h2><p class="links">${districts}</p></section>
+` : ""}<section class="card"><h2>${L("Další služby", "Other services")}</h2>${utilLinks(lang)}</section>`;
   return pageShell({ lang, origin, path, altPath: u[other], title, desc, body, nav: "", modified: new Date().toISOString(), ld: [c.ld] });
 }
 
@@ -346,7 +347,7 @@ ${items.length ? `<ul>${items.map(li).join("")}</ul>` : `<p class="empty">${L("T
 export async function regionRows(db, now = new Date()) {
   const since = new Date(now - 30 * 86400 * 1000).toISOString();
   const { results } = await db
-    .prepare(`SELECT ${COLS} FROM vypadky WHERE ${ACTIVE} OR (status = 'ukoncena' AND ended_at > ?) ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 3000`)
+    .prepare(`SELECT ${OUTAGE_COLS} FROM vypadky WHERE ${ACTIVE} OR (status = 'ukoncena' AND ended_at > ?) ORDER BY coalesce(start, substr(first_seen, 1, 16)) DESC LIMIT 3000`)
     .bind(since)
     .all();
   for (const r of results) r.kraj = krajOf(r)?.slug || null;

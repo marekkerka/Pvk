@@ -10,6 +10,7 @@ import { icon } from "./icons.js";
 import { pageShell, esc } from "./shell.js";
 import { fmtIso, fmtLocal, fmtDuration, nf, plural } from "./i18n.js";
 import { articleUrl, articleTitle } from "./articles.js";
+import { serviceUrl, districtLinks } from "./prague-services.js";
 
 const PVK_TEL = `<a href="tel:840111112">840 111 112</a>`;
 const LIVE_MS = 30 * 60 * 1000; // havárie viděná v posledních 30 min = probíhá
@@ -125,7 +126,7 @@ function kpis(lang, sum, sbiraniOd) {
 // ---------- stránky ----------
 
 /** /praha/<mc>/ nebo /praha/<mc>/<co>/ (a anglické /en/prague/…) */
-export function placePage({ origin, hub, cast = null, index, data, rows, sbiraniOd, links, lang = "cs", otherRows = [] }) {
+export function placePage({ origin, hub, cast = null, index, data, rows, sbiraniOd, links, lang = "cs", otherRows = [], services = {} }) {
   const L = mkL(lang);
   const other = lang === "en" ? "cs" : "en";
   const hubName = placeName(lang, hub.name);
@@ -156,7 +157,9 @@ export function placePage({ origin, hub, cast = null, index, data, rows, sbirani
   // Titulek a popisek bez okamžitého stavu: Google je ukazuje z poslední návštěvy (ADR 0050).
   // V části jsou i odstávky proudu -> titulek je zmíní (lidé hledají „výpadek proudu Praha 9“).
   const place = cast && !slugify(hubName).includes(slugify(cast.name)) ? `${cast.name}, ${hubName}` : name;
-  const title = otherRows.some((r) => r.utility === "elektrina")
+  // Městská část s vlastní stránkou proudu (ADR 0051) má v titulku jen vodu, ať si stránky nekonkurují.
+  const own = cast ? [] : ["elektrina", "teplo"].filter((u) => services[u]?.includes(hub.slug));
+  const title = !own.includes("elektrina") && otherRows.some((r) => r.utility === "elektrina")
     ? L(`Aktuální havárie vody a výpadky proudu ${place} | vypadlo.cz`, `Water and power outages in ${place} – current and planned | vypadlo.cz`)
     : L(`Aktuální havárie a odstávky vody ${place} | vypadlo.cz`, `Water outages in ${place} – current and planned | vypadlo.cz`);
   const desc = L(
@@ -197,7 +200,7 @@ ${tankers.length ? `<h3>${L("Cisterny s pitnou vodou", "Drinking-water tankers")
 ${planned.length ? planned.map((p) => plannedItem(lang, p)).join("") : `<p class="muted">${L("PVK teď pro tuto oblast žádnou plánovanou výluku neoznamuje.", "PVK announces no planned shutdown for this area right now.")}</p>`}
 </section>
 
-${otherRows.length ? `<section class="card"><h2>${L("Proud a teplo", "Power and heating")} – ${esc(name)}</h2><ul class="rows">${otherRows
+${otherRows.length || own.length ? `<section class="card"><h2>${L("Proud a teplo", "Power and heating")} – ${esc(name)}</h2>${own.length ? `<p class="links">${own.map((u) => `<a href="${serviceUrl(hub.slug, u, lang)}">${icon(u === "elektrina" ? "bolt" : "flame")} ${u === "elektrina" ? L(`Výpadky proudu ${name}`, `Power outages in ${name}`) : L(`Výpadky teplé vody a tepla ${name}`, `Hot water and heating outages in ${name}`)}</a>`).join(" · ")}</p>` : ""}${otherRows.length ? "" : `<p class="muted">${L("Teď tu není hlášený žádný výpadek ani odstávka.", "No outage or shutdown is reported here right now.")}</p>`}<ul class="rows">${otherRows
     .map((r) => `<li class="row ${r.status === "probiha" ? "out" : "plan"}"><span class="badge-ic">${icon(r.utility === "elektrina" ? "bolt" : "flame")}</span><div class="row-main"><div class="row-title"><a href="${esc(articleUrl(r, lang))}">${esc(articleTitle(r, lang))}</a></div><div class="row-when meta">${esc(r.status === "probiha" ? L("probíhá", "ongoing") : `${fmtLocal(lang, r.start) || "?"} – ${fmtLocal(lang, r.end_est) || "?"}`)}</div></div></li>`)
     .join("")}</ul><p class="meta"><a href="${lang === "en" ? "/en/power-outages" : "/vypadky-proudu"}">${L("Výpadky proudu", "Power outages")}</a> · <a href="${lang === "en" ? "/en/heating-outages" : "/vypadky-tepla"}">${L("Výpadky tepla", "Heating outages")}</a></p></section>` : ""}
 
@@ -234,7 +237,7 @@ ${casti.length ? `<section class="card"><h2>${L("Části obce", "Neighbourhoods"
 }
 
 /** /praha/ – přehled městských částí */
-export function prahaPage({ origin, index, data, links, lang = "cs" }) {
+export function prahaPage({ origin, index, data, links, lang = "cs", services = {} }) {
   const L = mkL(lang);
   const hubs = index.sorted();
   const liveBy = new Map();
@@ -269,7 +272,9 @@ export function prahaPage({ origin, index, data, links, lang = "cs" }) {
 ${searchForm(lang)}
 </section>
 <section class="card"><div class="table-wrap"><table class="places"><thead><tr><th>${L("Městská část", "District")}</th><th>${L("Teď", "Now")}</th><th>${L("Plánované", "Planned")}</th><th>${L("Havárie celkem", "Incidents total")}</th></tr></thead><tbody>${rowsHtml}</tbody></table></div></section>
-${affecting.length ? `<section class="card"><h2>${L("Právě teď s omezením dodávky", "Affecting the supply right now")}</h2>${affecting.map((h) => liveItem(lang, h, links)).join("")}</section>` : ""}
+${services.elektrina?.length ? `<section class="card"><h2>${L("Výpadky proudu podle městských částí", "Power outages by district")}</h2><p class="links">${districtLinks(services.elektrina, "elektrina", lang)}</p></section>
+` : ""}${services.teplo?.length ? `<section class="card"><h2>${L("Výpadky teplé vody a tepla podle městských částí", "Hot water and heating outages by district")}</h2><p class="links">${districtLinks(services.teplo, "teplo", lang)}</p></section>
+` : ""}${affecting.length ? `<section class="card"><h2>${L("Právě teď s omezením dodávky", "Affecting the supply right now")}</h2>${affecting.map((h) => liveItem(lang, h, links)).join("")}</section>` : ""}
 ${(data.planovane || []).length ? `<section class="card"><h2>${L("Plánované výluky v Praze", "Planned shutdowns in Prague")}</h2>${data.planovane.map((p) => plannedItem(lang, p)).join("")}</section>` : ""}`;
   return pageShell({
     lang,

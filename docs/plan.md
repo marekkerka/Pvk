@@ -93,6 +93,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):**  oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); dedup podle kódů RÚIAN místo blízkosti
 
 ## Hotovo (nejnovější nahoře)
+- [x] **Proud a teplo podle městských částí Prahy** (31. 12., ADR 0051): `/praha/praha-<n>/vypadky-proudu/` a `/vypadky-tepla/`, čtvrti podle
+  správního i starého obvodu, odkazy z přehledů a mapa webu. Vyhodnotit koncem ledna 2027.
 - [x] **SEO: stálé titulky a popisky** (31. 12., ADR 0050): obce, městské části, kraje a přehledy služeb bez počtů a „aktuálně bez výpadku“,
   slovy z dotazů v Search Console. Vyhodnotit CTR koncem ledna 2027.
 - [x] **SEO: články z úvodní stránky a `nofollow` na `?q=`** (31. 12.): Search Console – `/clanky` a články „Discovered, not crawled“,
