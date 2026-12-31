@@ -427,8 +427,12 @@ function renderTankers() {
         <div class="row-kind">${t.instalovano ? T("Na místě", "On site") : T("Na cestě", "On the way")} · ${esc(tankerType(t, false))}</div>
         <div class="row-title">${esc(t.adresa.replace(/^P\d+,\s*/, ""))}</div>
         <div class="row-when meta">${state.home && isFinite(t.dist) ? (canWalk(t.dist) ? T(`${fmtDist(t.dist)} od vás, asi ${walkMin(t.dist)} min pěšky · `, `${fmtDist(t.dist)} away, about ${walkMin(t.dist)} min walk · `) : T(`${fmtDist(t.dist)} od vás · `, `${fmtDist(t.dist)} away · `)) : ""}${t.havarie.id || t.havarie.castObce ? T("havárie", "incident") + " " : ""}${esc([t.havarie.castObce, t.havarie.adresa].filter(Boolean).join(", "))}</div>
-        ${typeof t.lat === "number" ? `<div class="actions"><a href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener">${T("Navigovat", "Directions")}</a><a href="#" data-fly="${t.lat},${t.lon}">${T("Na mapě", "On map")}</a></div>` : ""}
-      </div></li>`,
+      </div>${
+        // stejné ikonové akce jako u výpadků (mapa), navíc navigace k cisterně
+        typeof t.lat === "number"
+          ? `<span class="go-group"><a class="go" href="${navUrl(t.lat, t.lon)}" target="_blank" rel="noopener" aria-label="${T("Navigovat k cisterně", "Directions to the tanker")}" title="${T("Navigovat", "Directions")}">${ic("nav")}</a><button class="go" type="button" data-fly="${t.lat},${t.lon}" aria-label="${T("Ukázat na mapě", "Show on map")}" title="${T("Na mapě", "On map")}">${ic("map")}</button></span>`
+          : ""
+      }</li>`,
     )
     .join("")}</ul>`;
 }

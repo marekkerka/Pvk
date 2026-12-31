@@ -247,6 +247,7 @@ a.btn.secondary { color: var(--accent); }
 .row-title a { color: inherit; text-decoration: none; } .row-title a:hover { text-decoration: underline; }
 .row-when { font-size: var(--fs-s); }
 .row .go { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 6px; border-radius: 8px; align-self: center; }
+.row .go-group { display: flex; gap: 2px; align-self: center; } .row a.go { display: inline-flex; }
 .more { margin-top: 8px; }
 .empty { color: var(--muted); padding: 10px 0; }
 
