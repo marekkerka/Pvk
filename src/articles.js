@@ -258,7 +258,8 @@ function logText(l, lang, row = {}) {
   } catch {
     /* prázdné */
   }
-  const f = (x) => fmtLocal(lang, x) || (lang === "en" ? "not given" : "neuvedeno");
+  // texty se skládají všechny najednou a „from“ u cisteren je počet, ne čas – jen řetězec je datum (jinak stránka vracela 500)
+  const f = (x) => (typeof x === "string" && fmtLocal(lang, x)) || (lang === "en" ? "not given" : "neuvedeno");
   const T = {
     zacatek:
       d.kind === "planovana"

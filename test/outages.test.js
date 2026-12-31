@@ -2871,3 +2871,19 @@ test("zdroj po týdnech použije stejné uid pro nový výpadek -> nový záznam
     assert.deepEqual((await logs(db4)).map((l) => l.typ), ["zacatek"]);
   };
 }
+
+test("článek: změna počtu cisteren (from je číslo, ne datum) stránku neshodí", async () => {
+  const { articlePage } = await import("../src/articles.js");
+  const row = { id: 2487, uid: "veolia:h326010964", provider: "pvk", utility: "voda", kind: "porucha", status: "ukoncena", place: "Bydžovská · Praha", obec: "Praha", streets: '["Bydžovská"]', addresses_count: 12, start: "2026-12-30T08:40", end_est: "2026-12-30T14:00", ended_at: "2026-12-30T11:01:00.883Z", relief: '{"nahradniZasobovani":true}', first_seen: "2026-12-30T08:20:54.498Z", last_seen: "2026-12-30T10:30:55.654Z", updated_at: "2026-12-30T11:01:00.883Z" };
+  const logs = [
+    { at: "2026-12-30T10:30:55.654Z", typ: "zmena-konce", data: '{"from":"2026-12-30T15:00","to":"2026-12-30T14:00"}' },
+    { at: "2026-12-30T10:30:55.654Z", typ: "cisterny", data: '{"count":0,"from":1}' },
+  ];
+  for (const [lang, veta, konec] of [["cs", "Cisteren s pitnou vodou v okolí: 0.", "14:00 (dříve"], ["en", "Water tankers nearby: 0.", "14:00 (previously"]]) {
+    const r = articlePage({ origin: "https://vypadlo.cz", row, logs, ctx: { stats: {}, related: [], sbiraniOd: "2026-11-29" }, lang });
+    assert.equal(r.status, 200);
+    const html = await r.text();
+    assert.ok(html.includes(veta));
+    assert.ok(html.includes(konec));
+  }
+});
