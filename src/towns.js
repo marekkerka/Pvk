@@ -145,25 +145,37 @@ function townLead(lang, running, planned) {
   return first + second;
 }
 
+const UTIL_ASK = { voda: ["neteče voda", "no water"], elektrina: ["nejde proud", "no power"], teplo: ["netopí topení", "no heating"] };
+const joinList = (a, last) => (a.length > 1 ? a.slice(0, -1).join(", ") + last + a[a.length - 1] : a[0] || "");
+
+/** Titulek stránky obce slovy, která lidé hledají („aktuální havárie vody Kladno“, „výpadek proudu Milovice“). */
+function townTitle(name, utils, lang) {
+  if (lang === "en") {
+    const w = joinList((utils.length ? utils : ["voda"]).map((u) => UTIL_PAGES[u].gen[1]), " and ");
+    return `${w[0].toUpperCase()}${w.slice(1)} outages in ${name} – current and planned`;
+  }
+  const rest = joinList(utils.filter((u) => u !== "voda").map((u) => UTIL_PAGES[u].gen[0]), " a ");
+  if (!utils.length || (utils.includes("voda") && !rest)) return `Aktuální havárie a odstávky vody ${name}`;
+  if (utils.includes("voda")) return `Aktuální havárie vody${utils.length > 2 ? "," : " a"} výpadky ${rest} ${name}`;
+  if (rest === "proudu") return `Výpadky proudu ${name} – aktuální a plánované odstávky elektřiny`;
+  return `Výpadky ${rest} ${name} – aktuální poruchy a odstávky`;
+}
+
 /** /obec/<slug> */
 export function townPage({ origin, lang = "cs", town, rows, towns = [], chmu = null }) {
   const L = mkL(lang);
   const other = lang === "en" ? "cs" : "en";
   const { running, planned, ended } = split(rows);
   const name = lang === "en" ? town.obec.replace(/^Praha$/, "Prague") : town.obec;
-  const utils = [...new Set(rows.map((r) => r.utility))].filter((u) => UTIL_PAGES[u]);
-  const utilWords = utils.map((u) => UTIL_PAGES[u].gen[lang === "en" ? 1 : 0]);
-  const what = utilWords.length ? utilWords.join(lang === "en" ? ", " : ", ") : L("vody", "water");
-  const title = running.length
-    ? L(`${name}: ${plural(lang, running.length, ["výpadek", "výpadky", "výpadků"], [])} právě teď – voda, proud, teplo | vypadlo.cz`, `${name}: ${plural(lang, running.length, [], ["outage", "outages"])} right now – water, power, heating | vypadlo.cz`)
-    : planned.length
-      ? L(`Odstávky ${what.replace("proudu", "elektřiny")} ${name} – plánováno ${planned.length} | vypadlo.cz`, `${name}: planned ${what} shutdowns (${planned.length}) | vypadlo.cz`)
-      : L(`Výpadky ${what} ${name} – aktuálně bez výpadku | vypadlo.cz`, `${name}: ${what} outages – none right now | vypadlo.cz`);
+  // stálé pořadí služeb (ne podle posledního výpadku) a žádný okamžitý stav v titulku (ADR 0050)
+  const utils = Object.keys(UTIL_PAGES).filter((u) => rows.some((r) => r.utility === u));
+  const title = `${townTitle(name, utils, lang)} | vypadlo.cz`;
   const nRun = plural(lang, running.length, ["výpadek", "výpadky", "výpadků"], ["outage", "outages"]);
   const headline = running.length ? L(`${name}: právě teď ${nRun}`, `${name}: ${nRun} right now`) : L(`${name}: teď žádný hlášený výpadek`, `${name}: no outage reported right now`);
+  const ask = (utils.length ? utils : ["voda"]).map((u) => UTIL_ASK[u][lang === "en" ? 1 : 0]);
   const desc = L(
-    `Aktuální výpadky a plánované odstávky ${what} v obci ${name}: probíhá ${running.length}, plánováno ${planned.length}, za poslední dobu ${ended.length}. Upozornění na vaši adresu zdarma.`,
-    `Current outages and planned ${what} shutdowns in ${name}: ${running.length} ongoing, ${planned.length} planned, ${ended.length} recently ended. Free alerts for your address.`,
+    `${name}: ${joinList(ask, " nebo ")}? Zjistěte, kterých ulic se výpadek týká, kdy skončí a jaké odstávky jsou v plánu. Upozornění na vaši adresu zdarma.`,
+    `${name}: ${joinList(ask, " or ")}? See which streets are affected, when the outage ends and which shutdowns are planned. Free alerts for your address.`,
   );
   const path = townUrl(town.slug, lang);
   // kraj obce (podle názvu sídla ORP nebo polohy výpadku) – drobečková navigace Mapa › Kraj › Obec
@@ -222,13 +234,21 @@ export function utilityPage({ origin, lang = "cs", utility, rows }) {
   const todayPlanned = planned.filter((r) => String(r.start || "").startsWith(today));
   const g = u.gen[lang === "en" ? 1 : 0];
   const title = L(
-    { voda: "Odstávky vody a havárie dnes a zítra – přehled pro celé Česko", elektrina: "Výpadky proudu dnes a zítra – plánované odstávky elektřiny", teplo: "Výpadky tepla a teplé vody – aktuální poruchy a odstávky" }[utility],
+    { voda: "Aktuální havárie a odstávky vody dnes – celé Česko", elektrina: "Výpadky proudu dnes – aktuální a plánované odstávky elektřiny", teplo: "Odstávky teplé vody a výpadky tepla – aktuální poruchy" }[utility],
     { voda: "Water outages today – current and planned shutdowns in Czechia", elektrina: "Power outages today – current and planned power cuts in Czechia", teplo: "Heating and hot water outages – current faults and shutdowns" }[utility],
   ) + " | vypadlo.cz";
   const headline = L(`Výpadky ${g}: teď ${running.length}, plánováno ${planned.length}`, `${u.name[1]} outages: ${running.length} now, ${planned.length} planned`);
   const desc = L(
-    `Přehled výpadků ${g} z dat provozovatelů: probíhá ${running.length}, dnes plánováno ${todayPlanned.length}, celkem plánováno ${planned.length}. Zkontrolujte svou adresu a zapněte si upozornění.`,
-    `${u.name[1]} outages from operators' data: ${running.length} ongoing, ${todayPlanned.length} planned for today, ${planned.length} planned in total. Check your address and turn on alerts.`,
+    {
+      voda: "Neteče voda? Přehled havárií a plánovaných odstávek vody v Česku: dotčené ulice, předpokládaný konec a cisterny. Zadejte adresu a zapněte si upozornění.",
+      elektrina: "Nejde proud? Přehled odstávek elektřiny podle obcí a ulic: kdy se vypíná, kdy to skončí a koho se to týká. Zadejte adresu a zapněte si upozornění.",
+      teplo: "Neteče teplá voda nebo netopí topení? Přehled poruch a odstávek tepláren: dotčené domy a předpokládaný konec. Zadejte adresu a zapněte si upozornění.",
+    }[utility],
+    {
+      voda: "No water? Water incidents and planned shutdowns in Czechia: affected streets, estimated end and tankers. Check your address and turn on alerts.",
+      elektrina: "No power? Power cuts in Czechia by town and street: when they start, when they end and who is affected. Check your address and turn on alerts.",
+      teplo: "No hot water or heating? Faults and shutdowns of Czech heating plants: affected buildings and estimated end. Check your address and turn on alerts.",
+    }[utility],
   );
   const byTown = new Map();
   for (const r of [...running, ...planned]) if (r.obec) byTown.set(r.obec, (byTown.get(r.obec) || 0) + 1);
@@ -343,13 +363,10 @@ export function regionPage({ origin, lang = "cs", kraj, rows }) {
   const loc = lang === "en" ? kraj.locEn : kraj.loc;
   const byUtil = (list) => Object.keys(UTIL_PAGES).map((u) => [u, list.filter((r) => r.utility === u).length]).filter(([, n]) => n);
   const utilText = (list) => byUtil(list).map(([u, n]) => `${UTIL_PAGES[u].name[lang === "en" ? 1 : 0].toLowerCase()} ${n}`).join(", ");
-  const title = L(
-    `Výpadky vody, proudu a tepla ${loc} – teď ${running.length}, plánováno ${planned.length} | vypadlo.cz`,
-    `Water, power and heating outages ${loc} – ${running.length} now, ${planned.length} planned | vypadlo.cz`,
-  );
+  const title = L(`Aktuální výpadky vody, proudu a tepla ${loc} | vypadlo.cz`, `Water, power and heating outages ${loc} – current and planned | vypadlo.cz`);
   const desc = L(
-    `Aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla ${loc}: probíhá ${running.length}${running.length ? ` (${utilText(running)})` : ""}, plánováno ${planned.length}. Obce, mapa a upozornění na vaši adresu.`,
-    `Current faults and planned shutdowns of water, power and heating ${loc}: ${running.length} ongoing, ${planned.length} planned. Towns, map and alerts for your address.`,
+    `Kde ${loc} neteče voda, nejde proud nebo netopí topení: aktuální havárie a plánované odstávky, předpokládaný konec, mapa a upozornění na vaši adresu zdarma.`,
+    `Where the water, power or heating is off ${loc}: current faults and planned shutdowns, estimated end, map and free alerts for your address.`,
   );
   const byTown = new Map();
   for (const r of [...running, ...planned]) if (r.obec) byTown.set(r.obec, (byTown.get(r.obec) || 0) + 1);

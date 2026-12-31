@@ -139,38 +139,29 @@ export function placePage({ origin, hub, cast = null, index, data, rows, sbirani
     return pl.mc === hub.slug && (!cast || pl.co === cast.slug);
   });
   const sum = historySummary(rows, data, sbiraniOd);
-  const areas = [...new Set(affecting.map((h) => h.castObce).filter(Boolean))].slice(0, 3).join(", ");
   const nextPlanned = planned.find((p) => !p.zruseno);
   const label = cast ? `${cast.name} (${hubName})` : hubName;
 
-  let title;
   let headline;
   if (affecting.length) {
-    title = L(
-      `${name}: ${havN(lang, affecting.length)} vody s omezením dodávky${areas && !cast ? ` – ${areas}` : ""} | vypadlo.cz`,
-      `${name}: ${havN(lang, affecting.length)} affecting the water supply${areas && !cast ? ` – ${areas}` : ""} | vypadlo.cz`,
-    );
     headline = L(`${label}: PVK hlásí ${havAcc(lang, affecting.length)} s omezením dodávky vody`, `${label}: PVK reports ${havAcc(lang, affecting.length)} affecting the water supply`);
   } else if (nextPlanned) {
-    title = L(`Odstávky a havárie vody ${name} – plánovaná výluka ${fmtDay(lang, nextPlanned.datum)} | vypadlo.cz`, `Water outages and shutdowns ${name} – planned shutdown ${fmtDay(lang, nextPlanned.datum)} | vypadlo.cz`);
     headline = L(
       `${label}: nejbližší plánovaná výluka ${fmtDay(lang, nextPlanned.datum)} ${nextPlanned.od}–${nextPlanned.do}`,
       `${label}: next planned shutdown ${fmtDay(lang, nextPlanned.datum)} ${nextPlanned.od}–${nextPlanned.do}`,
     );
   } else {
-    title = L(`Havárie a odstávky vody ${name} – aktuálně bez poruch | vypadlo.cz`, `Water outages and shutdowns ${name} – no current incidents | vypadlo.cz`);
     headline = L(`${label}: PVK teď nehlásí žádnou havárii s omezením dodávky vody`, `${label}: PVK reports no incident affecting the water supply right now`);
   }
-  // v části jsou i odstávky proudu -> titulek je zmíní (lidé hledají „výpadek proudu Praha 9“)
-  if (otherRows.some((r) => r.utility === "elektrina")) {
-    title = title.replace(/^(Havárie a odstávky vody|Odstávky a havárie vody)/, L("Odstávky vody a proudu", "Water and power outages")).replace(/^Water outages and shutdowns/, "Water and power outages");
-    // probíhající odstávka proudu: „aktuálně bez poruch“ by neplatilo
-    if (otherRows.some((r) => r.utility === "elektrina" && r.status === "probiha")) title = title.replace(/– aktuálně bez poruch/, "– teď probíhá odstávka proudu").replace(/– no current incidents/, "– power cut in progress");
-  }
-  const plannedN = planned.filter((p) => !p.zruseno).length;
+  // Titulek a popisek bez okamžitého stavu: Google je ukazuje z poslední návštěvy (ADR 0050).
+  // V části jsou i odstávky proudu -> titulek je zmíní (lidé hledají „výpadek proudu Praha 9“).
+  const place = cast && !slugify(hubName).includes(slugify(cast.name)) ? `${cast.name}, ${hubName}` : name;
+  const title = otherRows.some((r) => r.utility === "elektrina")
+    ? L(`Aktuální havárie vody a výpadky proudu ${place} | vypadlo.cz`, `Water and power outages in ${place} – current and planned | vypadlo.cz`)
+    : L(`Aktuální havárie a odstávky vody ${place} | vypadlo.cz`, `Water outages in ${place} – current and planned | vypadlo.cz`);
   const desc = L(
-    `${label}: ${affecting.length ? `${havN(lang, affecting.length)} s omezením dodávky vody právě teď` : "aktuálně bez hlášené havárie s omezením dodávky"}${plannedN ? `, plánované výluky: ${plannedN}` : ""}. Cisterny, upozornění na vaši adresu a historie havárií (${sum.total}).`,
-    `${label}: ${affecting.length ? `${havN(lang, affecting.length)} affecting the water supply right now` : "no incident affecting the water supply right now"}${plannedN ? `, planned shutdowns: ${plannedN}` : ""}. Water tankers, alerts for your address and incident history (${sum.total}).`,
+    `${label}: kde neteče voda, kdy má být havárie opravená, kde stojí cisterna a jaké odstávky jsou v plánu. Historie havárií a upozornění na vaši adresu zdarma.`,
+    `${label}: where the water is off, when it should be back, where the tankers are and what shutdowns are planned. Incident history and free alerts for your address.`,
   );
 
   const crumbs = breadcrumbs(origin, lang, [
@@ -270,10 +261,7 @@ export function prahaPage({ origin, index, data, links, lang = "cs" }) {
       return `<tr><td><a href="${esc(hubUrl(h.slug, lang))}">${esc(placeName(lang, h.name))}</a></td><td>${l ? `<span class="badge red">${l}× ${L("omezení", "affected")}</span>` : `<span class="muted">${L("bez poruch", "no incidents")}</span>`}</td><td>${p ? `${p}` : "–"}</td><td>${nf(lang, h.n)}</td></tr>`;
     })
     .join("");
-  const title = L(
-    `Havárie a odstávky vody v Praze podle městských částí${affecting.length ? ` – teď ${havN(lang, affecting.length)}` : ""} | vypadlo.cz`,
-    `Water outages and shutdowns in Prague by district${affecting.length ? ` – ${havN(lang, affecting.length)} now` : ""} | vypadlo.cz`,
-  );
+  const title = L("Aktuální havárie vody Praha – přehled podle městských částí | vypadlo.cz", "Water outages in Prague today – current and planned, by district | vypadlo.cz");
   const h1 = L("Havárie a odstávky vody v Praze podle městských částí", "Water outages and shutdowns in Prague by district");
   const body = `${crumbs.html}
 <section class="card"><h1>${h1}</h1>

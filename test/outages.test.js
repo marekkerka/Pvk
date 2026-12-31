@@ -177,7 +177,7 @@ test("stránky krajů: kraj podle obce nebo polohy, přehled a stránka kraje", 
     { id: 2, uid: "b", provider: "smvak", utility: "voda", kind: "porucha", status: "probiha", place: "Ostrava", obec: "Ostrava", start: "2026-11-30T08:00", first_seen: "2026-11-30T08:00:00Z", addresses_count: 0, streets: "[]", kraj: "moravskoslezsky-kraj" },
   ];
   const html = await regionPage({ origin: "https://vypadlo.cz", kraj: KRAJ_BY_SLUG.get("olomoucky-kraj"), rows }).text();
-  assert.match(html, /Výpadky vody, proudu a tepla v Olomouckém kraji – teď 0, plánováno 1/);
+  assert.match(html, /<title>Aktuální výpadky vody, proudu a tepla v Olomouckém kraji \| vypadlo\.cz<\/title>/);
   assert.match(html, /\/obec\/jesenik/);
   assert.doesNotMatch(html, /\/obec\/ostrava/);
   const hub = await regionsPage({ origin: "https://vypadlo.cz", rows }).text();
@@ -2007,8 +2007,8 @@ test("zdroj po týdnech použije stejné uid pro nový výpadek -> nový záznam
     ];
     const expected = [
       {
-        "title": "Výpadky vody, proudu a tepla v Olomouckém kraji – teď 3, plánováno 1 | vypadlo.cz",
-        "desc": "Aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla v Olomouckém kraji: probíhá 3 (voda 2, teplo 1), plánováno 1. Obce, mapa a upozornění na vaši adresu.",
+        "title": "Aktuální výpadky vody, proudu a tepla v Olomouckém kraji | vypadlo.cz",
+        "desc": "Kde v Olomouckém kraji neteče voda, nejde proud nebo netopí topení: aktuální havárie a plánované odstávky, předpokládaný konec, mapa a upozornění na vaši adresu zdarma.",
         "canonical": "https://vypadlo.cz/kraj/olomoucky-kraj",
         "robots": "index, follow",
         "text": "Mapa › Kraje › Olomoucký kraj Olomoucký kraj: teď 3 výpadky Plánováno: 1 (elektřina 1). Neoficiální přehled z dat provozovatelů; kraj určujeme podle polohy výpadku. Adresa Zkontrolovat adresu Šumperk (2) · Jeseník (1) · Olomouc (1) Probíhá teď Výpadek tepla: Hanácká · Olomouc od 30. 11. 10:00 · konec 1. 12. 12:00 · 3 adresy · Olomouc Výpadek vody: Polní · Šumperk od 30. 11. 09:00 · konec 1. 12. 12:00 · 3 adresy · Šumperk Výpadek vody: Lesní · Šumperk od 30. 11. 08:00 · konec 1. 12. 12:00 · 3 adresy · Šumperk Plánované odstávky úterý 1. 12. (1) Plánovaná odstávka elektřiny: Lipovská · Jeseník 1. 12. 08:00 – 1. 12. 12:00 · 3 adresy · Jeseník Skončilo za posledních 30 dní Výpadek vody: Stará · Prostějov skončilo 20. 11. 2026 13:00 · 3 adresy · Prostějov Další kraje Jihočeský kraj · Jihomoravský kraj · Karlovarský kraj · Kraj Vysočina · Královéhradecký kraj · Liberecký kraj · Moravskoslezský kraj · Pardubický kraj · Plzeňský kraj · Praha · Středočeský kraj · Ústecký kraj · Zlínský kraj Výpadky vody · Výpadky proudu · Výpadky tepla · Všechny obce · Kraje · Týdenní přehledy",
@@ -2050,8 +2050,8 @@ test("zdroj po týdnech použije stejné uid pro nový výpadek -> nový záznam
         ]
       },
       {
-        "title": "Water, power and heating outages in the Olomouc Region – 3 now, 1 planned | vypadlo.cz",
-        "desc": "Current faults and planned shutdowns of water, power and heating in the Olomouc Region: 3 ongoing, 1 planned. Towns, map and alerts for your address.",
+        "title": "Water, power and heating outages in the Olomouc Region – current and planned | vypadlo.cz",
+        "desc": "Where the water, power or heating is off in the Olomouc Region: current faults and planned shutdowns, estimated end, map and free alerts for your address.",
         "canonical": "https://vypadlo.cz/en/region/olomoucky-kraj",
         "robots": "index, follow",
         "text": "Map › Regions › Olomouc Region Olomouc Region: 3 outages now Planned: 1. Unofficial overview from operators&#39; data; the region is derived from the outage location. Address Check address Šumperk (2) · Jeseník (1) · Olomouc (1) Ongoing now Heating outage: Hanácká · Olomouc since 30 Nov 10:00 · end 1 Dec 12:00 · 3 addresses · Olomouc Water outage: Polní · Šumperk since 30 Nov 09:00 · end 1 Dec 12:00 · 3 addresses · Šumperk Water outage: Lesní · Šumperk since 30 Nov 08:00 · end 1 Dec 12:00 · 3 addresses · Šumperk Planned shutdowns Tuesday 1 Dec (1) Planned power shutdown: Lipovská · Jeseník 1 Dec 08:00 – 1 Dec 12:00 · 3 addresses · Jeseník Ended in the last 30 days Water outage: Stará · Prostějov ended 20 Nov 2026, 13:00 · 3 addresses · Prostějov Other regions South Bohemian Region · South Moravian Region · Karlovy Vary Region · Vysočina Region · Hradec Králové Region · Liberec Region · Moravian-Silesian Region · Pardubice Region · Pilsen Region · Prague · Central Bohemian Region · Ústí nad Labem Region · Zlín Region Water outages · Power outages · Heating outages · All towns · Regions · Weekly summaries",
@@ -2093,8 +2093,8 @@ test("zdroj po týdnech použije stejné uid pro nový výpadek -> nový záznam
         ]
       },
       {
-        "title": "Výpadky vody, proudu a tepla ve Zlínském kraji – teď 0, plánováno 0 | vypadlo.cz",
-        "desc": "Aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla ve Zlínském kraji: probíhá 0, plánováno 0. Obce, mapa a upozornění na vaši adresu.",
+        "title": "Aktuální výpadky vody, proudu a tepla ve Zlínském kraji | vypadlo.cz",
+        "desc": "Kde ve Zlínském kraji neteče voda, nejde proud nebo netopí topení: aktuální havárie a plánované odstávky, předpokládaný konec, mapa a upozornění na vaši adresu zdarma.",
         "canonical": "https://vypadlo.cz/kraj/zlinsky-kraj",
         "robots": "index, follow",
         "text": "Mapa › Kraje › Zlínský kraj Zlínský kraj: teď žádný hlášený výpadek Plánováno: 0. Neoficiální přehled z dat provozovatelů; kraj určujeme podle polohy výpadku. Adresa Zkontrolovat adresu Probíhá teď Teď není hlášený žádný výpadek. Plánované odstávky Žádná plánovaná odstávka není ohlášená. Skončilo za posledních 30 dní Zatím nic. Další kraje Jihočeský kraj · Jihomoravský kraj · Karlovarský kraj · Kraj Vysočina · Královéhradecký kraj · Liberecký kraj · Moravskoslezský kraj · Olomoucký kraj · Pardubický kraj · Plzeňský kraj · Praha · Středočeský kraj · Ústecký kraj Výpadky vody · Výpadky proudu · Výpadky tepla · Všechny obce · Kraje · Týdenní přehledy",
@@ -2123,8 +2123,8 @@ test("zdroj po týdnech použije stejné uid pro nový výpadek -> nový záznam
         ]
       },
       {
-        "title": "Water, power and heating outages in the Moravian-Silesian Region – 0 now, 1 planned | vypadlo.cz",
-        "desc": "Current faults and planned shutdowns of water, power and heating in the Moravian-Silesian Region: 0 ongoing, 1 planned. Towns, map and alerts for your address.",
+        "title": "Water, power and heating outages in the Moravian-Silesian Region – current and planned | vypadlo.cz",
+        "desc": "Where the water, power or heating is off in the Moravian-Silesian Region: current faults and planned shutdowns, estimated end, map and free alerts for your address.",
         "canonical": "https://vypadlo.cz/en/region/moravskoslezsky-kraj",
         "robots": "index, follow",
         "text": "Map › Regions › Moravian-Silesian Region Moravian-Silesian Region: no outage reported right now Planned: 1. Unofficial overview from operators&#39; data; the region is derived from the outage location. Address Check address Ostrava (1) Ongoing now No outage is reported right now. Planned shutdowns Tuesday 1 Dec (1) Planned power shutdown: Vedlejší · Ostrava 1 Dec 08:00 – 1 Dec 12:00 · 3 addresses · Ostrava Ended in the last 30 days Nothing yet. Other regions South Bohemian Region · South Moravian Region · Karlovy Vary Region · Vysočina Region · Hradec Králové Region · Liberec Region · Olomouc Region · Pardubice Region · Pilsen Region · Prague · Central Bohemian Region · Ústí nad Labem Region · Zlín Region Water outages · Power outages · Heating outages · All towns · Regions · Weekly summaries",

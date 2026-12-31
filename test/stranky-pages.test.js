@@ -97,9 +97,9 @@ const place = async (o) => text(placePage(placeArgs(o)));
 test("placePage CS: probíhající havárie s omezením – titulek, h1, popis, escapování, odkaz, cisterna", async () => {
   const h = hav({ adresa: "Bellušova <b>1800", upresneni: "x&y", impactsUrl: "https://pvk.cz/i", cisterny: [{ typ: "Rozvoz", adresa: "P13, Mohylová 5", instalovano: true, lat: 50.1, lon: 14.3, potvrzeno: true }] });
   const html = await place({ data: data0({ havarie: [h], planovane: [planned({ nazev: "Oprava <i>" })] }), links: new Map([["h1", "/udalost/1-x"]]) });
-  assert.equal(titleOf(html), "Praha 13: 1 havárie vody s omezením dodávky – Stodůlky | vypadlo.cz");
+  assert.equal(titleOf(html), "Aktuální havárie a odstávky vody Praha 13 | vypadlo.cz");
   assert.equal(h1Of(html), "Praha 13: PVK hlásí 1 havárii s omezením dodávky vody");
-  assert.equal(descOf(html), "Praha 13: 1 havárie s omezením dodávky vody právě teď, plánované výluky: 1. Cisterny, upozornění na vaši adresu a historie havárií (0).");
+  assert.equal(descOf(html), "Praha 13: kde neteče voda, kdy má být havárie opravená, kde stojí cisterna a jaké odstávky jsou v plánu. Historie havárií a upozornění na vaši adresu zdarma.");
   assert.match(html, /class="card place-status bad"/);
   assert.match(html, /#i-drop-off/);
   assert.match(html, /<a href="\/udalost\/1-x">Bellušova &lt;b&gt;1800<\/a> <span class="badge red">omezení dodávky<\/span> <span class="badge green">1× cisterna<\/span>/);
@@ -131,14 +131,14 @@ test("placePage: probíhající havárie řazené tak, že s omezením jsou prvn
   const ia = html.indexOf("Aaa 1");
   assert.ok(html.indexOf("Bbb 2") < ia && html.indexOf("Ccc 3") < ia);
   assert.equal(h1Of(html), "Praha 13: PVK hlásí 2 havárie s omezením dodávky vody");
-  assert.equal(titleOf(html), "Praha 13: 2 havárie vody s omezením dodávky – Stodůlky | vypadlo.cz");
+  assert.equal(titleOf(html), "Aktuální havárie a odstávky vody Praha 13 | vypadlo.cz");
 });
 
 test("placePage: skloňování počtu havárií (1 / 2–4 / 5+) a výčet max. 3 částí obce v titulku", async () => {
   const mk = (n) => Array.from({ length: n }, (_, i) => hav({ id: `h${i}`, impactsUrl: "u", castObce: ["Alfa", "Beta", "Gama", "Delta", "Alfa"][i % 5] }));
   const h5 = await place({ data: data0({ havarie: mk(5) }) });
   assert.equal(h1Of(h5), "Praha 13: PVK hlásí 5 havárií s omezením dodávky vody");
-  assert.equal(titleOf(h5), "Praha 13: 5 havárií vody s omezením dodávky – Alfa, Beta, Gama | vypadlo.cz");
+  assert.equal(titleOf(h5), "Aktuální havárie a odstávky vody Praha 13 | vypadlo.cz");
   const h4 = await place({ data: data0({ havarie: mk(4) }) });
   assert.equal(h1Of(h4), "Praha 13: PVK hlásí 4 havárie s omezením dodávky vody");
 });
@@ -148,7 +148,7 @@ test("placePage: čtvrť (cast) – titulek bez výčtu částí, štítek 'Čtv
   const index = mkIndex(data.havarie);
   const cast = { slug: "stodulky", name: "Stodůlky" };
   const html = await place({ data, index, cast });
-  assert.equal(titleOf(html), "Stodůlky: 1 havárie vody s omezením dodávky | vypadlo.cz");
+  assert.equal(titleOf(html), "Aktuální havárie a odstávky vody Stodůlky, Praha 13 | vypadlo.cz");
   assert.equal(h1Of(html), "Stodůlky (Praha 13): PVK hlásí 1 havárii s omezením dodávky vody");
   assert.match(html, /Mohylová 5/);
   assert.doesNotMatch(html, /Jinde 1/);
@@ -166,11 +166,10 @@ test("placePage: čtvrť (cast) – titulek bez výčtu částí, štítek 'Čtv
 test("placePage: plánovaná výluka – titulek/h1 s nejbližší nezrušenou, zrušená se přeskočí a je označená", async () => {
   const data = data0({ planovane: [planned({ zruseno: true, datum: "2026-12-02", od: "07:00", do: "09:00" }), planned({ datum: "2026-12-07", od: "09:30", do: "15:00" })] });
   const html = await place({ data });
-  assert.equal(titleOf(html), "Odstávky a havárie vody Praha 13 – plánovaná výluka pondělí 7. 12. | vypadlo.cz");
+  assert.equal(titleOf(html), "Aktuální havárie a odstávky vody Praha 13 | vypadlo.cz");
   assert.equal(h1Of(html), "Praha 13: nejbližší plánovaná výluka pondělí 7. 12. 09:30–15:00");
   assert.match(html, /class="card place-status plan"/);
   assert.match(html, /#i-calendar/);
-  assert.match(html, /plánované výluky: 1\. Cisterny/);
   assert.match(html, /<div class="item cancelled"><h3>středa 2\. 12\. 07:00–09:00 · Stodůlky\s+<span class="badge green">zrušeno<\/span>/);
   assert.match(html, /<div class="item"><h3>pondělí 7\. 12\. 09:30–15:00 · Stodůlky\s+<span class="badge blue">plánovaná výluka<\/span>/);
   assert.match(html, /<a href="https:\/\/www\.pvk\.cz\/x\?a=1&amp;b=2" rel="noopener">dotčené ulice na pvk\.cz<\/a>/);
@@ -179,7 +178,7 @@ test("placePage: plánovaná výluka – titulek/h1 s nejbližší nezrušenou, 
 test("placePage: jen zrušená výluka = stav 'bez poruch'; plánovaná výluka z jiné čtvrti se nezobrazí", async () => {
   const data = data0({ planovane: [planned({ zruseno: true }), planned({ cast: "Řeporyje", obvod: "Praha 13" }), planned({ cast: "Nikde", obvod: "Praha 5" })] });
   const html = await place({ data, cast: { slug: "stodulky", name: "Stodůlky" } });
-  assert.equal(titleOf(html), "Havárie a odstávky vody Stodůlky – aktuálně bez poruch | vypadlo.cz");
+  assert.equal(titleOf(html), "Aktuální havárie a odstávky vody Stodůlky, Praha 13 | vypadlo.cz");
   assert.match(html, /class="card place-status ok"/);
   assert.match(html, /class="item cancelled"/);
   assert.doesNotMatch(html, /Řeporyje|Nikde/);
@@ -188,8 +187,8 @@ test("placePage: jen zrušená výluka = stav 'bez poruch'; plánovaná výluka 
 
 test("placePage: bez dat – klidný stav, prázdné seznamy, KPI s pomlčkou a 'začátkem sběru'", async () => {
   const html = await place({ sbiraniOd: null });
-  assert.equal(titleOf(html), "Havárie a odstávky vody Praha 13 – aktuálně bez poruch | vypadlo.cz");
-  assert.equal(descOf(html), "Praha 13: aktuálně bez hlášené havárie s omezením dodávky. Cisterny, upozornění na vaši adresu a historie havárií (0).");
+  assert.equal(titleOf(html), "Aktuální havárie a odstávky vody Praha 13 | vypadlo.cz");
+  assert.equal(descOf(html), "Praha 13: kde neteče voda, kdy má být havárie opravená, kde stojí cisterna a jaké odstávky jsou v plánu. Historie havárií a upozornění na vaši adresu zdarma.");
   assert.match(html, /PVK teď v této oblasti žádnou havárii nehlásí\./);
   assert.match(html, /PVK teď pro tuto oblast žádnou plánovanou výluku neoznamuje\./);
   assert.match(html, /<strong>0<\/strong><span>havárií od začátku sběru<\/span>/);
@@ -212,7 +211,7 @@ test("placePage: historie – KPI, nejčastější ulice, max 20 položek, odkaz
   assert.match(html, /<strong>12<\/strong><span>s omezením dodávky<\/span>/);
   assert.match(html, /<strong>1<\/strong><span>s cisternou<\/span>/);
   assert.match(html, /<strong>Nejčastěji:<\/strong> Hlavní \(3\), U10 \(1\), U11 \(1\), U12 \(1\), U13 \(1\), U14 \(1\), U15 \(1\), U16 \(1\)<\/p>/);
-  assert.match(html, /\(25\)\./);
+  assert.match(html, /<strong>25<\/strong>/);
 });
 
 test("placePage: KPI – skloňování 'havárie/havárií' a 'incident/incidents'", async () => {
@@ -273,9 +272,9 @@ test("placePage EN: texty, adresy, 'Prague 13', odkazy /en/", async () => {
   const h = hav({ impactsUrl: "u", cisterny: [{ typ: "x", adresa: "A 1", instalovano: true, lat: 1, lon: 2 }] });
   const data = data0({ havarie: [h], planovane: [planned({ datum: "2026-12-05" })] });
   const html = await place({ data, lang: "en", links: new Map([["h1", "/en/incident/1-x"]]) });
-  assert.equal(titleOf(html), "Prague 13: 1 incident affecting the water supply – Stodůlky | vypadlo.cz");
+  assert.equal(titleOf(html), "Water outages in Prague 13 – current and planned | vypadlo.cz");
   assert.equal(h1Of(html), "Prague 13: PVK reports 1 incident affecting the water supply");
-  assert.equal(descOf(html), "Prague 13: 1 incident affecting the water supply right now, planned shutdowns: 1. Water tankers, alerts for your address and incident history (0).");
+  assert.equal(descOf(html), "Prague 13: where the water is off, when it should be back, where the tankers are and what shutdowns are planned. Incident history and free alerts for your address.");
   assert.match(html, /<html lang="en">/);
   assert.equal(canonOf(html), "https://vypadlo.cz/en/prague/praha-13/");
   assert.match(html, /hreflang="cs" href="https:\/\/vypadlo\.cz\/praha\/praha-13\/"/);
@@ -298,9 +297,9 @@ test("placePage EN: texty, adresy, 'Prague 13', odkazy /en/", async () => {
 test("placePage: elektřina v okolí – titulek 'vody a proudu', probíhající odstávka proudu přebije 'bez poruch'", async () => {
   const eRow = (o = {}) => ({ id: 5, utility: "elektrina", kind: "planovana", status: "planovana", place: "Stodůlky", obec: "Praha", start: "2026-12-10T08:00", end_est: "2026-12-10T12:00", first_seen: "2026-12-01T00:00:00Z", ...o });
   const plain = await place({ otherRows: [eRow()] });
-  assert.equal(titleOf(plain), "Odstávky vody a proudu Praha 13 – aktuálně bez poruch | vypadlo.cz");
+  assert.equal(titleOf(plain), "Aktuální havárie vody a výpadky proudu Praha 13 | vypadlo.cz");
   const run = await place({ otherRows: [eRow({ status: "probiha" })] });
-  assert.equal(titleOf(run), "Odstávky vody a proudu Praha 13 – teď probíhá odstávka proudu | vypadlo.cz");
+  assert.equal(titleOf(run), "Aktuální havárie vody a výpadky proudu Praha 13 | vypadlo.cz");
   assert.match(run, /<h2>Proud a teplo – Praha 13<\/h2>/);
   assert.match(run, /<li class="row out">/);
   assert.match(run, /#i-bolt/);
@@ -309,19 +308,19 @@ test("placePage: elektřina v okolí – titulek 'vody a proudu', probíhající
   assert.match(plain, /<div class="row-when meta">10\. 12\. 08:00 – 10\. 12\. 12:00<\/div>/);
   assert.match(plain, /<a href="\/vypadky-proudu">Výpadky proudu<\/a> · <a href="\/vypadky-tepla">Výpadky tepla<\/a>/);
   const en = await place({ otherRows: [eRow({ status: "probiha" })], lang: "en" });
-  assert.equal(titleOf(en), "Water and power outages Prague 13 – power cut in progress | vypadlo.cz");
+  assert.equal(titleOf(en), "Water and power outages in Prague 13 – current and planned | vypadlo.cz");
   assert.match(en, /<a href="\/en\/power-outages">Power outages<\/a> · <a href="\/en\/heating-outages">Heating outages<\/a>/);
   const enPlain = await place({ otherRows: [eRow()], lang: "en" });
-  assert.equal(titleOf(enPlain), "Water and power outages Prague 13 – no current incidents | vypadlo.cz");
+  assert.equal(titleOf(enPlain), "Water and power outages in Prague 13 – current and planned | vypadlo.cz");
   // teplo: ikona plamene a titulek se o proudu nezmiňuje
   const teplo = await place({ otherRows: [eRow({ utility: "teplo" })] });
   assert.match(teplo, /#i-flame/);
-  assert.equal(titleOf(teplo), "Havárie a odstávky vody Praha 13 – aktuálně bez poruch | vypadlo.cz");
+  assert.equal(titleOf(teplo), "Aktuální havárie a odstávky vody Praha 13 | vypadlo.cz");
   // jiný titulek (plánovaná výluka) také přepíše úvod
   const pl = await place({ otherRows: [eRow()], data: data0({ planovane: [planned()] }) });
-  assert.match(titleOf(pl), /^Odstávky vody a proudu Praha 13 – plánovaná výluka/);
+  assert.match(titleOf(pl), /^Aktuální havárie vody a výpadky proudu Praha 13 \|/);
   const havRun = await place({ otherRows: [eRow({ status: "probiha" })], data: data0({ havarie: [hav({ impactsUrl: "u" })] }) });
-  assert.match(titleOf(havRun), /^Praha 13: 1 havárie vody s omezením/);
+  assert.match(titleOf(havRun), /^Aktuální havárie vody a výpadky proudu Praha 13 \|/);
 });
 
 test("placePage: řádek proudu bez časů má otazníky, text z DB je escapovaný", async () => {
@@ -344,7 +343,7 @@ test("prahaPage CS: tabulka obvodů s počty, 'bez poruch' vs 'N× omezení', pl
     planovane: [planned(), planned({ zruseno: true }), planned({ cast: "Stodůlky", datum: "2026-12-06" })],
   });
   const html = await praha({ data, links: new Map([["a", "/udalost/1-a"]]) });
-  assert.equal(titleOf(html), "Havárie a odstávky vody v Praze podle městských částí – teď 2 havárie | vypadlo.cz");
+  assert.equal(titleOf(html), "Aktuální havárie vody Praha – přehled podle městských částí | vypadlo.cz");
   assert.equal(h1Of(html), "Havárie a odstávky vody v Praze podle městských částí");
   assert.equal(descOf(html), "Přehled havárií, výpadků a plánovaných odstávek vody ve všech městských částech Prahy. Aktuální stav, cisterny a historie.");
   assert.match(html, /Aktualizováno 1\. 12\. 2026 13:00 · PVK teď hlásí 2 havárie s omezením dodávky vody\./);
@@ -366,7 +365,7 @@ test("prahaPage CS: tabulka obvodů s počty, 'bez poruch' vs 'N× omezení', pl
 
 test("prahaPage: klid – bez sekcí 'právě teď' a 'plánované', titulek bez počtu; planovane chybí = bez pádu", async () => {
   const html = await praha({ data: { generatedAt: "2026-12-01T12:00:00Z" } });
-  assert.equal(titleOf(html), "Havárie a odstávky vody v Praze podle městských částí | vypadlo.cz");
+  assert.equal(titleOf(html), "Aktuální havárie vody Praha – přehled podle městských částí | vypadlo.cz");
   assert.match(html, /PVK teď hlásí 0 havárií s omezením dodávky vody\./);
   assert.doesNotMatch(html, /Právě teď s omezením|Plánované výluky v Praze/);
   assert.equal((html.match(/bez poruch/g) || []).length, 22);
@@ -377,7 +376,7 @@ test("prahaPage: klid – bez sekcí 'právě teď' a 'plánované', titulek bez
 test("prahaPage EN", async () => {
   const data = data0({ havarie: [hav({ impactsUrl: "u" })], planovane: [planned()] });
   const html = await praha({ data, lang: "en", links: new Map([["h1", "/en/incident/1-a"]]) });
-  assert.equal(titleOf(html), "Water outages and shutdowns in Prague by district – 1 incident now | vypadlo.cz");
+  assert.equal(titleOf(html), "Water outages in Prague today – current and planned, by district | vypadlo.cz");
   assert.equal(h1Of(html), "Water outages and shutdowns in Prague by district");
   assert.match(html, /PVK reports 1 incident affecting the water supply right now\./);
   assert.match(html, /<tr><td><a href="\/en\/prague\/praha-13\/">Prague 13<\/a><\/td><td><span class="badge red">1× affected<\/span><\/td><td>1<\/td><td>5<\/td><\/tr>/);

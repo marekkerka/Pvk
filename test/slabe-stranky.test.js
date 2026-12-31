@@ -104,16 +104,16 @@ test("stránka obce (cs i en): sekce, odkazy, počty a texty z dat", { skip }, a
   const en = await townPage({ origin: ORIGIN, lang: "en", town: praha, rows, towns }).text();
 
   assert.deepEqual(head(cs), {
-    title: "Praha: 1 výpadek právě teď – voda, proud, teplo | vypadlo.cz",
-    desc: "Aktuální výpadky a plánované odstávky proudu, vody v obci Praha: probíhá 1, plánováno 2, za poslední dobu 1. Upozornění na vaši adresu zdarma.",
+    title: "Aktuální havárie vody a výpadky proudu Praha | vypadlo.cz",
+    desc: "Praha: neteče voda nebo nejde proud? Zjistěte, kterých ulic se výpadek týká, kdy skončí a jaké odstávky jsou v plánu. Upozornění na vaši adresu zdarma.",
     canonical: "https://vypadlo.cz/obec/praha",
     robots: "index, follow",
     lang: "cs",
     alternates: ["cs https://vypadlo.cz/obec/praha", "en https://vypadlo.cz/en/town/praha", "x-default https://vypadlo.cz/obec/praha"],
   });
   assert.deepEqual(head(en), {
-    title: "Prague: 1 outage right now – water, power, heating | vypadlo.cz",
-    desc: "Current outages and planned power, water shutdowns in Prague: 1 ongoing, 2 planned, 1 recently ended. Free alerts for your address.",
+    title: "Water and power outages in Prague – current and planned | vypadlo.cz",
+    desc: "Prague: no water or no power? See which streets are affected, when the outage ends and which shutdowns are planned. Free alerts for your address.",
     canonical: "https://vypadlo.cz/en/town/praha",
     robots: "index, follow",
     lang: "en",
@@ -168,19 +168,19 @@ test("stránka obce: kraj v drobečkách podle polohy, stavy bez probíhajícíc
   const zlin = towns.find((x) => x.slug === "zlin");
   const zrows = await townRows(d, "Zlín");
   const zh = await townPage({ origin: ORIGIN, town: zlin, rows: zrows, towns }).text();
-  assert.equal(head(zh).title, "Odstávky vody Zlín – plánováno 1 | vypadlo.cz");
+  assert.equal(head(zh).title, "Aktuální havárie a odstávky vody Zlín | vypadlo.cz");
   assert.equal(sections(zh)["Zlín: teď žádný hlášený výpadek"], "Ohlášené odstávky Zlín: teď žádný hlášený výpadek Teď tu žádný výpadek hlášený není. Ohlášených odstávek: 1. Adresa Zkontrolovat adresu");
   assert.match(zh, /<p class="status-pill plan">/);
-  assert.equal(head(await townPage({ origin: ORIGIN, lang: "en", town: zlin, rows: zrows, towns }).text()).title, "Zlín: planned water shutdowns (1) | vypadlo.cz");
+  assert.equal(head(await townPage({ origin: ORIGIN, lang: "en", town: zlin, rows: zrows, towns }).text()).title, "Water outages in Zlín – current and planned | vypadlo.cz");
   // žádný výpadek: titulek „aktuálně bez výpadku“, prázdné seznamy
   const none = { obec: "Nikde", slug: "nikde" };
   const nh = await townPage({ origin: ORIGIN, town: none, rows: [], towns }).text();
-  assert.equal(head(nh).title, "Výpadky vody Nikde – aktuálně bez výpadku | vypadlo.cz");
-  assert.equal(head(nh).desc, "Aktuální výpadky a plánované odstávky vody v obci Nikde: probíhá 0, plánováno 0, za poslední dobu 0. Upozornění na vaši adresu zdarma.");
+  assert.equal(head(nh).title, "Aktuální havárie a odstávky vody Nikde | vypadlo.cz");
+  assert.equal(head(nh).desc, "Nikde: neteče voda? Zjistěte, kterých ulic se výpadek týká, kdy skončí a jaké odstávky jsou v plánu. Upozornění na vaši adresu zdarma.");
   assert.match(nh, /<p class="status-pill ok">Bez hlášeného výpadku<\/p>/);
   assert.equal(sections(nh)["Nedávno skončené – Nikde"], "Nedávno skončené – Nikde Zatím tu nemáme zaznamenaný žádný skončený výpadek. Odběr novinek (RSS/Atom)⟦/obec/nikde/feed.xml⟧ · Celkem evidujeme 0 výpadků a odstávek v této obci.");
   const ne = await townPage({ origin: ORIGIN, lang: "en", town: none, rows: [], towns }).text();
-  assert.equal(head(ne).title, "Nikde: water outages – none right now | vypadlo.cz");
+  assert.equal(head(ne).title, "Water outages in Nikde – current and planned | vypadlo.cz");
   assert.equal(sections(ne)["Recently ended – Nikde"], "Recently ended – Nikde No ended outage recorded here yet. Subscribe (RSS/Atom)⟦/en/town/nikde/feed.xml⟧ · In total we have recorded 0 outages and shutdowns in this town.");
 });
 
@@ -298,8 +298,8 @@ test("stránky služeb: probíhá/plánováno/skončilo za 30 dní, dnes a zítr
   const water = await utilityRows(d, "voda", new Date(NOW));
   const cs = await utilityPage({ origin: ORIGIN, utility: "voda", rows: water }).text();
   assert.deepEqual(head(cs), {
-    title: "Odstávky vody a havárie dnes a zítra – přehled pro celé Česko | vypadlo.cz",
-    desc: "Přehled výpadků vody z dat provozovatelů: probíhá 2, dnes plánováno 1, celkem plánováno 1. Zkontrolujte svou adresu a zapněte si upozornění.",
+    title: "Aktuální havárie a odstávky vody dnes – celé Česko | vypadlo.cz",
+    desc: "Neteče voda? Přehled havárií a plánovaných odstávek vody v Česku: dotčené ulice, předpokládaný konec a cisterny. Zadejte adresu a zapněte si upozornění.",
     canonical: "https://vypadlo.cz/odstavky-vody",
     robots: "index, follow",
     lang: "cs",
@@ -314,7 +314,7 @@ test("stránky služeb: probíhá/plánováno/skončilo za 30 dní, dnes a zítr
 
   const power = await utilityPage({ origin: ORIGIN, lang: "en", utility: "elektrina", rows: await utilityRows(d, "elektrina", new Date(NOW)) }).text();
   assert.equal(head(power).title, "Power outages today – current and planned power cuts in Czechia | vypadlo.cz");
-  assert.equal(head(power).desc, "Power outages from operators&#39; data: 0 ongoing, 1 planned for today, 2 planned in total. Check your address and turn on alerts.");
+  assert.equal(head(power).desc, "No power? Power cuts in Czechia by town and street: when they start, when they end and who is affected. Check your address and turn on alerts.");
   const p = sections(power);
   assert.equal(p["Power outages: 0 now, 2 planned"], "Power outages: 0 now, 2 planned Sources: PREdistribuce (Prague), ČEZ Distribuce (larger towns in 10 regions) and EG.D (planned shutdowns from municipal notice boards). Checked continuously; unofficial overview. What to do during an outage →⟦/en/power-outage-what-to-do⟧ Address Check address Praha⟦/en/town/praha⟧ (2)");
   assert.equal(p["Ongoing now"], "Ongoing now No power outage is reported right now.");
@@ -322,7 +322,7 @@ test("stránky služeb: probíhá/plánováno/skončilo za 30 dní, dnes a zítr
   assert.equal(p["Ended in the last 30 days"], "Ended in the last 30 days Nothing yet.");
 
   const heat = await utilityPage({ origin: ORIGIN, utility: "teplo", rows: await utilityRows(d, "teplo", new Date(NOW)) }).text();
-  assert.equal(head(heat).title, "Výpadky tepla a teplé vody – aktuální poruchy a odstávky | vypadlo.cz");
+  assert.equal(head(heat).title, "Odstávky teplé vody a výpadky tepla – aktuální poruchy | vypadlo.cz");
   const h = sections(heat);
   assert.equal(h["Výpadky tepla: teď 1, plánováno 0"], "Výpadky tepla: teď 1, plánováno 0 Zdroje: Veolia Energie (vč. Pražské teplárenské a OLTERM), Plzeňská teplárenská, Teplárny Brno, EOP (Pardubice, Hradec Králové), ČEZ Teplárenská. Kontrolujeme průběžně, neoficiální přehled. Co dělat při výpadku →⟦/netopi-teplo-co-delat⟧ Adresa Zkontrolovat adresu Plzeň⟦/obec/plzen⟧ (1)");
   assert.equal(h["Plánované odstávky"], "Plánované odstávky Žádná plánovaná odstávka není ohlášená.");
@@ -362,8 +362,8 @@ test("stránky krajů: kraj podle polohy, počty podle služeb, řazení měst, 
   const praha = KRAJ_BY_SLUG.get("praha");
   const cs = await regionPage({ origin: ORIGIN, kraj: praha, rows }).text();
   assert.deepEqual(head(cs), {
-    title: "Výpadky vody, proudu a tepla v Praze – teď 1, plánováno 2 | vypadlo.cz",
-    desc: "Aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla v Praze: probíhá 1 (voda 1), plánováno 2. Obce, mapa a upozornění na vaši adresu.",
+    title: "Aktuální výpadky vody, proudu a tepla v Praze | vypadlo.cz",
+    desc: "Kde v Praze neteče voda, nejde proud nebo netopí topení: aktuální havárie a plánované odstávky, předpokládaný konec, mapa a upozornění na vaši adresu zdarma.",
     canonical: "https://vypadlo.cz/kraj/praha",
     robots: "index, follow",
     lang: "cs",
@@ -380,17 +380,17 @@ test("stránky krajů: kraj podle polohy, počty podle služeb, řazení měst, 
   noJunk(cs);
 
   const en = await regionPage({ origin: ORIGIN, lang: "en", kraj: praha, rows }).text();
-  assert.equal(head(en).title, "Water, power and heating outages in Prague – 1 now, 2 planned | vypadlo.cz");
-  assert.equal(head(en).desc, "Current faults and planned shutdowns of water, power and heating in Prague: 1 ongoing, 2 planned. Towns, map and alerts for your address.");
+  assert.equal(head(en).title, "Water, power and heating outages in Prague – current and planned | vypadlo.cz");
+  assert.equal(head(en).desc, "Where the water, power or heating is off in Prague: current faults and planned shutdowns, estimated end, map and free alerts for your address.");
   assert.equal(sections(en)["Prague: 1 outage now"], "Prague: 1 outage now Planned: 2. Unofficial overview from operators' data; the region is derived from the outage location. Address Check address Praha⟦/en/town/praha⟧ (3)");
 
   // kraj bez probíhajících: titulek, hlavička a popis bez závorky se službami; Jihomoravský: 2 města v jednom
   const jm = KRAJ_BY_SLUG.get("jihomoravsky-kraj");
   const jh = await regionPage({ origin: ORIGIN, kraj: jm, rows }).text();
-  assert.equal(head(jh).title, "Výpadky vody, proudu a tepla v Jihomoravském kraji – teď 1, plánováno 0 | vypadlo.cz");
+  assert.equal(head(jh).title, "Aktuální výpadky vody, proudu a tepla v Jihomoravském kraji | vypadlo.cz");
   assert.equal(sections(jh)["Jihomoravský kraj: teď 1 výpadek"], "Jihomoravský kraj: teď 1 výpadek Plánováno: 0. Neoficiální přehled z dat provozovatelů; kraj určujeme podle polohy výpadku. Adresa Zkontrolovat adresu Brno⟦/obec/brno⟧ (1)");
   const empty = await regionPage({ origin: ORIGIN, kraj: KRAJ_BY_SLUG.get("kraj-vysocina"), rows }).text();
-  assert.equal(head(empty).desc, "Aktuální havárie, poruchy a plánované odstávky vody, elektřiny a tepla v Kraji Vysočina: probíhá 0, plánováno 0. Obce, mapa a upozornění na vaši adresu.");
+  assert.equal(head(empty).desc, "Kde v Kraji Vysočina neteče voda, nejde proud nebo netopí topení: aktuální havárie a plánované odstávky, předpokládaný konec, mapa a upozornění na vaši adresu zdarma.");
   assert.match(empty, /<section class="card place-status ok">/);
   assert.equal(sections(empty)["Kraj Vysočina: teď žádný hlášený výpadek"], "Kraj Vysočina: teď žádný hlášený výpadek Plánováno: 0. Neoficiální přehled z dat provozovatelů; kraj určujeme podle polohy výpadku. Adresa Zkontrolovat adresu");
   const ee = await regionPage({ origin: ORIGIN, lang: "en", kraj: KRAJ_BY_SLUG.get("kraj-vysocina"), rows }).text();

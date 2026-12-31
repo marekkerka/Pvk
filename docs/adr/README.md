@@ -75,3 +75,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0047](0047-adresa-nezavisla-na-dodavatelich.md) | Adresa je nezávislá na dodavatelích dat: hledání, výběr i poloha jen z RÚIAN (kód adresního místa), párování se zdroji až při porovnání | Přijato |
 | [0048](0048-casova-osa-bez-sumu-zdroju.md) | Časová osa výpadku bez šumu zdrojů (krátké návraty, kolísání konce, opakované sloučení) a recyklované uid po 3 dnech = nový výpadek | Přijato |
 | [0049](0049-zdroje-rovnocenne.md) | Zdroje dat jsou rovnocenné: jeden klíč a stav zdroje, snapshot v každém běhu, nenačtená vodárna mapy převezme minulá data, upozornění, API a zdraví webu po zdrojích | Přijato |
+| [0050](0050-titulky-bez-okamziteho-stavu.md) | Titulky a popisky stránek míst bez okamžitého stavu (Google je ukazuje z poslední návštěvy), slovy z vyhledávání | Přijato |
