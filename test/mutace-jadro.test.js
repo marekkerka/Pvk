@@ -451,6 +451,23 @@ test("data: buildData – nejde jen část vodáren: výsledek je čerstvý, ale
   assert.deepEqual(d.planovane, []);
 });
 
+test("data: buildData – mapa Veolie ani SčVK z Workeru nejdou: PVK, ostatní vodárny i SčVK z relay (ADR 0040)", async () => {
+  nextScenario();
+  fakeNet({ pvk: "fail", other: "fail", extra: "fail" });
+  const at = new Date(Date.now()).toISOString();
+  const other = ZDROJE.filter((z) => z !== "PVK");
+  const relay = Object.fromEntries([...other.map((z) => [`wfs-${z.toLowerCase()}`, { at, json: { features: z === "SCV" ? [wfsFeature("SCV", "1")] : [] } }]), ["wfs-pvk", { at, json: { features: [wfsFeature("PVK", "3")] } }], ["wfs-scvk", { at, json: { features: [wfsFeature("SCVK", "2")] } }]]);
+  const log = console.log;
+  console.log = () => {};
+  try {
+    const d = await D.buildData({ fresh: false, relay });
+    assert.deepEqual(d.events.map((e) => e.zdroj).sort(), ["PVK", "SCV", "SCVK"]);
+    assert.deepEqual(d.sources.events.failed, ["VP"], "jen Plzeň (bez relay) chybí");
+  } finally {
+    console.log = log;
+  }
+});
+
 test("data: buildData – vodárny mapy Veolie nejdou, ale vlastní servery ano (a obráceně)", async () => {
   nextScenario();
   fakeNet({ other: "fail", features: { SCVK: [wfsFeature("SCVK", "2")], PVK: [wfsFeature("PVK", "3")] } });

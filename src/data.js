@@ -47,7 +47,7 @@ async function loadAllEvents(opts, reuseOther = null, strict = false, relay = nu
         DATA_STALE,
         timed(async () => {
           // ostatní vodárny na mapě Veolie + vodárny s vlastním serverem (SčVK, Plzeň); výpadek jednoho nevadí
-          const [veolia, extra] = await Promise.allSettled([loadEvents(OTHER_ZDROJE), loadExtraEvents(relay)]);
+          const [veolia, extra] = await Promise.allSettled([loadEvents(OTHER_ZDROJE, relay), loadExtraEvents(relay)]);
           if (veolia.status === "rejected" && extra.status === "rejected") throw veolia.reason;
           const list = [...(veolia.status === "fulfilled" ? veolia.value : []), ...(extra.status === "fulfilled" ? extra.value : [])];
           // nenačtené dílčí zdroje (pro upozornění: jejich výpadky nekončí, jen chybí data)
