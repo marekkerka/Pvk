@@ -79,3 +79,12 @@ test("storedSample: skripty, styly, komentáře a SVG pryč, mezery sloučené, 
   assert.equal(storedSample(null), "");
   assert.equal(storedSample("x".repeat(70000)).length, 60000);
 });
+
+test("scrubPii: mobil bez mezer (začátek 6/7) se skryje, devítimístná čísla EG.D a jiná čísla zůstanou", async () => {
+  const { scrubPii } = await import("../src/privacy.js");
+  assert.equal(scrubPii("volejte 777123456 nebo 602123456."), "volejte [telefon] nebo [telefon].");
+  assert.equal(scrubPii("odběrné místo 260540364, č. p. 1234, PSČ 41501"), "odběrné místo 260540364, č. p. 1234, PSČ 41501");
+  // delší číslo (EAN, 10+ číslic) ani číslo v delším řetězci se nemění
+  assert.equal(scrubPii("EAN 8591824000123456 a 7771234567"), "EAN 8591824000123456 a 7771234567");
+  assert.equal(scrubPii("ID A777123456"), "ID A777123456");
+});

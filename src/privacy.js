@@ -6,8 +6,10 @@ export const DEBUG_DAYS = 14;
 
 // i diakritika v adrese („jméno.příjmení@…“ – dřív zůstala čitelná část jména, mutační testy 30. 12.)
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
-// +420 / 00420 a 9 číslic, nebo 9 číslic po trojicích s oddělovačem (602 123 456, 602-123-456)
-const PHONE = /(?:\+|00)420[\s-]?\d{3}[\s-]?\d{3}[\s-]?\d{3}\b|\b[2-9]\d{2}[\s.-]\d{3}[\s.-]\d{3}\b/g;
+// +420 / 00420 a 9 číslic, nebo 9 číslic po trojicích s oddělovačem (602 123 456, 602-123-456), nebo mobil bez
+// oddělovačů (777123456 – jen začátek 6/7: devítimístná čísla odběrných míst EG.D jako 260540364 zůstávají;
+// v datech desek a výpadků 31. 12. žádné devítimístné číslo na 6/7 mimo telefon nebylo)
+const PHONE = /(?:\+|00)420[\s-]?\d{3}[\s-]?\d{3}[\s-]?\d{3}\b|\b[2-9]\d{2}[\s.-]\d{3}[\s.-]\d{3}\b|\b[67]\d{8}\b/g;
 const TEL_HREF = /\b(?:tel|mailto):[^"'\s>]*/gi;
 // „Vyřizuje: Jan Novák“, „Zpracoval: …“, „Kontaktní osoba: …“ – zbytek řádku pryč
 const CONTACT_LINE = /\b(vyřizuje|zpracoval[a]?|kontaktní osoba|kontakt|odpovědná osoba|odpovědný pracovník|podpis|podepsán[oa]?|mobil|tel\.?|telefon)\s*[:.]\s*[^\n<]{0,120}/gi;
