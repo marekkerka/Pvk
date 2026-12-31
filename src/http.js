@@ -108,3 +108,36 @@ function compactOutage(o) {
     });
   return out;
 }
+
+/**
+ * Jen začátek stránky: čte proud, dokud se neobjeví `until` (regex nad dosud přečteným textem) nebo `maxBytes`,
+ * pak stahování ukončí. Stránky obcí ČEVAK mají ~740 kB (mapa), oznámení je v prvních ~35 kB (ADR 0052).
+ */
+export async function fetchHead(url, { maxBytes = 64 * 1024, until = null, timeoutMs = 15000 } = {}) {
+  SUBREQ++;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "text/html" }, signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status} pro ${url}`);
+    if (!res.body) return (await res.text()).slice(0, maxBytes);
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let text = "";
+    let bytes = 0;
+    try {
+      while (bytes < maxBytes) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        text += dec.decode(value, { stream: true });
+        if (until && until.test(text)) break;
+      }
+    } finally {
+      reader.cancel().catch(() => {});
+    }
+    return text;
+  } finally {
+    clearTimeout(timer);
+  }
+}

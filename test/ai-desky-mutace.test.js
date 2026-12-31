@@ -35,7 +35,7 @@ const quiet = async (fn) => {
 test("ai-extract: konstanty a systémový prompt", () => {
   assert.equal(EXTRACT_MODEL, "@cf/mistralai/mistral-small-3.1-24b-instruct");
   assert.equal(AI_PER_RUN, 8);
-  assert.deepEqual([...AI_SOURCES].sort(), ["bv", "hb", "hod", "kv", "khp", "km", "mb", "nachod", "pce", "prerov", "rychnov", "smvak", "spvs", "vakbr", "vaktu", "vas", "vyskov"].sort());
+  assert.deepEqual([...AI_SOURCES].sort(), ["bv", "cevakweb", "hb", "hod", "kv", "khp", "km", "mb", "nachod", "pce", "prerov", "rychnov", "smvak", "spvs", "vakbr", "vaktu", "vas", "vyskov"].sort());
   assert.match(EXTRACT_SYSTEM, /^Jsi extraktor údajů z oznámení českých vodáren\. Vrať POUZE jeden JSON objekt/);
   for (const k of ["planovana", "porucha", "mozne_omezeni", "neni_vypadek", "\"ulice\"", "\"cisla\"", "\"nahradni\""]) assert.ok(EXTRACT_SYSTEM.includes(k), k);
 });

@@ -77,3 +77,4 @@ Formát je zjednodušený [MADR](https://adr.github.io/madr/): kontext → rozho
 | [0049](0049-zdroje-rovnocenne.md) | Zdroje dat jsou rovnocenné: jeden klíč a stav zdroje, snapshot v každém běhu, nenačtená vodárna mapy převezme minulá data, upozornění, API a zdraví webu po zdrojích | Přijato |
 | [0050](0050-titulky-bez-okamziteho-stavu.md) | Titulky a popisky stránek míst bez okamžitého stavu (Google je ukazuje z poslední návštěvy), slovy z vyhledávání | Přijato |
 | [0051](0051-proud-a-teplo-podle-mestskych-casti.md) | Stránky proudu a tepla podle městských částí Prahy, čtvrti podle správního i starého obvodu | Přijato |
+| [0052](0052-cevak-oznameni-obci.md) | ČEVAK: oznámení ze záhlaví stránek obcí – jen začátek stránky, obce se střídají podle hlídaných adres a velikosti | Přijato |

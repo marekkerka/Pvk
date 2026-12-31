@@ -14,7 +14,9 @@ import { pruneDebugData } from "./privacy.js";
 import { cached, drainBackground, breaker } from "./cache.js";
 import { buildData, getData, serverTiming, setArchiveLoader } from "./data.js";
 import { slimStringify, compactForClient, fetchJson, subrequests, resetSubrequests } from "./http.js";
-import { hashKey } from "./sources.js";
+import { hashKey, refreshWatchTowns } from "./sources.js";
+import { CEVAK_OBCE } from "./cevak-obce.js";
+const CEVAK_OBEC_NAMES = new Set(CEVAK_OBCE.map((e) => e[1]));
 import { refreshCezExtra, obecForPoint, parseCez, CEZ_API } from "./cez.js";
 import { applyAiExtract, refreshAiExtract } from "./ai-extract.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
@@ -200,9 +202,12 @@ export async function coverageBy(env, a) {
       if (r) out.teplo = { kdo: label(r.provider), zdroj: sourceKey(r.provider) || undefined };
     }
   }
-  if (!out.elektrina) {
+  if (!out.elektrina || !out.voda) {
     const obec = await cached(`obec:${a.lat.toFixed(3)},${a.lon.toFixed(3)}`, 7 * 864e5, 7 * 864e5, async () => (await obecForPoint(a.lat, a.lon)) || false).catch(() => null);
-    if (obec?.value) out.elektrina = obec.value.cez ? { kdo: "ČEZ Distribuce" } : { kdo: "EG.D", castecne: true };
+    if (obec?.value && !out.elektrina) out.elektrina = obec.value.cez ? { kdo: "ČEZ Distribuce" } : { kdo: "EG.D", castecne: true };
+    // obce ČEVAK: oznámení čteme ze stránek obcí (ADR 0052), i když v okolí zatím žádný výpadek nebyl
+    // (jen jižní Čechy a Pošumaví – Nových Vsí je v Česku desítky)
+    if (obec?.value && !out.voda && CEVAK_OBEC_NAMES.has(obec.value.nazev) && a.lat < 49.65 && a.lon > 13.0 && a.lon < 15.6) out.voda = { kdo: "ČEVAK", zdroj: "cevakweb" };
   }
   return out;
 }
@@ -949,12 +954,16 @@ export default {
     }
     // obce ČEZ mimo základní seznam (podle hlídaných adres), viz src/cez.js
     let cezExtra = [];
+    let watchTowns = []; // obce s hlídanou adresou (ČEVAK je čte častěji, ADR 0052)
     if (env.DB) {
-      const row = await env.DB.prepare("SELECT v FROM meta WHERE k = 'cezExtra'").first().catch(() => null);
-      try {
-        cezExtra = row ? JSON.parse(row.v) : [];
-      } catch {
-        /* nic */
+      const { results: metaRows } = await env.DB.prepare("SELECT k, v FROM meta WHERE k IN ('cezExtra', 'watchTowns')").all().catch(() => ({ results: [] }));
+      for (const row of metaRows || []) {
+        try {
+          if (row.k === "cezExtra") cezExtra = JSON.parse(row.v) || [];
+          else watchTowns = JSON.parse(row.v) || [];
+        } catch {
+          /* nic */
+        }
       }
     }
     // úřední desky (ADR 0026): rozpoznaná oznámení z D1; vypnutí ČEZ, která už máme z bezstavy.cz, vynechat
@@ -962,7 +971,7 @@ export default {
     const desky = env.DB ? await loadDeskyOutages(env.DB, { knownCezUids }).catch((err) => (console.log(JSON.stringify({ desky: String(err.message || err) })), null)) : null;
     // stránky, které posílá vlastní server (CHEVAK, PPD – ADR 0040): jedno čtení D1
     const relay = env.DB ? await loadRelay(env.DB).catch(() => null) : null;
-    const data = await buildData({ fresh: true, reuseOther, extraPrev, minute, cezExtra, desky, relay }); // notifikace vždy z čerstvých dat
+    const data = await buildData({ fresh: true, reuseOther, extraPrev, minute, cezExtra, desky, relay, watchTowns }); // notifikace vždy z čerstvých dat
     // ulice z popisů přečtené AI cronem (jedno čtení D1; ADR 0019)
     if (env.DB) await applyAiExtract(env.DB, data.extra?.outages).catch(() => 0);
     // upozornění přepočítáme jen při změně dat (otisk v D1) nebo každých 10 minut (připomínky podle času)
@@ -1015,6 +1024,7 @@ export default {
     if (ping.length && env.CANONICAL_ORIGIN) ctx.waitUntil(pingIndexNow(env, ping).catch(() => {}));
     // jednou za 30 minut doplnit hlídaným adresám obec (pro ČEZ mimo základní seznam obcí)
     if (env.DB && minute % 30 === 8) ctx.waitUntil(refreshCezExtra(env.DB).catch((err) => console.log(JSON.stringify({ cezExtra: String(err.message || err) }))));
+    if (env.DB && minute % 30 === 8) ctx.waitUntil(refreshWatchTowns(env.DB).catch((err) => console.log(JSON.stringify({ watchTowns: String(err.message || err) }))));
     const bg = drainBackground();
     if (bg.length) ctx.waitUntil(Promise.allSettled(bg));
     const summary = { at: new Date().toISOString(), ms: Date.now() - t0, timing: data.timing, ...result, zmena: fpChanged.length ? fpChanged : undefined, history: history && { ...history, nove: history.nove?.length }, outages: outages && { ...outages, nove: outages.nove?.length, ukoncene: outages.ukoncene?.length } };

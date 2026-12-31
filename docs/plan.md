@@ -93,6 +93,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 - [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):**  oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); dedup podle kódů RÚIAN místo blízkosti
 
 ## Hotovo (nejnovější nahoře)
+
+- [x] 31. 12. **ČEVAK – oznámení na stránkách obcí** (`cevakweb`, ADR 0052): havárie a odstávky z textu v záhlaví stránek ~340 obcí; jen začátek stránky (~47 kB z 740 kB), obce se střídají (hlídané 18 min, větší města 1 h, ostatní 6 h), ulice doplní AI. Hledání obcí a karta obce na mapě.
 - [x] **Proud a teplo podle městských částí Prahy** (31. 12., ADR 0051): `/praha/praha-<n>/vypadky-proudu/` a `/vypadky-tepla/`, čtvrti podle
   správního i starého obvodu, odkazy z přehledů a mapa webu. Vyhodnotit koncem ledna 2027.
 - [x] **SEO: stálé titulky a popisky** (31. 12., ADR 0050): obce, městské části, kraje a přehledy služeb bez počtů a „aktuálně bez výpadku“,

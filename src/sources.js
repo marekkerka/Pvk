@@ -3,7 +3,9 @@
 // uživatele. Cron je stahuje podle rozvrhu (`every` minut, `offset`), mezitím je převezme
 // z posledního uloženého stavu – kvůli limitu 50 požadavků ven a CPU na jeden běh Workeru.
 
-import { fetchJson, fetchText, fetchCp1250 } from "./http.js";
+import { fetchJson, fetchText, fetchCp1250, fetchHead, mapLimit } from "./http.js";
+import { scrubPii } from "./privacy.js";
+import { CEVAK_OBCE, CEVAK_VETSI } from "./cevak-obce.js";
 import { pragueNow, viaRelay } from "./wfs.js";
 import { loadCezTowns, CEZ_PLANNED_WEB, obecForPoint } from "./cez.js";
 import { parseImpacts } from "./pvk.js";
@@ -3037,6 +3039,157 @@ export async function loadScvkWeb(ctx = {}) {
   return locateByQuery(await scvkDetails(list, ctx.prev?.scvkweb, 4), ctx.prev?.scvkweb, 6, ctx.geo);
 }
 
+// ---------- voda: ČEVAK – oznámení na stránkách obcí (ADR 0052) ----------
+// Mapa ČEVAK (ramjet) uzavírky nenese; havárie a odstávky ČEVAK píše volným textem do záhlaví stránky obce
+// („23.12. 8.55 Upozornění pro obyvatele Mírové ulice ve Vimperku … Odstávka se týká domů č.p. 407 až 410 …“).
+// Stránka má ~740 kB (mapa), záhlaví je v prvních ~35 kB – čteme jen začátek (fetchHead). Obce se střídají:
+// s hlídanou adresou každý 3. běh (18 min), větší města po hodině, ostatní po 6 h. Ulice a čísla doplní AI (AI_SOURCES).
+export const CEVAK_OBEC_URL = (id) => `https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=${id}`;
+const CEVAK_NEAR = { lat: 49.1, lon: 14.2 }; // jižní Čechy a Pošumaví
+export const CEVAK_EVERY = 6; // min (rozvrh zdroje) – na něm stojí střídání obcí
+export const CEVAK_RUN_H = 12; // porucha bez odhadu konce: platí 12 h od zveřejnění
+// zákal, mangan, nepitná voda: platí, dokud oznámení na stránce visí (bývá na týdny – „výměna filtru si vyžádá
+// několik týdnů“); obec mimo běh se převezme, dokud ji střídání do 7 h znovu nepřečte; starší než 60 dní ne
+export const CEVAK_QUALITY_SEEN_H = 7;
+export const CEVAK_QUALITY_DAYS = 60;
+const CEVAK_EVENT = /přeruš|odstáv|havári|poruch|bez vod|omezen|zabarv|mangan|zákal|nepitn|převař|tlak/i;
+const CEVAK_QUALITY = /zabarv|mangan|zákal|nepitn|převař|kvalit/i;
+const CZ_COUNT = { jednu: 1, jedna: 1, jedné: 1, dvě: 2, dva: 2, dvou: 2, tři: 3, tří: 3, čtyři: 4, čtyř: 4, pět: 5, pěti: 5, šest: 6, šesti: 6, sedm: 7, osm: 8, osmi: 8, deset: 10 };
+const addH = (iso, h) => new Date(Date.parse(`${iso}:00Z`) + h * 3600000).toISOString().slice(0, 16);
+
+/** Záhlaví stránky obce -> {title, text}; null = stránka bez záhlaví (změna webu), text "" = žádné oznámení. */
+export function cevakPerex(html) {
+  const m = /class="page-headline__perex[^"]*"[^>]*>([\s\S]*?)<\/div>/.exec(String(html || ""));
+  if (!m) return null;
+  const paras = m[1].split(/<\/p>|<br\s*\/?>/i).map((x) => cellText(x).replace(/\s+/g, " ").trim()).filter(Boolean);
+  return { title: cellText((/<strong>([\s\S]*?)<\/strong>/i.exec(m[1]) || [])[1] || "").trim(), text: paras.join(" ").trim() };
+}
+
+/** Platí oznámení ještě (podle času, který v něm stojí, nebo stáří)? Vrací aktuální status, nebo null. */
+export function cevakStatus(o, nowLocal) {
+  if (o.kind === "zakal") return addH(o.seenAt || o.start, CEVAK_QUALITY_SEEN_H) > nowLocal && addH(o.start, 24 * CEVAK_QUALITY_DAYS) > nowLocal ? "probiha" : null;
+  const end = o.endEst || (o.kind === "planovana" ? `${o.start.slice(0, 10)}T23:59` : addH(o.start, CEVAK_RUN_H));
+  if (end <= nowLocal) return null;
+  return o.start > nowLocal ? "planovana" : "probiha";
+}
+
+/** Oznámení ze stránky obce -> [Outage] (prázdné = nic platného); null = stránka bez záhlaví. */
+export function parseCevakNotice(html, [id, obec, cast], nowLocal) {
+  const p = cevakPerex(html);
+  if (!p) return null;
+  const text = scrubPii(p.text);
+  if (!text || !CEVAK_EVENT.test(text)) return [];
+  // zveřejnění: první datum na začátku („23.12. 8.55“, „17. 12. 2026“)
+  const pm = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})?(?:\s*,?\s*(?:v\s*)?(\d{1,2})[.:](\d{2})(?!\d))?/.exec(text.slice(0, 120));
+  if (!pm) return [];
+  const year = (d, mo, y) => {
+    if (y) return Number(y);
+    const ny = Number(nowLocal.slice(0, 4));
+    // bez roku: datum víc než měsíc v budoucnu patří loňsku (oznámení z prosince čtené v lednu)
+    return `${ny}-${mo}-${d}` > addH(nowLocal, 24 * 31).slice(0, 10) ? ny - 1 : ny;
+  };
+  const iso = (d, mo, y, h = "0", mi = "00") => {
+    const [dd, mm] = [String(d).padStart(2, "0"), String(mo).padStart(2, "0")];
+    return `${year(dd, mm, y)}-${mm}-${dd}T${String(h).padStart(2, "0")}:${mi}`;
+  };
+  const pub = iso(pm[1], pm[2], pm[3], pm[4] ?? "0", pm[5] ?? "00");
+  const body = text.slice(pm.index + pm[0].length);
+  let kind;
+  let start = pub;
+  let endEst = null;
+  // termín v textu: „dne 5. 1. 2027 od 8:00 do 14:00“, „7.1. v době od 8 do 12 hod.“
+  const tm = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})?[^.\d]{0,40}?od\s+(\d{1,2})(?:[.:](\d{2}))?\s*(?:hod\.?|h)?\s*do\s+(\d{1,2})(?:[.:](\d{2}))?/.exec(body);
+  if (tm) {
+    start = iso(tm[1], tm[2], tm[3], tm[4], tm[5] ?? "00");
+    endEst = `${start.slice(0, 10)}T${tm[6].padStart(2, "0")}:${tm[7] ?? "00"}`;
+    if (endEst <= start) endEst = addH(endEst, 24);
+    kind = /havári|poruch/i.test(text) && start <= pub.slice(0, 10) + "T23:59" ? "porucha" : "planovana";
+  } else if (CEVAK_QUALITY.test(text) && !/přeruš|bez vod|odstáv/i.test(text)) {
+    kind = "zakal";
+  } else {
+    kind = /plánovan/i.test(text) ? "planovana" : "porucha";
+    // „nepotrvá déle než tři hodiny“, „potrvá cca 4 hodiny“
+    const dm = /(?:nepotrvá|potrvá|trvat|trvá)[^.]{0,30}?(\d{1,2}|\p{L}+)\s+hodin/iu.exec(body);
+    const n = dm ? Number(dm[1]) || CZ_COUNT[dm[1].toLowerCase()] : null;
+    if (n) endEst = addH(pub, n);
+  }
+  const o = { kind, start, endEst, seenAt: nowLocal };
+  const status = cevakStatus(o, nowLocal);
+  if (!status) return [];
+  return [
+    smallWater({
+      uid: `cevakweb:${id}:${hashKey(text)}`,
+      provider: "cevak",
+      src: "cevakweb",
+      kind,
+      status,
+      place: cast ? `${obec} – ${cast}` : obec,
+      obec,
+      streets: [],
+      start,
+      endEst,
+      description: cutText(text, 700),
+      company: "ČEVAK",
+      sourceUrl: CEVAK_OBEC_URL(id),
+      geoQuery: obec,
+      geoNear: CEVAK_NEAR,
+      geoMaxKm: 120,
+      cevakId: id,
+      published: pub,
+      ...(kind === "zakal" ? { seenAt: nowLocal } : {}),
+    }),
+  ];
+}
+
+/** Obec z plné adresy odběru („Mírová 407, Vimperk II, 38501 Vimperk“ -> „Vimperk“). */
+export const townOfAddress = (a) => (String(a || "").split(",").pop() || "").replace(/^\s*\d{3}\s?\d{2}\s+/, "").replace(/\s+\d+$/, "").trim() || null;
+
+/** Obce s hlídanou adresou (meta `watchTowns`, obnova po 30 min) – ČEVAK je čte častěji. */
+export async function refreshWatchTowns(db) {
+  const { results } = await db.prepare("SELECT json_extract(data, '$.plna') AS p, json_extract(data, '$.nazev') AS n FROM odbery WHERE confirmed = 1").all();
+  const towns = [...new Set((results || []).map((r) => townOfAddress(r.p || r.n)).filter(Boolean))].sort();
+  await db.prepare("INSERT INTO meta (k, v) VALUES ('watchTowns', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(towns)).run();
+  return towns;
+}
+
+/** Obce na řadě v běhu `slot` (= číslo šestiminutovky): hlídané každý 3. běh, větší města po 10 bězích (1 h), ostatní po 60 (6 h). */
+export function cevakDue(slot, watched = new Set(), list = CEVAK_OBCE, max = 14) {
+  const w = list.filter((e) => watched.has(e[1]));
+  const big = list.filter((e) => !watched.has(e[1]) && CEVAK_VETSI.has(e[1]));
+  const rest = list.filter((e) => !watched.has(e[1]) && !CEVAK_VETSI.has(e[1]));
+  const pick = (arr, every) => arr.filter((_, i) => i % every === ((slot % every) + every) % every);
+  return [...pick(w, 3), ...pick(big, 10), ...pick(rest, 60)].slice(0, max);
+}
+
+export async function loadCevakWeb(ctx = {}, { now = Date.now(), fetcher = fetchHead, nowLocal = pragueLocalNow() } = {}) {
+  const due = cevakDue(Math.floor(now / (CEVAK_EVERY * 60000)), new Set(ctx.watchTowns || []));
+  const prev = ctx.prev?.cevakweb || [];
+  const res = await mapLimit(due, 3, (e) =>
+    fetcher(CEVAK_OBEC_URL(e[0]), { maxBytes: 96 * 1024, until: /page-headline__perex[\s\S]*?<\/div>/, timeoutMs: 12000 }).then(
+      (html) => ({ html }),
+      (err) => ({ err }),
+    ),
+  );
+  const fresh = [];
+  const done = new Set();
+  let markup = 0;
+  res.forEach((r, i) => {
+    if (r.err) return;
+    const list = parseCevakNotice(r.html, due[i], nowLocal);
+    if (list === null) return void markup++;
+    done.add(due[i][0]);
+    fresh.push(...list);
+  });
+  // nic se nestáhlo nebo stránky nemají záhlaví = chyba zdroje (výpadky z minula zůstanou chráněné)
+  if (due.length && !done.size) throw new Error(markup ? "ČEVAK: stránka obce bez záhlaví (změna webu?)" : `ČEVAK: ${String(res.find((r) => r.err)?.err?.message || "nic nestaženo")}`);
+  // obce, které tentokrát na řadě nebyly (nebo se nestáhly): oznámení z minula, dokud podle času platí
+  const carried = prev
+    .filter((o) => !done.has(o.cevakId))
+    .map((o) => ({ ...o, status: cevakStatus(o, nowLocal) }))
+    .filter((o) => o.status);
+  return locateByQuery([...fresh, ...carried], prev, 6, ctx.geo);
+}
+
 // ---------- teplo: Teplo Přerov (průzkum 8. 12.) ----------
 // RSS systému IPO (jako Jihlavské kotelny): dueDate/endDate, v content:encoded čas („od 8:30 hodin“, „Obnovení …
 // se předpokládá od 13:30 hodin“) a seznam adres v <li> („Velká Dlážka 9, 10, 11“, „Sokolská 2, 4, 6“).
@@ -4733,6 +4886,7 @@ export const SOURCES = [
   { key: "tot", name: "Teplárna Otrokovice", nameEn: "Teplárna Otrokovice (heating)", utility: "teplo", providers: ["tot"], every: 60, offset: 34, load: loadTot, url: "https://www.tot.cz/aktuality/" },
   { key: "scv1", name: "1. SčV – havárie", nameEn: "1. SčV – water main failures", utility: "voda", providers: ["veolia-scv"], every: 20, offset: 2, load: loadScv1Havarie, url: TIS_HAVARIE.scv1.url },
   { key: "vzh", name: "Vodárna Zlín – havárie", nameEn: "Vodárna Zlín – water main failures", utility: "voda", providers: ["veolia-vz"], every: 10, offset: 8, load: veoliaWebLoader("vzh"), url: VEOLIA_WEB.vzh.url },
+  { key: "cevakweb", name: "ČEVAK – oznámení na stránkách obcí", nameEn: "ČEVAK – notices on municipality pages", utility: "voda", providers: ["cevak"], every: CEVAK_EVERY, offset: 4, load: loadCevakWeb, url: "https://www.cevak.cz/qf/cs/ramjet/moje-obec/seznam" },
   { key: "scvkweb", name: "SčVK – havárie a odstávky (web)", nameEn: "SčVK – failures and planned shutdowns (website)", utility: "voda", providers: ["scvk"], every: 10, offset: 6, load: loadScvkWeb, url: "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/" },
   { key: "smvh", name: "Středomoravská vodárenská – havárie", nameEn: "Středomoravská vodárenská – water main failures", utility: "voda", providers: ["veolia-movo"], every: 10, offset: 2, load: veoliaWebLoader("smvh"), url: VEOLIA_WEB.smvh.url },
   { key: "tprerov", name: "Teplo Přerov", nameEn: "Teplo Přerov (heating)", utility: "teplo", providers: ["tprerov"], every: 30, offset: 6, load: loadTprerov, url: "https://www.teploprerov.cz/poruchy-a-odstavky" },

@@ -308,7 +308,8 @@ MB, Jablonecká energetická; nepoužitelné Liberec a Děčín (Anubis), TEPO K
 (Olomouc a Prostějov – SMV, Otrokovice – Vodárna Zlín, Kutná Hora, Trutnov, Jeseník, Svitavy a Moravská Třebová – VHOS).
 **ČEVAK** (jižní Čechy ~600 tis.: Č. Budějovice, Písek, Strakonice, J. Hradec, Prachatice) vrátil od zapojení 3. 12. **nulu**:
 mapa ramjet nese 1 673 bodů, ale typy 6/7/8 (uzavírky) žádné – typy 20–22 jsou pítka a mlžítka, ne výpadky (parser je
-správně ignoruje). Havárie ČEVAK zveřejňuje jen jako zpětné tiskové novinky („Porucha přívodního vodovodního řadu na sídlišti
+správně ignoruje). **Oprava 31. 12.:** havárie a odstávky ČEVAK píše volným textem do záhlaví stránek obcí – od 31. 12. zdroj `cevakweb`
+([ADR 0052](adr/0052-cevak-oznameni-obci.md)). Dřívější závěr „havárie jen jako zpětné tiskové novinky“ byl mylný: Havárie ČEVAK zveřejňuje jen jako zpětné tiskové novinky („Porucha přívodního vodovodního řadu na sídlišti
 Vltava … bez dodávek byli odběratelé v ulicích Labská, části Krčínova a Otavská“) – pro živá data nízký užitek, nanejvýš jako
 ukončené výpadky do historie (AI čtení). Energie AG Kolín: 4 body typu 6, všechny z listopadu (správně přeskočeny).
 
