@@ -33,7 +33,7 @@ function captureLog(t) {
 test("kontrola: Markdown -> HTML po prvcích (nadpisy, seznamy do 3 úrovní, tabulka, tučně, kód, patička)", () => {
   const md = ["# Titulek **x**", "", "Odstavec s **tučně** a `kód` <b>", "## Sekce", "### Podsekce", "- a", "  - b", "    - c", "      - d", "* e", "1. f", "| t | u |", "#### čtyři", "exit=1", "  exit=22  "].join("\r\n");
   const e = kontrolaEmail(md);
-  const li = (s) => `<li style="margin:0 0 4px">${s}</li>`;
+  const li = (s) => `<li style="margin:0 0 4px">${s}`; // zavírá se až po vnořeném seznamu
   const ul = '<ul style="margin:0 0 10px;padding-left:20px">';
   const codeStyle = 'style="background:#f1f3f6;padding:0 3px;border-radius:3px"';
   const expected = [
@@ -43,15 +43,21 @@ test("kontrola: Markdown -> HTML po prvcích (nadpisy, seznamy do 3 úrovní, ta
     '<h2 style="font-size:17px;margin:18px 0 8px">Podsekce</h2>',
     ul,
     li("a"),
-    ul,
+    ul, // vnořený seznam uvnitř položky „a“ (platné HTML)
     li("b"),
     ul,
     li("c"),
+    "</li>",
     li("d"), // hloubka je omezena na 3
+    "</li>",
     "</ul>",
+    "</li>",
     "</ul>",
+    "</li>",
     li("e"),
+    "</li>",
     li("f"),
+    "</li>",
     "</ul>",
     '<pre style="margin:0;font-size:12px">| t | u |</pre>',
     '<p style="margin:0 0 12px">#### čtyři</p>',
@@ -79,7 +85,7 @@ test("kontrola: předmět – výchozí titulek, stav bez tečky a hvězdiček, 
 
 test("kontrola: escapování všech pěti znaků a prázdné řádky se v HTML nevypisují", () => {
   const e = kontrolaEmail(`# a\n\n\n- <&>"'\n\nx`);
-  assert.ok(e.html.includes('<li style="margin:0 0 4px">&lt;&amp;&gt;&quot;&#39;</li>'));
+  assert.ok(e.html.includes('<li style="margin:0 0 4px">&lt;&amp;&gt;&quot;&#39;\n</li>'));
   assert.ok(!e.html.includes("<p style=\"margin:0 0 12px\"></p>"));
   assert.equal(e.html.match(/<p style="margin:0 0 12px">/g).length, 1);
   assert.ok(kontrolaEmail('| <a href="x">').html.includes('<pre style="margin:0;font-size:12px">| &lt;a href=&quot;x&quot;&gt;</pre>'));
@@ -767,4 +773,31 @@ test("probes: runProbe – chyba stažení se zapíše k vzorku (ořez 200), pů
   assert.deepEqual(await get(), { ...ok, errorAt: e2.toISOString(), error: "x".repeat(200) });
   await assert.rejects(runProbe(env, probe, { now: e2, fetcher: async () => { throw "text"; } }), (x) => x === "text");
   assert.equal((await get()).error, "text");
+});
+
+test("kontrola: seznamy jsou platné HTML – <ul> obsahuje jen <li>, vnořený seznam je uvnitř položky", () => {
+  const body = (md) => kontrolaEmail(md).html.split("<body")[1];
+  const valid = (html) => {
+    // zásobník značek: rodič každého <ul> je <li> (nebo jiný prvek mimo seznam), rodič každého <li> je <ul>
+    const stack = [];
+    for (const [, close, tag] of html.matchAll(/<(\/?)(ul|li)\b[^>]*>/g)) {
+      if (close) {
+        assert.equal(stack.pop(), tag);
+        continue;
+      }
+      const parent = stack[stack.length - 1];
+      if (tag === "li") assert.equal(parent, "ul");
+      else assert.notEqual(parent, "ul");
+      stack.push(tag);
+    }
+    assert.deepEqual(stack, []);
+  };
+  valid(body("- a\n  - b\n    - c\n- d\n\ntext\n- e"));
+  // skok rovnou na druhou úroveň: obal bez odrážky
+  const jump = body("    - hluboko\n- mělce");
+  valid(jump);
+  assert.ok(jump.includes('<ul style="margin:0 0 10px;padding-left:20px">\n<li style="list-style:none">\n<ul style="margin:0 0 10px;padding-left:20px">\n<li style="margin:0 0 4px">hluboko'));
+  // návrat o dvě úrovně zavře obě vnořené položky
+  const back = body("- a\n  - b\n    - c\n- d");
+  assert.ok(back.includes("c\n</li>\n</ul>\n</li>\n</ul>\n</li>\n<li style=\"margin:0 0 4px\">d"));
 });

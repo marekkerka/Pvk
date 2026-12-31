@@ -20,9 +20,13 @@ export function kontrolaEmail(md) {
   const stav = (/Celkový stav:\s*\**\s*([^.*\n]+)/i.exec(md) || [])[1]?.trim();
   const subject = `${title}${stav ? ` – ${stav}` : ""}`.replace(/[\r\n]+/g, " ").slice(0, 200);
   const out = [];
+  // vnořený <ul> musí být uvnitř <li> (platné HTML): položka zůstává otevřená, dokud nepřijde další na stejné nebo nižší úrovni
   let list = 0; // hloubka otevřených <ul>
+  const liOpen = []; // liOpen[k]: na úrovni k je otevřená <li>
   const close = (to) => {
     while (list > to) {
+      if (liOpen[list]) out.push("</li>");
+      liOpen[list] = false;
       out.push("</ul>");
       list--;
     }
@@ -31,12 +35,23 @@ export function kontrolaEmail(md) {
     const li = /^(\s*)[-*]\s+(.*)$/.exec(l) || /^(\s*)\d+\.\s+(.*)$/.exec(l);
     if (li) {
       const depth = Math.min(3, Math.floor(li[1].length / 2) + 1);
+      close(depth);
+      if (list === depth && liOpen[depth]) {
+        out.push("</li>");
+        liOpen[depth] = false;
+      }
       while (list < depth) {
+        // skok o víc úrovní (nebo vnořený seznam bez rodiče) – prázdná položka bez odrážky jako obal
+        if (list > 0 && !liOpen[list]) {
+          out.push('<li style="list-style:none">');
+          liOpen[list] = true;
+        }
         out.push('<ul style="margin:0 0 10px;padding-left:20px">');
         list++;
+        liOpen[list] = false;
       }
-      close(depth);
-      out.push(`<li style="margin:0 0 4px">${inline(li[2])}</li>`);
+      out.push(`<li style="margin:0 0 4px">${inline(li[2])}`);
+      liOpen[depth] = true;
       continue;
     }
     close(0);
