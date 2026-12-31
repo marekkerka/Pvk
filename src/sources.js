@@ -2931,6 +2931,112 @@ const veoliaWebLoader = (key) => async (ctx = {}) => {
   return locateByQuery(parseVeoliaArticles(await fetchText(cfg.url, { timeoutMs: 15000 }), cfg, pragueLocalNow()), ctx.prev?.[key], 4, ctx.geo);
 };
 
+// ---------- voda: SčVK z webu – záloha za mapu uap.scvk.cz (kontrola 31. 12.) ----------
+// Mapa SčVK (WFS) od 28. 12. neodpovídá, web www.scvk.cz má stejné havárie i odstávky: seznam „Okres X, obec Y, část obce Z“,
+// „31.12.2026 08:00 - 31.12.2026 12:00“; detail přidává „Upřesnění místa: v ulici …“. Po návratu mapy se kopie z webu
+// sloučí s její událostí (mergeDuplicates v data.js, DUP_OF_WFS) – na webu i v upozorněních jednou.
+export const SCVK_WEB_URLS = [
+  "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/havarie/",
+  "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/planovane-odstavky/",
+];
+const SCVK_NEAR = [50.65, 14.3];
+// střed okresu: obce stejného jména v jiném okrese (Malé Březno – okres Most i Ústí n. L.) se tak nespletou
+const SCVK_OKRES = { "Česká Lípa": [50.68, 14.54], Děčín: [50.78, 14.21], Chomutov: [50.46, 13.42], "Jablonec nad Nisou": [50.72, 15.17], Liberec: [50.77, 15.05], Litoměřice: [50.53, 14.13], Louny: [50.35, 13.8], Most: [50.5, 13.64], Semily: [50.6, 15.33], Teplice: [50.64, 13.82], "Ústí nad Labem": [50.66, 14.03] };
+/** „Okres Teplice, obec Teplice, část obce Teplice, Trnovany“ -> {obec, casti}. */
+export function scvkPlace(label) {
+  const m = /obec\s+(.+?)(?:,\s*část obce\s+(.+))?$/i.exec(String(label || "").trim());
+  if (!m) return { obec: null, casti: [], okres: null };
+  const okres = (/^Okres\s+(.+?),\s*obec\s/i.exec(String(label).trim()) || [])[1] || null;
+  const obec = m[1].trim();
+  const casti = (m[2] || "").split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
+  // jediná část shodná s obcí = celá obec bez dalších částí
+  return { obec, casti: casti.length === 1 && casti[0] === obec ? [] : casti, okres };
+}
+/** Ulice z detailu: „Upřesnění místa: v ulici Jiráskovo náměstí.“, „v ulicích Husova a Školní“. */
+export function scvkStreets(html) {
+  const text = cellText(String(html || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+  const m = /Upřesnění místa:\s*(?:v\s+ulic(?:i|ích)\s+)?([^.]+?)\.(?:\s|$)/i.exec(text);
+  return m ? splitStreets(m[1]).filter((x) => x.length > 2 && x.length < 60).slice(0, 12) : [];
+}
+export function parseScvkWeb(html, nowLocal, baseUrl = SCVK_WEB_URLS[0]) {
+  const out = [];
+  // úvodní stránka: <div class="component__item …"><a href=…>, plné seznamy: <a class="component__item …" href=…>
+  for (const m of String(html || "").matchAll(/<a\b[^>]*\bhref="(\/udalosti\/(?:havarie|planovane-odstavky)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const href = decode(m[1]);
+    const body = m[2];
+    const label = cellText((/<h3[^>]*>([\s\S]*?)<\/h3>/.exec(body) || [])[1] || "").trim();
+    const span = cellText((/<span>([\s\S]*?)<\/span>/.exec(body) || [])[1] || "");
+    const [from, to] = span.split(/\s+-\s+/);
+    const start = czDateTime(from);
+    const endEst = czDateTime(to);
+    if (!label || !start || (endEst && endEst <= nowLocal)) continue;
+    const { obec, casti, okres } = scvkPlace(label);
+    if (!obec) continue;
+    const text = cellText((/<div class="is-text">([\s\S]*?)<\/div>/.exec(body) || [])[1] || "").replace(/\s+/g, " ").trim();
+    const planned = /\/planovane-odstavky\//.test(href);
+    const cast = casti.length ? casti.join(", ") : null;
+    out.push(
+      smallWater({
+        uid: `scvkweb:${(/-(\d+)\/?$/.exec(href) || [])[1] || hashKey(`${label}|${start}`)}`,
+        provider: "scvk",
+        src: "scvkweb",
+        kind: planned ? "planovana" : "porucha",
+        status: start > nowLocal ? "planovana" : "probiha",
+        place: [obec, cast].filter(Boolean).join(" – "),
+        obec,
+        // víc částí: místo „Obec – A, B“ – upozornění podle celé obce pak nevzniknou (nevíme, které části přesně)
+        castObce: casti.length === 1 ? casti[0] : null,
+        streets: [],
+        start,
+        endEst: endEst || null,
+        description: cutText(text.replace(/…$/, ""), 400),
+        company: "Severočeské vodovody a kanalizace",
+        sourceUrl: new URL(href, baseUrl).toString(),
+        geoQuery: casti.length === 1 ? `${casti[0]}, ${obec}` : obec,
+        geoNear: SCVK_OKRES[okres] || SCVK_NEAR,
+        geoMaxKm: SCVK_OKRES[okres] ? 30 : 90,
+      }),
+    );
+  }
+  return out;
+}
+/** Doplní ulice z detailu (jen nové položky, nejvýš `budget` detailů za běh; známé se převezmou z minula). */
+export async function scvkDetails(list, prevList, budget = 4, fetcher = fetchText) {
+  const prev = new Map((prevList || []).map((o) => [o.uid, o]));
+  for (const o of list) {
+    const p = prev.get(o.uid);
+    if (p && p.detailDone) {
+      Object.assign(o, { streets: p.streets || [], detailDone: true, ...(p.relief ? { relief: p.relief } : {}) });
+    } else {
+      if (budget-- <= 0) continue;
+      let html;
+      try {
+        html = await fetcher(o.sourceUrl, { timeoutMs: 10000 });
+      } catch {
+        continue; // detail nevyšel – zkusí se příště, výpadek platí i bez ulic
+      }
+      o.streets = scvkStreets(html);
+      o.detailDone = true;
+      const t = cellText(String(html || "").replace(/<[^>]+>/g, " "));
+      if (/náhradní zásobování\s+(?:bude|je)\s+zajištěno/i.test(t)) o.relief = { nahradniZasobovani: true };
+    }
+    if (o.streets.length) {
+      o.place = [o.streets.slice(0, 3).join(", ") + (o.streets.length > 3 ? " a další" : ""), o.place].join(" · ");
+      o.geoQuery = `${o.streets[0]}, ${o.obec}`;
+    }
+  }
+  return list;
+}
+export async function loadScvkWeb(ctx = {}) {
+  const now = pragueLocalNow();
+  const pages = await Promise.all(SCVK_WEB_URLS.map((u) => fetchText(u, { timeoutMs: 15000 })));
+  // stránka bez seznamu (změna webu) = chyba zdroje, ne „žádné výpadky“
+  if (!pages.every((h) => /component__list|component--events/.test(h))) throw new Error("SčVK: stránka bez seznamu událostí");
+  const seen = new Set();
+  const list = pages.flatMap((h, i) => parseScvkWeb(h, now, SCVK_WEB_URLS[i])).filter((o) => !seen.has(o.uid) && seen.add(o.uid));
+  return locateByQuery(await scvkDetails(list, ctx.prev?.scvkweb, 4), ctx.prev?.scvkweb, 6, ctx.geo);
+}
+
 // ---------- teplo: Teplo Přerov (průzkum 8. 12.) ----------
 // RSS systému IPO (jako Jihlavské kotelny): dueDate/endDate, v content:encoded čas („od 8:30 hodin“, „Obnovení …
 // se předpokládá od 13:30 hodin“) a seznam adres v <li> („Velká Dlážka 9, 10, 11“, „Sokolská 2, 4, 6“).
@@ -4627,6 +4733,7 @@ export const SOURCES = [
   { key: "tot", name: "Teplárna Otrokovice", nameEn: "Teplárna Otrokovice (heating)", utility: "teplo", providers: ["tot"], every: 60, offset: 34, load: loadTot, url: "https://www.tot.cz/aktuality/" },
   { key: "scv1", name: "1. SčV – havárie", nameEn: "1. SčV – water main failures", utility: "voda", providers: ["veolia-scv"], every: 20, offset: 2, load: loadScv1Havarie, url: TIS_HAVARIE.scv1.url },
   { key: "vzh", name: "Vodárna Zlín – havárie", nameEn: "Vodárna Zlín – water main failures", utility: "voda", providers: ["veolia-vz"], every: 10, offset: 8, load: veoliaWebLoader("vzh"), url: VEOLIA_WEB.vzh.url },
+  { key: "scvkweb", name: "SčVK – havárie a odstávky (web)", nameEn: "SčVK – failures and planned shutdowns (website)", utility: "voda", providers: ["scvk"], every: 10, offset: 6, load: loadScvkWeb, url: "https://www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/" },
   { key: "smvh", name: "Středomoravská vodárenská – havárie", nameEn: "Středomoravská vodárenská – water main failures", utility: "voda", providers: ["veolia-movo"], every: 10, offset: 2, load: veoliaWebLoader("smvh"), url: VEOLIA_WEB.smvh.url },
   { key: "tprerov", name: "Teplo Přerov", nameEn: "Teplo Přerov (heating)", utility: "teplo", providers: ["tprerov"], every: 30, offset: 6, load: loadTprerov, url: "https://www.teploprerov.cz/poruchy-a-odstavky" },
   { key: "thmu", name: "Tepelné hospodářství města Ústí nad Labem", nameEn: "Ústí nad Labem district heating (THMÚ)", utility: "teplo", providers: ["thmu"], every: 30, offset: 0, load: loadThmu, url: THMU_URL },

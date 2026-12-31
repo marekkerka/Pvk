@@ -280,7 +280,9 @@ export function havarieStreets(havarie) {
 }
 
 /** Zdroje, které vodárna zveřejňuje i na mapě Veolie (zdroj WFS) – tam jsou přesné adresy, kopie se skryje. */
-const DUP_OF_WFS = { khp: "KHP", svash: "SVAS", scv1: "SCV", vzh: "VZ", smvh: "MOVO" };
+const DUP_OF_WFS = { khp: "KHP", svash: "SVAS", scv1: "SCV", vzh: "VZ", smvh: "MOVO", scvkweb: "SCVK" };
+/** SčVK web je záloha za vlastní mapu SčVK (stejný systém): stejný den začátku a do 3 km, havárie i odstávky. */
+const DAY_DUP = new Set(["scvkweb"]);
 /** Havárie z webů vodáren Veolia (8. 12.): čas začátku se s mapou neshoduje (web „v 18:30“, mapa 11:52) – stačí stejný den a blízko. */
 const LOOSE_DUP = new Set(["svash", "scv1", "vzh", "smvh"]);
 const near = (a, b, km) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 71) <= km;
@@ -301,7 +303,9 @@ export function mergeDuplicates(extra, events = []) {
     const sameStart = (e) => e.start === o.start || (o.start.endsWith("T00:00") && e.start?.slice(0, 10) === o.start.slice(0, 10));
     // 13. 12.: konec jen dnem („Oprava 14.12.2026“ -> 23:59), mapa s časem (15:00) – stačí stejný den
     const sameEnd = (e) => (e.end || null) === (o.endEst || null) || (Boolean(o.endEst?.endsWith("T23:59")) && e.end?.slice(0, 10) === o.endEst.slice(0, 10));
-    const c = LOOSE_DUP.has(o.src)
+    const c = DAY_DUP.has(o.src)
+      ? events.filter((e) => e.zdroj === zdroj && e.start?.slice(0, 10) === o.start.slice(0, 10) && e.centroid && near(e.centroid, [o.lat, o.lon], 3))
+      : LOOSE_DUP.has(o.src)
       ? events.filter((e) => e.zdroj === zdroj && e.kind !== "planovana" && e.start?.slice(0, 10) === o.start.slice(0, 10) && e.centroid && near(e.centroid, [o.lat, o.lon], 1.5))
       : events.filter((e) => e.zdroj === zdroj && sameStart(e) && sameEnd(e) && e.centroid && near(e.centroid, [o.lat, o.lon], 3));
     return c.sort((a, b) => dist(a, o) - dist(b, o))[0] || null;

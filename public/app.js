@@ -1,6 +1,6 @@
 /* global L */
 import { distanceM, streetOf, cpOf, coOf, hitsOutage, eventOutage, partStreetHit as matchPartStreet } from "./match.js?v=2026122903";
-import * as K from "./karty.js?v=2026123001";
+import * as K from "./karty.js?v=2026123101";
 
 const REFRESH_MS = 60_000;
 const TANKER_MAX_M = 5000; // dál než 5 km cisternu nenabízíme

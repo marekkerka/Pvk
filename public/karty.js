@@ -86,6 +86,8 @@ SRC_WEB.bvk = "https://mapy.bvk.cz/havarie-odstavky/";
 SRC_WEB.pre = "https://www.predistribuce.cz/cs/distribucni-sit/stav-distribucni-site/";
 SRC_LABEL.ptas = "Pražská teplárenská";
 SRC_WEB.vecr = SRC_WEB.ptas = "https://udalosti.vecr.cz/udalosti/";
+SRC_LABEL.scvk = "SčVK"; // záloha z webu SčVK (provider scvk), mapa SčVK má kód SCVK
+SRC_WEB.scvk = SRC_WEB.SCVK;
 export const UTIL = {
   voda: { icon: "drop-off", cs: "Voda", en: "Water", gen: ["vody", "water"] },
   teplo: { icon: "flame", cs: "Teplo", en: "Heating", gen: ["tepla", "heating"] },

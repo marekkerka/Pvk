@@ -9,7 +9,7 @@ import { sendPush } from "./webpush.js";
 import { storeFor } from "./store.js";
 import { veoliaKey, pragueNow, ZDROJE, EXTRA_WFS } from "./wfs.js";
 // párování adres: jediná implementace pro server i prohlížeč (ADR 0049)
-import { eventOutage, distanceM, streetOf, cpOf, evOf, partOk, coOf, streetLevelHit, partStreetHit, townLevelHit, descriptionAllows, sameStreetName, normStreet, hitsOutage, sameVeoliaHouse, hitsAddress } from "../public/match.js";
+import { eventOutage, distanceM, streetOf, cpOf, evOf, partOk, coOf, streetLevelHit, partStreetHit, townLevelHit, descriptionAllows, sameStreetName, normStreet, hitsOutage, sameVeoliaHouse, hitsAddress, providerOfZdroj } from "../public/match.js";
 export { distanceM, streetOf, cpOf, evOf, partOk, coOf, streetLevelHit, partStreetHit, townLevelHit, descriptionAllows, sameStreetName, normStreet, hitsOutage, sameVeoliaHouse, hitsAddress };
 
 export const TANKER_RADIUS_M = 1500;
@@ -145,7 +145,7 @@ export async function sendNotification(env, sub, msg) {
   return sendNtfy(sub, msg);
 }
 
-const WHO = { "veolia-scv": "1. SčV", vakjno: "VAK Jablonné", tsdb: "TSDB", tkopr: "TEPLO Kopřivnice", mbpk: "MěBP Kralupy", cenergy: "C-Energy", tot: "Teplárna Otrokovice", chevak: "CHEVAK", vaknb: "VaK Nymburk", vschrudim: "VS Chrudim", vhos: "VHOS", aquaservis: "AQUA SERVIS", tprerov: "Teplo Přerov", thmu: "THMÚ", vhskh: "VHS Vrchlice-Maleč", scvoda: "Středočeská voda", mevakdk: "MěVaK Dvůr Králové", pelhr: "Pelhřimovská vodárenská", vaktu: "VaK Trutnov", vakjes: "VaK Jesenicka", aquaconsult: "Aquaconsult", desky: "úřední deska obce", cezlds: "ČEZ ESCO", sateza: "SATEZA", tts: "TTS energo", epribram: "Energo Příbram", "veolia-svas": "Středočeské vodárny", "veolia-vz": "Vodárna Zlín", "veolia-movo": "Středomoravská vodárenská", jkot: "Jihlavské kotelny", ppd: "PPD", vakbr: "VaK Bruntál", egd: "EG.D", vakhod: "VaK Hodonín", distep: "DISTEP", etas: "Energetika Třinec", cezd: "ČEZ Distribuce", vodakva: "VODAKVA", vakhb: "VaK Havlíčkův Brod", vakbv: "VaK Břeclav", vakpce: "VAK Pardubice", spvs: "ŠPVS", vakkm: "VaK Kroměříž", vakmb: "VaK Mladá Boleslav", cevak: "ČEVAK", vakberoun: "VAK Beroun", energiekolin: "Energie AG Kolín", svkuh: "SVK Uherské Hradiště", PVK: "PVK", pvk: "PVK", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", thhk: "THHK", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", vakvyskov: "VaK Vyškov", vakrk: "VaK Rychnov", vakna: "VaK Náchod", vakprerov: "VaK Přerov", SCVK: "SčVK", VP: "Vodárna Plzeň", pre: "PRE", ptas: "Pražská teplárenská", vecr: "Veolia Energie", SCV: "1. SčV", SVAS: "Středočeské vodárny", VZ: "Vodárna Zlín", VODASOK: "VODA Sokolov", PRIBRAM: "Vodárna Příbram", VOSROK: "VOS Rokycany", RAVOS: "RAVOS", MOVO: "Moravská vodárenská", KHP: "KHP" };
+const WHO = { "veolia-scv": "1. SčV", vakjno: "VAK Jablonné", tsdb: "TSDB", tkopr: "TEPLO Kopřivnice", mbpk: "MěBP Kralupy", cenergy: "C-Energy", tot: "Teplárna Otrokovice", chevak: "CHEVAK", vaknb: "VaK Nymburk", vschrudim: "VS Chrudim", vhos: "VHOS", aquaservis: "AQUA SERVIS", tprerov: "Teplo Přerov", thmu: "THMÚ", vhskh: "VHS Vrchlice-Maleč", scvoda: "Středočeská voda", mevakdk: "MěVaK Dvůr Králové", pelhr: "Pelhřimovská vodárenská", vaktu: "VaK Trutnov", vakjes: "VaK Jesenicka", aquaconsult: "Aquaconsult", desky: "úřední deska obce", cezlds: "ČEZ ESCO", sateza: "SATEZA", tts: "TTS energo", epribram: "Energo Příbram", "veolia-svas": "Středočeské vodárny", "veolia-vz": "Vodárna Zlín", "veolia-movo": "Středomoravská vodárenská", jkot: "Jihlavské kotelny", ppd: "PPD", vakbr: "VaK Bruntál", egd: "EG.D", vakhod: "VaK Hodonín", distep: "DISTEP", etas: "Energetika Třinec", cezd: "ČEZ Distribuce", vodakva: "VODAKVA", vakhb: "VaK Havlíčkův Brod", vakbv: "VaK Břeclav", vakpce: "VAK Pardubice", spvs: "ŠPVS", vakkm: "VaK Kroměříž", vakmb: "VaK Mladá Boleslav", cevak: "ČEVAK", vakberoun: "VAK Beroun", energiekolin: "Energie AG Kolín", svkuh: "SVK Uherské Hradiště", PVK: "PVK", pvk: "PVK", bvk: "BVK", ovak: "OVAK", vas: "VAS", smvak: "SmVaK", pltep: "Plzeňská teplárenská", eop: "EOP", thhk: "THHK", tb: "Teplárny Brno", khp: "KHP", cezt: "ČEZ Teplárenská", vakvyskov: "VaK Vyškov", vakrk: "VaK Rychnov", vakna: "VaK Náchod", vakprerov: "VaK Přerov", SCVK: "SčVK", scvk: "SčVK", VP: "Vodárna Plzeň", pre: "PRE", ptas: "Pražská teplárenská", vecr: "Veolia Energie", SCV: "1. SčV", SVAS: "Středočeské vodárny", VZ: "Vodárna Zlín", VODASOK: "VODA Sokolov", PRIBRAM: "Vodárna Příbram", VOSROK: "VOS Rokycany", RAVOS: "RAVOS", MOVO: "Moravská vodárenská", KHP: "KHP" };
 /** Kdo výpadek hlásí (do vět): „PVK“, „BVK“…, jinak obecně „vodárna“. */
 export const who = (zdroj, lang = "cs") => (!zdroj ? "PVK" : WHO[zdroj] || (lang === "en" ? "The water company" : "Vodárna"));
 
@@ -409,9 +409,11 @@ export function diffStates(sub, prev, cur, now = Date.now()) {
   // plánované výluky
   const prevPlanned = new Set((prev.planned || []).map((p) => p.id));
   // stejná výluka pod novým id (zdroj přepsal text, ze kterého je id): stejný zdroj a začátek – znovu neohlašovat
-  const prevSame = new Set((prev.planned || []).map((p) => `${p.zdroj}|${p.start}`));
+  // kód mapy (SCVK) a poskytovatel ze zálohy z webu (scvk) jsou tentýž zdroj – po návratu mapy znovu neohlašovat
+  const zKey = (z) => (z && z === z.toUpperCase() ? providerOfZdroj(z) : z);
+  const prevSame = new Set((prev.planned || []).map((p) => `${zKey(p.zdroj)}|${p.start}`));
   for (const p of cur.planned) {
-    if (prevPlanned.has(p.id) || (p.start && prevSame.has(`${p.zdroj}|${p.start}`))) continue;
+    if (prevPlanned.has(p.id) || (p.start && prevSame.has(`${zKey(p.zdroj)}|${p.start}`))) continue;
     msgs.push({
       title: L(`📅 Plánovaná výluka: ${name}`, `📅 Planned water shutdown: ${name}`),
       message:
