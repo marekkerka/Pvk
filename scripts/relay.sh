@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Relay (ADR 0040): stáhne stránky, které neodpovídají IP adresám Cloudflare (CHEVAK, PPD), a pošle je Workeru.
-# Na serveru vlastníka v cronu po 30 min:  7,37 * * * *  $HOME/vypadlo-relay.sh >> $HOME/vypadlo-relay.log 2>&1
+# Relay (ADR 0040): stáhne stránky, které neodpovídají IP adresám Cloudflare, a pošle je Workeru.
+#   relay.sh          CHEVAK, PPD – server vlastníka (Oracle), cron po 30 min:
+#                     7,37 * * * *  $HOME/vypadlo-relay.sh >> $HOME/vypadlo-relay.log 2>&1
+#   relay.sh veolia   mapa Veolie (PVK), SčVK, cisterny NZV, teplo VECR – jen z domácího připojení v ČR
+#                     (z Oracle ani z Cloudflare neodpovídají), cron po 5 min:
+#                     */5 * * * *  $HOME/vypadlo-relay.sh veolia >> $HOME/vypadlo-relay.log 2>&1
+#                     Co stáhnout (klíče a URL) určuje Worker: GET /api/relay/plan.
 # Token: soubor ~/.vypadlo-relay (jen řádek s tokenem, chmod 600) = secret RELAY_TOKEN Workeru.
 set -euo pipefail
 API="${RELAY_API:-https://vypadlo.cz/api/relay}"
@@ -11,6 +16,20 @@ trap 'rm -f "$TMP"' EXIT
 get() { curl -fsS -A "$UA" -m 20 -o "$TMP" "$1"; }
 post() { curl -fsS -m 30 -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/html; charset=utf-8" --data-binary "@$TMP" "$1"; }
 log() { echo "$(date -u +%FT%TZ) $*"; }
+
+if [ "${1:-}" = "veolia" ]; then
+  plan="$(curl -fsS -m 20 -H "Authorization: Bearer $TOKEN" "$API/plan")"
+  printf '%s' "$plan" | python3 -c 'import json,sys; [print(i["key"], i["url"]) for i in json.load(sys.stdin)["items"]]' |
+    while read -r key url; do
+      if curl -fsS -A "$UA" -m 40 -o "$TMP" "$url"; then
+        if curl -fsS -m 60 -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary "@$TMP" "$API/$key" > /dev/null; then log "$key ok"; else log "$key chyba odeslání"; fi
+      else
+        log "$key chyba stažení"
+      fi
+      sleep 1
+    done
+  exit 0
+fi
 
 if get "https://www.chevak.cz/zakaznik/havarie-a-odstavky/"; then post "$API/chevak" > /dev/null && log "chevak ok"; else log "chevak chyba stažení"; fi
 

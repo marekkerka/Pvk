@@ -82,18 +82,37 @@ export const zdrojUrl = (z) => EXTRA_WFS.find((x) => x.zdroj === z)?.web || `htt
  * Načte všechny aktuální i plánované události všech provozovatelů a seskupí je podle id.
  * Každá událost má centroid, případně polygon a seznam dotčených adres se souřadnicemi.
  */
-export async function loadEvents(zdroje = ZDROJE) {
-  const filter = zdroje.length > 1 ? `<Or>${zdroje.map((z) => eq("zdroj", z)).join("")}</Or>` : eq("zdroj", zdroje[0]);
-  const gj = await fetchJson(wfsUrl("ppu_pu_om", filter), { timeoutMs: 25000 });
-  return parseEventFeatures(gj.features || []);
+export const eventsUrl = (zdroje = ZDROJE) => wfsUrl("ppu_pu_om", zdroje.length > 1 ? `<Or>${zdroje.map((z) => eq("zdroj", z)).join("")}</Or>` : eq("zdroj", zdroje[0]));
+
+/**
+ * relay: kopie odpovědi WFS z vlastního serveru (ADR 0040), použije se jen když přímé stažení selže
+ * (mapa Veolie neodpovídá IP adresám Cloudflare). Starší než RELAY_FRESH = selhání jako dřív.
+ */
+export const RELAY_FRESH = 20 * 60 * 1000;
+export async function viaRelay(direct, relay, key, now = Date.now()) {
+  try {
+    return await direct();
+  } catch (e) {
+    const r = relay?.[key];
+    if (!r?.json || !(now - Date.parse(r.at) <= RELAY_FRESH)) throw e;
+    console.log(JSON.stringify({ relay: key, at: r.at, direct: String(e?.message || e) }));
+    return r.json;
+  }
 }
 
+export async function loadEvents(zdroje = ZDROJE, relay = null) {
+  const direct = () => fetchJson(eventsUrl(zdroje), { timeoutMs: 25000 });
+  const gj = zdroje.length === 1 ? await viaRelay(direct, relay, `wfs-${zdroje[0].toLowerCase()}`) : await direct();
+  return parseEventFeatures(gj?.features || []);
+}
+
+export const extraWfsUrl = (x) => `${x.base}?${new URLSearchParams({ service: "WFS", version: "1.0.0", request: "GetFeature", typeName: x.typeName, outputFormat: "json" })}`;
+
 /** Vodárny na vlastních serverech (SčVK, Vodárna Plzeň) – co jde stáhnout, to vrátí. */
-export async function loadExtraEvents() {
+export async function loadExtraEvents(relay = null) {
   const results = await Promise.allSettled(
     EXTRA_WFS.map(async (x) => {
-      const p = new URLSearchParams({ service: "WFS", version: "1.0.0", request: "GetFeature", typeName: x.typeName, outputFormat: "json" });
-      const gj = await fetchJson(`${x.base}?${p}`, { timeoutMs: 20000 });
+      const gj = await viaRelay(() => fetchJson(extraWfsUrl(x), { timeoutMs: 20000 }), relay, `wfs-${x.zdroj.toLowerCase()}`);
       if (!Array.isArray(gj?.features)) throw new Error("odpověď bez features"); // chyba serveru, ne prázdný seznam
       // názvy polí velkými písmeny -> malá (stejné schéma jako Veolie); zdroj doplníme, kdyby chyběl
       const feats = (gj.features || []).map((f) => ({

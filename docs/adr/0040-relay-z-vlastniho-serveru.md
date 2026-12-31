@@ -27,3 +27,19 @@ za 0,2–1,2 s, robots.txt cesty povoluje, parsery data přečetly.
 - Závislost na jednom serveru vlastníka: když neběží, zdroje po 3 h zčervenají (ne falešné „obnoveno“ – výpadky
   selhaného zdroje jsou chráněné, viz `collectOutages`).
 - Token je jen v secretu Workeru a v souboru `~/.vypadlo-relay` (práva 600) na serveru; necommituje se.
+
+## Doplněk 31. 12. 2026: zdroje Veolie z domácího připojení (rozhodnutí vlastníka)
+
+- **Kontext:** mapa Veolie (`mapy.veoliavoda.cz`: události PVK, cisterny NZV), WFS SčVK (`uap.scvk.cz`) a výluky
+  tepla Veolie Energie (`udalosti.vecr.cz`) z Workeru visí do timeoutu. Test 31. 12.: neodpovídají ani z VM `a1`
+  (Oracle Cloud, IP ve Velké Británii), z domácího připojení vlastníka v ČR ano. BVK (`mapy.bvk.cz`) nejde ani
+  z domova – to je výpadek u provozovatele, relay ho neřeší.
+- **Rozhodnutí:** vlastník schválil relay i pro tyto čtyři zdroje. Stahuje je jeho počítač doma
+  (`scripts/relay.sh veolia`, cron po 5 min) se stejným User-Agentem; co stáhnout, určuje Worker
+  (`GET /api/relay/plan`, jen s tokenem). Odpověď (JSON) jde na `POST /api/relay/<klíč>`
+  (`wfs-pvk`, `wfs-scvk`, `nzv`, `vecr`), ne-JSON se odmítne, aby chybová stránka nepřepsala poslední dobrá data.
+- Worker dál zkouší **nejdřív přímé stažení**; kopii z relay použije jen při chybě a jen do stáří 20 min
+  (`RELAY_FRESH`, běžící havárie), jinak je zdroj selhaný jako dřív. Až zdroj Cloudflaru zase odpoví, relay se
+  přestane používat sám.
+- **Zamítnuto:** rezidenční proxy a Apify (placené, a hlavně rotující cizí domácí IP adresy skrývají, odkud
+  dotazy jdou – to je obcházení ochrany, které ADR 0002 vylučuje).

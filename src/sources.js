@@ -4,7 +4,7 @@
 // z posledního uloženého stavu – kvůli limitu 50 požadavků ven a CPU na jeden běh Workeru.
 
 import { fetchJson, fetchText, fetchCp1250 } from "./http.js";
-import { pragueNow } from "./wfs.js";
+import { pragueNow, viaRelay } from "./wfs.js";
 import { loadCezTowns, CEZ_PLANNED_WEB, obecForPoint } from "./cez.js";
 import { parseImpacts } from "./pvk.js";
 import { CEZ_TOWNS_ALL } from "./cez-towns-all.js";
@@ -126,8 +126,8 @@ export function parseVecr(gj) {
   });
 }
 
-export async function loadVecr() {
-  return parseVecr(await fetchJson(VECR_URL, { timeoutMs: 15000 }));
+export async function loadVecr(ctx = {}) {
+  return parseVecr(await viaRelay(() => fetchJson(VECR_URL, { timeoutMs: 15000 }), ctx.relay, "vecr"));
 }
 
 
@@ -1545,8 +1545,8 @@ export function parseNzv(gj) {
     });
 }
 
-export async function loadNzv() {
-  return parseNzv(await fetchJson(NZV_URL, { timeoutMs: 15000 }));
+export async function loadNzv(ctx = {}) {
+  return parseNzv(await viaRelay(() => fetchJson(NZV_URL, { timeoutMs: 15000 }), ctx.relay, "nzv"));
 }
 
 // ---------- voda: Královéhradecká provozní (KHP) – Hradecko ----------

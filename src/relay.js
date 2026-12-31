@@ -5,11 +5,24 @@
 //   POST /api/relay/chevak                       tělo = HTML stránky havárií CHEVAK
 //   POST /api/relay/ppd                          tělo = HTML seznamu PPD; odpověď {want: [URL detailů ke stažení]}
 //   POST /api/relay/ppd-detail?url=<URL detailu>  tělo = HTML detailu (jen URL z posledního `want`)
+//
+// Od 31. 12. 2026 (ADR 0040, doplněk) i JSON zdroje Veolie, které neodpovídají IP adresám Cloudflare ani Oracle Cloud;
+// posílá je počítač vlastníka z domácího připojení. Worker je použije jen, když přímé stažení selže (viaRelay).
+//   GET  /api/relay/plan                         {items: [{key, url}]} – co stáhnout (URL drží Worker, ne skript)
+//   POST /api/relay/<klíč JSON>                  tělo = odpověď zdroje (JSON), uloží se rozparsovaná
 
-import { hashKey, ppdWanted, CHEVAK_URL, PPD_URL } from "./sources.js";
+import { hashKey, ppdWanted, CHEVAK_URL, PPD_URL, VECR_URL, NZV_URL } from "./sources.js";
+import { eventsUrl, extraWfsUrl, EXTRA_WFS } from "./wfs.js";
 
 const MAX_BODY = 600 * 1024;
+const MAX_JSON = 1500 * 1024; // D1: řádek nejvýš 2 MB
 const KEYS = { chevak: CHEVAK_URL, ppd: PPD_URL, "ppd-detail": null };
+export const JSON_KEYS = {
+  "wfs-pvk": eventsUrl(["PVK"]),
+  "wfs-scvk": extraWfsUrl(EXTRA_WFS.find((x) => x.zdroj === "SCVK")),
+  nzv: NZV_URL,
+  vecr: VECR_URL,
+};
 
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
@@ -30,12 +43,29 @@ export async function tokenOk(env, header, name = "RELAY_TOKEN") {
 const put = (db, k, v) => db.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(k, JSON.stringify(v)).run();
 
 export async function handleRelay(request, env, key, now = new Date()) {
+  if (key === "plan") {
+    if (request.method !== "GET") return reply({ error: "Jen GET" }, 405);
+    if (!(await tokenOk(env, request.headers.get("Authorization")))) return reply({ error: "Neautorizováno" }, 401);
+    return reply({ items: Object.entries(JSON_KEYS).map(([k, url]) => ({ key: k, url })) });
+  }
   if (request.method !== "POST") return reply({ error: "Jen POST" }, 405);
-  if (!Object.hasOwn(KEYS, key)) return reply({ error: "Neznámý zdroj" }, 404);
+  const isJson = Object.hasOwn(JSON_KEYS, key);
+  if (!isJson && !Object.hasOwn(KEYS, key)) return reply({ error: "Neznámý zdroj" }, 404);
   if (!env.DB || !(await tokenOk(env, request.headers.get("Authorization")))) return reply({ error: "Neautorizováno" }, 401);
   const body = await request.text();
-  if (!body || body.length > MAX_BODY) return reply({ error: "Prázdné nebo příliš velké tělo" }, 413);
+  if (!body || body.length > (isJson ? MAX_JSON : MAX_BODY)) return reply({ error: "Prázdné nebo příliš velké tělo" }, 413);
   const at = now.toISOString();
+  if (isJson) {
+    let json;
+    try {
+      json = JSON.parse(body);
+    } catch {
+      return reply({ error: "Tělo není JSON" }, 400); // chybová stránka zdroje nesmí přepsat poslední dobrá data
+    }
+    if (!json || typeof json !== "object") return reply({ error: "Tělo není JSON" }, 400);
+    await put(env.DB, `relay:${key}`, { at, json });
+    return reply({ ok: true });
+  }
   if (key === "ppd-detail") {
     const url = new URL(request.url).searchParams.get("url") || "";
     const wanted = await env.DB.prepare("SELECT v FROM meta WHERE k = 'relay:ppd:want'").first();
@@ -68,6 +98,7 @@ export async function loadRelay(db) {
     }
     if (r.k.startsWith("relay:ppd:d:")) out.ppdDetails[v.url] = v.body;
     else if (r.k === "relay:chevak" || r.k === "relay:ppd") out[r.k.slice(6)] = { at: v.at, body: v.body };
+    else if (Object.hasOwn(JSON_KEYS, r.k.slice(6)) && v.json) out[r.k.slice(6)] = { at: v.at, json: v.json };
   }
   return out;
 }

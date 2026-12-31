@@ -38,7 +38,7 @@ const OTHER_ZDROJE = ZDROJE.filter((z) => z !== "PVK");
  * reuseOther: události ostatních vodáren z minulého stavu (cron je mezi staženími nepřepočítává –
  * data mají ~1,5 MB a jejich zpracování je na procesor nejdražší část).
  */
-async function loadAllEvents(opts, reuseOther = null, strict = false) {
+async function loadAllEvents(opts, reuseOther = null, strict = false, relay = null) {
   const otherLoad = reuseOther
     ? Promise.resolve({ value: { value: Object.assign(reuseOther.events, { failed: reuseOther.failed || [] }), loadMs: 0 }, fetchedAt: reuseOther.fetchedAt, stale: false })
     : cached(
@@ -47,7 +47,7 @@ async function loadAllEvents(opts, reuseOther = null, strict = false) {
         DATA_STALE,
         timed(async () => {
           // ostatní vodárny na mapě Veolie + vodárny s vlastním serverem (SčVK, Plzeň); výpadek jednoho nevadí
-          const [veolia, extra] = await Promise.allSettled([loadEvents(OTHER_ZDROJE), loadExtraEvents()]);
+          const [veolia, extra] = await Promise.allSettled([loadEvents(OTHER_ZDROJE), loadExtraEvents(relay)]);
           if (veolia.status === "rejected" && extra.status === "rejected") throw veolia.reason;
           const list = [...(veolia.status === "fulfilled" ? veolia.value : []), ...(extra.status === "fulfilled" ? extra.value : [])];
           // nenačtené dílčí zdroje (pro upozornění: jejich výpadky nekončí, jen chybí data)
@@ -61,7 +61,7 @@ async function loadAllEvents(opts, reuseOther = null, strict = false) {
         opts.swrMs ? { swrMs: DATA_STALE } : {},
       );
   const [pvk, other] = await Promise.allSettled([
-    cached("events:pvk", DATA_TTL, DATA_STALE, timed(() => loadEvents(["PVK"])), opts),
+    cached("events:pvk", DATA_TTL, DATA_STALE, timed(() => loadEvents(["PVK"], relay)), opts),
     otherLoad,
   ]);
   // cron (strict): stará hodnota z paměti isolate (stažení selhalo, cache vrátila až 30 min starou) je selhání, ne
@@ -160,7 +160,7 @@ export async function buildData({ fresh = false, reuseOther = null, extraPrev = 
     ? loadSources({ minute, prev: extraPrev, geoBudget: minute % 6 === 0 ? 5 : 12, ctx: { cezExtra, desky, relay } }) // v těžkém běhu (vodárny Veolie) méně geokódování
     : cached("extra", OTHER_TTL * 2, DATA_STALE, () => loadSources({ prev: extraPrev }), { swrMs: DATA_STALE }).then((r) => r.value);
   const [eventsRes, havRes, planRes, extraRes] = await Promise.allSettled([
-    loadAllEvents(opts, reuseOther, fresh),
+    loadAllEvents(opts, reuseOther, fresh, relay),
     cached("havarie", DATA_TTL, DATA_STALE, timed(loadHavarieWithCoords), opts),
     cached("planovane", PLANNED_TTL, PLANNED_STALE, timed(loadPlanned), { swrMs: PLANNED_STALE }),
     extraLoad,
