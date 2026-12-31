@@ -110,7 +110,13 @@ export function summarize(rows) {
 
 // ---------- stránky ----------
 
-const fmtH = (lang, h) => (h < 1 ? (lang === "en" ? `${Math.round(h * 60)} min` : `${Math.round(h * 60)} min`) : h < 48 ? `${nf(lang, Math.round(h * 10) / 10)} h` : lang === "en" ? `${Math.round(h / 24)} days` : `${Math.round(h / 24)} dní`);
+// nom: 1. pád pro seznam („· 3 dny“), jinak 2. pád po „do“ („do 3 dní“)
+const fmtH = (lang, h, nom = false) => {
+  if (h < 1) return `${Math.round(h * 60)} min`;
+  if (h < 48) return `${nf(lang, Math.round(h * 10) / 10)} h`;
+  const d = Math.round(h / 24);
+  return lang === "en" ? `${d} days` : `${d} ${nom && d < 5 ? "dny" : "dní"}`;
+};
 const delta = (lang, now, prev) => {
   if (prev == null) return "";
   if (!prev) return now ? mkL(lang)(" (minulý týden žádný)", " (none the week before)") : "";
@@ -180,7 +186,7 @@ ${lang === "cs" && aiText ? `<p>${esc(aiText)}</p><p class="meta">${esc(lead.rep
 ${utilRows ? `<section class="card"><h2>${L("Podle služby", "By service")}</h2><ul class="rows">${utilRows}</ul></section>` : ""}
 ${s.kraje.length ? `<section class="card"><h2>${L("Podle krajů", "By region")}</h2><p class="links">${s.kraje.map(([k, c]) => `<a href="${krajUrl(k, lang)}">${esc(krajName(lang, k))}</a> <span class="muted">(${nf(lang, c)})</span>`).join(" · ")}</p></section>` : ""}
 ${s.towns.length ? `<section class="card"><h2>${L("Obce s nejvíce výpadky", "Towns with the most outages")}</h2><p class="links">${s.towns.slice(0, 30).map(([t, c]) => `<a href="${esc(townUrl(slugify(t), lang))}">${esc(t)}</a> <span class="muted">(${nf(lang, c)})</span>`).join(" · ")}</p></section>` : ""}
-${s.longest.length ? `<section class="card"><h2>${L("Nejdelší neplánované výpadky", "Longest unplanned outages")}</h2><ul class="rows">${s.longest.map(({ r, h }) => `<li class="row"><div class="row-main"><div class="row-title">${rowLink(lang, r)}</div><div class="row-when meta">${esc(`${fmtLocal(lang, r.start)} · ${fmtH(lang, h)}`)}</div></div></li>`).join("")}</ul></section>` : ""}
+${s.longest.length ? `<section class="card"><h2>${L("Nejdelší neplánované výpadky", "Longest unplanned outages")}</h2><ul class="rows">${s.longest.map(({ r, h }) => `<li class="row"><div class="row-main"><div class="row-title">${rowLink(lang, r)}</div><div class="row-when meta">${esc(`${fmtLocal(lang, r.start)} · ${fmtH(lang, h, true)}`)}</div></div></li>`).join("")}</ul></section>` : ""}
 <section class="card"><p class="meta">${L("Neoficiální přehled z veřejných dat provozovatelů (vodárny, distributoři elektřiny, teplárny). Výpadek se počítá do týdne, kdy začal. Závazné jsou vždy informace provozovatele.", "Unofficial summary from operators' public data (water companies, power distributors, heating plants). An outage counts in the week it started. The operator's information is always authoritative.")}</p></section>`;
   return pageShell({
     lang,
@@ -261,7 +267,7 @@ export function digestFacts(lang, year, week, rows, prevRows, ongoing) {
     digestLead(lang, s, ongoing ? null : prev, range),
     ongoing ? "Týden ještě probíhá, čísla se průběžně doplňují." : "",
     s.kraje.length ? `Kraje: ${s.kraje.slice(0, 6).map(([k, n]) => `${krajName(lang, k)} ${n}`).join(", ")}.` : "",
-    s.longest.length ? `Nejdelší neplánované výpadky: ${s.longest.slice(0, 4).map(({ r, h }) => `${placeLabel(r)} (${fmtH(lang, h)})`).join("; ")}.` : "",
+    s.longest.length ? `Nejdelší neplánované výpadky: ${s.longest.slice(0, 4).map(({ r, h }) => `${placeLabel(r)} (${fmtH(lang, h, true)})`).join("; ")}.` : "",
   ];
   return lines.filter(Boolean).join("\n");
 }

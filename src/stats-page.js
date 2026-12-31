@@ -283,7 +283,7 @@ export function statsPage({ origin, stats, gas = null, ote = null, el = null, la
 <div class="grid2 sep">
 <div><h3>${L("Obce s nejvíc výpadky", "Towns with most outages")}</h3>${hbars(all.obce.map((o) => ({ nazev: o.nazev, value: o.celkem, tip: `${o.nazev}\n${L("voda", "water")}: ${nf(o.voda || 0)} · ${L("proud", "power")}: ${nf(o.elektrina || 0)} · ${L("teplo", "heating")}: ${nf(o.teplo || 0)}` })))}
 <p class="more-link"><a href="${LG === "en" ? "/en/towns" : "/obce"}">${L("Všechny obce", "All towns")} →</a></p></div>
-<div><h3>${L("Podle provozovatele", "By operator")}</h3>${hbars(all.provozovatele.map((p) => ({ nazev: OPERATOR[p.provider] || p.provider.replace(/^veolia-/, "Veolia ").toUpperCase(), value: p.pocet, tip: `${OPERATOR[p.provider] || p.provider}\n${nf(p.pocet)}` })), { series: "vyl" })}
+<div><h3>${L("Podle provozovatele", "By operator")}</h3>${hbars(all.provozovatele.map((p) => ({ nazev: OPERATOR[p.provider] || (p.provider.startsWith("veolia-") ? `Veolia ${p.provider.slice(7).toUpperCase()}` : p.provider.toUpperCase()), value: p.pocet, tip: `${OPERATOR[p.provider] || p.provider}\n${nf(p.pocet)}` })), { series: "vyl" })}
 <p class="more-link"><a href="${LG === "en" ? "/en/sources" : "/zdroje"}">${L("Přehled zdrojů", "Data sources")} →</a></p></div>
 </div>
 <div class="grid-21 sep">
