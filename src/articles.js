@@ -259,7 +259,8 @@ function logText(l, lang, row = {}) {
     /* prázdné */
   }
   // texty se skládají všechny najednou a „from“ u cisteren je počet, ne čas – jen řetězec je datum (jinak stránka vracela 500)
-  const f = (x) => (typeof x === "string" && fmtLocal(lang, x)) || (lang === "en" ? "not given" : "neuvedeno");
+  const f = (x) => (typeof x === "string" && /^\d{4}-\d\d-\d\d/.test(x) && fmtLocal(lang, x)) || (lang === "en" ? "not given" : "neuvedeno");
+  const n = Number.isFinite(d.count) ? d.count : lang === "en" ? "not given" : "neuvedeno";
   const T = {
     zacatek:
       d.kind === "planovana"
@@ -267,7 +268,7 @@ function logText(l, lang, row = {}) {
         : { cs: `Výpadek se objevil v přehledu${d.endEst ? `, předpokládaný konec ${f(d.endEst)}` : ""}.`, en: `The outage appeared in the source data${d.endEst ? `, estimated end ${f(d.endEst)}` : ""}.` },
     spusteno: row.kind === "planovana" ? { cs: "Plánovaná odstávka začala.", en: "The planned shutdown started." } : { cs: "Přerušení dodávky začalo.", en: "The supply interruption started." },
     "zmena-konce": { cs: `Nový odhad konce: ${f(d.to)} (dříve ${f(d.from)}).`, en: `New estimated end: ${f(d.to)} (previously ${f(d.from)}).` },
-    cisterny: { cs: `Cisteren s pitnou vodou v okolí: ${d.count}.`, en: `Water tankers nearby: ${d.count}.` },
+    cisterny: { cs: `Cisteren s pitnou vodou v okolí: ${n}.`, en: `Water tankers nearby: ${n}.` },
     konec: { cs: "Zmizelo z přehledu – dodávka by měla být obnovena.", en: "It disappeared from the source data – supply should be restored." },
     zruseno: { cs: "Odstávka zmizela z přehledu před začátkem – nejspíš zrušena.", en: "The shutdown disappeared before it started – most likely cancelled." },
     znovu: { cs: "Výpadek se znovu objevil v přehledu.", en: "The outage reappeared in the source data." },
