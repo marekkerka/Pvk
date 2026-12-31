@@ -20,7 +20,7 @@ import { applyAiExtract, refreshAiExtract } from "./ai-extract.js";
 import { recordHistory, loadSnapshot, loadStats } from "./history.js";
 import { statsPage } from "./stats-page.js";
 import { veoliaKey } from "./wfs.js";
-import { suggestAddresses, resolveSuggestion, addressAt } from "./ruian.js";
+import { suggestAll, resolveSuggestion, resolvePlace, isPlaceKey, addressAt } from "./ruian.js";
 import { runNotifications, who, allOutages } from "./notify.js";
 import { handleSubscribe, handleConfirm, handleUnsubscribe, handleReconfirm, handleTestPush, pushEnabled } from "./subscribe.js";
 import { runReconfirm } from "./reconfirm.js";
@@ -290,7 +290,9 @@ async function route(request, env, ctx) {
     const t0 = Date.now();
     // celá ČR přes RÚIAN (výsledky bez souřadnic, doplní /api/address); adresy nezávisí na dodavatelích dat (ADR 0047)
     try {
-      const r = await cached(`search:${q.toLowerCase()}`, SEARCH_TTL, SEARCH_TTL, () => suggestAddresses(q));
+      // ?obce=1 (web): i obce a části obcí; bez parametru jen adresy jako dřív (API, agenti)
+      const places = url.searchParams.get("obce") === "1";
+      const r = await cached(`search:${places ? "o:" : ""}${q.toLowerCase()}`, SEARCH_TTL, SEARCH_TTL, () => suggestAll(q, 10, undefined, { places }));
       return json({ results: r.value }, { maxAge: 3600, headers: { "Server-Timing": `search;dur=${Date.now() - t0}` } });
     } catch {
       return json({ results: [], nedostupne: true }, { status: 503, maxAge: 0 });
@@ -317,6 +319,13 @@ async function route(request, env, ctx) {
   if (path === "/api/address") {
     const key = url.searchParams.get("key") || "";
     const text = (url.searchParams.get("text") || "").slice(0, 200);
+    if (isPlaceKey(key)) {
+      // obec nebo část obce: jen střed pro mapu (hlídat jde jen adresu)
+      const p = await cached(`place:${key}`, SEARCH_TTL, SEARCH_TTL, async () => (await resolvePlace(key, text)) || false, { ttlOf: addrTtl }).catch(() => null);
+      if (!p) return json({ error: "Adresní služba ČÚZK teď neodpovídá" }, { status: 503, maxAge: 0 });
+      if (!p.value) return json({ error: "Místo nenalezeno" }, { status: 404, maxAge: 0 });
+      return json(p.value, { maxAge: 3600 });
+    }
     const r = await cached(`addr:${key}`, SEARCH_TTL, SEARCH_TTL, () => lookupAddress(key, text), { ttlOf: addrTtl }).catch(() => null);
     if (!r) return json({ error: "Adresní služba ČÚZK teď neodpovídá" }, { status: 503, maxAge: 0 });
     if (!r.value) return json({ error: "Adresa nenalezena" }, { status: 404, maxAge: 0 });

@@ -15,11 +15,40 @@ export function houseNumbers(text) {
 const SOE = "https://ags.cuzk.cz/arcgis/rest/services/RUIAN/Vyhledavaci_sluzba_nad_daty_RUIAN/MapServer/exts/GeocodeSOE";
 
 /** Našeptávač: [{nazev, key}] – jen adresní místa. */
-export async function suggestAddresses(q, limit = 10) {
+export async function suggestAddresses(q, limit = 10, fetcher = fetchJson) {
+  return (await suggestAll(q, limit, fetcher)).filter((x) => !x.typ);
+}
+
+/** RÚIAN typy míst, které našeptávač nabízí kromě adres (obec, část obce): magicKey 12_… a 11_… */
+const PLACE = { Obec: "obec", CastObce: "cast" };
+export const isPlaceKey = (key) => /^1[12]_\d+$/.test(String(key || ""));
+
+/**
+ * Adresy a (s `places`) i obce a části obcí – „Vimperk“ bez ulice dřív nenašel nic. Místa jsou první, nejvýš 4,
+ * a jen v dotazu bez čísla (s číslem domu jde o adresu). -> [{nazev, key, typ?: "obec"|"cast"}]
+ */
+export async function suggestAll(q, limit = 10, fetcher = fetchJson, { places = false } = {}) {
   const p = new URLSearchParams({ text: q, f: "json", maxSuggestions: String(limit) });
-  const r = await fetchJson(`${SOE}/suggest?${p}`, { timeoutMs: 6000 });
-  const list = (r.suggestions || []).filter((s) => s.type === "AdresniMisto" && /^1_\d+$/.test(s.magicKey)).map((s) => ({ nazev: s.text, key: s.magicKey }));
-  return rankByHouseNumber(list, q);
+  const r = await fetcher(`${SOE}/suggest?${p}`, { timeoutMs: 6000 });
+  const sug = r.suggestions || [];
+  const list = sug.filter((s) => s.type === "AdresniMisto" && /^1_\d+$/.test(s.magicKey)).map((s) => ({ nazev: s.text, key: s.magicKey }));
+  const addrs = rankByHouseNumber(list, q);
+  if (!places || /\d/.test(q)) return addrs;
+  const seen = new Set();
+  const pl = sug
+    .filter((s) => PLACE[s.type] && isPlaceKey(s.magicKey) && !seen.has(s.text) && seen.add(s.text))
+    .slice(0, 4)
+    .map((s) => ({ nazev: s.text, key: s.magicKey, typ: PLACE[s.type] }));
+  return [...pl, ...addrs].slice(0, limit);
+}
+
+/** Obec / část obce z našeptávače -> {nazev, typ, lat, lon} (střed podle RÚIAN), jinak null. */
+export async function resolvePlace(key, text, fetcher = fetchJson) {
+  if (!isPlaceKey(key)) return null;
+  const p = new URLSearchParams({ magicKey: key, SingleLine: text || "", f: "json", outSR: "4326", maxLocations: "1" });
+  const c = ((await fetcher(`${SOE}/findAddressCandidates?${p}`, { timeoutMs: 6000 })).candidates || [])[0];
+  if (!c || !Number.isFinite(c.location?.y) || !Number.isFinite(c.location?.x)) return null;
+  return { nazev: c.address || String(text || "").replace(/\s*\([^)]*\)$/, ""), typ: key.startsWith("12_") ? "obec" : "cast", lat: c.location.y, lon: c.location.x };
 }
 
 /**

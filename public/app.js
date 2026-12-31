@@ -1128,6 +1128,7 @@ function closeSuggest() {
 async function choose(a) {
   input.blur();
   closeSuggest();
+  if (a.typ) return choosePlace(a);
   if (a.key && typeof a.lat !== "number") {
     input.value = a.nazev;
     try {
@@ -1152,6 +1153,25 @@ async function choose(a) {
   $("#mine").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+/** Obec nebo část obce z našeptávače: posunout mapu, hlídat jde jen konkrétní adresu. */
+async function choosePlace(a) {
+  const el = $("#status");
+  input.value = a.nazev.replace(/\s*\([^)]*\)$/, "");
+  try {
+    const r = await fetch(`/api/address?key=${encodeURIComponent(a.key)}&text=${encodeURIComponent(a.nazev)}`);
+    if (!r.ok) throw new Error();
+    const p = await r.json();
+    map.setView([p.lat, p.lon], p.typ === "obec" ? 13 : 14);
+    $("#map").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    el.className = "status muted";
+    el.textContent = T(`${input.value} na mapě. Pro upozornění napište konkrétní adresu (ulice a číslo).`, `${input.value} on the map. For alerts, type a specific address (street and number).`);
+    track("place_select", { typ: p.typ });
+  } catch {
+    el.className = "status warn";
+    el.textContent = T("Místo se nepodařilo načíst, zkuste to prosím znovu.", "Could not load the place, please try again.");
+  }
+}
+
 input.addEventListener("input", () => {
   clearTimeout(searchTimer);
   const q = input.value.trim();
@@ -1162,14 +1182,14 @@ input.addEventListener("input", () => {
   searchTimer = setTimeout(async () => {
     const seq = ++searchSeq;
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&obce=1`);
       const data = await res.json();
       if (seq !== searchSeq) return;
       results = data.results || [];
       active = -1;
       if (!results.length && !data.nedostupne) track("address_not_found");
       suggest.innerHTML = results.length
-        ? results.map((a, i) => `<li role="option" id="sg${i}" aria-selected="false" data-i="${i}">${ic("pin")}<span>${esc(a.nazev.replace(/, Praha$/, ""))}</span></li>`).join("")
+        ? results.map((a, i) => `<li role="option" id="sg${i}" aria-selected="false" data-i="${i}">${ic(a.typ ? "map" : "pin")}<span>${esc(a.nazev.replace(/, Praha$/, ""))}${a.typ ? ` <span class="muted">· ${a.typ === "obec" ? T("obec", "town") : T("část obce", "town part")}</span>` : ""}</span></li>`).join("")
         : data.nedostupne
           ? `<li class="muted">${T("Hledání adres (ČÚZK) teď neodpovídá – zkuste to za chvíli, nebo použijte svou polohu", "Address search (ČÚZK) is not responding – try again shortly or use your location")}</li>`
           : `<li class="muted">${T("Nic nenalezeno – zkuste „Ulice číslo, obec“", "Nothing found – try “Street number, town”")}</li>`;
