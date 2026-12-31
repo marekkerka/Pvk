@@ -22,6 +22,10 @@ Pravidla a postupy: [AGENTS.md](../AGENTS.md), rozhodnutí: [adr/](adr/README.md
 - [ ] **Mezery podle zpráv (kontrola 14. 12.)**: (1) **poruchy elektřiny** – 11. 12. vítr: ČEZ Distribuce ráno ~12 500 odběrných míst bez proudu (Středočeský, Ústecký, Liberecký, KHK, KV kraj), EG.D ~7 000 domácností v jižních Čechách; nemáme nic (ČEZ poruchy za reCAPTCHA – ADR 0025, EG.D robots – ke-schvaleni #11) – největší mezera webu; průzkum 14. 12.: veřejný strojový zdroj poruch ČEZ ani EG.D neexistuje (tiskové zprávy jen při kalamitě, čísla jdou jen přes ČTK); **PRE: porucha většího rozsahu z banneru stránky stavu sítě zapojena 14. 12.** (`parsePreFault`, po městských částech, bez párování upozornění); ČEZ/EG.D jen se souhlasem distributora (ke-schvaleni #5, #11); (2) **AQUA SERVIS (skupinový vodovod Dobruška)** – od 11. 12. voda nepitná pro ~4 300 lidí (Dobruška a 10 obcí, pach z nátěru vodojemu Chlum); 14. 12. zapojen zdroj `aquaservis` (web je aquark.cz, ramjet) – havárie a odstávky; **zákaz pití** ale mapa nenese, jen novinky `aquark.cz/cs/novinky/` – zvážit druh „nepitná voda“ z novinek (AI jako u desek). Voda a teplo jinak sedí (Dolní Němčí/Šumice/Březolupy, Brno Valašská, Židlochovice, PT Háje 10. 12. – vše zobrazeno)
 
 ### Data
+- [ ] **SčVK z webu jako záloha** (kontrola 31. 12.): `uap.scvk.cz` (WFS) nejde od 28. 12., ale `www.scvk.cz/vodovody-a-kanalizace/odstavky-a-havarie/`
+  funguje, robots čtení nezakazuje a má havárie i odstávky, které nám chybějí (31. 12. Postoloprty, v lednu Hlavice, Vlastibořice, Bílá). Seznam: okres, obec, část obce,
+  od–do; detail `/udalosti/havarie/…`, `/udalosti/planovane-odstavky/…` přidává „Upřesnění místa: v ulici …“. Vzor `svash`/`vzh`/`smvh`; vyřešit sloučení
+  s mapou po jejím návratu (`DUP_OF_WFS` v `src/data.js`) a dvojí upozornění
 - [ ] VaK Náchod: od 6. 12. ~18:50 z Workeru opakovaně „The operation was aborted“ (limit 15 s), z běžného připojení stránka
   `vakna.cz/info-centrum/poruchy-odstavky.php` odpoví do 0,1 s – zřejmě zpomalení/blokace sítě Cloudflare na straně vakna.cz.
   Sledovat; trvá-li, zjistit odpověď z Workeru (status, hlavičky) a případně požádat provozovatele (ADR 0002 – nic neobcházet)
