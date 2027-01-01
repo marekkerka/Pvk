@@ -92,6 +92,8 @@ kontakt na distributory, ČHMÚ výstrahy, Lighthouse, hlášení od lidí.
 
 - [ ] **Review 14. 12. – zbývá (větší, rozmyslet; inventura 63 adaptérů v `codex_review.md` = náměty na testy „prázdné vs. neznámé“ u dalších zdrojů):**  oddělit stav zdrojů od jednoho snapshotu (web při poruše sběru ukáže stáří místo živého sběru na požadavku; návrh v ADR); společné testovací případy párování pro web, API a e-mail (klient a server mají vlastní implementace); dedup podle kódů RÚIAN místo blízkosti
 
+- [ ] Kostomlaty nad Labem: až obec převezme vodovod od Aquaconsultu (oznámení 30. 12. 2026, termín sporný), číst `kostomlaty-obec.cz/aktuality/` – Aquaconsult pak o obci psát nebude (docs/zdroje.md, kontrola webů obcí 1. 1. 2027)
+
 ## Hotovo (nejnovější nahoře)
 
 - [x] 31. 12. **ČEVAK – oznámení na stránkách obcí** (`cevakweb`, ADR 0052): havárie a odstávky z textu v záhlaví stránek ~340 obcí; jen začátek stránky (~47 kB z 740 kB), obce se střídají (hlídané 18 min, větší města 1 h, ostatní 6 h), ulice doplní AI. Hledání obcí a karta obce na mapě.

@@ -319,6 +319,13 @@ Weby obcí TSDB (1. 1. 2027): Psáry (`/poruchy/` – voda naposledy 1/2025), Oh
 Vestec, Vrané n. Vlt. (aktuality; Munipolis vrací 403), Zvole (`zvole.info`, ne parkovaná `zvole.cz`), Březová-Oleško –
 žádné oznámení, které by na `tsdb.cz` nebylo; hlavní kanál je stránka TSDB (v říjnu 2026 desítky záznamů), dál SMS/e-mail.
 Dolní Břežany mají sekci „Poruchy a odstávky“, ale `robots.txt` zakazuje všechny roboty kromě vyhledávačů – nečteme (ADR 0002).
+Weby obcí Aquaconsultu (9 obcí z kontaktů na aquaconsult.cz) a VaK Nymburk (20 z 145 obcí ze `/strediska`, 1. 1. 2027):
+oznámení o vodě za půl roku žádné navíc – Černošice jen opožděná kopie postu Aquaconsultu, jinde výzvy k šetření vodou,
+odečty a ceny vodného. Nymburk, Poděbrady, Milovice, Bobnice, Opolany a Roblín mají `robots.txt` `Disallow: /` (nečteme;
+desky Nymburka, Poděbrad a Bobnic máme z otevřených dat). Lysá n. L. není VaK Nymburk, ale Středočeská voda.
+**Kostomlaty nad Labem** odstoupily od smlouvy s Aquaconsultem a chtějí vodovod provozovat samy (oznámení obce 30. 12. 2026,
+termín převzetí sporný) – po převzetí přestane Aquaconsult o Kostomlatech psát; pak číst `kostomlaty-obec.cz/aktuality/`
+(robots.txt nemá), viz `docs/plan.md`.
 
 **Oprava 31. 12.:** havárie a odstávky ČEVAK píše volným textem do záhlaví stránek obcí – od 31. 12. zdroj `cevakweb`
 ([ADR 0052](adr/0052-cevak-oznameni-obci.md)). Dřívější závěr „havárie jen jako zpětné tiskové novinky“ byl mylný: Havárie ČEVAK zveřejňuje jen jako zpětné tiskové novinky („Porucha přívodního vodovodního řadu na sídlišti
