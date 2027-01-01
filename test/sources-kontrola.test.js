@@ -90,6 +90,25 @@ test("VODAKVA: čísla domů se z ulic odříznou", () => {
 });
 
 // 6. SmVaK --------------------------------------------------------------------------------------------------------
+test("SmVaK: blokační stránka se stavem 200 je chyba zdroje, ne prázdný přehled", async (t) => {
+  const { loadSmvak } = await import("../src/sources.js");
+  const block = '<!DOCTYPE html><html lang="cs"><head><title>Neoprávněná aktivita</title></head><body><table><tr></tr></table><h1>Zjištěná neoprávněná aktivita</h1></body></html>';
+  const empty = '<form action="./TroubleView.aspx"><select><option value="">-- Všechny obce --</option></select></form>';
+  let blocked = "TroubleView";
+  t.mock.method(globalThis, "fetch", async (u) => new Response(String(u).includes(blocked) ? block : empty));
+  await assert.rejects(loadSmvak(), /SmVaK: poruchy.*odmítl/);
+  blocked = "PlannedShutdowns";
+  await assert.rejects(loadSmvak(), /SmVaK: odstávky.*odmítl/);
+  blocked = "nic";
+  assert.deepEqual(await loadSmvak(), []); // skutečně prázdný přehled chyba není
+});
+
+test("rozsah dní přes Nový rok: začátek patří do předchozího roku", async () => {
+  const { timesFromText } = await import("../src/sources.js");
+  assert.deepEqual(timesFromText("Odstávka 28.12.-5.1.2027"), { day: "2026-12-28", start: "2026-12-28T00:00", end: "2027-01-05T23:59" });
+  assert.equal(timesFromText("Odstávka 15.10.-12.12.2026").start, "2026-10-15T00:00");
+});
+
 test("SmVaK: jednodomová porucha s číslem bez „čp.“ má adresu; „č.parc.“ a „č.p. 822 – 826“ nejsou součást ulice", () => {
   const troubles = (loc, area = "Viz mapová příloha") => `<select><option value="">-- Všechny obce --</option></select>
 <table><tr><th>Datum</th><th>Plánované ukončení orientačně</th><th>Číslo</th><th>Obec</th><th>Předběžná lokalizace poruchy</th><th>Dotčená oblast</th><th>Zobrazení dotčené oblasti</th><th>Způsob náhradního zásobování</th><th>Typ poruchy</th></tr>

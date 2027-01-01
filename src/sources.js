@@ -1095,8 +1095,18 @@ export async function locateByQuery(outages, prevList, budget = 12, geo = null) 
   return outages;
 }
 
+/**
+ * Ochrana webu SmVaK občas místo přehledu vrátí stránku „Neoprávněná aktivita“ se stavem 200. Bez kontroly vypadá jako
+ * prázdný přehled a ukončí všechny výpadky (1. 1. 2027 05:08 UTC: 6 najednou). Je to chyba zdroje, minulá data zůstanou.
+ */
+export function assertSmvakPage(html, what) {
+  if (/<title>\s*Neoprávněná aktivita|Zjištěná neoprávněná aktivita/i.test(String(html || ""))) throw new Error(`SmVaK: ${what} – web dotaz odmítl (Neoprávněná aktivita)`);
+}
+
 export async function loadSmvak(ctx = {}) {
   const [t, p] = await Promise.all([fetchText(SMVAK + "TroubleView.aspx", { timeoutMs: 15000 }), fetchText(SMVAK + "PlannedShutdowns.aspx", { timeoutMs: 15000 })]);
+  assertSmvakPage(t, "poruchy");
+  assertSmvakPage(p, "odstávky");
   return locateByQuery(parseSmvak(t, p), ctx.prev?.smvak, 12, ctx.geo);
 }
 
@@ -1740,8 +1750,10 @@ export function timesFromText(text) {
   // rozsah dní „15.10.-12.11.2026“
   const rg = /(\d{1,2})\.\s?(\d{1,2})\.\s*[-–]\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(t);
   if (rg) {
-    const d = (dd, mm) => `${rg[5]}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
-    return { day: d(rg[1], rg[2]), start: `${d(rg[1], rg[2])}T00:00`, end: `${d(rg[3], rg[4])}T23:59` };
+    const d = (dd, mm, y = rg[5]) => `${y}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+    // „28.12.-5.1.2027“: rok je u konce, začátek patří do předchozího roku (kontrola 1. 1. 2027)
+    const day = d(rg[1], rg[2], Number(rg[2]) > Number(rg[4]) ? Number(rg[5]) - 1 : rg[5]);
+    return { day, start: `${day}T00:00`, end: `${d(rg[3], rg[4])}T23:59` };
   }
   // rozsah dní v jednom měsíci „1.-2.12.2026“
   const sr = /(\d{1,2})\.\s*[-–]\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/.exec(t);
@@ -3048,7 +3060,7 @@ export async function loadScvkWeb(ctx = {}) {
 // Stránka má ~740 kB (mapa), záhlaví je v prvních ~35 kB – čteme jen začátek (fetchHead). Obce se střídají:
 // s hlídanou adresou každý 3. běh (18 min), větší města po hodině, ostatní po 6 h. Ulice a čísla doplní AI (AI_SOURCES).
 export const CEVAK_OBEC_URL = (id) => `https://www.cevak.cz/qf/cs/ramjet/moje-obec/detail?localPartId=${id}`;
-const CEVAK_NEAR = { lat: 49.1, lon: 14.2 }; // jižní Čechy a Pošumaví
+const CEVAK_NEAR = [49.1, 14.2]; // jižní Čechy a Pošumaví
 export const CEVAK_EVERY = 6; // min (rozvrh zdroje) – na něm stojí střídání obcí
 export const CEVAK_RUN_H = 12; // porucha bez odhadu konce: platí 12 h od zveřejnění
 // zákal, mangan, nepitná voda: platí, dokud oznámení na stránce visí (bývá na týdny – „výměna filtru si vyžádá
@@ -3104,6 +3116,8 @@ export function parseCevakNotice(html, [id, obec, cast], nowLocal) {
   const tm = /(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})?[^.\d]{0,40}?od\s+(\d{1,2})(?:[.:](\d{2}))?\s*(?:hod\.?|h)?\s*do\s+(\d{1,2})(?:[.:](\d{2}))?/.exec(body);
   if (tm) {
     start = iso(tm[1], tm[2], tm[3], tm[4], tm[5] ?? "00");
+    // v prosinci zveřejněné „5.1. od 8 do 12 hod.“ bez roku je až příští rok
+    if (!tm[3] && Date.parse(pub) - Date.parse(start) > 183 * 864e5) start = `${Number(start.slice(0, 4)) + 1}${start.slice(4)}`;
     endEst = `${start.slice(0, 10)}T${tm[6].padStart(2, "0")}:${tm[7] ?? "00"}`;
     if (endEst <= start) endEst = addH(endEst, 24);
     kind = /havári|poruch/i.test(text) && start <= pub.slice(0, 10) + "T23:59" ? "porucha" : "planovana";

@@ -114,6 +114,27 @@ test("cevakDue: hlídané každý 3. běh, větší města za hodinu, ostatní z
   assert.equal(new Set(CEVAK_OBCE.map((e) => e[0])).size, CEVAK_OBCE.length);
 });
 
+test("termín bez roku zveřejněný v prosinci patří do příštího roku", () => {
+  const html = perexPage("Odstávka 28.12. 9.00 Dne 5.1. od 8 do 12 hod. bude plánovaně přerušena dodávka vody.");
+  const [o] = parseCevakNotice(html, [1, "Obec"], "2026-12-28T10:00");
+  assert.equal(o.start, "2027-01-05T08:00");
+  assert.equal(o.endEst, "2027-01-05T12:00");
+  assert.equal(o.status, "planovana");
+  // totéž oznámení čtené už v lednu
+  assert.equal(parseCevakNotice(html, [1, "Obec"], "2027-01-02T10:00")[0].start, "2027-01-05T08:00");
+});
+
+test("poloha oznámení: střed oblasti je [lat, lon], obec se najde v RÚIAN", async (t) => {
+  const { locateByQuery } = await import("../src/sources.js");
+  const list = parseCevakNotice(HDVORISTE, [42901, "Horní Dvořiště"], "2026-12-31T19:00");
+  assert.deepEqual(list[0].geoNear, [49.1, 14.2]);
+  const c = [{ address: "Horní Dvořiště", score: 100, location: { y: 48.605, x: 14.403 }, attributes: { Type: "Obec" } }];
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ candidates: c })));
+  const [o] = await locateByQuery(list, [], 6);
+  assert.deepEqual([o.lat, o.lon], [48.605, 14.403]);
+  assert.ok(!o.geoMiss);
+});
+
 test("loadCevakWeb: čte jen začátek stránek obcí na řadě, převezme platná oznámení ostatních, celé selhání = chyba", async () => {
   const nowLocal = "2026-12-23T09:30";
   const slot = 6;
