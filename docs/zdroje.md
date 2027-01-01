@@ -315,6 +315,10 @@ mapou. Zdroje bez výpadku za prosinec (rychnov, tsdb, scvoda, pelhr, vakjes, aq
 oznámení parsery zahodily a jsou opravené – VaK Rychnov 8. 12. „Omezení dodávky vody … snížení tlaku“ (teď možné
 omezení) a Středočeská voda Horoměřice 16. 12. (čárka za obcí v textu). Pelhřimov, Jesenicko a Aquaconsult v prosinci
 po jednom oznámení měly a parsery je čtou; TSDB a VaK Nymburk nic nezveřejnily.
+Weby obcí TSDB (1. 1. 2027): Psáry (`/poruchy/` – voda naposledy 1/2025), Ohrobec (události – kopie oznámení TSDB),
+Vestec, Vrané n. Vlt. (aktuality; Munipolis vrací 403), Zvole (`zvole.info`, ne parkovaná `zvole.cz`), Březová-Oleško –
+žádné oznámení, které by na `tsdb.cz` nebylo; hlavní kanál je stránka TSDB (v říjnu 2026 desítky záznamů), dál SMS/e-mail.
+Dolní Břežany mají sekci „Poruchy a odstávky“, ale `robots.txt` zakazuje všechny roboty kromě vyhledávačů – nečteme (ADR 0002).
 
 **Oprava 31. 12.:** havárie a odstávky ČEVAK píše volným textem do záhlaví stránek obcí – od 31. 12. zdroj `cevakweb`
 ([ADR 0052](adr/0052-cevak-oznameni-obci.md)). Dřívější závěr „havárie jen jako zpětné tiskové novinky“ byl mylný: Havárie ČEVAK zveřejňuje jen jako zpětné tiskové novinky („Porucha přívodního vodovodního řadu na sídlišti
