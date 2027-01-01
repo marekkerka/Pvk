@@ -346,7 +346,7 @@ test("getData: stav z cronu – čerstvý se vrátí hned, starý jen s budgetMs
   const snap = (fetchedAt) => ({
     events: [
       { id: "stara", kind: "probiha", start: "2020-01-01T08:00", end: "2020-01-01T10:00", addresses: [] },
-      { id: "budouci", kind: "probiha", start: "2026-12-30T08:00", end: "2099-01-01T10:00", addresses: [] },
+      { id: "budouci", kind: "probiha", start: new Date(c.now - 864e5).toISOString().slice(0, 16), end: "2099-01-01T10:00", addresses: [] },
     ],
     havarie: [],
     planovane: [],

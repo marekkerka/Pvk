@@ -38,7 +38,8 @@ test("stav zdroje: každý zdroj zvlášť, mapa Veolie po vodárnách", async (
   assert.equal(sourceState({ sources: { events: { ok: false } } }, "VZ"), "nedostupna");
 });
 
-test("nenačtená vodárna mapy Veolie převezme výpadky z posledního stavu (dřív z webu zmizely)", async () => {
+test("nenačtená vodárna mapy Veolie převezme výpadky z posledního stavu (dřív z webu zmizely)", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T12:00:00Z") }); // platnost převzatých událostí se měří od dneška
   const { carryFailedEvents } = await import("../src/data.js");
   const end = "2099-01-01T12:00";
   const prev = [
@@ -269,7 +270,8 @@ test("druh u jiných zdrojů než mapa Veolie určuje parser (havárie s budouc�
   await strong.sticky(t);
 });
 
-test("převzaté výpadky PVK jen s ulicí, kterou přehled PVK pořád hlásí (Kloboučnická 29. 12.)", async () => {
+test("převzaté výpadky PVK jen s ulicí, kterou přehled PVK pořád hlásí (Kloboučnická 29. 12.)", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T12:00:00Z") }); // platnost převzatých událostí se měří od dneška
   const { carryFailedEvents, havarieStreets } = await import("../src/data.js");
   const end = "2099-01-01T12:00";
   const prev = [
