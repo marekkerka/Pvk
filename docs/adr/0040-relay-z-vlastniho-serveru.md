@@ -51,3 +51,17 @@ za 0,2–1,2 s, robots.txt cesty povoluje, parsery data přečetly.
   `wfs-other` (~1,5 MB, stejně jako z Workeru). Worker odpověď rozdělí podle pole `zdroj` do `relay:wfs-<kód>`
   (řádek D1 má limit 2 MB) a použije ji jen, když jsou čerstvé všechny vodárny – chybějící by jinak vypadala,
   že nic nehlásí, a její výpadky by „skončily“.
+
+## Doplněk 1. 1. 2027: SmVaK z domácího připojení (rozhodnutí vlastníka)
+
+- **Kontext:** od 1. 1. 2027 ~06:00 UTC firewall SmVaK (Radware, `Server: rdwr`) přesměruje dotazy na `ps.smvak.cz`
+  z Workeru i z VM `a1` na `error.smvak.cz/blockpage.html` („Neoprávněná aktivita“), a to i s prohlížečovým
+  User-Agentem – blokace jde podle IP adresy (datacentra). Z domácího připojení vlastníka stránky odpovídají normálně.
+  Dotazujeme se 2 stránkami jednou za 10 min, zátěž to nebyla.
+- **Rozhodnutí:** vlastník vědomě schválil relay i pro SmVaK, ačkoli blokační stránka mluví o neoprávněné aktivitě
+  (ne jen o nedostupnosti jako u Veolie) a SmVaK patří do skupiny Veolia, které nepíšeme.
+  Klíče `smvak-poruchy` a `smvak-odstavky` (HTML) jsou v plánu Orange Pi jen v první polovině každých 10 min, takže SmVaK
+  dostane stejně dotazů jako dřív od Workeru. Skript se neměnil (stahuje, co je v plánu). Uloží se jen stránka
+  s formulářem přehledu; blokační nebo cizí stránka se odmítne (400) a nepřepíše poslední dobrou kopii.
+- Worker dál zkouší nejdřív sám; kopii použije jen při chybě a do stáří 20 min (`RELAY_FRESH`).
+- Kdyby SmVaK zablokoval i domácí adresu nebo o to požádal, relay pro SmVaK se vypne (ne obchází dál).

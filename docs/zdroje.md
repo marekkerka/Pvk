@@ -151,7 +151,7 @@ distributory.
 | BVK Brno | `bvk` | voda | 6 min | adresní body |
 | OVAK Ostrava | `ovak` | voda | 6 min | ulice a č. p. (+ kódy RÚIAN) |
 | VAS | `vas` | voda | 10 min | jen bod (v okolí do 1,5 km) |
-| SmVaK | `smvak` | voda | 10 min | poloha obce/ulice z RÚIAN (v okolí) |
+| SmVaK | `smvak` | voda | 10 min | poloha obce/ulice z RÚIAN (v okolí); od 1. 1. 2027 firewall odmítá IP datacenter, při chybě kopie z relay (ADR 0040) |
 | Plzeňská teplárenská | `pltep` | teplo | 30 min | každá adresa z RÚIAN |
 | EOP (Pardubice, HK) | `eop` | teplo | 30 min | každá adresa z RÚIAN |
 | THHK – Tepelné hospodářství Hradec Králové (`thhk.cz/Odstavky.html`, karty s větou „V době od … do … bude přerušena dodávka … v ulicích … / v DPS Václavkova 1613-1614“) | `thhk` | teplo | 30 min | ulice nebo č. p. z RÚIAN |

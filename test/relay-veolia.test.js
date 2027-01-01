@@ -30,7 +30,7 @@ test("relay plán: jen GET s tokenem, vrací klíče a URL zdrojů Veolie (URL d
   const env = { RELAY_TOKEN: "tajny" };
   assert.deepEqual(await j(await handleRelay(rq("/api/relay/plan", null, { method: "GET", token: "jiny" }), env, "plan")), [401, { error: "Neautorizováno" }]);
   assert.deepEqual(await j(await handleRelay(rq("/api/relay/plan", "x"), env, "plan")), [405, { error: "Jen GET" }]);
-  const [st, body] = await j(await handleRelay(rq("/api/relay/plan", null, { method: "GET" }), env, "plan"));
+  const [st, body] = await j(await handleRelay(rq("/api/relay/plan", null, { method: "GET" }), env, "plan", new Date("2027-01-01T10:07:00Z")));
   assert.equal(st, 200);
   assert.deepEqual(body.items.map((i) => i.key), ["wfs-pvk", "wfs-scvk", "nzv", "vecr", "bvk", "wfs-other"]);
   const by = Object.fromEntries(body.items.map((i) => [i.key, i.url]));

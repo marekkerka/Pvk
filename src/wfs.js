@@ -89,14 +89,14 @@ export const eventsUrl = (zdroje = ZDROJE) => wfsUrl("ppu_pu_om", zdroje.length 
  * (mapa Veolie neodpovídá IP adresám Cloudflare). Starší než RELAY_FRESH = selhání jako dřív.
  */
 export const RELAY_FRESH = 20 * 60 * 1000;
-export async function viaRelay(direct, relay, key, now = Date.now()) {
+export async function viaRelay(direct, relay, key, now = Date.now(), field = "json") {
   try {
     return await direct();
   } catch (e) {
     const r = relay?.[key];
-    if (!r?.json || !(now - Date.parse(r.at) <= RELAY_FRESH)) throw e;
+    if (!r?.[field] || !(now - Date.parse(r.at) <= RELAY_FRESH)) throw e;
     console.log(JSON.stringify({ relay: key, at: r.at, direct: String(e?.message || e) }));
-    return r.json;
+    return r[field];
   }
 }
 

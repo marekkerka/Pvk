@@ -1103,10 +1103,34 @@ export function assertSmvakPage(html, what) {
   if (/<title>\s*Neoprávněná aktivita|Zjištěná neoprávněná aktivita/i.test(String(html || ""))) throw new Error(`SmVaK: ${what} – web dotaz odmítl (Neoprávněná aktivita)`);
 }
 
+export const SMVAK_PAGES = { "smvak-poruchy": SMVAK + "TroubleView.aspx", "smvak-odstavky": SMVAK + "PlannedShutdowns.aspx" };
+
+/** Stránka SmVaK, jak ji relay smí uložit: ne blokační stránka a s formulářem přehledu `page` (TroubleView, PlannedShutdowns). */
+export function smvakPageOk(html, page) {
+  try {
+    assertSmvakPage(html, "");
+  } catch {
+    return false;
+  }
+  return String(html || "").includes(`action="./${page}.aspx"`);
+}
+
+// Od 1. 1. 2027 firewall SmVaK (Radware) odmítá IP adresy Cloudflare i Oracle, z domácího připojení stránky jdou:
+// při selhání přímého stažení čerstvá kopie z relay (ADR 0040, doplněk 1. 1. 2027)
 export async function loadSmvak(ctx = {}) {
-  const [t, p] = await Promise.all([fetchText(SMVAK + "TroubleView.aspx", { timeoutMs: 15000 }), fetchText(SMVAK + "PlannedShutdowns.aspx", { timeoutMs: 15000 })]);
-  assertSmvakPage(t, "poruchy");
-  assertSmvakPage(p, "odstávky");
+  const page = (key, what) =>
+    viaRelay(
+      async () => {
+        const html = await fetchText(SMVAK_PAGES[key], { timeoutMs: 15000 });
+        assertSmvakPage(html, what);
+        return html;
+      },
+      ctx.relay,
+      key,
+      Date.now(),
+      "body",
+    );
+  const [t, p] = await Promise.all([page("smvak-poruchy", "poruchy"), page("smvak-odstavky", "odstávky")]);
   return locateByQuery(parseSmvak(t, p), ctx.prev?.smvak, 12, ctx.geo);
 }
 
