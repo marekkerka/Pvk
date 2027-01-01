@@ -88,6 +88,7 @@ test("statistiky ze všech zdrojů", async (t) => {
 });
 
 test("widget pro web obce", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T09:00:00Z") }); // rok se u letošních dat nevypisuje – pevné hodiny
   const { townWidget } = await import("../src/towns.js");
   const res = townWidget({ origin: "https://vypadlo.cz", town: { obec: "Brno", slug: "brno" }, rows: [{ id: 5, utility: "voda", kind: "porucha", status: "probiha", place: "Pohankova · Brno", obec: "Brno", start: "2026-11-30T08:00", end_est: "2026-11-30T15:00", first_seen: "2026-11-30T07:00:00Z" }] });
   assert.equal(res.headers.get("X-Embeddable"), "1");
@@ -122,6 +123,7 @@ test("stránka zdrojů", async (t) => {
 });
 
 test("Atom feed", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T09:00:00Z") }); // rok se u letošních dat nevypisuje – pevné hodiny
   const { atomFeed } = await import("../src/feed.js");
   const rows = [{ id: 7, uid: "pre:1", provider: "pre", utility: "elektrina", kind: "planovana", status: "planovana", place: "Chorvatská · Praha 10 - Vinohrady", obec: "Praha", streets: '["Chorvatská"]', addresses_count: 3, start: "2099-12-01T08:00", end_est: "2099-12-01T16:00", first_seen: "2026-11-30T00:00:00Z", updated_at: "2026-11-30T00:00:00Z" }];
   const xml = await atomFeed({ origin: "https://vypadlo.cz", rows, title: "t", selfPath: "/feed.xml", htmlPath: "/" }).text();
@@ -165,6 +167,7 @@ test("otisk dat nezávisí na ID událostí mapy Veolie (mění se při přegene
 });
 
 test("stránky krajů: kraj podle obce nebo polohy, přehled a stránka kraje", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T09:00:00Z") }); // rok se u letošních dat nevypisuje – pevné hodiny
   const { krajOf } = await import("../src/kraje.js");
   const { regionPage, regionsPage } = await import("../src/towns.js");
   const { KRAJ_BY_SLUG } = await import("../src/kraje.js");
@@ -457,6 +460,7 @@ test("sloučená kopie KHP: stav „sloucena“ s odkazem na hlavní záznam, p�
 });
 
 test("detail výpadku: štítek stavu, fakta, výzva k upozornění a souvislosti bez data v titulku", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T09:00:00Z") }); // rok se u letošních dat nevypisuje – pevné hodiny
   const { articlePage } = await import("../src/articles.js");
   const row = { id: 7, uid: "bvk:1", provider: "bvk", utility: "voda", kind: "porucha", status: "probiha", obec: "Brno", place: "Pohankova · Brno", streets: '["Pohankova"]', start: "2026-11-30T08:00", end_est: "2026-11-30T16:00", first_seen: "2026-11-30T07:00:00Z", updated_at: "2026-11-30T07:00:00Z", addresses_count: 4, lat: 49.2, lon: 16.6, source_url: "https://www.bvk.cz/" };
   const rel = { ...row, id: 6, status: "ukoncena", place: "Kotlářská · Brno", start: "2026-11-29T08:00", ended_at: "2026-11-29T12:00:00Z" };

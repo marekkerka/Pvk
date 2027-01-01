@@ -121,6 +121,7 @@ test("vypadky_log: zapisovač zapisuje jen známé typy a tvary dat", async (t) 
 });
 
 test("vypadky_log: články (cs i en) se z dat zapisovače vykreslí s očekávanými texty", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T09:00:00Z") }); // rok se u letošních dat nevypisuje – pevné hodiny
   const s = await scenario();
   if (!s) return t.skip("node:sqlite není k dispozici");
   const page = async (uid, lang) => {

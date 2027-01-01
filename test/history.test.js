@@ -151,7 +151,8 @@ test("výpadek z WFS + doplnění z havárie PVK", async () => {
   assert.equal(q.place, "Chmelnická, Vilsnická · Děčín – Chmelnice, Děčín");
 });
 
-test("článek: titulek a úvod podle stavu", async () => {
+test("článek: titulek a úvod podle stavu", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T12:00:00Z") }); // rok se u letošních dat nevypisuje – pevné hodiny
   const { articleTitle, articleLead } = await import("../src/articles.js");
   const row = { id: 1, provider: "pvk", utility: "voda", kind: "porucha", status: "probiha", place: "Dudkova · Praha", obec: "Praha", mestska_cast: "Praha 18",
     streets: '["Dudkova"]', addresses_count: 9, start: "2026-11-27T17:09", end_est: "2026-11-29T22:00", first_seen: "2026-11-27T16:10:00Z", updated_at: "2026-11-27T16:10:00Z" };

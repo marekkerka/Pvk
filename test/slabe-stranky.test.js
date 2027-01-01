@@ -733,6 +733,7 @@ test("feedRows: nejnovější první, bez zrušených a sloučených, filtr obce
 });
 
 test("Atom feed: platné XML, záznamy z dat, escapování, časy, odkazy a hlavičky", { skip }, async (t) => {
+  clock(t); // rok se u letošních dat nevypisuje – pevné hodiny
   const d = await memoryD1();
   const { recordOutages } = await import("../src/outages.js");
   const { feedRows, atomFeed } = await import("../src/feed.js");
@@ -775,7 +776,6 @@ test("Atom feed: platné XML, záznamy z dat, escapování, časy, odkazy a hlav
   assert.match(en, /<link rel="alternate" href="https:\/\/vypadlo\.cz\/en\/"\/>/);
   assert.doesNotMatch(en, /Výpadek|vody/);
   // prázdný feed: platné XML, „updated“ z hodin, žádný <entry>
-  clock(t, "2026-12-31T09:00:00Z");
   const empty = await atomFeed({ origin: ORIGIN, rows: [], title: "Prázdný", selfPath: "/obec/x/feed.xml", htmlPath: "/obec/x" }).text();
   assertWellFormedXml(empty);
   assert.match(empty, /<updated>2026-12-31T09:00:00\.000Z<\/updated>\n<link rel="self" href="https:\/\/vypadlo\.cz\/obec\/x\/feed\.xml"\/><link rel="alternate" href="https:\/\/vypadlo\.cz\/obec\/x"\/>/);

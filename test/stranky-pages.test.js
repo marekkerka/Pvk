@@ -294,7 +294,8 @@ test("placePage EN: texty, adresy, 'Prague 13', odkazy /en/", async () => {
   assert.match(html, /href="\/en\/prague\/praha-13\/stodulky\/"/);
 });
 
-test("placePage: elektřina v okolí – titulek 'vody a proudu', probíhající odstávka proudu přebije 'bez poruch'", async () => {
+test("placePage: elektřina v okolí – titulek 'vody a proudu', probíhající odstávka proudu přebije 'bez poruch'", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T12:00:00Z") }); // rok se u letošních dat nevypisuje – pevné hodiny
   const eRow = (o = {}) => ({ id: 5, utility: "elektrina", kind: "planovana", status: "planovana", place: "Stodůlky", obec: "Praha", start: "2026-12-10T08:00", end_est: "2026-12-10T12:00", first_seen: "2026-12-01T00:00:00Z", ...o });
   const plain = await place({ otherRows: [eRow()] });
   assert.equal(titleOf(plain), "Aktuální havárie vody a výpadky proudu Praha 13 | vypadlo.cz");
